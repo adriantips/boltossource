@@ -1,4 +1,3 @@
-/* A VNC server, so macOS Screen Sharing can show and drive the Pi's screen. */
 #include <stdint.h>
 #include "mini.h"
 #include "kheap.h"
@@ -8,8 +7,6 @@
 
 char g_vnc_password[9] = "boltos";
 
-/* ---- DES, for the VNC password challenge -----------------------------------------
- *  The textbook algorithm, a bit at a time: it runs once per login.          */
 static const uint8_t IPt[64] = {58,50,42,34,26,18,10,2,60,52,44,36,28,20,12,4,62,54,46,38,30,22,14,6,
     64,56,48,40,32,24,16,8,57,49,41,33,25,17,9,1,59,51,43,35,27,19,11,3,61,53,45,37,29,21,13,5,
     63,55,47,39,31,23,15,7};
@@ -76,7 +73,6 @@ static uint64_t des_encrypt(uint64_t key, uint64_t block) {
     return perm(((uint64_t)R << 32) | L, FPt, 64, 64);
 }
 
-/* VNC's quirk: the key is the password with each byte's bits reversed. */
 static void vnc_auth_response(const uint8_t chal[16], uint8_t out[16]) {
     uint64_t key = 0;
     for (int i = 0; i < 8; i++) {
@@ -93,11 +89,10 @@ static void vnc_auth_response(const uint8_t chal[16], uint8_t out[16]) {
     }
 }
 
-int vnc_des_selftest(void) {   /* FIPS 81 / the usual textbook vector */
+int vnc_des_selftest(void) {
     return des_encrypt(0x133457799BBCDFF1ull, 0x0123456789ABCDEFull) == 0x85E813540F0AB405ull;
 }
 
-/* ---- the server --------------------------------------------------------------------- */
 #define VNC_N  3
 #define TILE   16
 enum { V_VERSION, V_SECTYPE, V_AUTH, V_INIT, V_RUN };
@@ -107,22 +102,19 @@ typedef struct {
     int      st, minor;
     uint8_t  in[1024]; int inlen;
     uint8_t  chal[16];
-    /* the viewer's pixel format */
     int      bpp, depth, big, rmax, gmax, bmax, rsh, gsh, bsh, native;
-    int      cpix;                      /* bytes in a ZRLE CPIXEL            */
-    int      enc;                       /* 16 ZRLE, 6 zlib, 5 Hextile, 0 Raw: the viewer's first */
+    int      cpix;
+    int      enc;
     int      desktop_size, cursor, cursor_sent, size_sent;
     int      want;
-    uint32_t gen;                       /* g_front_gen it has been sent      */
+    uint32_t gen;
     int      full;
-    int      z_started, zl_started;     /* ZRLE's, zlib's stream header is out */
-    /* the update being streamed */
+    int      z_started, zl_started;
     uint8_t *out;
     int      out_cap, out_len, out_pos, out_rects;
     uint64_t t_conn;
     uint32_t updates;
-    uint32_t p_updates; uint64_t p_bytes;       /* since the last /perf  */
-    /* the clipboard: a viewer's arriving in pieces, ours going out */
+    uint32_t p_updates; uint64_t p_bytes;
     char    *cut; uint32_t cut_len, cut_left;
     uint32_t cut_sent;
 } vclient_t;
@@ -134,7 +126,6 @@ const char *clip_get(int *n);
 static vclient_t vc[VNC_N];
 static uint16_t vnc_port;
 
-/* Every viewer is still being sent an update: a new frame would wait. */
 int vnc_streaming(void) {
     int n = 0;
     for (int i = 0; i < VNC_N; i++) {
@@ -145,7 +136,6 @@ int vnc_streaming(void) {
     return n > 0;
 }
 
-/* For /perf: each viewer's updates since the last call. */
 int vnc_perf(char *out, int cap, uint64_t window_us) {
     int n = 0;
     for (int i = 0; i < VNC_N && n < cap - 160; i++) {
@@ -185,11 +175,6 @@ static int vtcp_write(tcb_t *c, const void *b, int n) { g_perf.vnc_bytes += (uin
 static void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
 static void put32(uint8_t *p, uint32_t v) { put16(p, (uint16_t)(v >> 16)); put16(p + 2, (uint16_t)v); }
 
-/* A ZRLE CPIXEL drops the unused byte of a 32-bit pixel whose colour fits
- * in its low or high three bytes. RFC 6143 also asks for depth <= 24;
- * RealVNC/TigerVNC and libvncserver go by the colour bits alone, and so do
- * we. (Screen Sharing, which asks for depth 32, gets zlib instead: see
- * enc_zlib.) */
 static void set_cpix(vclient_t *v) {
     int lo = (v->rmax << v->rsh) < (1 << 24) && (v->gmax << v->gsh) < (1 << 24) && (v->bmax << v->bsh) < (1 << 24);
     int hi = v->rsh >= 8 && v->gsh >= 8 && v->bsh >= 8;
@@ -227,19 +212,16 @@ static void send_server_init(vclient_t *v) {
     set_native_format(v);
 }
 
-/* ---- client -> server ------------------------------------------------------------------ */
 static int vmods;
 
 static void key_event(int down, uint32_t sym) {
-    int code = input_keysym_to_evdev(sym);                 /* a Linux program's, with the key-ups */
+    int code = input_keysym_to_evdev(sym);
     if (code) input_raw(1, code, down);
     int bit = 0;
     if (sym == 0xFFE1 || sym == 0xFFE2) bit = MOD_SHIFT;
     else if (sym == 0xFFE3 || sym == 0xFFE4) bit = MOD_CTRL;
     else if (sym == 0xFFE9 || sym == 0xFFEA) bit = MOD_ALT;
     else if (sym == 0xFFE7 || sym == 0xFFE8 || sym == 0xFFEB || sym == 0xFFEC) bit = MOD_SUPER;
-    /* Super alone, pressed and let go, is Home as on a USB keyboard: here
-     * only while an app has the whole screen (a game), where Esc is its own. */
     static int super_alone;
     if (bit == MOD_SUPER && down) super_alone = 1;
     else if (down) super_alone = 0;
@@ -261,14 +243,11 @@ static void pointer_event(int mask, int x, int y) {
     if ((mask & 8) && !(last & 8)) wheel = 1;
     if ((mask & 16) && !(last & 16)) wheel = -1;
     last = mask;
-    /* A viewer says where, not how far: the difference, which stops at the window's edge. */
     if (lx >= 0) input_raw_mouse(x - lx, y - ly, wheel, b);
     lx = x; ly = y;
     input_pointer(x, y, b, wheel, SRC_VNC);
 }
 
-/* Consume one complete message from v->in; returns bytes used, 0 if the
- * message is not all here yet, -1 on something we cannot parse. */
 static int vc_message(vclient_t *v) {
     uint8_t *m = v->in;
     int n = v->inlen;
@@ -278,7 +257,7 @@ static int vc_message(vclient_t *v) {
         if (memcmp(m, "RFB 003.", 8) != 0) return -1;
         v->minor = (m[8] - '0') * 100 + (m[9] - '0') * 10 + (m[10] - '0');
         if (v->minor >= 7) {
-            uint8_t t[2] = { 1, 2 };                       /* one type: VNC auth */
+            uint8_t t[2] = { 1, 2 };
             tcp_write(v->c, t, 2);
             v->st = V_SECTYPE;
         } else {
@@ -328,10 +307,9 @@ static int vc_message(vclient_t *v) {
         shell_toast("Screen shared", "A Mac is viewing this screen");
         return 1;
     }
-    /* V_RUN: the normal messages */
     if (n < 1) return 0;
     switch (m[0]) {
-    case 0:                                                /* SetPixelFormat  */
+    case 0:
         if (n < 20) return 0;
         v->bpp = m[4]; v->depth = m[5]; v->big = m[6] != 0;
         v->rmax = (m[8] << 8) | m[9]; v->gmax = (m[10] << 8) | m[11]; v->bmax = (m[12] << 8) | m[13];
@@ -344,7 +322,7 @@ static int vc_message(vclient_t *v) {
         kprintf("[vnc] pixel format: %d bpp, depth %d, %s, max %d/%d/%d, shift %d/%d/%d\n", v->bpp, m[5],
                 v->big ? "big" : "little", v->rmax, v->gmax, v->bmax, v->rsh, v->gsh, v->bsh);
         return 20;
-    case 2: {                                              /* SetEncodings    */
+    case 2: {
         if (n < 4) return 0;
         int cnt = (m[2] << 8) | m[3];
         if (n < 4 + 4 * cnt) return 0;
@@ -361,25 +339,24 @@ static int vc_message(vclient_t *v) {
         v->cursor_sent = 0;
         return 4 + 4 * cnt;
     }
-    case 3:                                                /* UpdateRequest   */
+    case 3:
         if (n < 10) return 0;
         v->want = 1;
         if (!m[1]) v->full = 1;
         return 10;
-    case 4:                                                /* KeyEvent        */
+    case 4:
         if (n < 8) return 0;
         key_event(m[1], ((uint32_t)m[4] << 24) | ((uint32_t)m[5] << 16) | ((uint32_t)m[6] << 8) | m[7]);
         return 8;
-    case 5:                                                /* PointerEvent    */
+    case 5:
         if (n < 6) return 0;
         pointer_event(m[1], (m[2] << 8) | m[3], (m[4] << 8) | m[5]);
         return 6;
-    case 6: {                                              /* ClientCutText: the Mac's clipboard */
+    case 6: {
         if (n < 8) return 0;
         uint32_t len = ((uint32_t)m[4] << 24) | ((uint32_t)m[5] << 16) | ((uint32_t)m[6] << 8) | m[7];
         if (len > 4u << 20) return -1;
         if ((uint32_t)n >= 8 + len) { clip_from_viewer((const char *)m + 8, (int)len); v->cut_sent = clip_gen(); return (int)(8 + len); }
-        /* bigger than what's here: the rest is gathered as it comes (vnc_poll) */
         kfree(v->cut);
         v->cut = kmalloc(len + 1);
         if (!v->cut) return -1;
@@ -393,7 +370,6 @@ static int vc_message(vclient_t *v) {
     }
 }
 
-/* ---- server -> client: updates --------------------------------------------------------- */
 static const char *arrow[] = {
     "X           ", "XX          ", "X.X         ", "X..X        ", "X...X       ", "X....X      ",
     "X.....X     ", "X......X    ", "X.......X   ", "X........X  ", "X.........X ", "X......XXXXX",
@@ -421,7 +397,6 @@ static uint8_t *rect_header(uint8_t *o, int x, int y, int w, int h, int32_t enc)
     return o + 12;
 }
 
-/* ---- Raw and Hextile --------------------------------------------------------------------- */
 static uint8_t *enc_raw(vclient_t *v, uint8_t *o, int rx, int ry, int rw, int rh) {
     for (int y = 0; y < rh; y++) {
         const uint32_t *s = g_front + (size_t)(ry + y) * scr_w + rx;
@@ -450,7 +425,6 @@ static uint8_t *enc_hextile(vclient_t *v, uint8_t *o, int rx, int ry, int rw, in
     return o;
 }
 
-/* ---- ZRLE --------------------------------------------------------------------------------- */
 static inline uint8_t *put_cpx(vclient_t *v, uint8_t *o, uint32_t c) {
     if (v->native) {
         o[0] = (uint8_t)c; o[1] = (uint8_t)(c >> 8); o[2] = (uint8_t)(c >> 16);
@@ -475,8 +449,6 @@ static inline uint8_t *put_rle_len(uint8_t *o, int n) {
     return o;
 }
 
-/* A tile's palette: up to 127 colours in a small hash, stamped per tile so
- * it never needs clearing. */
 static uint32_t pal_key[256], pal_stamp[256], stamp;
 static uint8_t  pal_idx[256];
 static uint32_t pal[128];
@@ -490,7 +462,7 @@ static inline int pal_find(uint32_t c) {
     }
     return -1;
 }
-static inline int pal_add(uint32_t c) {           /* -1 once it is full    */
+static inline int pal_add(uint32_t c) {
     uint32_t h = (c * 0x9E3779B1u) >> 24;
     while (pal_stamp[h] == stamp) {
         if (pal_key[h] == c) return pal_idx[h];
@@ -504,7 +476,6 @@ static inline int pal_add(uint32_t c) {           /* -1 once it is full    */
 
 static uint8_t *zrle_tile(vclient_t *v, uint8_t *o, const uint32_t *s, int stride, int tw, int th) {
     int cp = v->cpix;
-    /* One pass: the runs, and the palette while it lasts. */
     stamp++;
     npal = 0;
     int many = 0;
@@ -527,7 +498,7 @@ static uint8_t *zrle_tile(vclient_t *v, uint8_t *o, const uint32_t *s, int strid
     palrle += run == 1 ? 1 : 1 + rle_len_bytes(run);
 
     if (!many && npal == 1) { *o++ = 1; return put_cpx(v, o, pal[0]); }
-    long best = (long)tw * th * cp;                 /* raw                   */
+    long best = (long)tw * th * cp;
     int mode = 0;
     if (plain < best) { best = plain; mode = 128; }
     int bits = 0;
@@ -541,7 +512,7 @@ static uint8_t *zrle_tile(vclient_t *v, uint8_t *o, const uint32_t *s, int strid
         }
     }
 
-    if (mode == 0) {                                  /* raw CPIXELs           */
+    if (mode == 0) {
         *o++ = 0;
         for (int y = 0; y < th; y++) {
             const uint32_t *row = s + (size_t)y * stride;
@@ -555,7 +526,7 @@ static uint8_t *zrle_tile(vclient_t *v, uint8_t *o, const uint32_t *s, int strid
         }
         return o;
     }
-    if (mode == 2) {                                  /* packed palette        */
+    if (mode == 2) {
         *o++ = (uint8_t)npal;
         for (int i = 0; i < npal; i++) o = put_cpx(v, o, pal[i]);
         uint32_t lc = pal[0]; int li = 0;
@@ -572,7 +543,6 @@ static uint8_t *zrle_tile(vclient_t *v, uint8_t *o, const uint32_t *s, int strid
         }
         return o;
     }
-    /* runs: plain (128) or through the palette (128 + n) */
     *o++ = (uint8_t)(mode == 128 ? 128 : 128 + npal);
     if (mode != 128) for (int i = 0; i < npal; i++) o = put_cpx(v, o, pal[i]);
     prev = s[0] & 0xFFFFFFu; run = 0;
@@ -595,11 +565,8 @@ static uint8_t *zrle_tile(vclient_t *v, uint8_t *o, const uint32_t *s, int strid
 
 static uint8_t *zscratch;
 static int zscratch_cap;
-static uint32_t *zband;                           /* one band, tile after tile */
+static uint32_t *zband;
 
-/* The rect's ZRLE data, then wrapped as zlib stored blocks behind its length.
- * Each 64-line band is first copied out row by row, tile after tile: read
- * in place, a tile's rows are 4 KB apart and every one is a cache miss. */
 static uint8_t *enc_zrle(vclient_t *v, uint8_t *o, int rx, int ry, int rw, int rh) {
     uint8_t *z = zscratch;
     for (int ty = ry; ty < ry + rh; ty += 64) {
@@ -623,7 +590,7 @@ static uint8_t *enc_zrle(vclient_t *v, uint8_t *o, int rx, int ry, int rw, int r
     if (!v->z_started) { *o++ = 0x78; *o++ = 0x01; v->z_started = 1; }
     for (int at = 0; at < n; ) {
         int k = n - at > 65535 ? 65535 : n - at;
-        *o++ = 0;                                     /* BFINAL 0, stored      */
+        *o++ = 0;
         o[0] = (uint8_t)k; o[1] = (uint8_t)(k >> 8); o[2] = (uint8_t)~k; o[3] = (uint8_t)(~k >> 8);
         o += 4;
         memcpy(o, zscratch + at, (size_t)k);
@@ -633,20 +600,9 @@ static uint8_t *enc_zrle(vclient_t *v, uint8_t *o, int rx, int ry, int rw, int r
     return o;
 }
 
-/* ---- zlib ---------------------------------------------------------------------------------
- *  Encoding 6: the rect's pixels, as the viewer asked for them, through one
- *  deflate stream per connection. It is what Screen Sharing asks for first.
- *
- *  The compressor is made for screens, not files, and for a 1 GHz core: for
- *  each pixel it looks at two places only: the pixel before it (a run of
- *  one colour) and the one above it (a row like the last): takes the
- *  longer match as a deflate back-reference, and writes everything with
- *  deflate's fixed Huffman codes. A flat screen comes to a few kilobytes. A
- *  rect that doesn't shrink (a photo, a video) goes as stored blocks.
- *  Every rect ends in a sync flush, so it ends on a byte. */
-static uint16_t fl_code[288];                   /* fixed literal/length codes, bit-reversed */
+static uint16_t fl_code[288];
 static uint8_t  fl_len[288];
-static uint16_t len_sym[259];                   /* match length -> symbol (257..285) */
+static uint16_t len_sym[259];
 static const uint16_t lbase[29] = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59,
                                     67, 83, 99, 115, 131, 163, 195, 227, 258 };
 static const uint8_t  lext[29]  = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0 };
@@ -685,7 +641,6 @@ static void balign(bits_t *b) {
     b->n = 0; b->acc = 0;
 }
 
-/* A back-reference of len bytes (any length; split at 258) from dist bytes back. */
 static void bmatch(bits_t *b, int len, int dsym, uint32_t dx) {
     while (len > 0) {
         int c = len > 258 ? 258 : len;
@@ -706,10 +661,9 @@ static int dist_sym(int d, uint32_t *extra) {
     return j;
 }
 
-/* The rect deflated into o, as long as it stays under `limit`; NULL if not. */
 static uint8_t *zl_deflate(uint8_t *o, uint8_t *limit, int rx, int ry, int rw, int rh) {
     bits_t b = { o, 0, 0 };
-    bput(&b, 2, 3);                                   /* BFINAL 0, fixed Huffman */
+    bput(&b, 2, 3);
     uint32_t x1, xu;
     int d1 = dist_sym(4, &x1);
     int du = rw * 4 <= 32768 ? dist_sym(rw * 4, &xu) : -1;
@@ -730,18 +684,16 @@ static uint8_t *zl_deflate(uint8_t *o, uint8_t *limit, int rx, int ry, int rw, i
             if (n1 >= n2) { bmatch(&b, n1 * 4, d1, x1); x += n1; }
             else          { bmatch(&b, n2 * 4, du, xu); x += n2; }
         }
-        /* A photo or a video doesn't shrink: tell after a few rows, not at the end. */
         long made = (long)(b.o - o), seen = (long)(y + 1) * rw * 4;
         if (b.o > limit || (y >= 3 && made * 10 > seen * 9)) return 0;
     }
-    blit_(&b, 256);                                   /* end of block           */
-    bput(&b, 0, 3);                                   /* sync flush: an empty stored block */
+    blit_(&b, 256);
+    bput(&b, 0, 3);
     balign(&b);
     b.o[0] = 0; b.o[1] = 0; b.o[2] = 0xFF; b.o[3] = 0xFF;
     return b.o + 4;
 }
 
-/* The rect's pixels as stored blocks, row after row. */
 static uint8_t *zl_stored(vclient_t *v, uint8_t *o, int rx, int ry, int rw, int rh) {
     int bpp = px_bytes(v), rowb = rw * bpp, total = rowb * rh, y = 0, in_row = 0;
     while (total > 0) {
@@ -750,7 +702,7 @@ static uint8_t *zl_stored(vclient_t *v, uint8_t *o, int rx, int ry, int rw, int 
         o[0] = (uint8_t)k; o[1] = (uint8_t)(k >> 8); o[2] = (uint8_t)~k; o[3] = (uint8_t)(~k >> 8);
         o += 4;
         total -= k;
-        while (k > 0) {                               /* fill the block from the rows */
+        while (k > 0) {
             const uint32_t *s = g_front + (size_t)(ry + y) * scr_w + rx;
             int take = rowb - in_row < k ? rowb - in_row : k;
             if (v->native) memcpy(o, (const uint8_t *)s + in_row, (size_t)take);
@@ -776,7 +728,6 @@ static uint8_t *enc_zlib(vclient_t *v, uint8_t *o, int rx, int ry, int rw, int r
     return o;
 }
 
-/* ---- what changed ------------------------------------------------------------------------- */
 typedef struct { uint16_t x, y, w, h; } vrect_t;
 static vrect_t rects[2048];
 
@@ -784,9 +735,6 @@ static inline int tile_owed(vclient_t *v, int tx, int ty) {
     return v->full || (int32_t)(g_tile_gen[ty * scr_tw + tx] - v->gen) > 0;
 }
 
-/* ZRLE: per 64-line band, runs of 16-pixel columns with anything owed, each
- * cut down to the tile rows that have it. Hextile and Raw: runs of tiles,
- * a tile row at a time. */
 static int collect(vclient_t *v) {
     int n = 0, max = (int)(sizeof rects / sizeof rects[0]);
     int band = v->enc == 16 || v->enc == 6 ? 4 : 1;
@@ -817,7 +765,6 @@ static int collect(vclient_t *v) {
     return n;
 }
 
-/* Decide what changed and encode all of it into v->out. */
 static void vc_begin_update(vclient_t *v) {
     int resize = 0;
     if (v->size_sent && (v->size_sent != ((scr_w << 16) | scr_h))) resize = v->desktop_size;
@@ -829,7 +776,6 @@ static void vc_begin_update(vclient_t *v) {
     v->full = 0;
     if (!n && !extra) return;
 
-    /* At worst every pixel raw, plus headers, stored-block framing and the cursor. */
     int need = scr_w * scr_h * 4 + (scr_w * scr_h * 4 / 65535 + 1) * 5 + n * 32 + 8192;
     if (v->out_cap < need) {
         if (v->out) kfree(v->out);
@@ -866,7 +812,6 @@ static void vc_begin_update(vclient_t *v) {
     v->updates++;
 }
 
-/* Stream as much of the current update as the send ring will take. */
 static void vc_pump(vclient_t *v) {
     while (v->out_pos < v->out_len) {
         int room = tcp_space(v->c);
@@ -904,7 +849,7 @@ void vnc_poll(void) {
         if (!tcp_open(v->c) || tcp_peer_closed(v->c)) { vc_drop(v, "closed"); continue; }
         int n = tcp_read(v->c, v->in + v->inlen, (int)sizeof v->in - v->inlen);
         if (n > 0) v->inlen += n;
-        if (v->cut_left && v->inlen) {                    /* the rest of a long clipboard */
+        if (v->cut_left && v->inlen) {
             uint32_t k = v->cut_left < (uint32_t)v->inlen ? v->cut_left : (uint32_t)v->inlen;
             memcpy(v->cut + v->cut_len, v->in, k);
             v->cut_len += k; v->cut_left -= k;
@@ -924,7 +869,6 @@ void vnc_poll(void) {
             if (now_ms() - v->t_conn > 60000) vc_drop(v, "never logged in");
             continue;
         }
-        /* something copied on the Pi: to the viewer, between updates */
         uint32_t cg = clip_gen();
         int cn; const char *ct = clip_get(&cn);
         if (cn > 60000) cn = 60000;

@@ -1,5 +1,3 @@
-/* Runs a Linux program on a spare core: memory, loading, EL0, traps, and the mailbox
- * back to the boot core. */
 #include <stdint.h>
 #include <stdarg.h>
 #include "mini.h"
@@ -16,34 +14,30 @@
 
 uint64_t mmu_user_table(const uint64_t *base, const uint64_t *size, int n);
 void     mmu_use(uint64_t ttbr0);
-int      lxfs_store_read(int pack, uint64_t off, void *buf, uint32_t len);   /* lx_fs.c, boot core */
+int      lxfs_store_read(int pack, uint64_t off, void *buf, uint32_t len);
 
 #define OUTCAP  (64 * 1024)
 #define CONCAP  (16 * 1024)
 #define KARENA  (2u << 20)
 #define LX_FAT_RESERVE (24ull << 20)
 
-/* ---- the shared state ------------------------------------------------------------------- */
 static struct {
-    /* written by the boot core */
     volatile int      stop __attribute__((aligned(64)));
     volatile uint32_t out_tail;
     volatile uint32_t rq_served;
-    /* written by the program's core */
     volatile uint32_t out_head __attribute__((aligned(64)));
     volatile int      state;
     volatile uint32_t rq_seq;
     lx_rq_t          *rq;
     int               exit_code, crashed;
     char              msg[200];
-    /* set up before the start */
     int               cpu, active;
     lx_config_t       cfg;
-    char              strs[4096];              /* argv, envp, paths: copies    */
-    char             *out;                     /* [OUTCAP]                     */
-    char              con[CONCAP];             /* the console's tail, boot core */
+    char              strs[4096];
+    char             *out;
+    char              con[CONCAP];
     int               con_n;
-    char              line[512];               /* a line being put together     */
+    char              line[512];
     int               line_n;
     uint64_t          t0, t1;
     rt_jmp_t          top;
@@ -63,7 +57,6 @@ uint64_t lx_elapsed_ms(void) { return L.t0 ? (L.t1 ? L.t1 : now_ms()) - L.t0 : 0
 
 static int this_cpu(void) { uint64_t m; __asm__ volatile("mrs %0, mpidr_el1" : "=r"(m)); return (int)(m & 0xFF); }
 
-/* ---- time on the program's core ----------------------------------------------------------- */
 static uint64_t cntfrq(void) { uint64_t f; __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f)); return f ? f : 24000000; }
 uint64_t lx_now_ns(void) {
     uint64_t c, f = cntfrq();
@@ -71,20 +64,17 @@ uint64_t lx_now_ns(void) {
     return c / f * 1000000000ull + c % f * 1000000000ull / f;
 }
 uint64_t lx_real_ns(void) {
-    static uint64_t base_unix, base_ns;           /* the clock's second, pinned to a monotonic ns */
+    static uint64_t base_unix, base_ns;
     uint64_t u = clock_unix(), n = lx_now_ns();
     if (u != base_unix) { base_unix = u; base_ns = n; }
     uint64_t sub = n - base_ns;
     if (sub > 999999999ull) sub = 999999999ull;
     return u * 1000000000ull + sub;
 }
-/* Waiting: WFE, which the counter's event stream (set up on this core in
- * job()) wakes every ~85 us, and the boot core's SEV sooner. */
 void lx_wait_until(uint64_t ns) {
     while (lx_now_ns() < ns && !lx_stopping()) __asm__ volatile("wfe");
 }
 
-/* ---- output: a ring the boot core drains ---------------------------------------------------- */
 void lx_out(const char *s, uint64_t n) {
     while (n) {
         uint32_t h = L.out_head, t = acq(&L.out_tail);
@@ -99,7 +89,7 @@ void lx_out(const char *s, uint64_t n) {
 
 void lx_log(const char *fmt, ...) {
     char b[400];
-    int n = snprintf(b, sizeof b, "\x01");          /* marks Mini's own line ([lx] in the log) */
+    int n = snprintf(b, sizeof b, "\x01");
     va_list ap; va_start(ap, fmt);
     n += vsnprintf(b + n, sizeof b - (size_t)n - 1, fmt, ap);
     va_end(ap);
@@ -108,7 +98,6 @@ void lx_log(const char *fmt, ...) {
     lx_out(b, (uint64_t)n);
 }
 
-/* ---- the mailbox ------------------------------------------------------------------------------- */
 int lx_request(lx_rq_t *rq) {
     L.rq = rq;
     uint32_t seq = L.rq_seq + 1;
@@ -134,8 +123,6 @@ static void serve(lx_rq_t *q) {
         break;
     }
     case RQ_FSWRITE: {
-        /* The FAT partition is Mini's too (settings, the next kernel): a
-         * program's files never take the last LX_FAT_RESERVE of it. */
         uint64_t fr, tot;
         fs_ent_t old;
         uint64_t had = fs_stat(q->path, &old) ? 0 : old.size;
@@ -170,13 +157,12 @@ static void serve(lx_rq_t *q) {
     }
 }
 
-/* ---- the program's memory: pages of both windows ------------------------------------------------ */
 #define NWIN 2
 static const uint64_t win_base[NWIN] = { MINI_LOW_BASE, MINI_HIGH_BASE };
 static const uint64_t win_size[NWIN] = { MINI_LOW_SIZE, MINI_HIGH_SIZE };
 #define NPAGES ((MINI_LOW_SIZE + MINI_HIGH_SIZE) / 4096)
-static uint64_t *bm;                          /* NPAGES bits, kmalloc'd: 1 = in use */
-static uint64_t *bmk;                         /* and of those, Mini's own (lx_kpages) */
+static uint64_t *bm;
+static uint64_t *bmk;
 static uint64_t pages_used, hint;
 static uint8_t *karena; static uint64_t karena_used;
 
@@ -197,7 +183,6 @@ static void mark(uint64_t p, uint64_t n, int on) {
     if (on) pages_used += n; else pages_used -= n;
 }
 
-/* k free pages in a row inside one window, from page `from` on. */
 static int64_t find_run(uint64_t lo, uint64_t hi, uint64_t from, uint64_t k) {
     uint64_t run = 0, start = from;
     for (uint64_t p = from; p < hi; ) {
@@ -215,7 +200,6 @@ void *lx_pages(uint64_t bytes) {
     if (!k) k = 1;
     uint64_t n0 = MINI_LOW_SIZE >> 12, ranges[2][2] = { { 0, n0 }, { n0, NPAGES } };
     int64_t at = -1;
-    /* From the last place a run was found, then from each window's start. */
     for (int w = 0; w < 2 && at < 0; w++)
         if (hint >= ranges[w][0] && hint < ranges[w][1]) at = find_run(ranges[w][0], ranges[w][1], hint, k);
     for (int w = 0; w < 2 && at < 0; w++) at = find_run(ranges[w][0], ranges[w][1], ranges[w][0], k);
@@ -319,7 +303,6 @@ void lx_sync_code(uint64_t addr, uint64_t len) {
     __asm__ volatile("dsb ish\nic iallu\ndsb ish\nisb" ::: "memory");
 }
 
-/* ---- ELF ----------------------------------------------------------------------------------------- */
 typedef struct {
     uint8_t  ident[16];
     uint16_t type, machine;
@@ -389,9 +372,8 @@ static int load_elf(const char *path, image_t *im, char *why, int cap) {
     return 0;
 }
 
-/* The hardware's features, as Linux tells a program in AT_HWCAP. */
 static uint64_t hwcap(void) {
-    uint64_t isar0, pfr0, cap = 1 | 2;                       /* FP, ASIMD */
+    uint64_t isar0, pfr0, cap = 1 | 2;
     __asm__ volatile("mrs %0, id_aa64isar0_el1" : "=r"(isar0));
     __asm__ volatile("mrs %0, id_aa64pfr0_el1" : "=r"(pfr0));
     uint64_t aes = isar0 >> 4 & 15, sha1 = isar0 >> 8 & 15, sha2 = isar0 >> 12 & 15, crc = isar0 >> 16 & 15,
@@ -402,12 +384,11 @@ static uint64_t hwcap(void) {
     if (sha2) cap |= 1 << 6;
     if (crc) cap |= 1 << 7;
     if (atom >= 2) cap |= 1 << 8;
-    if ((pfr0 >> 16 & 15) == 1) cap |= 1 << 9;               /* FPHP */
-    if ((pfr0 >> 20 & 15) == 1) cap |= 1 << 10;              /* ASIMDHP */
+    if ((pfr0 >> 16 & 15) == 1) cap |= 1 << 9;
+    if ((pfr0 >> 20 & 15) == 1) cap |= 1 << 10;
     return cap;
 }
 
-/* The stack Linux gives a new program: argc, argv, envp, auxv, the strings. */
 static uint64_t build_stack(uint64_t top, const image_t *app, const image_t *ld, uint64_t *sp_out) {
     uint64_t p = top;
     const char *const *argv = L.cfg.argv, *const *envp = L.cfg.envp;
@@ -444,7 +425,6 @@ static uint64_t build_stack(uint64_t top, const image_t *app, const image_t *ld,
     return 0;
 }
 
-/* ---- running it ------------------------------------------------------------------------------------ */
 __asm__(
     ".text\n.global lx_enter_el0\n.type lx_enter_el0,%function\nlx_enter_el0:\n"
     "  msr sp_el0, x1\n  msr elr_el1, x0\n  mov x2, #0x3c0\n  msr spsr_el1, x2\n"
@@ -489,13 +469,10 @@ static void job(void *arg) {
     __asm__ volatile("mrs %0, cntkctl_el1" : "=r"(cntk_old));
     L.active = 1;
     mmu_use(L.ttbr_user);
-    /* EL0 may read the cache type and the counter, zero with DC ZVA, clean
-     * caches for code it writes, wait with WFE/WFI. SPAN: no PAN on entry. */
     uint64_t sctlr = sctlr_old | (1ull << 26) | (1ull << 23) | (1ull << 18) | (1ull << 16) | (1ull << 15) | (1ull << 14);
     __asm__ volatile("msr sctlr_el1, %0\nisb" :: "r"(sctlr) : "memory");
     uint64_t mmfr1; __asm__ volatile("mrs %0, id_aa64mmfr1_el1" : "=r"(mmfr1));
-    if (mmfr1 >> 20 & 15) __asm__ volatile(".inst 0xd500409f" ::: "memory");      /* msr pan, #0 */
-    /* EL0 reads both counters; the event stream every 2^10 ticks wakes WFE. */
+    if (mmfr1 >> 20 & 15) __asm__ volatile(".inst 0xd500409f" ::: "memory");
     __asm__ volatile("msr cntkctl_el1, %0\nisb" :: "r"((uint64_t)(3 | 4 | (9 << 4))));
     set_state(LX_RUNNING);
     uint64_t entry = 0, sp = 0;
@@ -505,7 +482,6 @@ static void job(void *arg) {
         L.exit_code = 127;
         L.crashed = 1;
     }
-    /* Here after exit, a crash, Stop or a failed start: what it wrote goes to the card. */
     __asm__ volatile("msr daifset, #0xf" ::: "memory");
     int n = lxfs_flush_all();
     if (n) lx_log("saved %d file%s to the card", n, n == 1 ? "" : "s");
@@ -523,8 +499,7 @@ void lx_exit(int code) {
     rt_longjmp(&L.top, 1);
 }
 
-/* ---- traps from the program's core ------------------------------------------------------------- */
-static volatile int trace_left;                 /* /lx?trace=N: log the next N syscalls */
+static volatile int trace_left;
 typedef struct { uint64_t x[31]; uint64_t elr, spsr, fpsr, fpcr, pad; } lx_frame_t;
 
 static const char *ec_text(uint32_t ec) {
@@ -542,7 +517,6 @@ static const char *ec_text(uint32_t ec) {
     }
 }
 
-/* EL0 reading an ID register (MRS) traps; Linux answers with the value. */
 static int emulate_mrs(lx_frame_t *f) {
     if (!lx_uok(f->elr, 4)) return 0;
     uint32_t in = *(const uint32_t *)(uintptr_t)f->elr;
@@ -602,7 +576,7 @@ int lx_trap(void *frame, uint64_t kind) {
         if (lx_stopping()) { snprintf(L.msg, sizeof L.msg, "Stopped"); lx_exit(130); }
         uint64_t a0 = f->x[0];
         f->x[0] = (uint64_t)lx_syscall(f->x[8], f->x[0], f->x[1], f->x[2], f->x[3], f->x[4], f->x[5]);
-        if (trace_left && f->x[8] != 101 && f->x[8] != 115 && f->x[8] != 113) {     /* not the clock */
+        if (trace_left && f->x[8] != 101 && f->x[8] != 115 && f->x[8] != 113) {
             trace_left--;
             char s[48] = "";
             if (lx_uok(f->x[1], 1) && (f->x[8] == 56 || f->x[8] == 79 || f->x[8] == 48 || f->x[8] == 78 || f->x[8] == 35 || f->x[8] == 34))
@@ -616,7 +590,6 @@ int lx_trap(void *frame, uint64_t kind) {
     return 1;
 }
 
-/* ---- the boot core's side ------------------------------------------------------------------------ */
 static void give_back(void) {
     lxfs_free();
     if (bigmem_owner(0) && !strcmp(bigmem_owner(0), "Linux program")) bigmem_free(0);
@@ -637,7 +610,6 @@ static void drain(void) {
         if (c != '\n' && L.line_n < (int)sizeof L.line - 1) { L.line[L.line_n++] = c; continue; }
         if (c != '\n') continue;
         L.line[L.line_n] = 0;
-        /* ANSI colour codes out: the log and the app's console are plain text. */
         char clean[512]; int k = 0, mine = L.line[0] == 1;
         for (int i = mine; L.line[i] && k < (int)sizeof clean - 1; i++) {
             if (L.line[i] == 0x1b && L.line[i + 1] == '[') { i += 2; while (L.line[i] && !((L.line[i] >= 'A' && L.line[i] <= 'Z') || (L.line[i] >= 'a' && L.line[i] <= 'z'))) i++; continue; }
@@ -680,7 +652,6 @@ void lx_stop(void) {
     __asm__ volatile("dsb ish\nsev" ::: "memory");
 }
 
-/* Something else needs the windows (a video): the program ends first. */
 static void release_cb(void) {
     snprintf(L.msg, sizeof L.msg, "Stopped: something else needed its memory");
     lx_stop();
@@ -718,7 +689,6 @@ int lx_start(const lx_config_t *c) {
     if (st == LX_STARTING || st == LX_RUNNING) { snprintf(L.msg, sizeof L.msg, "A Linux program is already running"); return -1; }
     if (st == LX_DONE && !L.cleaned) lx_poll();
     memset(&L, 0, sizeof L);
-    /* Copies of everything it was given. */
     int at = 0;
     for (int i = 0; i < LX_MAXARG - 1 && c->argv[i]; i++) L.cfg.argv[i] = keep(c->argv[i], &at);
     for (int i = 0; i < LX_MAXARG - 1 && c->envp[i]; i++) L.cfg.envp[i] = keep(c->envp[i], &at);
@@ -728,9 +698,6 @@ int lx_start(const lx_config_t *c) {
     L.cfg.fb_w = c->fb_w; L.cfg.fb_h = c->fb_h;
     L.cfg.cache_mb = c->cache_mb ? c->cache_mb : 64;
     if (!L.cfg.argv[0]) { snprintf(L.msg, sizeof L.msg, "No program given"); L.cleaned = 1; return -1; }
-    /* Both windows of RAM: whoever has them is asked to let go first: the
-     * high one first, as Local AI gives both back through it. Whoever says
-     * no (a running machine) keeps them, and the program doesn't start. */
     for (int w = 1; w >= 0; w--) {
         if (bigmem_owner(w) && bigmem_evict(w)) {
             snprintf(L.msg, sizeof L.msg, "%s is using the memory it needs: stop it first", bigmem_owner(w));
@@ -778,7 +745,6 @@ int lx_start(const lx_config_t *c) {
     return -1;
 }
 
-/* ---- for testing from the Mac --------------------------------------------------------------------- */
 int lx_dev(const char *q, char *out, int cap) {
     if (*q == '?') q++;
     if (!strncmp(q, "run=", 4)) {
@@ -791,7 +757,6 @@ int lx_dev(const char *q, char *out, int cap) {
         char *amp = strchr(cmd, '&');
         packs[0] = cwdq[0] = envq[0] = 0;
         long fbw = 640, fbh = 480;
-        /* &packs=a.pak,b.pak  &cwd=/dir  &env=K=V,K=V  &fb=WxH */
         while (amp) {
             *amp = 0;
             char *kv = amp + 1;
@@ -803,7 +768,6 @@ int lx_dev(const char *q, char *out, int cap) {
             else if (!strncmp(kv, "fb=", 3)) { fbw = strtol(kv + 3, 0, 10); const char *x = strchr(kv, 'x'); if (x) fbh = strtol(x + 1, 0, 10); }
             if (amp) *amp = '&';
         }
-        /* argv: "+"-separated, %2F for '/' */
         int argc = 0;
         for (char *p = cmd; *p && argc < LX_MAXARG - 1; ) {
             c.argv[argc++] = p;
@@ -838,7 +802,6 @@ int lx_dev(const char *q, char *out, int cap) {
                 *e = 0; p = e + 1;
             }
         } else {
-            /* every store file ending in .pak */
             store_open(0);
             for (int i = 0; i < STORE_MAX && np < LX_MAXPACK; i++) {
                 const store_entry_t *e = store_at(i);

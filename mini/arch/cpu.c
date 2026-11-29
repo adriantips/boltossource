@@ -1,16 +1,8 @@
-/* AArch64 basics: identity map, exceptions, the GIC and the timer. */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"
 
-/* ---- the identity map ------------------------------------------------------
- *  4 KiB granule, a 32-bit address space (T0SZ = 32), so a walk starts at
- *  level 1 and needs four entries:
- *      0x00000000  1 GiB  Device-nGnRE   every peripheral on both machines
- *      0x40000000  1 GiB  -> level 2     RAM, in 2 MiB blocks
- *  The first 2 MiB of RAM is TF-A's on the Orange Pi and stays unmapped, so
- *  nothing (not even a speculative fetch) touches it.                    */
-#define ATTR_DEV   0                      /* MAIR index                       */
+#define ATTR_DEV   0
 #define ATTR_WB    1
 #define ATTR_NC    2
 #define PTE_BLOCK  1ull
@@ -39,18 +31,17 @@ void mmu_init(void) {
     mmu_enable();
 }
 
-/* The registers half: what every core does with the boot core's tables. */
 void mmu_enable(void) {
 
-    uint64_t mair = (0x04ull << (8 * ATTR_DEV)) |        /* Device-nGnRE     */
-                    (0xFFull << (8 * ATTR_WB))  |        /* Normal WB RWA    */
-                    (0x44ull << (8 * ATTR_NC));          /* Normal NC        */
-    uint64_t tcr  = 32ull                 /* T0SZ: 4 GiB                     */
-                  | (1ull << 8)           /* IRGN0 WBWA                      */
-                  | (1ull << 10)          /* ORGN0 WBWA                      */
-                  | (3ull << 12)          /* SH0 inner                       */
-                  | (0ull << 14)          /* TG0 4K                          */
-                  | (1ull << 23);         /* EPD1: no TTBR1 walks            */
+    uint64_t mair = (0x04ull << (8 * ATTR_DEV)) |
+                    (0xFFull << (8 * ATTR_WB))  |
+                    (0x44ull << (8 * ATTR_NC));
+    uint64_t tcr  = 32ull
+                  | (1ull << 8)
+                  | (1ull << 10)
+                  | (3ull << 12)
+                  | (0ull << 14)
+                  | (1ull << 23);
     __asm__ volatile(
         "msr mair_el1, %0\n"
         "msr tcr_el1, %1\n"
@@ -63,16 +54,11 @@ void mmu_enable(void) {
         :: "r"(mair), "r"(tcr), "r"((uint64_t)(uintptr_t)l1) : "memory");
     uint64_t sctlr;
     __asm__ volatile("mrs %0, sctlr_el1" : "=r"(sctlr));
-    sctlr |= (1ull << 0) | (1ull << 2) | (1ull << 12);   /* M, C, I          */
-    sctlr &= ~((1ull << 1) | (1ull << 19));              /* no A, no WXN     */
+    sctlr |= (1ull << 0) | (1ull << 2) | (1ull << 12);
+    sctlr &= ~((1ull << 1) | (1ull << 19));
     __asm__ volatile("msr sctlr_el1, %0\nisb" :: "r"(sctlr) : "memory");
 }
 
-/* ---- a map for a Linux program (lx.c) ------------------------------------------
- *  The same identity map, with the given windows of RAM (2 MiB aligned) open
- *  to EL0 as well: the core running a Linux program at EL0 uses it, so the
- *  program reaches its own memory and nothing else, not the kernel's heap,
- *  not a device. Memory EL0 may write is never executable at EL1.          */
 static uint64_t l1_user[512] __attribute__((aligned(4096)));
 static uint64_t l2_user[512] __attribute__((aligned(4096)));
 
@@ -82,31 +68,19 @@ uint64_t mmu_user_table(const uint64_t *base, const uint64_t *size, int n) {
     for (int w = 0; w < n; w++)
         for (uint64_t a = base[w]; a < base[w] + size[w]; a += 0x200000ull) {
             uint64_t i = (a - 0x40000000ull) >> 21;
-            if (a >= 0x40000000ull && i > 0 && i < 512 && l2_user[i]) l2_user[i] |= 1ull << 6;   /* AP[1] */
+            if (a >= 0x40000000ull && i > 0 && i < 512 && l2_user[i]) l2_user[i] |= 1ull << 6;
         }
     __asm__ volatile("dsb ish" ::: "memory");
     return (uint64_t)(uintptr_t)l1_user;
 }
 
-/* This core's map (0: everyone's). Only this core's TLB is touched. */
 void mmu_use(uint64_t ttbr0) {
     if (!ttbr0) ttbr0 = (uint64_t)(uintptr_t)l1;
     __asm__ volatile("dsb ish\nmsr ttbr0_el1, %0\nisb\ntlbi vmalle1\ndsb nsh\nic iallu\ndsb nsh\nisb"
                      :: "r"(ttbr0) : "memory");
 }
 
-/* ---- the other cores ------------------------------------------------------------ *
- *  Cores 1-3 start at boot into pool_loop and wait there (WFE) for work.
- *  core_run() hands an idle one a job; cpu_start() waits for the core to
- *  come free first (asking a pool job there to finish): the video decoder
- *  on core 1, which returns when the video closes. Either way the core
- *  waits in the pool again afterwards. No interrupts, no timer of their
- *  own, no shell.
- *
- *  What the boot core writes (the job) and what the worker writes (that it
- *  finished) live on cache lines of their own: a core spinning on a line
- *  the other one keeps writing never gets to finish its own access.        */
-volatile uint32_t mini_heap_lock[16] __attribute__((aligned(64)));   /* word 0; a cache line of its own */
+volatile uint32_t mini_heap_lock[16] __attribute__((aligned(64)));
 extern uint8_t secondary_stacks[];
 uint8_t secondary_stacks[4 * 0x40000] __attribute__((aligned(16)));
 void secondary_start(void);
@@ -115,16 +89,16 @@ int board_cpu_on(int cpu, uint64_t entry, uint64_t ctx);
 typedef struct {
     void (*volatile fn)(void *);
     void *volatile arg;
-    volatile uint32_t seq;                  /* bumped for every job posted          */
-    volatile int wanted;                    /* cpu_start is waiting for the core    */
+    volatile uint32_t seq;
+    volatile int wanted;
 } __attribute__((aligned(64))) post_t;
 typedef struct {
-    volatile uint32_t done;                 /* the seq of the last job finished     */
-    volatile int up;                        /* the core reached pool_loop           */
+    volatile uint32_t done;
+    volatile int up;
 } __attribute__((aligned(64))) ack_t;
 static post_t post[4];
 static ack_t  ack[4];
-static int    pooled[4];                    /* started into the pool, still in it   */
+static int    pooled[4];
 
 void secondary_main(uint64_t cpu) {
     __asm__ volatile("dsb sy\nisb" ::: "memory");
@@ -136,7 +110,7 @@ void secondary_main(uint64_t cpu) {
         uint32_t q;
         while ((q = __atomic_load_n(&post[cpu].seq, __ATOMIC_ACQUIRE)) == seen) __asm__ volatile("wfe");
         seen = q;
-        __asm__ volatile("isb" ::: "memory");             /* the job may be code loaded since (pkg.c) */
+        __asm__ volatile("isb" ::: "memory");
         post[cpu].fn(post[cpu].arg);
         __atomic_store_n(&ack[cpu].done, seen, __ATOMIC_RELEASE);
         __asm__ volatile("dsb ish\nsev" ::: "memory");
@@ -176,17 +150,13 @@ int core_run(int cpu, void (*fn)(void *), void *arg) {
 
 int cpu_start(int cpu, void (*fn)(void *), void *arg) {
     if (!core_pooled(cpu)) return -1;
-    /* A job of the pool's may be running there: ask it to finish (pool users
-     * check core_wanted between steps) and give it a moment. */
     post[cpu].wanted = 1;
     uint64_t end = now_ms() + 3000;
     while (core_busy(cpu) && now_ms() < end) __asm__ volatile("yield");
     post[cpu].wanted = 0;
-    /* The core stays the job's until it returns, then waits in the pool again. */
     return post_job(cpu, fn, arg);
 }
 
-/* ---- the uncached pool ------------------------------------------------------ */
 static uint32_t dma_used;
 void *dma_alloc(uint32_t size, uint32_t align) {
     if (align < 64) align = 64;
@@ -198,7 +168,6 @@ void *dma_alloc(uint32_t size, uint32_t align) {
     return p;
 }
 
-/* ---- exceptions --------------------------------------------------------------- */
 struct frame {
     uint64_t x[31];
     uint64_t elr, spsr, fpsr, fpcr, pad;
@@ -221,8 +190,6 @@ static const char *ec_name(uint32_t ec) {
     }
 }
 
-/* The main loop says it came round (main.c); if it hasn't for six seconds,
- * the timer interrupt says where the CPU is, every six seconds after. */
 volatile uint64_t g_loop_ms;
 
 void trap(struct frame *f, uint64_t kind) {
@@ -237,8 +204,6 @@ void trap(struct frame *f, uint64_t kind) {
         }
         return;
     }
-    /* A Linux program's core (lx.c): its syscalls, and its faults, which end
-     * the program and not the machine. */
     int lx_trap(void *frame, uint64_t kind);
     if (lx_trap(f, kind)) return;
     uint64_t esr, far;
@@ -255,15 +220,6 @@ void trap(struct frame *f, uint64_t kind) {
     panic("unrecoverable exception");
 }
 
-/* ---- the GIC ---------------------------------------------------------------------
- *  The Orange Pi has a GIC-400 (GICv2). QEMU has whichever it is asked for:
- *  v2 under TCG, where it matches the Pi, and v3 under -accel hvf, because
- *  Apple's hypervisor only offers v3. Which one is the device tree's word
- *  (board.c), not a probe: a v3 ID register sits 64 KiB into the
- *  distributor, where a v2 has nothing and the read faults. v3 then uses
- *  its system-register CPU interface and the redistributor QEMU's virt
- *  board puts at 0x080A0000.
- *  Everything is routed to CPU 0, level-triggered, one priority.             */
 static uintptr_t gicd, gicc;
 static int gic3;
 #define GICR_V3  0x080A0000u
@@ -286,22 +242,22 @@ static void gic3_init(void) {
     int lines = ((r32(gicd + GICD_TYPER) & 0x1F) + 1) * 32;
     for (int i = 32; i < lines; i += 32) {
         w32(gicd + GICD_ICENABLER + i / 8, 0xFFFFFFFFu);
-        w32(gicd + 0x080 + i / 8, 0xFFFFFFFFu);                 /* group 1       */
+        w32(gicd + 0x080 + i / 8, 0xFFFFFFFFu);
     }
     for (int i = 32; i < lines; i += 4) w32(gicd + GICD_IPRIORITYR + i, 0xA0A0A0A0u);
     for (int i = 32; i < lines; i++) { w32(gicd + 0x6000 + 8 * (uintptr_t)i, 0); w32(gicd + 0x6004 + 8 * (uintptr_t)i, 0); }
-    w32(gicd + GICD_CTLR, (1u << 4) | (1u << 1) | 1u);           /* ARE, groups on */
+    w32(gicd + GICD_CTLR, (1u << 4) | (1u << 1) | 1u);
     while (r32(gicd + GICD_CTLR) & (1u << 31)) { }
-    w32(GICR_V3 + 0x14, r32(GICR_V3 + 0x14) & ~(1u << 1));        /* wake up       */
+    w32(GICR_V3 + 0x14, r32(GICR_V3 + 0x14) & ~(1u << 1));
     while (r32(GICR_V3 + 0x14) & (1u << 2)) { }
-    w32(GICR_SGI + 0x080, 0xFFFFFFFFu);                           /* SGI/PPI group 1 */
+    w32(GICR_SGI + 0x080, 0xFFFFFFFFu);
     for (int i = 0; i < 32; i += 4) w32(GICR_SGI + 0x400 + (uintptr_t)i, 0xA0A0A0A0u);
     uint64_t sre;
-    __asm__ volatile("mrs %0, S3_0_C12_C12_5" : "=r"(sre));      /* ICC_SRE_EL1   */
+    __asm__ volatile("mrs %0, S3_0_C12_C12_5" : "=r"(sre));
     __asm__ volatile("msr S3_0_C12_C12_5, %0\nisb" :: "r"(sre | 1));
-    __asm__ volatile("msr S3_0_C4_C6_0, %0" :: "r"(0xF0ull));     /* ICC_PMR_EL1   */
-    __asm__ volatile("msr S3_0_C12_C12_3, %0" :: "r"(0ull));      /* ICC_BPR1_EL1  */
-    __asm__ volatile("msr S3_0_C12_C12_7, %0\nisb" :: "r"(1ull)); /* ICC_IGRPEN1_EL1 */
+    __asm__ volatile("msr S3_0_C4_C6_0, %0" :: "r"(0xF0ull));
+    __asm__ volatile("msr S3_0_C12_C12_3, %0" :: "r"(0ull));
+    __asm__ volatile("msr S3_0_C12_C12_7, %0\nisb" :: "r"(1ull));
 }
 
 void gic_init(uintptr_t dist, uintptr_t cpu, int v3) {
@@ -324,9 +280,6 @@ void gic_enable(int irq) {
     else w32(gicd + GICD_ISENABLER + (irq / 32) * 4, 1u << (irq % 32));
 }
 
-/* ---- the timer -----------------------------------------------------------------
- *  The virtual timer, PPI 27: the one an EL1 guest owns under every
- *  hypervisor, including the Mac's when QEMU runs with -accel hvf. 1 kHz.   */
 #define TIMER_PPI 27
 volatile uint64_t g_ticks;
 static uint64_t cnt_freq, cnt_per_tick;
@@ -348,8 +301,6 @@ void timer_init(void) {
     timer_arm();
 }
 
-/* Read the frequency on first use, not in timer_init: kmain asks the time
- * before the timer is set up, and an AArch64 divide by zero quietly gives 0. */
 static uint64_t freq(void) {
     if (!cnt_freq) __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(cnt_freq));
     return cnt_freq ? cnt_freq : 24000000;
@@ -366,7 +317,7 @@ void irq_register(int irq, irq_fn fn) { if (irq >= 0 && irq < 256) { handlers[ir
 void irq_dispatch(void) {
     for (;;) {
         uint64_t iar64 = 0;
-        if (gic3) __asm__ volatile("mrs %0, S3_0_C12_C12_0" : "=r"(iar64));   /* ICC_IAR1_EL1 */
+        if (gic3) __asm__ volatile("mrs %0, S3_0_C12_C12_0" : "=r"(iar64));
         uint32_t iar = gic3 ? (uint32_t)iar64 : r32(gicc + GICC_IAR);
         uint32_t id = iar & 0x3FF;
         if (id >= 1020) return;
@@ -376,12 +327,11 @@ void irq_dispatch(void) {
         } else if (id < 256 && handlers[id]) {
             handlers[id]();
         }
-        if (gic3) __asm__ volatile("msr S3_0_C12_C12_1, %0" :: "r"((uint64_t)iar));  /* ICC_EOIR1_EL1 */
+        if (gic3) __asm__ volatile("msr S3_0_C12_C12_1, %0" :: "r"((uint64_t)iar));
         else w32(gicc + GICC_EOIR, iar);
     }
 }
 
-/* ---- the wall clock ------------------------------------------------------------- */
 static uint64_t wall_base_secs, wall_base_ms;
 static int wall_known, tz_min;
 
@@ -398,8 +348,7 @@ void clock_local(int *y, int *mo, int *d, int *h, int *mi, int *s, int *wday) {
     if (h) *h = (int)(rem / 3600);
     if (mi) *mi = (int)(rem / 60 % 60);
     if (s) *s = (int)(rem % 60);
-    if (wday) *wday = (int)((days + 4) % 7 + 7) % 7;        /* 1970-01-01: Thursday */
-    /* days -> civil date (Howard Hinnant's algorithm) */
+    if (wday) *wday = (int)((days + 4) % 7 + 7) % 7;
     int64_t z = days + 719468;
     int64_t era = (z >= 0 ? z : z - 146096) / 146097;
     int64_t doe = z - era * 146097;

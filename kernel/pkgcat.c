@@ -1,10 +1,6 @@
 #include <stdint.h>
 #include "pkg.h"
 
-/* The built-in package catalogue. Small on purpose, and written out as a real repository
- * the first time it's needed so it goes through the same code as everything else. */
-
-/* --------------------------------------------------------------- scripts -- */
 static const pkgfile_t F_HELLO[] = {
     { "/apps/hello.py", "print('Hello from a BoltOS package!')\n" },
 };
@@ -20,10 +16,6 @@ static const pkgfile_t F_PRIMES[] = {
       "    if p == 1:\n        print(n)\n    n = n + 1\n" },
 };
 
-/* ------------------------------------------------------- headers for `cc` -- */
-/* Both of these are written to be compiled by BoltCC, which has no pointers and
- * no structs: integers, strings and functions. Defining the functions in the
- * header is right for a compiler whose only build model is a unity build. */
 static const pkgfile_t F_BOLTLIB[] = {
     { "/usr/include/bolt.h",
       "#ifndef BOLT_H\n"
@@ -66,10 +58,6 @@ static const pkgfile_t F_MATHX[] = {
       "#endif\n" },
 };
 
-/* ------------------------------------------------------- a whole project --- */
-/* Installing this leaves a project on disk that `build` compiles and runs
- * without another thing being typed, which is the point of a package manager
- * on a machine you develop on. */
 static const pkgfile_t F_CPROJECT[] = {
     { "/home/Documents/newproj/build.txt",
       "# What `build` compiles here. See: help build\n"

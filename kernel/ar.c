@@ -4,10 +4,6 @@
 #include "kheap.h"
 #include "string.h"
 
-/* BoltAR. The format is described in include/ar.h; this is the reader and the
- * writer, together, because they are the only two things that have to agree
- * about it and keeping them apart is how a format drifts. */
-
 int ar_is_archive(const uint8_t *d, uint32_t len) {
     return d && len >= 8 && memcmp(d, "!<arch>\n", 8) == 0;
 }
@@ -63,18 +59,10 @@ int ar_next(const uint8_t *ar, uint32_t arlen, uint32_t *pos,
         m->name[n] = 0;
     }
 
-    /* A member with an odd length is followed by one padding byte, which is
-     * not part of it and is not counted in the size. Forgetting that shifts
-     * every later header by one and the archive reads as garbage from there
-     * down: a fun half hour. */
     *pos = body + size + (size & 1);
     return 1;
 }
 
-/* ---- writing ------------------------------------------------------------- */
-
-/* The name as it goes in the header. Anything over 15 characters, or with a
- * slash in it, has to live in the "//" table instead. */
 static const char *base_name(const char *p) {
     const char *s = strrchr(p, '/');
     return s ? s + 1 : p;
@@ -107,7 +95,7 @@ uint8_t *ar_create(const ar_input_t *in, int n, uint32_t *len,
         const char *b = base_name(in[i].name);
         uint32_t bl = (uint32_t)strlen(b);
         if (bl >= AR_NAME_MAX) { strlcpy(err, "a member name is too long", errcap); return 0; }
-        if (bl > 15) longsz += bl + 2;              /* name, '/', '\n' */
+        if (bl > 15) longsz += bl + 2;
     }
     uint32_t longpad = longsz & 1;
 
@@ -163,7 +151,7 @@ uint8_t *ar_create(const ar_input_t *in, int n, uint32_t *len,
             strlcat(nm, "/", sizeof nm);
             field(h + 0, 16, nm);
         }
-        field(h + 16, 12, "0");               /* mtime: nothing reads it here */
+        field(h + 16, 12, "0");
         field(h + 28, 6, "0");
         field(h + 34, 6, "0");
         field(h + 40, 8, "100644");

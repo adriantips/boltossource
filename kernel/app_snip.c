@@ -1,4 +1,3 @@
-/* Snipping Tool: grab the screen, crop it, copy or save it. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"
@@ -18,18 +17,11 @@
 #define FOOT_H   34
 
 static struct {
-    uint32_t *shot;              /* the captured panel, pw*ph ARGB */
+    uint32_t *shot;
     int       pw, ph;
-    int       delay;             /* seconds before the shutter: 0, 3 or 10 */
-    /* selection, in captured-image pixels; w/h of 0 means "the whole thing" */
+    int       delay;
     int       sx, sy, sw, sh;
     int       dragging, dx0, dy0;
-    /* The preview rectangle from the last draw. CLIENT-LOCAL, which is the
-     * whole point of this comment: the draw works in absolute coordinates and
-     * the click and drag callbacks are handed client-local ones, and the first
-     * version stored the absolute rect and compared clicks against it. Every
-     * click then landed "outside the picture" and the crop could not be
-     * started at all: on a window at x=250, by exactly 250 pixels. */
     int       vx, vy, vw, vh;
     int       cw, ch;
     char      status[72];
@@ -39,8 +31,6 @@ static window_t *win;
 
 static void set_status(const char *s) { strlcpy(S.status, s, sizeof S.status); }
 
-/* image pixel <-> preview pixel. The preview is a uniform scale-to-fit, so one
- * ratio does both axes and a selection cannot come out stretched. */
 static int img_x(int view_x) { return S.vw ? (view_x - S.vx) * S.pw / S.vw : 0; }
 static int img_y(int view_y) { return S.vh ? (view_y - S.vy) * S.ph / S.vh : 0; }
 
@@ -55,27 +45,19 @@ static void clamp_sel(void) {
     if (S.sh < 0) S.sh = 0;
 }
 
-/* The rectangle a Copy or Save would act on: the drawn selection, or the whole
- * capture when there is not one. Below a few pixels a "selection" is a stray
- * click, and treating it as one loses the picture. */
 static void active_rect(int *x, int *y, int *w, int *h) {
     if (S.sw >= 4 && S.sh >= 4) { *x = S.sx; *y = S.sy; *w = S.sw; *h = S.sh; }
     else                        { *x = 0; *y = 0; *w = S.pw; *h = S.ph; }
 }
 
-/* ------------------------------------------------------------- capture ---- */
 static void capture(void) {
     if (!fb_present()) { set_status("No panel to capture."); return; }
 
     int was_min = win->minimized;
     win->minimized = 1;
     gui_request_redraw();
-    gui_pump();                              /* repaint the desktop without us */
+    gui_pump();
 
-    /* Ten seconds of gui_pump() as fast as it will go is ten seconds of
-     * blitting 786k pixels over and over for a screen that is not changing.
-     * Ten frames a second is plenty to keep the clock accurate, and the hlt
-     * hands the machine back to everything else in between. */
     if (S.delay) {
         uint64_t until = pit_ticks() + (uint64_t)S.delay * 1000, next = 0;
         while (pit_ticks() < until) {
@@ -106,8 +88,6 @@ static void capture(void) {
     gui_request_redraw();
 }
 
-/* Pack the selected rectangle into a fresh tight buffer. Both Copy and Save
- * need one and neither should be the one that owns it. */
 static uint32_t *crop(int *ow, int *oh) {
     int x, y, w, h;
     active_rect(&x, &y, &w, &h);
@@ -132,9 +112,6 @@ static void do_copy(void) {
     else set_status("The clipboard refused it.");
 }
 
-/* ~/Pictures/snip-N.png for the lowest free N. Same reasoning as the
- * screenshot path next door: the clock may not have been set yet, so a
- * timestamp is not a unique name. */
 static void next_path(char *out, uint32_t cap) {
     char dir[FS_PATH_MAX];
     shot_dir(dir, sizeof dir);
@@ -177,14 +154,11 @@ static void do_save(void) {
     gui_notify(NOTE_SUCCESS, "Snipping Tool", S.status);
 }
 
-/* ------------------------------------------------------------- drawing ---- */
 static void btn(int x, int y, int w, int h, const char *label, uint32_t bg, uint32_t fg) {
     g_round(x, y, w, h, 7, bg, 255);
-    /* centred on the caps, not on an 8 px glyph box this was written for */
     text_c(x + w / 2, y + h / 2, label, FONT_MEDIUM, 12, fg);
 }
 
-/* toolbar geometry, shared by the draw and the hit test so they cannot drift */
 enum { BTN_NEW = 0, BTN_DELAY, BTN_COPY, BTN_SAVE, BTN_CLEAR, NBTN };
 static const int BTN_W[NBTN] = { 56, 70, 52, 52, 60 };
 static const char *BTN_LABEL[NBTN] = { "New", "", "Copy", "Save", "Reset" };
@@ -200,7 +174,6 @@ static void snip_draw(window_t *w, int cx, int cy, int cw, int ch) {
     S.cw = cw; S.ch = ch;
     g_fill(cx, cy, cw, ch, COL_PANEL);
 
-    /* toolbar */
     for (int i = 0; i < NBTN; i++) {
         char lab[16];
         if (i == BTN_DELAY) snprintf(lab, sizeof lab, S.delay ? "Delay %ds" : "No delay", S.delay);
@@ -212,7 +185,6 @@ static void snip_draw(window_t *w, int cx, int cy, int cw, int ch) {
     }
     g_hline(cx + 10, cy + HEAD_H - 6, cw - 20, COL_PANEL_3);
 
-    /* preview area */
     int ax = cx + 10, ay = cy + HEAD_H, aw = cw - 20, ah = ch - HEAD_H - FOOT_H;
     if (aw < 20 || ah < 20) return;
     g_round(ax, ay, aw, ah, 6, COL_PANEL_2, 255);
@@ -223,13 +195,10 @@ static void snip_draw(window_t *w, int cx, int cy, int cw, int ch) {
         text_c(ax + aw / 2, ay + ah / 2 - 9, l1, FONT_MEDIUM, 13, COL_TEXT_DIM);
         text_c(ax + aw / 2, ay + ah / 2 + 11, l2, FONT_REGULAR, 13, COL_TEXT_MUTE);
         S.vw = S.vh = 0;
-        /* Not a return: the footer carries the status line, and "no panel to
-         * capture" is exactly the message you need when there is no picture. */
         text_l(cx + 12, cy + ch - FOOT_H / 2, S.status, FONT_REGULAR, 12, COL_TEXT_DIM);
         return;
     }
 
-    /* scale to fit, integer ratio both axes so nothing is stretched */
     int vw = aw - 8, vh = ah - 8;
     if (S.pw * vh > S.ph * vw) vh = vw * S.ph / S.pw;
     else                       vw = vh * S.pw / S.ph;
@@ -237,7 +206,7 @@ static void snip_draw(window_t *w, int cx, int cy, int cw, int ch) {
     if (vh < 1) vh = 1;
     S.vx = (ax - cx) + (aw - vw) / 2; S.vy = (ay - cy) + (ah - vh) / 2;
     S.vw = vw; S.vh = vh;
-    int vx = cx + S.vx, vy = cy + S.vy;          /* where it actually goes */
+    int vx = cx + S.vx, vy = cy + S.vy;
 
     g_set_clip(ax, ay, aw, ah);
     g_blit(vx, vy, vw, vh, S.shot, S.pw, S.ph);
@@ -245,14 +214,11 @@ static void snip_draw(window_t *w, int cx, int cy, int cw, int ch) {
     if (S.sw >= 4 && S.sh >= 4) {
         int rx = vx + S.sx * vw / S.pw, ry = vy + S.sy * vh / S.ph;
         int rw = S.sw * vw / S.pw,      rh = S.sh * vh / S.ph;
-        /* dim what is being thrown away, so the crop reads at a glance */
         g_blend(vx, vy, vw, ry - vy, 0x000000, 150);
         g_blend(vx, ry + rh, vw, vy + vh - ry - rh, 0x000000, 150);
         g_blend(vx, ry, rx - vx, rh, 0x000000, 150);
         g_blend(rx + rw, ry, vx + vw - rx - rw, rh, 0x000000, 150);
         g_rect(rx, ry, rw, rh, COL_ACCENT);
-        /* corner pips, because a 1px outline over a screenshot of a desktop
-         * disappears into whatever is underneath it */
         g_fill(rx - 1, ry - 1, 6, 2, 0xFFFFFF); g_fill(rx - 1, ry - 1, 2, 6, 0xFFFFFF);
         g_fill(rx + rw - 5, ry - 1, 6, 2, 0xFFFFFF); g_fill(rx + rw - 1, ry - 1, 2, 6, 0xFFFFFF);
         g_fill(rx - 1, ry + rh - 1, 6, 2, 0xFFFFFF); g_fill(rx - 1, ry + rh - 5, 2, 6, 0xFFFFFF);
@@ -260,7 +226,6 @@ static void snip_draw(window_t *w, int cx, int cy, int cw, int ch) {
     }
     g_clear_clip();
 
-    /* footer: what will be copied or saved */
     int x, y, sw, sh;
     active_rect(&x, &y, &sw, &sh);
     char dim[48];
@@ -270,7 +235,6 @@ static void snip_draw(window_t *w, int cx, int cy, int cw, int ch) {
     text_r(cx + cw - 12, cy + ch - FOOT_H / 2, dim, FONT_MEDIUM, 12, COL_TEXT);
 }
 
-/* --------------------------------------------------------------- input ---- */
 static void snip_click(window_t *w, int lx, int ly) {
     (void)w;
     if (ly >= 8 && ly < 32) {
@@ -289,9 +253,6 @@ static void snip_click(window_t *w, int lx, int ly) {
         }
         return;
     }
-    /* A click on the picture starts a fresh selection; the drag handler
-     * finishes it. A click with no drag clears it, which is how you get the
-     * whole screen back. */
     if (!S.shot || !S.vw) return;
     if (lx < S.vx || lx >= S.vx + S.vw || ly < S.vy || ly >= S.vy + S.vh) return;
     S.dx0 = img_x(lx); S.dy0 = img_y(ly);
@@ -325,9 +286,6 @@ static void snip_key(window_t *w, char c) {
     gui_request_redraw();
 }
 
-/* The compositor gives no button-up event, so a drag ends when the next click
- * starts. This just stops a stale drag from following the cursor around after
- * the window loses focus. */
 static void snip_tick(window_t *w) {
     if (S.dragging && !gui_window_focused(w)) S.dragging = 0;
 }

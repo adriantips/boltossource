@@ -6,10 +6,7 @@
 #include "kheap.h"
 #include "string.h"
 
-/* WAV decoder and resampler (see wav.h): linear interpolation on a 16.16 cursor.
- * Great at upsampling; downsampling has no low-pass, so expect a little aliasing. */
-
-#define MAX_FILE  (64u * 1024 * 1024)   /* refuse to swallow the whole heap */
+#define MAX_FILE  (64u * 1024 * 1024)
 
 static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 static uint32_t le32(const uint8_t *p) {
@@ -17,18 +14,11 @@ static uint32_t le32(const uint8_t *p) {
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-/* One source sample, sign- and width-normalised to signed 16-bit. */
 static int32_t sample(const wav_t *w, uint32_t frame, int ch) {
     uint32_t bps = (uint32_t)w->bits / 8;
     uint64_t off = (uint64_t)frame * w->channels * bps + (uint64_t)ch * bps;
     if (off + bps > w->bytes) return 0;
     const uint8_t *p = w->data + off;
-    /* 8-bit WAV samples are *unsigned*, centred on 128: read one as signed
-     * and quiet passages come out as full-scale noise. Multiply rather than
-     * shift: everything below the centre is negative here, and shifting a
-     * negative left is undefined. It does what you want on every compiler
-     * anyone has ever pointed at this, right up until one of them decides the
-     * value cannot have been negative and deletes the branch that proves it. */
     if (w->bits == 8) return ((int32_t)p[0] - 128) * 256;
     return (int16_t)le16(p);
 }
@@ -47,8 +37,6 @@ int wav_open(const void *file, uint32_t len, wav_t *w, const char **err) {
         const uint8_t *id = f + off;
         uint32_t sz = le32(f + off + 4);
         uint32_t body = off + 8;
-        /* A file truncated mid-chunk still plays what it has, which is what a
-         * player should do with a partial download rather than refusing it. */
         if (sz > len - body) sz = len - body;
 
         if (memcmp(id, "fmt ", 4) == 0 && sz >= 16) {
@@ -56,15 +44,13 @@ int wav_open(const void *file, uint32_t len, wav_t *w, const char **err) {
             w->channels  = le16(f + body + 2);
             w->rate      = le32(f + body + 4);
             w->bits      = le16(f + body + 14);
-            /* WAVE_FORMAT_EXTENSIBLE is how Windows writes anything above two
-             * channels; the real format sits in the sub-format GUID. */
             if (format == 0xFFFE && sz >= 40) format = le16(f + body + 24);
             have_fmt = 1;
         } else if (memcmp(id, "data", 4) == 0) {
             w->data  = f + body;
             w->bytes = sz;
         }
-        off = body + sz + (sz & 1);          /* chunks are word-aligned */
+        off = body + sz + (sz & 1);
     }
 
     if (!have_fmt)                    { why = "no fmt chunk"; goto fail; }
@@ -94,9 +80,6 @@ uint32_t wav_read(wav_t *w, int16_t *out, uint32_t frames) {
         uint32_t next = (idx + 1 < w->frames) ? (uint32_t)idx + 1 : (uint32_t)idx;
 
         for (int ch = 0; ch < 2; ch++) {
-            /* A mono source feeds both speakers; anything wider than stereo is
-             * carried by its first two channels, which for every ordinary
-             * layout are the front pair. */
             int src = (ch == 1 && w->channels < 2) ? 0 : ch;
             int32_t a = sample(w, (uint32_t)idx, src);
             int32_t b = sample(w, next, src);
@@ -138,8 +121,6 @@ int wav_load(const char *path, wav_t *w, uint8_t **buf, const char **err) {
     uint8_t *mem = (uint8_t *)kmalloc((uint64_t)size);
     if (!mem) { vfs_close(fh); if (err) *err = "out of memory"; return -1; }
 
-    /* Read in a loop: vfs_read is free to return a short count, and a WAV that
-     * stops at the first partial read is a WAV that plays its first second. */
     int64_t got = 0;
     while (got < size) {
         int64_t n = vfs_read(fh, mem + got, (uint64_t)(size - got));
@@ -153,8 +134,6 @@ int wav_load(const char *path, wav_t *w, uint8_t **buf, const char **err) {
     return 0;
 }
 
-/* Writing a WAV: a 44-byte header and the samples, as captured. No conversion. */
-
 static void put32(uint8_t *p, uint32_t v) {
     p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8);
     p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
@@ -165,20 +144,20 @@ static void put16(uint8_t *p, uint16_t v) {
 
 void wav_fix_length(uint8_t *h, uint16_t channels, uint32_t frames) {
     uint32_t bytes = frames * channels * 2u;
-    put32(h + 4,  36u + bytes);        /* RIFF chunk size: everything after it */
-    put32(h + 40, bytes);              /* data chunk size                       */
+    put32(h + 4,  36u + bytes);
+    put32(h + 40, bytes);
 }
 
 void wav_header(uint8_t *h, uint32_t rate, uint16_t channels, uint32_t frames) {
     memcpy(h + 0,  "RIFF", 4);
     memcpy(h + 8,  "WAVEfmt ", 8);
-    put32(h + 16, 16);                             /* fmt chunk size, PCM      */
-    put16(h + 20, 1);                              /* WAVE_FORMAT_PCM          */
+    put32(h + 16, 16);
+    put16(h + 20, 1);
     put16(h + 22, channels);
     put32(h + 24, rate);
-    put32(h + 28, rate * channels * 2u);           /* byte rate                */
-    put16(h + 32, (uint16_t)(channels * 2));       /* block align              */
-    put16(h + 34, 16);                             /* bits per sample          */
+    put32(h + 28, rate * channels * 2u);
+    put16(h + 32, (uint16_t)(channels * 2));
+    put16(h + 34, 16);
     memcpy(h + 36, "data", 4);
     wav_fix_length(h, channels, frames);
 }
@@ -198,9 +177,6 @@ int wav_save(const char *path, const int16_t *pcm, uint32_t frames,
         return -1;
     }
 
-    /* In chunks, because vfs_write is free to return a short count and a
-     * recording that stops at the first one is a recording of its first
-     * second. Same loop wav_load() reads with, for the same reason. */
     uint64_t left = (uint64_t)frames * channels * 2u;
     const uint8_t *p = (const uint8_t *)pcm;
     while (left) {

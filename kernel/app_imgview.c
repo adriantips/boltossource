@@ -1,4 +1,3 @@
-/* Photos: open an image, fit it to the window. */
 #include <stdint.h>
 #include "gui.h"
 #include "fs.h"
@@ -13,7 +12,7 @@
 static image_t  *iv_img;
 static char      iv_path[FS_PATH_MAX];
 static char      iv_name[FS_NAME_MAX];
-static int       iv_err;                 /* 1 = decode failed                  */
+static int       iv_err;
 static window_t *iv_win;
 
 static void iv_clear(void) {
@@ -21,10 +20,8 @@ static void iv_clear(void) {
     iv_err = 0;
 }
 
-/* compute the largest integer-fit rectangle preserving aspect ratio */
 static void fit_rect(int iw, int ih, int aw, int ah, int *ox, int *oy, int *ow, int *oh) {
     if (iw <= 0 || ih <= 0 || aw <= 0 || ah <= 0) { *ox = *oy = 0; *ow = *oh = 0; return; }
-    /* scale = min(aw/iw, ah/ih) in rationals; compare aw*ih vs ah*iw */
     int w, h;
     if ((int64_t)aw * ih <= (int64_t)ah * iw) { w = aw; h = (int)((int64_t)aw * ih / iw); }
     else                                      { h = ah; w = (int)((int64_t)ah * iw / ih); }
@@ -33,17 +30,14 @@ static void fit_rect(int iw, int ih, int aw, int ah, int *ox, int *oy, int *ow, 
     *ox = (aw - w) / 2; *oy = (ah - h) / 2;
 }
 
-/* "Set as wallpaper" button hot-rect, client-local, rebuilt each draw */
 static int wp_bx, wp_by, wp_bw, wp_bh;
 
 static void imgview_draw(window_t *w, int cx, int cy, int cw, int ch) {
     (void)w;
-    /* toolbar with the file name */
     g_fill(cx, cy, cw, TOOLH, COL_PANEL_2);
     g_hline(cx, cy + TOOLH, cw, COL_PANEL_3);
     g_text(cx + 10, cy + 9, iv_name[0] ? iv_name : "Photos", COL_TEXT, 1);
 
-    /* "Set as wallpaper" button (only meaningful with an image loaded) */
     wp_bw = 0;
     if (iv_img) {
         const char *lbl = "Set as wallpaper";
@@ -51,11 +45,9 @@ static void imgview_draw(window_t *w, int cx, int cy, int cw, int ch) {
         int bx = cx + cw - bw - 90, by = cy + 5;
         g_round(bx, by, bw, bh, 6, COL_ACCENT, 255);
         g_text(bx + 10, by + 4, lbl, 0xFFFFFF, 1);
-        wp_bx = bx - cx; wp_by = by - cy; wp_bw = bw; wp_bh = bh;   /* client-local */
+        wp_bx = bx - cx; wp_by = by - cy; wp_bw = bw; wp_bh = bh;
     }
     if (iv_img) {
-        /* hand-rolled itoa x2: didn't feel like pulling sh_utoa in just to
-         * print "WxH" in one corner of the toolbar */
         char dim[40]; int p = 0;
         char tmp[12]; int t;
         unsigned v = (unsigned)iv_img->w;
@@ -70,7 +62,6 @@ static void imgview_draw(window_t *w, int cx, int cy, int cw, int ch) {
     }
 
     int ay = cy + TOOLH + 1, ah = ch - TOOLH - 1, aw = cw;
-    /* checkerboard backdrop */
     for (int yy = 0; yy < ah; yy += 16)
         for (int xx = 0; xx < aw; xx += 16) {
             uint32_t cellc = ((xx / 16 + yy / 16) & 1) ? 0x1A1A22 : 0x12121A;
@@ -94,9 +85,6 @@ static void imgview_draw(window_t *w, int cx, int cy, int cw, int ch) {
     g_blit(cx + ox, ay + oy, ow, oh, iv_img->px, iv_img->w, iv_img->h);
 }
 
-/* Ctrl+C hands the picture to the rest of the machine: Paint can draw on it,
- * File Explorer can save it as a PNG. Before the clipboard had a kind, the
- * only thing an image viewer could copy was nothing. */
 static void imgview_key(window_t *w, char c) {
     (void)w;
     if ((unsigned char)c != KEY_COPY) return;
@@ -126,12 +114,10 @@ void imgview_app_init(void) {
     iv_win = win;
 }
 
-/* Open an image file (called by the file manager via file association). */
 void imgview_open_path(const char *path) {
     if (!path || !path[0]) return;
     strncpy(iv_path, path, sizeof(iv_path) - 1);
     iv_path[sizeof(iv_path) - 1] = 0;
-    /* extract the basename for the title */
     const char *base = path;
     for (const char *s = path; *s; s++) if (*s == '/') base = s + 1;
     strncpy(iv_name, base, sizeof(iv_name) - 1);

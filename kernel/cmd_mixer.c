@@ -6,8 +6,6 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* mixer: channel levels from a prompt (try `mixer media 30`). */
-
 static void usage(void) {
     kprintf("usage: mixer                      show every channel\n"
             "       mixer CHANNEL PERCENT      set one (e.g. mixer media 40)\n"
@@ -17,8 +15,6 @@ static void usage(void) {
             "       mixer save                 write /etc/mixer.conf now\n");
 }
 
-/* A bar wide enough to compare two channels at a glance and narrow enough to
- * fit an 80-column terminal with the numbers beside it. */
 static void bar(int pct, int peak) {
     char b[23];
     int fill = pct * 20 / 100;

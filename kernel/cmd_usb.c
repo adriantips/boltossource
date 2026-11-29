@@ -9,9 +9,6 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* usb: list USB storage and switch which FAT volume is mounted (fat32.c holds one at a time).
- * format needs --yes, spelled out. */
-
 static void usage(void) {
     kprintf("usage: usb                       list USB input, storage and mounts\n"
             "       usb mount [NAME]          mount a USB disk's FAT32 volume\n"
@@ -34,10 +31,6 @@ static int is_usb(const blkdev_t *d) {
     return d->name[0] == 'u' && d->name[1] == 's' && d->name[2] == 'b';
 }
 
-/* Input first, because it is the half people come here to check. A machine
- * whose keyboard does nothing is a machine whose owner wants to know whether
- * the kernel ever found a keyboard, and until this line existed the only place
- * that said so was a boot log that had already scrolled away. */
 static void list_input(void) {
     int kb = 0, ms = 0;
     xhci_hid_counts(&kb, &ms);
@@ -104,10 +97,6 @@ int cmd_usb(int argc, char **argv) {
             if (!d) { kprintf("usb: no USB storage attached\n"); return 1; }
         }
 
-        /* Anything already mounted gets its dirty sectors pushed out first.
-         * Dropping a FAT volume without flushing loses whatever is sitting in
-         * the driver's cache, and the person who finds out is the one whose
-         * file is half written. */
         if (fat32_mounted()) { fat32_flush(); fat32_unmount(); }
 
         if (fat32_mount(d) != 0) {
@@ -128,9 +117,6 @@ int cmd_usb(int argc, char **argv) {
         if (!is_usb(d)) { kprintf("usb: %s is not USB storage. This command only\n"
                                   "     formats removable disks; use the installer\n"
                                   "     for a fixed one.\n", argv[2]); return 1; }
-        /* The confirmation is a word rather than a prompt on purpose: this has
-         * to work over SSH and inside a script, and a y/n prompt in either of
-         * those is a command that hangs. */
         int yes = 0;
         for (int i = 3; i < argc; i++) if (strcmp(argv[i], "--yes") == 0) yes = 1;
         if (!yes) {
@@ -143,11 +129,6 @@ int cmd_usb(int argc, char **argv) {
         const char *label = "BOLTUSB";
         for (int i = 3; i < argc; i++) if (strcmp(argv[i], "--yes") != 0) label = argv[i];
 
-        /* The formatter refuses anything that cannot be a *legal* FAT32: a
-         * volume under 65525 clusters is FAT16 by definition, and a strict
-         * reader (UEFI firmware, Windows) rejects it however it is labelled.
-         * Saying that here rather than letting fat32_format return -1 is the
-         * difference between a known limit and an evening. */
         if (d->sectors < 70000) {
             kprintf("usb: %s is too small for FAT32. A legal FAT32 volume needs\n"
                     "     more than 65525 clusters -- about 35 MB at the smallest\n"
@@ -162,10 +143,6 @@ int cmd_usb(int argc, char **argv) {
             kprintf("usb: could not write a FAT32 volume to %s\n", d->name);
             return 1;
         }
-        /* fat32_format() leaves the volume mounted already; this mounts it a
-         * second time on purpose, because a volume that cannot be read back is
-         * the failure worth catching here and the only way to catch it is to
-         * try. The duplicate line in the log is the check working. */
         if (fat32_mount(d) != 0) {
             kprintf("usb: formatted %s, but it will not mount back. That is a\n"
                     "     bug in the formatter, not in your disk.\n", d->name);

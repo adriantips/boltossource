@@ -1,5 +1,3 @@
-/* The heap Code app programs run on: a big bag of pages, one object size per page,
- * and a conservative mark-and-sweep collector. */
 #include <stdint.h>
 #include <stddef.h>
 #include "rt.h"
@@ -9,18 +7,17 @@
 static inline uintptr_t cur_sp(void) { uintptr_t s; __asm__ volatile("mov %0, sp" : "=r"(s)); return s; }
 static uint8_t *stack_top;
 
-/* ---- the heap ----------------------------------------------------------------------------------- */
 #define PAGE      4096u
 #define NCLS      14
 static const uint16_t cls_size[NCLS] = { 16, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048 };
 enum { PG_FREE = 0, PG_SMALL = 1, PG_LARGE = 2, PG_CONT = 3 };
 
-typedef struct { uint8_t kind, cls, leaf, pad; uint32_t n; } page_t;   /* n: large run's pages, or a cont's start */
+typedef struct { uint8_t kind, cls, leaf, pad; uint32_t n; } page_t;
 
 static struct {
     uint8_t  *base; uint32_t npages;
     page_t   *pg;
-    uint64_t *abits, *mbits;                     /* per page, 256 bits each: allocated, marked */
+    uint64_t *abits, *mbits;
     void     *freel[NCLS][2];
     uint32_t  page_hint;
     uint64_t  since, threshold, live, used;
@@ -38,7 +35,6 @@ static int size_class(size_t n) {
 void gc_init(uint8_t *base, uint64_t size, uint8_t *top) {
     stack_top = top;
     memset(&H, 0, sizeof H);
-    /* The page table and bitmaps come off the front. */
     uint64_t pages = size / PAGE;
     uint64_t meta = pages * (sizeof(page_t) + 64);
     meta = (meta + PAGE - 1) / PAGE * PAGE;
@@ -56,7 +52,6 @@ void gc_init(uint8_t *base, uint64_t size, uint8_t *top) {
 
 static uint8_t *page_addr(uint32_t i) { return H.base + (uint64_t)i * PAGE; }
 
-/* n free pages in a row: the first's index, or -1. */
 static int64_t take_pages(uint32_t n) {
     for (int pass = 0; pass < 2; pass++) {
         uint32_t from = pass ? 0 : H.page_hint, run = 0;
@@ -104,7 +99,6 @@ static void *alloc_once(size_t n, int leaf) {
     return a;
 }
 
-/* The object an address points into: its start and size, or 0. */
 static uintptr_t object_of(uintptr_t w, uint32_t *pi_out, uint32_t *oi_out, uint64_t *size) {
     if (w < (uintptr_t)H.base || w >= (uintptr_t)H.base + (uint64_t)H.npages * PAGE) return 0;
     uint32_t pi = (uint32_t)((w - (uintptr_t)H.base) / PAGE);
@@ -150,7 +144,7 @@ static void drain(void) {
 void rt_gc(void) {
     if (H.collecting) return;
     H.collecting = 1;
-    rt_jmp_t regs;                               /* the callee-saved registers, onto the stack */
+    rt_jmp_t regs;
     rt_setjmp(&regs);
     memset(H.mbits, 0, (size_t)H.npages * 32);
     H.msp = 0; H.moverflow = 0;
@@ -158,7 +152,7 @@ void rt_gc(void) {
     scan_range(&regs, &regs + 1);
     scan_range((void *)cur_sp(), stack_top);
     drain();
-    while (H.moverflow) {                        /* the mark stack ran out: look again */
+    while (H.moverflow) {
         H.moverflow = 0;
         for (uint32_t pi = 0; pi < H.npages; pi++) {
             page_t *p = &H.pg[pi];
@@ -172,7 +166,6 @@ void rt_gc(void) {
                 }
         }
     }
-    /* Sweep: free lists made again from what's left; empty pages go back. */
     memset(H.freel, 0, sizeof H.freel);
     uint64_t live = 0;
     for (uint32_t pi = 0; pi < H.npages; pi++) {

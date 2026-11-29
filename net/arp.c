@@ -27,7 +27,7 @@ void arp_cache_put(uint32_t ip, const uint8_t mac[6]) {
         if (cache[i].valid && cache[i].ip == ip) { memcpy(cache[i].mac, mac, 6); return; }
     for (int i = 0; i < ARP_CACHE; i++)
         if (!cache[i].valid) { cache[i].valid = 1; cache[i].ip = ip; memcpy(cache[i].mac, mac, 6); return; }
-    cache[0].ip = ip; memcpy(cache[0].mac, mac, 6);   /* full: evict slot 0, not LRU: good enough for a 16-entry table */
+    cache[0].ip = ip; memcpy(cache[0].mac, mac, 6);
 }
 
 void arp_request(struct netif *nif, uint32_t ip) {
@@ -48,9 +48,9 @@ void arp_input(struct netif *nif, const uint8_t *frame, uint16_t len) {
     if (ntohs(a->ptype) != ETHERTYPE_IP) return;
 
     uint32_t spa = ip_of(a->spa), tpa = ip_of(a->tpa);
-    arp_cache_put(spa, a->sha);                 /* learn the sender */
+    arp_cache_put(spa, a->sha);
 
-    if (ntohs(a->oper) == 1 && tpa == net_ip) { /* request for us -> reply */
+    if (ntohs(a->oper) == 1 && tpa == net_ip) {
         struct arp_hdr r;
         r.htype = htons(1); r.ptype = htons(ETHERTYPE_IP);
         r.hlen = 6; r.plen = 4; r.oper = htons(2);
@@ -63,7 +63,7 @@ void arp_input(struct netif *nif, const uint8_t *frame, uint16_t len) {
 int arp_resolve(struct netif *nif, uint32_t ip, uint8_t mac_out[6], uint32_t timeout_ms) {
     if (arp_lookup(ip, mac_out)) return 1;
     arp_request(nif, ip);
-    uint64_t start = pit_ticks();               /* PIT runs at 1000 Hz -> ms */
+    uint64_t start = pit_ticks();
     while (pit_ticks() - start < timeout_ms) {
         netif_poll_all();
         if (arp_lookup(ip, mac_out)) return 1;

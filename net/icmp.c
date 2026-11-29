@@ -6,7 +6,6 @@
 
 #define ICMP_PAYLOAD 32
 
-/* last echo reply we saw, for icmp_wait_reply() */
 static volatile uint16_t reply_id, reply_seq;
 static volatile int      reply_got;
 
@@ -29,7 +28,6 @@ void icmp_input(struct netif *nif, uint32_t src_ip, const uint8_t *pkt, uint16_t
         reply_seq = ntohs(h->seq);
         reply_got = 1;
     } else if (h->type == ICMP_ECHO_REQUEST) {
-        /* echo it back */
         uint8_t buf[1500];
         if (len > sizeof(buf)) return;
         memcpy(buf, pkt, len);

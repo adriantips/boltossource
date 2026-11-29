@@ -1,10 +1,7 @@
-/* user/stdlib_ext.c: BoltOS userland <stdlib.h> extras + a thin buffered
- * <stdio.h> FILE layer over the raw fd syscalls in ulibc.c. */
 #include "ulibc.h"
 #include "stdio.h"
 #include "string.h"
 
-/* ----------------------------------------------------------- stdlib -------- */
 long strtol(const char *s, char **end, int base) {
     while (*s == ' ' || *s == '\t' || *s == '\n') s++;
     int neg = 0;
@@ -57,8 +54,6 @@ void srand(unsigned s) { rng = s ? s : 1; }
 int  rand(void) { rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; return (int)(rng & 0x7fffffff); }
 
 void qsort(void *base, unsigned long n, unsigned long sz, int (*cmp)(const void *, const void *)) {
-    /* insertion sort despite the name: O(n^2), but every caller so far
-     * sorts small arrays and this was one function instead of two. */
     char *a = base, tmp[256];
     if (sz > sizeof tmp) return;
     for (unsigned long i = 1; i < n; i++) {
@@ -81,9 +76,8 @@ void *bsearch(const void *key, const void *base, unsigned long n, unsigned long 
     return 0;
 }
 void  abort(void) { exit(134); }
-char *getenv(const char *name) { (void)name; return 0; }   /* no environment yet */
+char *getenv(const char *name) { (void)name; return 0; }
 
-/* ----------------------------------------------------------- FILE ---------- */
 static FILE _files[16];
 static FILE _std[3] = { {0,0,0,0}, {1,0,0,0}, {2,0,0,0} };
 FILE *stdin  = &_std[0];

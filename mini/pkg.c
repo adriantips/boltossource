@@ -1,4 +1,3 @@
-/* Packages: what boltos.dev offers, installing one, and loading them at startup. */
 #include <stdint.h>
 #include "mini.h"
 #include "pkg.h"
@@ -17,14 +16,13 @@
 #define MAX_LOADED  8
 #define MAX_PKG     (16u << 20)
 
-/* ---- loading ------------------------------------------------------------------------ */
 typedef struct {
     char     id[32], name[48], version[16];
-    void    *raw;                         /* what kmalloc gave; the image is aligned in it */
+    void    *raw;
     uint8_t *base;
     uint32_t size;
     const pkg_info_t *info;
-    char     err[128];                    /* installed, but this is why it didn't load   */
+    char     err[128];
 } loaded_t;
 static loaded_t L[MAX_LOADED];
 static int nloaded;
@@ -34,9 +32,6 @@ static const void *lookup(const char *name) {
     return 0;
 }
 
-/* New code where the caches may still hold something else: clean the data
- * cache to where instructions are fetched from, then empty every core's
- * instruction cache. */
 static void sync_icache(const uint8_t *p, uint32_t n) {
     for (uintptr_t a = (uintptr_t)p & ~63ull; a < (uintptr_t)p + n; a += 64) __asm__ volatile("dc cvau, %0" :: "r"(a) : "memory");
     __asm__ volatile("dsb ish\nic ialluis\ndsb ish\nisb" ::: "memory");
@@ -54,7 +49,7 @@ static int load(const uint8_t *f, uint32_t len, loaded_t *out, char *err, int ca
     }
     void *raw = kmalloc((uint64_t)h->mem_size + 4096);
     if (!raw) { snprintf(err, (size_t)cap, "Not enough memory to load it"); return -1; }
-    uint8_t *base = (uint8_t *)(((uintptr_t)raw + 4095) & ~4095ull);   /* its pages must line up: adrp */
+    uint8_t *base = (uint8_t *)(((uintptr_t)raw + 4095) & ~4095ull);
     const uint8_t *img = f + sizeof *h;
     memcpy(base, img, h->image_size);
     memset(base + h->image_size, 0, h->mem_size - h->image_size);
@@ -110,7 +105,6 @@ static void unload(loaded_t *l) {
     nloaded--;
 }
 
-/* Load it, and put its app in the bar; or remember why not. */
 static int start(const uint8_t *f, uint32_t len, const char *id_hint) {
     const bpk_head_t *h = (const bpk_head_t *)f;
     char id[32] = "";
@@ -134,7 +128,6 @@ static int start(const uint8_t *f, uint32_t len, const char *id_hint) {
     return 0;
 }
 
-/* ---- what's installed, at boot ---------------------------------------------------------- */
 static uint64_t boot_at;
 
 static void load_installed(void) {
@@ -149,16 +142,15 @@ static void load_installed(void) {
         int ok = store_read(e, 0, buf, n) == 0;
         if (ok) { sha256(buf, (uint32_t)e->size, sum); ok = !memcmp(sum, e->sha256, 32); }
         char id[32];
-        snprintf(id, sizeof id, "%.*s", (int)(strlen(e->name) - 8), e->name + 4);     /* pkg/<id>.bpk */
+        snprintf(id, sizeof id, "%.*s", (int)(strlen(e->name) - 8), e->name + 4);
         if (ok) start(buf, (uint32_t)e->size, id);
         else kprintf("[pkg] %s on the card is damaged; install it again\n", e->name);
         kfree(buf);
     }
 }
 
-/* ---- the list from boltos.dev ------------------------------------------------------------- */
 static struct {
-    int      state;                       /* 0 not yet, 1 fetching, 2 have it, -2 failed */
+    int      state;
     pkg_offer_t o[MAX_OFFERS];
     int      n;
     char     err[128];
@@ -207,7 +199,7 @@ static void parse_catalog(void) {
         o->size = (uint32_t)json_i(json_get(p, "size"));
         jv *abi = json_get(p, "abi");
         if (!o->id[0] || !o->url[0] || strlen(sha) != 64 || unhex(sha, o->sha256, 32) || !o->size || o->size > MAX_PKG) continue;
-        if (abi && json_i(abi) != PKG_ABI) continue;           /* for another BoltOS Mini */
+        if (abi && json_i(abi) != PKG_ABI) continue;
         K.n++;
     }
     json_free(ar);
@@ -233,7 +225,6 @@ int pkg_catalog(const pkg_offer_t **out) {
 }
 const char *pkg_catalog_error(void) { return K.err; }
 
-/* ---- installing ---------------------------------------------------------------------------- */
 static struct { pkg_job_t j; dl_t *d; uint8_t *buf; uint32_t len; pkg_offer_t o; } J;
 
 static int job_sink(void *ctx, uint64_t off, const uint8_t *p, uint32_t n) {
@@ -270,7 +261,6 @@ int pkg_install(const pkg_offer_t *o) {
     return 0;
 }
 
-/* The file is here and checked: onto the card, and start it. */
 static int keep_and_start(const uint8_t *f, uint32_t len, const char *id, const char *name, const char *version,
                           char *msg, int cap) {
     if (store_open(1) != 0) { snprintf(msg, (size_t)cap, "%s", store_why()); return -1; }
@@ -325,7 +315,6 @@ int pkg_install_file(const uint8_t *f, uint32_t len, char *msg, int cap) {
     return 0;
 }
 
-/* ---- removing ------------------------------------------------------------------------------- */
 int pkg_remove(const char *id) {
     loaded_t *l = find_loaded(id);
     if (l) unload(l);
@@ -333,7 +322,6 @@ int pkg_remove(const char *id) {
     char path[48];
     snprintf(path, sizeof path, "pkg/%s.bpk", id);
     store_remove(path);
-    /* and what it kept for itself: "<id>/..." */
     char pre[40];
     int pn = snprintf(pre, sizeof pre, "%s/", id);
     for (int i = 0; i < STORE_MAX; i++) {
@@ -396,12 +384,10 @@ int pkg_debug(char *out, int cap) {
     return n + store_debug(out + n, cap - n);
 }
 
-/* ---- the big windows of RAM ------------------------------------------------------------------ */
 static struct { const char *who; void (*release)(void); int video; } W[2];
 
 void *bigmem_claim(int high, const char *who, void (*release)(void)) {
     high = !!high;
-    /* A video nobody is watching (its page isn't on screen) gives way. */
     if (high && W[1].video && shell_current() != &app_browser) {
         void player_stop(const char *why);
         char why[120];
@@ -430,12 +416,6 @@ int bigmem_take_for_video(void) {
 
 void bigmem_video_done(void) { W[1].video = 0; }
 
-/* Something that can't start without the window (a Linux program, lx.c):
- * whoever has it is asked to let go, as a video asks: Firefox stops,
- * Local AI puts its model away, a program from Code ends. An owner whose
- * memory must stay put (a machine that is running) says no by calling
- * bigmem_keep() from its release callback. 0 once the window is free; -1 if
- * its owner said no, or has no way to be asked. */
 static int keep_said;
 void bigmem_keep(void) { keep_said = 1; }
 
@@ -453,6 +433,6 @@ int bigmem_evict(int high) {
     keep_said = 0;
     rel();
     if (keep_said) { kprintf("[mem] %s keeps it\n", W[high].who ? W[high].who : "its owner"); return -1; }
-    W[high].who = 0; W[high].release = 0;           /* given back (or left for us, as for a video) */
+    W[high].who = 0; W[high].release = 0;
     return 0;
 }

@@ -23,9 +23,6 @@ Output layout (little-endian), version 1:
 import struct
 import sys
 
-# ---------------------------------------------------------------------------
-#  Byte readers
-# ---------------------------------------------------------------------------
 def u8(d, o):  return d[o]
 def u16(d, o): return (d[o] << 8) | d[o + 1]
 def i16(d, o):
@@ -36,11 +33,6 @@ def i32(d, o): return struct.unpack_from(">i", d, o)[0]
 def f2dot14(d, o): return i16(d, o) / 16384.0
 
 
-# ---------------------------------------------------------------------------
-#  Windows-1252: what the kernel's strings are. 0x80 is the euro, which is
-#  where the keyboard driver already puts it. The five holes in the C1 range
-#  are borrowed for a few symbols the UI wants and cp1252 does not have.
-# ---------------------------------------------------------------------------
 EXTRA = {0x81: 0x2192, 0x8D: 0x2190, 0x8F: 0x2191, 0x90: 0x2193, 0x9D: 0x2713}
 
 
@@ -77,14 +69,13 @@ class Font:
         self.cap = i16(d, os2 + 88) if u16(d, os2) >= 2 else int(self.upm * 0.7)
         self.xh = i16(d, os2 + 86) if u16(d, os2) >= 2 else int(self.upm * 0.5)
         self.cmap = self._cmap()
-        self.coords = []           # normalised axis coordinates, one per fvar axis
+        self.coords = []
         self.axes = self._fvar()
         self._gvar_init()
         self._cache = {}
 
     def has(self, t): return t in self.tab
 
-    # ---- cmap ------------------------------------------------------------
     def _cmap(self):
         d, base = self.d, self.tab["cmap"][0]
         best = None
@@ -126,7 +117,6 @@ class Font:
                         m[c] = g
         return m
 
-    # ---- metrics ---------------------------------------------------------
     def hmtx(self, g):
         h = self.tab["hmtx"][0]
         if g < self.nhm:
@@ -134,7 +124,6 @@ class Font:
         adv = u16(self.d, h + 4 * (self.nhm - 1))
         return adv, i16(self.d, h + 4 * self.nhm + 2 * (g - self.nhm))
 
-    # ---- variations: fvar / avar ------------------------------------------
     def _fvar(self):
         if not self.has("fvar"):
             return []
@@ -188,7 +177,7 @@ class Font:
             st = start[i] if start else min(pk, 0.0)
             en = end[i] if end else max(pk, 0.0)
             if st > pk or pk > en or (st < 0.0 < en):
-                continue      # malformed region: the spec says ignore the axis
+                continue
             if v == 0.0:
                 return 0.0
             if v < st or v > en:
@@ -201,7 +190,6 @@ class Font:
                 s *= (en - v) / (en - pk) if en != pk else 1.0
         return s
 
-    # ---- gvar --------------------------------------------------------------
     def _gvar_init(self):
         self.gvar = None
         if not self.has("gvar"):
@@ -342,12 +330,12 @@ class Font:
                     continue
                 k = pos[i]
                 a = b = None
-                for s in range(1, n):          # previous touched
+                for s in range(1, n):
                     j = idx[(k - s) % n]
                     if tx[j] is not None:
                         a = j
                         break
-                for s in range(1, n):          # next touched
+                for s in range(1, n):
                     j = idx[(k + s) % n]
                     if tx[j] is not None:
                         b = j
@@ -374,7 +362,6 @@ class Font:
                 tx[i], ty[i] = tx_i, ty_i
             start = end + 1
 
-    # ---- HVAR ----------------------------------------------------------------
     def _ivs_delta(self, store, outer, inner):
         """One delta out of an ItemVariationStore at the current coordinates."""
         d = self.d
@@ -430,7 +417,6 @@ class Font:
             outer, inner = e >> ibits, e & ((1 << ibits) - 1)
         return self._ivs_delta(store, outer, inner)
 
-    # ---- glyf ------------------------------------------------------------
     def _loca(self, g):
         d, o = self.d, self.tab["loca"][0]
         if self.long_loca:
@@ -448,7 +434,7 @@ class Font:
         a, b = self._loca(g)
         adv0, lsb = self.hmtx(g)
         glyf = self.tab["glyf"][0]
-        if b <= a:                                   # empty: space and friends
+        if b <= a:
             n = 0
             phantom0 = [(0 - lsb, 0), (0 - lsb + adv0, 0), (0, 0), (0, 0)]
             dx, dy = self.glyph_deltas(g, 4, None, phantom0)
@@ -466,7 +452,7 @@ class Font:
             ends = [u16(d, o + 10 + 2 * i) for i in range(nc)]
             npts = ends[-1] + 1 if nc else 0
             p = o + 10 + 2 * nc
-            p += 2 + u16(d, p)                      # skip instructions
+            p += 2 + u16(d, p)
             flags = []
             while len(flags) < npts:
                 f = d[p]; p += 1
@@ -509,7 +495,6 @@ class Font:
             self._cache[key] = res
             return res
 
-        # composite
         if depth > 8:
             return ([], adv0)
         comps = []
@@ -547,9 +532,9 @@ class Font:
         out = []
         for k, (fl, gi, a1, a2, m) in enumerate(comps):
             sub, sadv = self.outline(gi, depth + 1)
-            if fl & 0x200:                           # USE_MY_METRICS
+            if fl & 0x200:
                 advance = sadv
-            if not fl & 2:                           # point matching: never seen in these fonts
+            if not fl & 2:
                 ox = oy = 0.0
             else:
                 ox, oy = a1 + dx[k], a2 + dy[k]
@@ -560,7 +545,6 @@ class Font:
         self._cache[key] = res
         return res
 
-    # ---- GPOS kerning ------------------------------------------------------
     def _coverage(self, o):
         d = self.d
         fmt = u16(d, o)
@@ -669,7 +653,7 @@ class Font:
                             if g2 not in gset or (g1, g2) in done:
                                 continue
                             v, _ = self._value(ps, rec + 2, vf1, store)
-                            done.add((g1, g2))      # found: this subtable applied
+                            done.add((g1, g2))
                             if v:
                                 result[(g1, g2)] = result.get((g1, g2), 0) + v
                 elif fmt == 2:
@@ -686,7 +670,7 @@ class Font:
                             c2 = cd2.get(g2, 0)
                             if c2 >= c2n:
                                 continue
-                            done.add((g1, g2))      # covered first glyph: applies, even at 0
+                            done.add((g1, g2))
                             rec = st + 16 + (c1 * c2n + c2) * (s1 + s2)
                             v, _ = self._value(st, rec, vf1, store)
                             if v:
@@ -694,9 +678,6 @@ class Font:
         return result
 
 
-# ---------------------------------------------------------------------------
-#  Writer
-# ---------------------------------------------------------------------------
 def build(src, wght=None, opsz=None):
     f = Font(open(src, "rb").read())
     user = {}
@@ -730,7 +711,6 @@ def build(src, wght=None, opsz=None):
                 for b2 in inv.get(g2, []):
                     kern[(b1, b2)] = v
 
-    # point blob
     blob = bytearray()
     table = bytearray()
     for b, adv, contours in glyphs:

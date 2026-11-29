@@ -4,7 +4,6 @@ import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
 
-# The default account seeded by users_init().
 LOGIN_USER, LOGIN_PASS = "user", "bolt"
 
 
@@ -12,13 +11,12 @@ def ppm_is_interesting(path, min_colors=24):
     """A blank or single-colour frame means the compositor never painted."""
     with open(path, "rb") as fh:
         data = fh.read()
-    # P6 header: magic, width, height, maxval, then binary RGB triples.
     parts = data.split(b"\n", 3)
     if len(parts) < 4 or not parts[0].startswith(b"P6"):
         return False
     px = parts[3]
     seen = set()
-    for i in range(0, min(len(px), 3 * 200000), 3 * 97):   # sparse sample
+    for i in range(0, min(len(px), 3 * 200000), 3 * 97):
         seen.add(px[i:i + 3])
         if len(seen) >= min_colors:
             return True
@@ -37,15 +35,11 @@ def main():
         assert ppm_is_interesting(shot), "the desktop frame is blank after sign-in"
         print("  ok: signed in and the desktop composited a frame")
 
-        # Open Terminal through Start search. This avoids depending on saved
-        # desktop icon positions or double-click timing under software rendering.
         vm.open_app("Terminal")
         shot = vm.screenshot("terminal.ppm")
         assert ppm_is_interesting(shot), "no frame after opening a window"
         print("  ok: an app window opened and drew")
 
-        # The GUI paints its prompt straight into its grid, not to COM1.
-        # Wait for command output rather than the serial-shell prompt.
         vm.clear()
         vm.type("TERM=world ; echo gui-$TERM\n")
         vm.expect("gui-world")
@@ -68,7 +62,6 @@ def main():
 
         vm.expect_absent("KERNEL PANIC")
 
-        # The GUI must still be alive and responsive at the end.
         assert vm.alive(), "QEMU died during the GUI test"
         print("  ok: the compositor survived the session")
     print("PASS gui: sign-in and the desktop work")

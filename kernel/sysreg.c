@@ -3,7 +3,6 @@
 #include "string.h"
 #include "pit.h"
 
-/* ---- services ----------------------------------------------------------- */
 static service_t svcs[SVC_MAX];
 static int       nsvc;
 
@@ -24,7 +23,6 @@ service_t *svc_find(const char *name) {
     return 0;
 }
 
-/* ---- tasks -------------------------------------------------------------- */
 static task_t tasks[TASK_MAX];
 static int    ntask;
 static int    next_pid = 1;
@@ -52,10 +50,9 @@ task_t *task_find_name(const char *name) {
     return 0;
 }
 
-/* ---- event log (ring) --------------------------------------------------- */
 static char     ev_msg[EV_MAX][EV_LEN];
 static uint64_t ev_tick[EV_MAX];
-static int      ev_total;        /* total ever logged */
+static int      ev_total;
 
 void evlog(const char *msg) {
     int slot = ev_total % EV_MAX;
@@ -68,13 +65,12 @@ int evlog_count(void) { return ev_total < EV_MAX ? ev_total : EV_MAX; }
 const char *evlog_get(int i, uint64_t *ticks_out) {
     int cnt = evlog_count();
     if (i < 0 || i >= cnt) return 0;
-    int start = ev_total - cnt;          /* oldest retained */
+    int start = ev_total - cnt;
     int slot  = (start + i) % EV_MAX;
     if (ticks_out) *ticks_out = ev_tick[slot];
     return ev_msg[slot];
 }
 
-/* ---- bootstrap ---------------------------------------------------------- */
 void sysreg_init(void) {
     svc_register("serial",   "driver", 1);
     svc_register("console",  "driver", 1);

@@ -7,18 +7,6 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* `ld`: put the objects together.
- *
- * The pieces `as -c` and `cc -c` leave behind are not programs; this is what
- * makes one out of them. It is the last step of every build on this machine
- * that produces something `run` can execute, and `make` calls it by exactly
- * the command line you would have typed.
- *
- * The inputs stay where they are: a file's bytes are handed to the linker in
- * place rather than copied, because linking touches no filesystem and a
- * 32-object link has no reason to duplicate 32 buffers on a heap this small.
- */
-
 static void usage(void) {
     kprintf("usage: ld [-o OUT] [-e ENTRY] FILE.o|LIB.a ...\n"
             "  -o FILE   where the program goes (default: a.out)\n"

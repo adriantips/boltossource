@@ -1,5 +1,3 @@
-/* The raycaster. One DDA per pixel at a lower resolution, then scaled up,
- * because full resolution is far too slow. */
 #include "craft.h"
 
 static uint32_t *rbuf;
@@ -8,8 +6,6 @@ static int SCALE = 3;
 static int RW, RH;
 static int VIEWDIST = 72;
 
-/* face brightness, 0..256. Top full, bottom darkest, and the two horizontal
- * axes deliberately unequal so a corner reads as a corner. */
 #define SH_TOP 256
 #define SH_X   202
 #define SH_Z   164
@@ -17,8 +13,6 @@ static int VIEWDIST = 72;
 
 #define CM 64
 static float cloudmap[CM * CM];
-
-/* ------------------------------------------------------------------ sky --- */
 
 static float cl_lattice(int x, int z, int step, uint32_t salt) {
     int m = (CM / step) - 1;
@@ -59,16 +53,12 @@ static float cloud_at(float x, float z) {
     return ab + (cd - ab) * tz;
 }
 
-/* Set once per frame so the per-pixel sky is a handful of lerps. */
 static uint32_t sky_zen, sky_hor;
 static float    sun_x, sun_y, sun_z;
-static int      night;                /* 0..256: how much of the star field shows */
+static int      night;
 static float    cam_x, cam_y, cam_z;
 
 static void sky_setup(float daylight, float phase) {
-    /* phase drives the sun around; daylight is what the shader multiplies by,
-     * and the two are not the same curve: the light lags the geometry a
-     * little, which is what makes dusk last longer than it should. */
     sun_y = sinf(phase);
     sun_x = cosf(phase) * 0.40f;
     sun_z = cosf(phase) * 0.92f;
@@ -79,9 +69,6 @@ static void sky_setup(float daylight, float phase) {
     sky_zen = mix32(0x04060Fu, 0x3D77CCu, d);
     sky_hor = mix32(0x0D1424u, 0xAFCDF2u, d);
 
-    /* Sunset: only when the sun is near the horizon, and only in the warm
-     * direction. Cheap version: the whole horizon band goes orange rather
-     * than just the part near the sun. Nobody has complained. */
     float low = 1.0f - fclampf(fabsf(sun_y) * 3.2f, 0.0f, 1.0f);
     if (low > 0.0f && daylight > 0.10f)
         sky_hor = mix32(sky_hor, 0xE8843Cu, (int)(low * 150.0f));
@@ -109,8 +96,8 @@ static uint32_t sky_full(float dx, float dy, float dz) {
 
     float sd = dx * sun_x + dy * sun_y + dz * sun_z;
     if (sd > 0.0f) {
-        float g = sd * sd; g *= g; g *= g;            /* sd^8  */
-        float g2 = g * g; g2 *= g2;                   /* sd^32 */
+        float g = sd * sd; g *= g; g *= g;
+        float g2 = g * g; g2 *= g2;
         int glow = (int)(g2 * 150.0f + g * 34.0f);
         uint32_t warm = sun_y > 0.20f ? 0xFFF2C0u : 0xFF8C3Cu;
         if (glow > 0) c = mix32(c, warm, clampi(glow, 0, 256));
@@ -124,10 +111,8 @@ static uint32_t sky_full(float dx, float dy, float dz) {
             float cz = (cam_z + dz * t) * 0.016f;
             float v = cloud_at(cx, cz);
             float cov = fclampf((v - 0.06f) * 3.4f, 0.0f, 1.0f);
-            cov *= fclampf(dy * 7.0f, 0.0f, 1.0f);        /* thin at the horizon */
+            cov *= fclampf(dy * 7.0f, 0.0f, 1.0f);
             if (cov > 0.004f) {
-                /* Clouds lit by the sun, not by the fact that they are clouds.
-                 * At a flat 150 they glowed all through the night. */
                 int lit = 26 + (int)(fclampf(sun_y * 1.6f + 0.15f, 0.0f, 1.0f) * 224.0f);
                 uint32_t cc = rgb_pack(lit, lit, lit + 6);
                 c = mix32(c, cc, (int)(cov * 232.0f));
@@ -136,8 +121,6 @@ static uint32_t sky_full(float dx, float dy, float dz) {
     }
     return c;
 }
-
-/* --------------------------------------------------------------- the ray -- */
 
 static uint32_t trace(float ox, float oy, float oz,
                       float dx, float dy, float dz,
@@ -169,10 +152,6 @@ static uint32_t trace(float ox, float oy, float oz,
     float t = 0.0f;
     int steps = VIEWDIST * 3 + 24;
 
-    /* TODO: this walks every voxel of empty sky between here and the far side
-     * of a valley. A coarse 8x8x8 occupancy grid to skip over would be worth
-     * maybe a third of the frame, and is the obvious next thing if anyone
-     * wants detail 1/2 to be playable on a machine without virtualisation. */
     while (steps--) {
         int axis;
         if (tmx < tmy) {
@@ -210,7 +189,6 @@ static uint32_t trace(float ox, float oy, float oz,
         if (inwater) { inwater = 0; wdist += t - wt0; }
         if (b == B_AIR) continue;
 
-        /* ---- a real sample ------------------------------------------- */
         int face, shade;
         if (axis == 0)      { face = F_SIDE; shade = SH_X; }
         else if (axis == 2) { face = F_SIDE; shade = SH_Z; }
@@ -228,11 +206,6 @@ static uint32_t trace(float ox, float oy, float oz,
         int alpha = blk_seethru[b] ? (int)(texel >> 24) : 255;
         if (alpha == 0) continue;
 
-        /* How buried the air cell in front of this face is. One lookup buys
-         * caves that go dark and a canopy that casts something like shade. */
-        /* The air cell the ray came out of: one step back along whichever axis
-         * moved. Cheaper than carrying the previous voxel through every step
-         * of the loop for the one step in a hundred that needs it. */
         int px = axis == 0 ? ix - sx : ix;
         int py = axis == 1 ? iy - sy : iy;
         int pz = axis == 2 ? iz - sz : iz;
@@ -242,10 +215,6 @@ static uint32_t trace(float ox, float oy, float oz,
         int dfac = 256;
         if (buried > 0) {
             dfac = 256 - clampi(buried, 0, 14) * 13;
-            /* Whatever you are carrying. Real block lighting means a flood
-             * fill on every edit and a light value per voxel; this is a
-             * falloff around the camera, it costs one multiply, and it is the
-             * difference between a cave you can explore and a black screen. */
             int torch = 190 - (int)(t * 13.0f);
             if (torch > 0) { dfac += torch; if (dfac > 256) dfac = 256; }
         }
@@ -281,9 +250,6 @@ static uint32_t trace(float ox, float oy, float oz,
 
     uint32_t out = rgb_pack(ar, ag, ab);
 
-    /* Absorption, not a surface colour. Two blocks of water already hides most
-     * of the sand under it: at the 1/(1+d/8) I started with, a shallow bay
-     * looked like wet concrete. */
     if (wdist > 0.0f) {
         int a = (int)(wdist / (wdist + 3.0f) * 236.0f);
         out = mix32(out, scale32(0x1A5A9Eu, lightf), a);
@@ -291,8 +257,6 @@ static uint32_t trace(float ox, float oy, float oz,
     if (wsurf) out = mix32(out, wsurfc, wsurfa);
     return out;
 }
-
-/* ------------------------------------------------------------ the frame -- */
 
 void render_init(uint32_t *buf, int fbw, int fbh) {
     rbuf = buf; FBW = fbw; FBH = fbh;
@@ -324,7 +288,7 @@ void render_world(const struct camera *cam, float daylight, float phase,
     float rx = cy,      ry = 0.0f, rz = -sy;
     float ux = -sy * sp, uy = cp,  uz = -cy * sp;
 
-    const float tanh2 = 0.7002f;                   /* 70 degrees vertical */
+    const float tanh2 = 0.7002f;
     float aspect = (float)FBW / (float)FBH;
     float sw = tanh2 * aspect, sh = tanh2;
 
@@ -343,9 +307,6 @@ void render_world(const struct camera *cam, float daylight, float phase,
     }
 }
 
-/* libc's memcpy is a byte loop (libc/string.c), and duplicating rows with it
- * costs two megabytes of single-byte stores a frame. One instruction instead,
- * which QEMU's interpreter also has a fast path for. */
 static inline void copy_qwords(void *d, const void *s, unsigned long q) {
     __asm__ volatile("rep movsq" : "+D"(d), "+S"(s), "+c"(q) :: "memory");
 }
@@ -376,8 +337,6 @@ void render_blit(uint32_t *fb, int fbw, int fbh) {
         }
     }
 }
-
-/* ---------------------------------------------------------- what you hit -- */
 
 int ray_pick(const struct camera *cam, float reach, struct hit *out)
 {

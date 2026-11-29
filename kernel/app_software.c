@@ -1,4 +1,3 @@
-/* Software: the package manager with buttons, for people who'd rather not open a terminal. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"
@@ -22,11 +21,11 @@ typedef struct {
     int       tab;
     int       scroll;
     int       sel;
-    int       no_index;              /* the repository has no index to read   */
-    int       job;                   /* queued work, run on the next tick     */
+    int       no_index;
+    int       job;
     char      job_name[40];
     char      status[96];
-    int       rows, cw, ch;          /* client geometry, from the last draw   */
+    int       rows, cw, ch;
 } soft_t;
 
 static soft_t st;
@@ -42,7 +41,6 @@ static void reload(void) {
     if (st.scroll < 0) st.scroll = 0;
 }
 
-/* ------------------------------------------------------------- drawing ---- */
 static void tab_rect(int cx, int cy, int which, int *x, int *y, int *w, int *h) {
     *w = 104; *h = 26;
     *x = cx + 14 + which * (*w + 6);
@@ -62,12 +60,8 @@ static void row_btn_rect(int cx, int cw, int ry, int *x, int *y, int *w, int *h)
 
 static void soft_draw(window_t *w, int cx, int cy, int cw, int ch) {
     (void)w;
-    /* The click handler works in client-local coordinates and needs the same
-     * rectangles this draws. Recording the size here keeps it from having to
-     * know the title bar's height, which is the compositor's business. */
     st.cw = cw; st.ch = ch;
 
-    /* tabs */
     for (int t = 0; t < 2; t++) {
         int x, y, bw, bh; tab_rect(cx, cy, t, &x, &y, &bw, &bh);
         int on = (st.tab == t);
@@ -79,8 +73,6 @@ static void soft_draw(window_t *w, int cx, int cy, int cw, int ch) {
       g_round(x, y, bw, bh, 7, COL_PANEL_2, 255);
       text_c(x + bw / 2, y + bh / 2, "Refresh", FONT_MEDIUM, 12, COL_TEXT); }
 
-    /* the repository this is all coming from: worth seeing, because it is the
-     * difference between installing off the disk and off the network. */
     char sub[140];
     snprintf(sub, sizeof sub, "%s", pkg_repo_in_use());
     g_text(cx + 14, cy + 48, sub, COL_TEXT_DIM, 1);
@@ -121,13 +113,11 @@ static void soft_draw(window_t *w, int cx, int cy, int cw, int ch) {
         gfx_rrect(nx, ry + 8, kw, 17, 8, COL_ACCENT, THEME_DARK ? 40 : 30);
         text_c(nx + kw / 2, ry + 16, e->kind, FONT_MEDIUM, 11, COL_ACCENT);
 
-        /* the summary, trimmed to what is left after the button */
         text_fit_l(cx + 18, ry + 37, e->summary, cw - BTN_W - 44 - 18, FONT_REGULAR, 12, COL_TEXT_DIM);
 
         int bx, by, bw, bh; row_btn_rect(cx, cw, ry, &bx, &by, &bw, &bh);
         int busy = st.job && strcmp(st.job_name, e->name) == 0;
         const char *label = busy ? "Working" TXT_ELLIPSIS : e->installed ? "Remove" : "Install";
-        /* Install is the thing you came for, so it is the filled one */
         if (!busy && !e->installed) {
             gfx_rrect(bx, by, bw, bh, bh / 2, COL_ACCENT, 255);
             text_c(bx + bw / 2, by + bh / 2, label, FONT_SEMIBOLD, 12, 0xFFFFFF);
@@ -145,23 +135,19 @@ static void soft_draw(window_t *w, int cx, int cy, int cw, int ch) {
     }
 }
 
-/* --------------------------------------------------------------- input ---- */
 static void queue(int job, const char *name, const char *saying) {
     st.job = job;
     snprintf(st.job_name, sizeof st.job_name, "%s", name ? name : "");
     snprintf(st.status, sizeof st.status, "%s", saying);
-    /* Not just a redraw request: the desktop loop checks the tick timer before
-     * it composites, so the job could run and finish before the frame that
-     * says it started was ever drawn. Paint it now, then let the tick block. */
     gui_pump();
 }
 
 static void soft_click(window_t *w, int lx, int ly) {
     (void)w;
-    if (st.job) return;                       /* one thing at a time */
-    int cx = 0, cy = 0, cw = st.cw;           /* the draw's own coordinates */
+    if (st.job) return;
+    int cx = 0, cy = 0, cw = st.cw;
     int x = lx, y = ly;
-    if (!cw) return;                          /* not drawn yet */
+    if (!cw) return;
 
     for (int t = 0; t < 2; t++) {
         int bx, by, bw, bh; tab_rect(cx, cy, t, &bx, &by, &bw, &bh);
@@ -210,8 +196,6 @@ static void soft_scroll(window_t *w, int delta) {
     gui_request_redraw();
 }
 
-/* The queued job runs here, one tick after the click, so the window has
- * already painted "Installing x..." before anything blocks. */
 static void soft_tick(window_t *w) {
     (void)w;
     if (!st.job) return;

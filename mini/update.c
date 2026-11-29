@@ -1,4 +1,3 @@
-/* Updates for BoltOS Mini from boltos.dev. */
 #include <stdint.h>
 #include "mini.h"
 #include "update.h"
@@ -16,7 +15,7 @@
 #include "stdlib.h"
 
 #if defined(UPDATE_CHANNEL)
-#define CHANNEL UPDATE_CHANNEL                  /* release.sh --channel: a test one */
+#define CHANNEL UPDATE_CHANNEL
 #elif defined(MINI_RELEASE)
 #define CHANNEL "mini-release"
 #else
@@ -24,31 +23,30 @@
 #endif
 #define UPDATE_URL   "https://boltos.dev/update/" CHANNEL ".json"
 #define MAX_KERNEL   (64u << 20)
-#define EVERY_MS     (6ull * 3600 * 1000)       /* ask again after an answer    */
-#define RETRY_MS     (10ull * 60 * 1000)        /* ...and after no answer       */
-#define START_MS     (10ull * 60 * 1000)        /* "at the start": this soon after boot */
-#define QUIET_MS     15000                      /* nobody typing, before a restart */
+#define EVERY_MS     (6ull * 3600 * 1000)
+#define RETRY_MS     (10ull * 60 * 1000)
+#define START_MS     (10ull * 60 * 1000)
+#define QUIET_MS     15000
 
 static update_t U;
 static struct {
-    int      autoupd;                           /* the setting                  */
-    uint64_t next;                              /* when to ask boltos.dev       */
-    dl_t    *d;                                 /* the description, or the kernel */
+    int      autoupd;
+    uint64_t next;
+    dl_t    *d;
     char    *buf; uint32_t len, cap;
     char     url[256];
     uint8_t  sha[32];
-    int      by_hand;                           /* Update was pressed            */
+    int      by_hand;
     uint64_t restart_at;
-    char     tried[16];                         /* restarted into this, and didn't get it */
-    char     told[16];                          /* the version the bar has toasted */
-    int      startup;                           /* the first answer since boot not had yet */
+    char     tried[16];
+    char     told[16];
+    int      startup;
 } S;
 
 const update_t *update_state(void) { return &U; }
 const char *update_version(void) { return BOLT_VERSION; }
 int update_auto(void) { return S.autoupd; }
 
-/* "1.10.2" against "1.9": < 0, 0, > 0. */
 static int ver_cmp(const char *a, const char *b) {
     for (int i = 0; i < 4; i++) {
         long x = strtol(a, (char **)&a, 10), y = strtol(b, (char **)&b, 10);
@@ -91,7 +89,6 @@ static int unhex(const char *s, uint8_t *out, int n) {
     return 0;
 }
 
-/* ---- the setting ---------------------------------------------------------------------------- */
 void update_set_auto(int on) {
     S.autoupd = !!on;
     uint8_t v = (uint8_t)S.autoupd;
@@ -99,7 +96,6 @@ void update_set_auto(int on) {
     shell_request_frame();
 }
 
-/* ---- asking --------------------------------------------------------------------------------- */
 void update_check(void) {
     if (S.d || U.state == UPD_DOWNLOADING || U.state == UPD_INSTALLING || U.state == UPD_RESTART) return;
     S.next = now_ms();
@@ -150,7 +146,6 @@ static void answer(void) {
     json_free(ar); drop();
     kprintf("[update] boltos.dev has %s (%s, %u KiB)\n", U.version, U.big ? "big" : "quick", (unsigned)(U.size >> 10));
     say(UPD_AVAILABLE, "BoltOS Mini %s is ready to install.", U.version);
-    /* By itself: a quick one, at the start, unless it's the one that didn't take. */
     if (S.autoupd && !U.big && startup && strcmp(S.tried, U.version)) {
         kprintf("[update] installing %s by itself\n", U.version);
         update_install();
@@ -165,11 +160,9 @@ static void answer(void) {
     }
 }
 
-/* ---- installing ------------------------------------------------------------------------------ */
 int update_install(void) {
     if (!U.have || S.d || U.state == UPD_DOWNLOADING || U.state == UPD_INSTALLING || U.state == UPD_RESTART) return -1;
     if (!fs_ready()) { say(UPD_FAILED, "The SD card's files aren't there: %s", fs_why()); return -1; }
-    /* The update has no Wi-Fi firmware of its own: it has to be on the card first. */
     if (!wcn_firmware_safe()) wcn_keep_firmware();
     if (!wcn_firmware_safe()) { say(UPD_FAILED, "The Wi-Fi firmware couldn't be kept on the card first", 0); return -1; }
     drop();
@@ -203,14 +196,12 @@ static void install(void) {
     keep_put("upd_try", U.version, (int)strlen(U.version));
     say(UPD_RESTART, "Restarting into BoltOS Mini %s" TXT_ELLIPSIS, U.version);
     shell_toast("Updated", "restarting to finish");
-    /* Pressed by hand: straight away. By itself: once nobody is typing. */
     S.restart_at = now_ms() + (S.by_hand ? 1500 : 4000);
 }
 
-/* ---- the main loop's part ------------------------------------------------------------------- */
 void update_init(void) {
     uint8_t v;
-    S.autoupd = keep_get("upd_auto", &v, 1) == 1 ? v : 1;     /* on, unless turned off */
+    S.autoupd = keep_get("upd_auto", &v, 1) == 1 ? v : 1;
     S.startup = 1;
     char tried[16] = "";
     int n = keep_get("upd_try", tried, sizeof tried - 1);
@@ -238,9 +229,8 @@ int update_poll(void) {
     }
     if (U.state == UPD_INSTALLING && !S.d) { install(); return 1; }
     if (!S.d) {
-        if (U.state == UPD_WAITING && online() && !S.next) S.next = now_ms() + 2000;   /* a moment to settle */
+        if (U.state == UPD_WAITING && online() && !S.next) S.next = now_ms() + 2000;
         if (S.next && now_ms() >= S.next && online()) ask();
-        /* The first answer since boot only counts as "the start" while it is one. */
         if (S.startup && now_ms() > START_MS) S.startup = 0;
         return frame;
     }
@@ -261,7 +251,6 @@ int update_poll(void) {
     return 1;
 }
 
-/* ---- for the bar, and the web page ---------------------------------------------------------- */
 int update_bar(char *out, int cap) {
     switch (U.state) {
     case UPD_DOWNLOADING:

@@ -1,10 +1,7 @@
-/* Where shared code asks for something Mini doesn't have, and the answer is no. */
 #include <stdint.h>
 #include "mini.h"
 #include "stdio.h"
 
-/* The heap asks the physical allocator for one contiguous run; Mini's RAM
- * map gives it a fixed one (mini.h). */
 uint64_t pmm_alloc_contig(uint64_t n) {
     static int given;
     if (given || n * 0x1000ull > MINI_HEAP_SIZE) return 0;
@@ -12,19 +9,12 @@ uint64_t pmm_alloc_contig(uint64_t n) {
     return MINI_HEAP_BASE;
 }
 
-/* font.c asks for a repaint when a face finishes loading; the shell draws
- * from the fonts after they are loaded, so there is nothing to repaint. */
 void gui_request_redraw(void) { }
 
-/* libc's scanf.c also has the stdin flavours; there is no stdin here, only
- * sscanf, which never reaches these. */
 FILE *stdin;
 int fgetc(FILE *f) { (void)f; return -1; }
 int ungetc(int c, FILE *f) { (void)c; (void)f; return -1; }
 
-/* ---- not every build has every part ---------------------------------------------
- *  Weak, so a kernel without one of these still links and boots, and says
- *  clearly that the part is missing. The real ones replace them.            */
 __attribute__((weak)) int  musb_init(void) { return -1; }
 __attribute__((weak)) void musb_poll(void) { }
 __attribute__((weak)) int  musb_configured(void) { return 0; }
@@ -62,5 +52,4 @@ __attribute__((weak)) void shell_init(void) {
     gfx_rrect(scr_w / 2 - 200, scr_h / 2 - 60, 400, 120, 24, 0xFFFFFF, 40);
     screen_present(0, 0, scr_w, scr_h);
 }
-/* The H.264 decoder's per-macroblock trace goes to the host test's stdout; on Mini, nowhere. */
 __attribute__((weak)) void h264_trace(const char *fmt, ...) { (void)fmt; }

@@ -7,9 +7,6 @@
 #include "kheap.h"
 #include "string.h"
 
-/* BoltLD (see include/link.h). Three walks and no recursion: parse and bounds-check,
- * lay out and resolve, patch. Archive members join only if they define a missing name. */
-
 #define MAX_UNITS   48
 #define MAX_SEC     48
 #define MAX_GLOBALS 2048
@@ -20,7 +17,7 @@
 enum { CLS_NONE = -1, CLS_TEXT = 0, CLS_DATA = 1 };
 
 typedef struct {
-    char            label[96];      /* "libc.a(printf.o)", what errors say */
+    char            label[96];
     const uint8_t  *img;
     uint32_t        len;
 
@@ -33,9 +30,9 @@ typedef struct {
     uint32_t         strsz;
 
     int8_t    cls[MAX_SEC];
-    uint32_t  off[MAX_SEC];         /* where that section landed in the merge */
+    uint32_t  off[MAX_SEC];
 
-    uint64_t *symval;               /* resolved absolute address per symbol   */
+    uint64_t *symval;
     uint8_t  *symok;
     int       from_archive;
 } Unit;
@@ -57,9 +54,6 @@ typedef struct {
     int     failed;
 } LD;
 
-/* A null `l` means the caller is only probing: `member_wanted` parses a
- * member to see what it defines and must not turn a member it decides against
- * into a link failure. */
 static void lfail(LD *l, const char *msg, const char *what) {
     if (!l || l->failed) return;
     l->failed = 1;
@@ -77,10 +71,6 @@ static uint32_t align_up(uint32_t v, uint32_t a) {
     return (v + a - 1) & ~(a - 1);
 }
 
-/* ---- reading one object -------------------------------------------------- */
-
-/* Fill in `u` from a relocatable ELF. Returns 0 on success; anything wrong with
- * the file is reported here rather than surviving into the layout pass. */
 static int unit_parse(LD *l, Unit *u, const char *label,
                       const uint8_t *img, uint32_t len) {
     memset(u, 0, sizeof *u);
@@ -97,8 +87,6 @@ static int unit_parse(LD *l, Unit *u, const char *label,
         return -1;
     }
     if (eh->e_type != ET_REL) {
-        /* The mistake this catches is `ld hello hello2.o`: a program where an
-         * object was meant. Saying which it is beats "bad magic". */
         lfail(l, eh->e_type == ET_EXEC
                  ? "already a program, not something to link:"
                  : "not a relocatable object:", label);
@@ -143,9 +131,6 @@ static int unit_parse(LD *l, Unit *u, const char *label,
             u->nsym  = (uint32_t)(s->sh_size / sizeof(Elf64_Sym));
             u->strs  = (const char *)(img + st->sh_offset);
             u->strsz = (uint32_t)st->sh_size;
-            /* A string table whose last byte is not a NUL would let a name run
-             * off the end of the mapping. Cheaper to refuse than to bound every
-             * later read of it. */
             if (u->strs[u->strsz - 1] != 0) {
                 lfail(l, "an unterminated string table in", label); return -1;
             }
@@ -165,17 +150,12 @@ static const char *sym_name(const Unit *u, const Elf64_Sym *s) {
     return u->strs + s->st_name;
 }
 
-/* ---- the global namespace ------------------------------------------------ */
-
 static Global *global_find(LD *l, const char *name) {
     for (int i = 0; i < l->nglobal; i++)
         if (strcmp(l->globals[i].name, name) == 0) return &l->globals[i];
     return 0;
 }
 
-/* Publish every global this unit defines. A second definition of the same name
- * is an error rather than a silent winner: a linker that picks one is a
- * linker you debug by disassembling. */
 static void publish(LD *l, int ui) {
     Unit *u = &l->units[ui];
     for (uint32_t i = 0; i < u->nsym; i++) {
@@ -205,8 +185,6 @@ static void publish(LD *l, int ui) {
     }
 }
 
-/* Is there a name nothing has defined yet? Used to decide whether another pass
- * over the archives is worth making. */
 static int any_unresolved(LD *l, const char **out) {
     for (int i = 0; i < l->nunit; i++) {
         Unit *u = &l->units[i];
@@ -223,13 +201,6 @@ static int any_unresolved(LD *l, const char **out) {
     return 0;
 }
 
-/* ---- archives ------------------------------------------------------------ */
-/* The format itself lives in kernel/ar.c, which also writes it. This half only
- * decides which members are wanted. */
-
-/* Does this member define a name nothing has defined yet? Parsed into a
- * throwaway unit, because answering the question needs the whole symbol table
- * anyway and a second parse later costs nothing worth saving. */
 static int member_wanted(LD *l, const ar_member_t *m) {
     Unit tmp;
     if (unit_parse(0, &tmp, m->name, m->data, m->len) != 0) return 0;
@@ -239,7 +210,6 @@ static int member_wanted(LD *l, const ar_member_t *m) {
         if (ELF_ST_BIND(s->st_info) != STB_GLOBAL || s->st_shndx == SHN_UNDEF) continue;
         const char *nm = sym_name(&tmp, s);
         if (!nm[0] || global_find(l, nm)) continue;
-        /* Defined here, and wanted by something already in the link. */
         for (int ui = 0; ui < l->nunit; ui++) {
             Unit *u = &l->units[ui];
             for (uint32_t k = 0; k < u->nsym; k++) {
@@ -252,8 +222,6 @@ static int member_wanted(LD *l, const ar_member_t *m) {
     }
     return 0;
 }
-
-/* ---- layout and resolution ----------------------------------------------- */
 
 static void ld_free_units(LD *l) {
     for (int i = 0; i < l->nunit; i++) {
@@ -277,7 +245,6 @@ uint8_t *ld_link(const ld_input_t *in, int nin, const char *entry,
 
     if (nin <= 0) { lfail(l, "nothing to link", 0); goto done; }
 
-    /* 1. every plain object joins unconditionally, in the order given. */
     for (int i = 0; i < nin && !l->failed; i++) {
         if (ar_is_archive(in[i].data, in[i].len)) continue;
         if (l->nunit >= MAX_UNITS) { lfail(l, "too many objects", 0); break; }
@@ -289,7 +256,6 @@ uint8_t *ld_link(const ld_input_t *in, int nin, const char *entry,
     if (l->failed) goto done;
     if (!l->nunit) { lfail(l, "no object files to link (an archive alone is not a program)", 0); goto done; }
 
-    /* 2. pull from the archives until a pass adds nothing. */
     for (int round = 0; round < MAX_UNITS && !l->failed; round++) {
         int added = 0;
         for (int i = 0; i < nin && !l->failed; i++) {
@@ -333,14 +299,6 @@ uint8_t *ld_link(const ld_input_t *in, int nin, const char *entry,
         if (any_unresolved(l, &missing)) { lfail(l, "undefined reference to", missing); goto done; }
     }
 
-    /* 3. lay the allocatable sections out end to end, .text then .data.
-     *
-     * Data goes in two rounds: everything with contents first, then every
-     * SHT_NOBITS (.bss) after it. That ordering is what lets the data segment
-     * declare a p_memsz larger than its p_filesz, so a megabyte of .bss costs a
-     * megabyte of address space and nothing at all in the file. Interleaving
-     * them would force every zero byte to be written out, which is what the
-     * first version of this did. */
     uint32_t tsize = 0, dsize = 0, dfile = 0;
     for (int i = 0; i < l->nunit; i++) {
         Unit *u = &l->units[i];
@@ -399,8 +357,6 @@ uint8_t *ld_link(const ld_input_t *in, int nin, const char *entry,
         }
     }
 
-    /* 4. every symbol gets an address. Locals from their own unit, globals from
-     *    whoever defined them, and an `equ` from nobody at all. */
     for (int i = 0; i < l->nunit; i++) {
         Unit *u = &l->units[i];
         u->symval = (uint64_t *)kmalloc((u->nsym ? u->nsym : 1) * sizeof(uint64_t));
@@ -415,7 +371,7 @@ uint8_t *ld_link(const ld_input_t *in, int nin, const char *entry,
         for (uint32_t k = 0; k < u->nsym; k++) {
             const Elf64_Sym *s = &u->syms[k];
             if (s->st_shndx == SHN_ABS) { u->symval[k] = s->st_value; u->symok[k] = 1; continue; }
-            if (s->st_shndx == SHN_UNDEF) continue;      /* filled in below */
+            if (s->st_shndx == SHN_UNDEF) continue;
             if (s->st_shndx >= u->nsh || u->cls[s->st_shndx] == CLS_NONE) continue;
             uint64_t base = (u->cls[s->st_shndx] == CLS_TEXT) ? text_base : data_base;
             u->symval[k] = base + u->off[s->st_shndx] + s->st_value;
@@ -423,8 +379,6 @@ uint8_t *ld_link(const ld_input_t *in, int nin, const char *entry,
         }
     }
 
-    /* Globals now have real addresses, so the table the undefined ones look
-     * themselves up in can be filled in. */
     for (int gi = 0; gi < l->nglobal; gi++) {
         Global *g = &l->globals[gi];
         Unit *u = &l->units[g->unit];
@@ -449,7 +403,6 @@ uint8_t *ld_link(const ld_input_t *in, int nin, const char *entry,
         }
     }
 
-    /* 5. fill the holes. */
     uint32_t nrel = 0;
     for (int i = 0; i < l->nunit && !l->failed; i++) {
         Unit *u = &l->units[i];
@@ -503,9 +456,6 @@ uint8_t *ld_link(const ld_input_t *in, int nin, const char *entry,
                 }
                 if (l->failed) break;
                 if (v < -2147483648LL || v > 2147483647LL) {
-                    /* Only reachable with a >2GB image, which this machine
-                     * cannot allocate: kept because "the branch went
-                     * somewhere else" is a far worse way to find out. */
                     lfail(l, "a reference is too far away to encode, in", u->label);
                     break;
                 }
@@ -516,15 +466,10 @@ uint8_t *ld_link(const ld_input_t *in, int nin, const char *entry,
     }
     if (l->failed) goto done;
 
-    /* 6. the entry point, and then the file. */
     Global *ge = global_find(l, entry);
     if (!ge) { lfail(l, "no entry point; nothing defines", entry); goto done; }
 
     {
-        /* The symbol table goes out as it came in, bindings and types intact,
-         * so a crash in the linked program is symbolised the same way a crash
-         * in an `as`-built one is. Locals are kept: they are most of what makes
-         * a backtrace through generated code readable. */
         uint32_t symbytes = 24, strbytes = 1;
         for (int i = 0; i < l->nunit; i++) {
             Unit *u = &l->units[i];
@@ -561,19 +506,15 @@ uint8_t *ld_link(const ld_input_t *in, int nin, const char *entry,
         h[18] = EM_X86_64;
         h[20] = 1;
         for (int b = 0; b < 8; b++) h[24 + b] = (uint8_t)(ge->value >> (b * 8));
-        h[32] = 64;                                  /* e_phoff */
+        h[32] = 64;
         for (int b = 0; b < 4; b++) h[40 + b] = (uint8_t)(o_sh >> (b * 8));
-        h[52] = 64;                                  /* e_ehsize    */
-        h[54] = 56;                                  /* e_phentsize */
-        h[56] = 2;                                   /* e_phnum     */
-        h[58] = 64;                                  /* e_shentsize */
-        h[60] = 6;                                   /* e_shnum     */
-        h[62] = 5;                                   /* e_shstrndx  */
+        h[52] = 64;
+        h[54] = 56;
+        h[56] = 2;
+        h[58] = 64;
+        h[60] = 6;
+        h[62] = 5;
 
-        /* The data segment is the only one where memsz and filesz differ: the
-         * .bss sections were laid out after everything with contents, so the
-         * tail of it is address space the loader zeroes rather than bytes the
-         * file carries. */
         struct { uint32_t type, flags; uint64_t off, va, filesz, memsz; } ph[2] = {
             { PT_LOAD, PF_R | PF_X, 0,    ASM_LOAD_BASE,      TEXT_OFF + tsize, TEXT_OFF + tsize },
             { PT_LOAD, PF_R | PF_W, doff, ASM_LOAD_BASE+doff, dfile,            dsize },
@@ -604,9 +545,6 @@ uint8_t *ld_link(const ld_input_t *in, int nin, const char *entry,
                 uint32_t nlen = (uint32_t)strlen(nm) + 1;
                 memcpy(out + to, nm, nlen);
                 uint8_t *e = out + so;
-                /* st_name is an offset into .strtab, not into the file. nm
-                 * reported every symbol as <corrupt> until this stopped being
-                 * the file offset it was written at. */
                 uint32_t nameoff = to - o_str;
                 for (int b = 0; b < 4; b++) e[b] = (uint8_t)(nameoff >> (b * 8));
                 e[4] = s->st_info;

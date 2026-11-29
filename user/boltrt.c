@@ -1,11 +1,8 @@
-/* BoltRT: the runtime stub inside every .exe that compile produces. A real Windows
- * console program that carries BoltCC or BoltPy. */
 #include <stdint.h>
 #include <stddef.h>
 #include "boltcc.h"
 #include "boltpy.h"
 
-/* ------------------------------------------------------------- kernel32 ----- */
 typedef uint64_t HANDLE;
 typedef uint32_t DWORD;
 typedef int      BOOL;
@@ -17,7 +14,6 @@ __declspec(dllimport) HANDLE GetProcessHeap(void);
 __declspec(dllimport) void  *HeapAlloc(HANDLE heap, DWORD flags, uint64_t bytes);
 __declspec(dllimport) BOOL   HeapFree(HANDLE heap, DWORD flags, void *mem);
 
-/* --------------------------------------------------------- console output --- */
 static HANDLE g_out;
 static char   g_buf[4096];
 static int    g_bn;
@@ -32,7 +28,6 @@ void kputc(char c) {
 }
 static void kputs_raw(const char *s) { while (*s) kputc(*s++); }
 
-/* a small printf: enough for boltcc/boltpy diagnostics (%s %d %u %x %c %p %%) */
 static void put_unum(uint64_t v, int base, int upper) {
     char tmp[24]; int n = 0;
     const char *d = upper ? "0123456789ABCDEF" : "0123456789abcdef";
@@ -79,32 +74,25 @@ void kprintf(const char *fmt, ...) {
 }
 void panic(const char *msg) { kputs_raw("panic: "); kputs_raw(msg); kputc('\n'); flush_out(); ExitProcess(1); }
 
-/* --------------------------------------------------------------- heap ------- */
 void  kheap_init(void) {}
 void *kmalloc(uint64_t size) { return HeapAlloc(GetProcessHeap(), 0, size ? size : 1); }
 void  kfree(void *p) { if (p) HeapFree(GetProcessHeap(), 0, p); }
 void  kheap_usage(uint64_t *used, uint64_t *total) { if (used) *used = 0; if (total) *total = 0; }
 
-/* ------------------------------------------------------------- keyboard ----- */
-/* No interactive stdin in a baked program: input() yields empty lines. */
 void keyboard_init(void) {}
 int  kbd_trygetc(void) { return -1; }
 char kbd_getc(void) { return '\n'; }
 
-/* --------------------------------------------------------------- payload ---- */
-/* 16-byte magic, then [lang:1][len:4 LE][source...]. BoltOS's `compile` command
- * locates the magic in this .exe and writes the program's source here. The array
- * carries an initializer so it lands in .data (present in the file, patchable). */
 #define PAYLOAD_CAP 65536
 volatile unsigned char g_payload[PAYLOAD_CAP] = {
-    0x42, 0x6F, 0x4C, 0x74, 0x50, 0x41, 0x59, 0x31,   /* "BoLtPAY1" */
+    0x42, 0x6F, 0x4C, 0x74, 0x50, 0x41, 0x59, 0x31,
     0xDE, 0xAD, 0xBE, 0xEF, 0xCA, 0xFE, 0x13, 0x37,
-    0x00,                                             /* lang (C) */
-    0x00, 0x00, 0x00, 0x00,                           /* length   */
+    0x00,
+    0x00, 0x00, 0x00, 0x00,
 };
 
 void entry(void) {
-    g_out = GetStdHandle((DWORD)-11);                 /* STD_OUTPUT_HANDLE */
+    g_out = GetStdHandle((DWORD)-11);
 
     static const unsigned char MAGIC[16] = {
         0x42, 0x6F, 0x4C, 0x74, 0x50, 0x41, 0x59, 0x31,
@@ -123,15 +111,14 @@ void entry(void) {
         flush_out(); ExitProcess(2);
     }
 
-    /* copy source out of the volatile payload into a NUL-terminated buffer */
     char *src = (char *)kmalloc(len + 1);
     if (!src) { kputs_raw("boltrt: out of memory.\n"); flush_out(); ExitProcess(2); }
     for (uint32_t i = 0; i < len; i++) src[i] = (char)g_payload[21 + i];
     src[len] = 0;
 
     int rc;
-    if (lang == 3) rc = bpy_run(src);                 /* Python */
-    else           rc = boltcc_run(lang, src);        /* C / C++ / C# */
+    if (lang == 3) rc = bpy_run(src);
+    else           rc = boltcc_run(lang, src);
 
     flush_out();
     ExitProcess((DWORD)rc);

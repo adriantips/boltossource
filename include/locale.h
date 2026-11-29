@@ -1,6 +1,4 @@
 #pragma once
-/* <locale.h>: C locale only. localeconv() reports '.' as the decimal point,
- * which libcss/strtod-style number parsing consults. */
 struct lconv {
     char *decimal_point;
     char *thousands_sep;

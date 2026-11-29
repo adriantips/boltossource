@@ -1,6 +1,3 @@
-/* libc/string_ext.c: the rest of <string.h>/<strings.h> beyond the handful
- * of primitives the kernel already shipped in libc/string.c. Kept separate so
- * the original file (memset/memcpy/strlen/strcmp/...) stays untouched. */
 #include <stddef.h>
 #include <stdint.h>
 #include "string.h"
@@ -8,7 +5,6 @@
 #include "stdlib.h"
 #include "ctype.h"
 
-/* --- memory --- */
 void *memchr(const void *s, int c, size_t n) {
     const uint8_t *p = s;
     for (; n; n--, p++) if (*p == (uint8_t)c) return (void *)p;
@@ -28,7 +24,6 @@ void *memmem(const void *h, size_t hl, const void *n, size_t nl) {
     return 0;
 }
 
-/* --- length / compare --- */
 size_t strnlen(const char *s, size_t m) { size_t n = 0; while (n < m && s[n]) n++; return n; }
 int    strcoll(const char *a, const char *b) { return strcmp(a, b); }
 size_t strxfrm(char *d, const char *s, size_t n) {
@@ -37,7 +32,6 @@ size_t strxfrm(char *d, const char *s, size_t n) {
     return l;
 }
 
-/* --- copy / concat --- */
 char *strncat(char *d, const char *s, size_t n) {
     char *r = d; while (*d) d++;
     while (n-- && *s) *d++ = *s++;
@@ -56,7 +50,6 @@ size_t strlcat(char *d, const char *s, size_t cap) {
     return dl + sl;
 }
 
-/* --- search --- */
 char *strstr(const char *h, const char *n) {
     if (!*n) return (char *)h;
     for (; *h; h++) {
@@ -104,7 +97,6 @@ char *strtok(char *s, const char *delim) {
     return strtok_r(s, delim, &save);
 }
 
-/* --- heap duplicate --- */
 char *strdup(const char *s) {
     size_t n = strlen(s) + 1;
     char *p = malloc(n);
@@ -118,7 +110,6 @@ char *strndup(const char *s, size_t n) {
     return p;
 }
 
-/* --- diagnostics --- */
 char *strerror(int e) {
     switch (e) {
     case 0:  return "Success";
@@ -142,7 +133,6 @@ char *strerror(int e) {
     }
 }
 
-/* --- <strings.h> --- */
 int strcasecmp(const char *a, const char *b) {
     while (*a && tolower((unsigned char)*a) == tolower((unsigned char)*b)) { a++; b++; }
     return tolower((unsigned char)*a) - tolower((unsigned char)*b);

@@ -1,4 +1,3 @@
-/* What llm.c and tok.c share inside a model. */
 #pragma once
 #include "llm.h"
 #include "kern.h"
@@ -11,14 +10,14 @@ typedef struct {
 } layer_t;
 
 typedef struct {
-    int n;                                /* tokens                               */
-    const uint8_t **str; uint16_t *len;   /* each one's text, in the file         */
-    uint8_t *type;                        /* GGUF token types: 3 control, 4 user  */
-    uint32_t *vh; uint32_t vmask;         /* text -> id (open addressing), id+1   */
-    uint64_t *mk; uint32_t *mv; uint32_t mmask;   /* (left<<32|right) -> rank<<20... */
-    uint32_t *mres;                       /* merge rank -> resulting token          */
-    int byte_tok[256];                    /* each byte's own token                  */
-    uint8_t cp2byte[324];                 /* byte-level code point -> byte, 256+ = none */
+    int n;
+    const uint8_t **str; uint16_t *len;
+    uint8_t *type;
+    uint32_t *vh; uint32_t vmask;
+    uint64_t *mk; uint32_t *mv; uint32_t mmask;
+    uint32_t *mres;
+    int byte_tok[256];
+    uint8_t cp2byte[324];
     int pre;
 } vocab_t;
 
@@ -29,18 +28,17 @@ struct llm {
     layer_t *L;
     vocab_t voc;
     int rope_neox;
-    /* state */
-    int8_t *kc, *vc;                      /* [layer][ctx][n_kv*head_dim], 8 bits   */
-    __fp16 *kh;                           /* the keys in half precision instead (k16) */
+    int8_t *kc, *vc;
+    __fp16 *kh;
     int k16;
-    float  *ks;                           /* [layer][ctx][n_kv*head_dim/32]: keys' scales, per 32 */
-    float  *vs;                           /* [layer][ctx][n_kv]: values' scale, per head */
-    int16_t *w16;                         /* [n_head][ctx]: attention weights       */
+    float  *ks;
+    float  *vs;
+    int16_t *w16;
     int pos;
-    float *x, *xb, *xb2, *q, *k, *v, *att, *hb, *hb2, *logits;   /* B tokens each */
-    aq_t *aq;                             /* the quantized vector(s)               */
-    float *rope_cos, *rope_sin;           /* [ctx][head_dim/2]                     */
-    int B;                                /* tokens a batch: 4                     */
+    float *x, *xb, *xb2, *q, *k, *v, *att, *hb, *hb2, *logits;
+    aq_t *aq;
+    float *rope_cos, *rope_sin;
+    int B;
     par_run par; int nparts;
     llm_stats_t st;
 };

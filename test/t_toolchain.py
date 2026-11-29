@@ -9,9 +9,6 @@ from boltvm import BoltVM, ROOT
 OUT = Path(ROOT) / "test" / "out"
 MSYS = Path(r"C:\msys64")
 
-# A program in two pieces. main calls into lib, and reads two things out of
-# lib's .data, so a call, a RIP-relative load and a 64-bit fetch all have to
-# survive being resolved by somebody other than the assembler.
 MAIN_ASM = """bits 64
 section .text
 global _start
@@ -51,8 +48,6 @@ msg: db "linked on boltos", 10
 msglen: dq 17
 """
 
-# Three objects in a chain, each needing the next, so the archive scan has to
-# run to a fixed point rather than once left to right.
 TOP_ASM = """section .text
 global _start
 extern outer
@@ -77,9 +72,6 @@ inner:
     ret
 """
 
-# A name nothing defines. As an object that is a relocation and the linker's
-# problem; as a program it has to be an error, and `extern` must not make it
-# look otherwise.
 EXTERN_ASM = """section .text
 global _start
 extern nowhere
@@ -89,9 +81,6 @@ _start:
     syscall
 """
 
-# A real SHT_NOBITS section, which only NASM produces here: BoltAS spells
-# `resb` into .data. The linker has to put it after everything with contents so
-# the segment can declare more memory than it carries.
 BSS_ASM = """bits 64
 section .text
 global _start
@@ -105,9 +94,6 @@ section .bss
 buf: resq 1
 """
 
-# The same split, in C. main.c names `answer` without defining it, shares a
-# file-scope variable, and is the only unit with main(), so it is the only
-# one that may carry _start.
 MAIN_C = """int answer(int);
 int counter;
 
@@ -180,9 +166,6 @@ def host_tests():
                        ("inner.asm", INNER_ASM)):
         (d / name).write_text(body)
 
-    # Run from inside the scratch directory with bare names: `ar` records a
-    # member under its basename, and a Windows temp path is neither short
-    # enough nor spelled with the separator a BoltOS path uses.
     def bolt(*args):
         r = run([str(exe)] + [str(a) for a in args], cwd=str(d))
         return r.stdout.strip()
@@ -192,7 +175,6 @@ def host_tests():
         assert out.startswith("OK"), "%s.asm did not assemble: %s" % (n, out)
     print("  ok: five sources assembled to relocatable objects")
 
-    # --- does a reader that has never seen this code agree with it? ---------
     readelf = tool("readelf.exe", "readelf")
     if readelf:
         r = run([readelf, "-h", "-r", "-s", str(d / "main.o")])
@@ -215,7 +197,6 @@ def host_tests():
     else:
         print("  SKIP: no ld.lld to link our objects with")
 
-    # --- our linker, on our objects and on somebody else's ------------------
     out = bolt("ld", "prog", "main.o", "lib.o")
     assert out.startswith("OK"), "link failed: " + out
     assert "objects=2" in out and "relocs=3" in out, out
@@ -233,10 +214,6 @@ def host_tests():
     else:
         print("  SKIP: no nasm to produce a second opinion's objects")
 
-    # Comparing the two programs byte for byte would be comparing layout
-    # choices: lld pads between objects with int3 and puts .data somewhere else,
-    # so every displacement legitimately differs. What has to agree is where the
-    # references ended up pointing, and objdump says that in both.
     for path, who in ((d / "prog", "BoltLD"),
                       (d / "prog.lld", "ld.lld") if lld else (None, None)):
         if path is None:
@@ -249,7 +226,6 @@ def host_tests():
     print("  ok: both linkers point the call and the two loads at the same symbols")
     assert len(ours) > 0
 
-    # --- archives -----------------------------------------------------------
     long_o = d / "a_very_long_member_name_indeed.o"
     shutil.copy(d / "lib.o", long_o)
     out = bolt("ar", "libstuff.a", long_o.name)
@@ -274,7 +250,6 @@ def host_tests():
     else:
         print("  SKIP: no GNU ar to check the format against")
 
-    # Two archives that need each other, listed in the order ld(1) would fail on.
     bolt("ar", "libinner.a", "inner.o")
     bolt("ar", "libouter.a", "outer.o")
     out = bolt("ld", "chain", "top.o", "libinner.a", "libouter.a")
@@ -282,7 +257,6 @@ def host_tests():
         "the archive scan did not run to a fixed point: " + out
     print("  ok: an archive that needs a later archive still links")
 
-    # --- .bss: address space, not bytes in the file -------------------------
     if nasm and readelf:
         (d / "bss.asm").write_text(BSS_ASM)
         r = run([nasm, "-f", "elf64", "bss.asm", "-o", "bss.o"], cwd=str(d))
@@ -294,7 +268,6 @@ def host_tests():
         seg = [l for l in r.stdout.splitlines() if "0x0000000000402000" in l]
         assert seg, "no data segment:\n" + r.stdout
 
-        # FileSiz then MemSiz on the continuation line readelf prints.
         idx = r.stdout.splitlines().index(seg[0])
         sizes = r.stdout.splitlines()[idx + 1].split()
         assert sizes[0] != sizes[1], \
@@ -304,7 +277,6 @@ def host_tests():
     else:
         print("  SKIP: no nasm/readelf for the .bss layout check")
 
-    # --- C, compiled one file at a time ------------------------------------
     ccobj = OUT / ("ccobj-host.exe" if os.name == "nt" else "ccobj-host")
     subprocess.run([cc, "-std=c11", "-O1", "-g", "-Wall",
                     "-Wno-inconsistent-dllimport", "-DBOLTCC_NO_DEBUGGER",
@@ -347,9 +319,6 @@ def host_tests():
         assert "call" in r.stdout and "<answer>" in r.stdout,             "the cross-object call did not resolve:\n" + r.stdout[:1500]
         assert "<twice>" in r.stdout, "the call within one object did not resolve"
         assert "<_G_counter>" in r.stdout, "the shared variable did not resolve"
-    # Each object carries its own copy of BoltCC's runtime, as local symbols.
-    # That is a few hundred wasted bytes per object and it is why two of them
-    # can be linked at all without every helper colliding.
     assert "__printf" in mtext and "__printf" in ltext, \
         "an object did not carry the runtime it needs to stand alone"
     assert "global __printf" not in mtext, \
@@ -378,7 +347,6 @@ def host_tests():
     print("  ok: two mains, an initialiser that could not run, and a name "
           "nothing defines are each refused")
 
-    # --- the ways it should refuse -----------------------------------------
     (d / "ext.asm").write_text(EXTERN_ASM)
     out = bolt("asmexe", "ext.asm", "ext.out")
     assert "undefined symbol: nowhere" in out, \
@@ -405,8 +373,6 @@ def host_tests():
 
     shutil.rmtree(d, ignore_errors=True)
 
-
-# ---- on the machine itself -------------------------------------------------
 
 def shell(vm, line, timeout=60):
     """One command, one answer.
@@ -464,7 +430,6 @@ def qemu_tests():
             "10+20+12 should be 42; the call across files is wrong:\n" + out[-600:]
         print("  ok: a two-file program links, runs, and gets the right answer")
 
-        # An archive, and a link that pulls out of it.
         out = vm.run("ar r /t/libmine.a /t/lib.o", timeout=60)
         assert "1 member" in out, "the archive was not built:\n" + out[-500:]
         out = vm.run("ar t /t/libmine.a", timeout=40)
@@ -476,7 +441,6 @@ def qemu_tests():
             "the program linked out of an archive did not run:\n" + out[-600:]
         print("  ok: ar builds a library and ld pulls the member it needs from it")
 
-        # A missing name is named, and nothing is written.
         out = vm.run("ld -o /t/nope /t/main.o", timeout=60)
         assert "undefined reference to 'add3'" in out, \
             "a missing symbol was not reported:\n" + out[-500:]
@@ -485,7 +449,6 @@ def qemu_tests():
             "a failed link still wrote a file:\n" + out[-400:]
         print("  ok: an unresolved name is named, and no program is left behind")
 
-        # And the same split, in C, compiled one file at a time.
         write_file(vm, "/t/cmain.c", MAIN_C)
         write_file(vm, "/t/clib.c", LIB_C)
         out = vm.run("cc -c /t/cmain.c -o /t/cmain.o", timeout=120)
@@ -501,7 +464,6 @@ def qemu_tests():
             "across the object boundary or the shared variable is wrong:\n" + out[-700:]
         print("  ok: two C files compiled separately, linked, and run")
 
-        # The linked program carries its symbols, so a crash in it has names.
         out = vm.run("man ld", timeout=40)
         assert "fixed point" in out or "still missing" in out, \
             "ld has no manual page:\n" + out[-400:]

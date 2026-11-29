@@ -1,5 +1,3 @@
-/* The two QEMU devices that aren't virtio: fw_cfg (for ramfb), and a PCIe host bridge
- * that's only there so the OHCI driver can be tried in QEMU. */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"
@@ -19,7 +17,7 @@ struct fwcfg_dma { uint32_t control, length; uint64_t address; };
 
 static int fwcfg_dma(uint16_t sel, uint32_t ctl, void *buf, uint32_t len) {
     struct fwcfg_dma *d = (struct fwcfg_dma *)dma_alloc(sizeof *d, 64);
-    d->control = be32(((uint32_t)sel << 16) | ctl | 0x08);    /* select       */
+    d->control = be32(((uint32_t)sel << 16) | ctl | 0x08);
     d->length  = be32(len);
     d->address = be64((uint64_t)(uintptr_t)buf);
     dsb();
@@ -29,7 +27,7 @@ static int fwcfg_dma(uint16_t sel, uint32_t ctl, void *buf, uint32_t len) {
     for (int i = 0; i < 1000000; i++) {
         uint32_t c = be32(*(volatile uint32_t *)&d->control);
         if (!(c & ~1u)) return 0;
-        if (c & 1u) return -1;                                  /* error        */
+        if (c & 1u) return -1;
     }
     return -1;
 }
@@ -56,17 +54,14 @@ int qemu_ramfb_init(uint32_t *fb, int w, int h) {
     struct { uint64_t addr; uint32_t fourcc, flags, width, height, stride; } __attribute__((packed)) *cfg;
     cfg = dma_alloc(sizeof *cfg, 64);
     cfg->addr   = be64((uint64_t)(uintptr_t)fb);
-    cfg->fourcc = be32(0x34325258u);                   /* 'XR24': XRGB8888     */
+    cfg->fourcc = be32(0x34325258u);
     cfg->flags  = 0;
     cfg->width  = be32((uint32_t)w);
     cfg->height = be32((uint32_t)h);
     cfg->stride = be32((uint32_t)w * 4);
-    return fwcfg_dma(sel, 0x10, cfg, sizeof *cfg);     /* write               */
+    return fwcfg_dma(sel, 0x10, cfg, sizeof *cfg);
 }
 
-/* ---- PCIe, for the OHCI test rig -----------------------------------------------
- *  virt,highmem=off puts ECAM at 0x3F000000 and the 32-bit MMIO window at
- *  0x10000000. One function is all that is ever looked for.                  */
 #define ECAM      0x3F000000u
 #define PCI_MMIO  0x10000000u
 
@@ -79,8 +74,7 @@ uintptr_t qemu_pci_find(uint8_t cls, uint8_t sub, uint8_t progif, int *irq) {
         if ((cc >> 24) != cls || ((cc >> 16) & 0xFF) != sub || ((cc >> 8) & 0xFF) != progif) continue;
         uintptr_t bar = PCI_MMIO + (uintptr_t)dev * 0x10000;
         w32(cfg + 0x10, (uint32_t)bar);
-        w16(cfg + 0x04, r16(cfg + 0x04) | 0x6);       /* memory space, bus master */
-        /* INTx of slot `dev`, pin A, swizzled onto virt's four SPIs 3..6. */
+        w16(cfg + 0x04, r16(cfg + 0x04) | 0x6);
         if (irq) *irq = 32 + 3 + (dev % 4);
         kprintf("[pci] %02x:%02x.0 %04x:%04x at %lx\n", 0, dev, id & 0xFFFF, id >> 16, (uint64_t)bar);
         return bar;

@@ -1,4 +1,3 @@
-/* System Info: CPU, memory, disk, network, display and uptime at a glance. */
 #include <stdint.h>
 #include "gui.h"
 #include "gfx.h"
@@ -12,7 +11,7 @@
 #include "pit.h"
 #include "sysreg.h"
 #include "string.h"
-#include "commands.h"     /* sh_utoa, sh_human */
+#include "commands.h"
 
 static char cpu_brand[49];
 
@@ -27,7 +26,6 @@ static void fmt_ip(uint32_t ip, char *out, int cap) {
     }
 }
 
-/* one "label: value" row inside a card; returns next y */
 static int row(int x, int y, int w, const char *label, const char *value) {
     g_text(x + 14, y, label, COL_TEXT_DIM, 1);
     int vw = g_text_width(value, 1);
@@ -41,7 +39,6 @@ static void si_draw(window_t *win, int cx, int cy, int cw, int ch) {
 
     int pad = 14, x = cx + pad, w = cw - 2 * pad, y = cy + pad;
 
-    /* header card with the bolt logo */
     g_round(x, y, w, 70, 12, COL_PANEL_2, 255);
     icon_draw(ICON_START, x + 14, y + 11, 48, 255);
     font_draw(FONT_BOLD, 24, x + 74, y + 34, "BoltOS", -1, COL_TEXT, 255);
@@ -50,7 +47,6 @@ static void si_draw(window_t *win, int cx, int cy, int cw, int ch) {
 
     char buf[64], a[24], b[24];
 
-    /* hardware card */
     int cardh = 24 * 6 + 16;
     g_round(x, y, w, cardh, 12, COL_PANEL_2, 255);
     int ry = y + 14;
@@ -70,7 +66,7 @@ static void si_draw(window_t *win, int cx, int cy, int cw, int ch) {
     if (gpu_present()) {
         buf[0] = 0;
         kstrlcat(buf, gpu_name(), sizeof(buf));
-        if (g_text_width(buf, 1) > w - 150) buf[20] = 0;   /* crude truncation, but the card is only so wide */
+        if (g_text_width(buf, 1) > w - 150) buf[20] = 0;
         if (gpu_vram_bytes()) {
             sh_human(gpu_vram_bytes(), a);
             kstrlcat(buf, "  ", sizeof(buf)); kstrlcat(buf, a, sizeof(buf));
@@ -87,7 +83,7 @@ static void si_draw(window_t *win, int cx, int cy, int cw, int ch) {
         const char *model = fs_persist_model();
         if (model && model[0]) { kstrlcat(buf, "  ", sizeof(buf)); kstrlcat(buf, model, sizeof(buf)); }
     } else kstrlcat(buf, "RAM only", sizeof(buf));
-    if (g_text_width(buf, 1) > w - 120) buf[18] = 0;       /* keep it on one line */
+    if (g_text_width(buf, 1) > w - 120) buf[18] = 0;
     ry = row(x, ry, w, "Storage", buf);
 
     sh_human(fs_total_bytes(), a); sh_utoa((uint64_t)fs_count_nodes(), b);
@@ -96,7 +92,6 @@ static void si_draw(window_t *win, int cx, int cy, int cw, int ch) {
     ry = row(x, ry, w, "Filesystem", buf);
     y += cardh + 14;
 
-    /* runtime card */
     int cardh2 = 24 * 3 + 16;
     g_round(x, y, w, cardh2, 12, COL_PANEL_2, 255);
     ry = y + 14;

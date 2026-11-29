@@ -1,4 +1,3 @@
-/* nstest: smoke tests for the NetSurf libraries compiled into the kernel. */
 #include <stdint.h>
 #include <string.h>
 #include "commands.h"
@@ -13,7 +12,7 @@
 #include "tokeniser/tokeniser.h"
 #include <libcss/libcss.h>
 #include <dom/dom.h>
-#include "parser.h"               /* libdom hubbub binding (bindings/hubbub) */
+#include "parser.h"
 #include "../oldbrowser/ns_select.h"
 
 static int pass, fail;
@@ -29,7 +28,6 @@ static int test_libwapcaplet(void) {
     lwc_error e2 = lwc_intern_string("hello", 5, &b);
     lwc_error e3 = lwc_intern_string("world", 5, &c);
     ck("intern ok", e1 == lwc_error_ok && e2 == lwc_error_ok && e3 == lwc_error_ok && a && b && c);
-    /* interning identity: equal strings collapse to the same object */
     ck("intern identity (a==b)", a == b);
     ck("distinct strings differ", a != c);
 
@@ -39,30 +37,24 @@ static int test_libwapcaplet(void) {
     lwc_string_isequal(a, c, &eq);
     ck("!isequal(a,c)", eq == false);
 
-    /* caseless compare against a different-case intern */
     lwc_intern_string("HELLO", 5, &up);
     bool ceq = false;
     lwc_string_caseless_isequal(a, up, &ceq);
     ck("caseless isequal(hello,HELLO)", ceq == true);
 
-    /* data + length accessors */
     ck("data/length", lwc_string_length(a) == 5 &&
                       lwc_string_data(a)[0] == 'h' && lwc_string_data(a)[4] == 'o');
 
-    /* tolower derivation */
     lwc_string_tolower(up, &low);
     ck("tolower(HELLO)->hello", low && lwc_string_length(low) == 5 &&
                                 lwc_string_data(low)[0] == 'h');
-    /* lowercased form of an already-lower string interns to itself */
     ck("tolower identity", low == a);
 
-    /* refcount: ref then unref must not destroy a still-referenced string */
     lwc_string *r = lwc_string_ref(a);
     ck("ref returns same", r == a);
-    lwc_string_unref(a);   /* drop the extra ref; a still held by b/low */
+    lwc_string_unref(a);
 
     lwc_string_unref(b); lwc_string_unref(c); lwc_string_unref(up); lwc_string_unref(low);
-    /* note: 'a' aliases b/low interns; the interner reference-counts correctly */
     return 0;
 }
 
@@ -74,13 +66,13 @@ static int test_libparserutils(void) {
     parserutils_buffer_append(buf, (const uint8_t *)"def", 3);
     ck("buffer append", e == PARSERUTILS_OK && buf && buf->length == 6 &&
                         memcmp(buf->data, "abcdef", 6) == 0);
-    parserutils_buffer_discard(buf, 0, 3);                  /* drop "abc" */
+    parserutils_buffer_discard(buf, 0, 3);
     ck("buffer discard", buf->length == 3 && memcmp(buf->data, "def", 3) == 0);
     parserutils_buffer_destroy(buf);
 
     kprintf("libparserutils: charset aliases -> MIB\n");
     uint16_t utf8 = parserutils_charset_mibenum_from_name("UTF-8", 5);
-    uint16_t latin1 = parserutils_charset_mibenum_from_name("latin1", 6);   /* alias */
+    uint16_t latin1 = parserutils_charset_mibenum_from_name("latin1", 6);
     uint16_t iso = parserutils_charset_mibenum_from_name("ISO-8859-1", 10);
     ck("mibenum utf-8 != 0", utf8 != 0);
     ck("alias latin1 == ISO-8859-1", latin1 != 0 && latin1 == iso);
@@ -91,7 +83,6 @@ static int test_libparserutils(void) {
     kprintf("libparserutils: UTF-8 input stream\n");
     parserutils_inputstream *s = 0;
     e = parserutils_inputstream_create("UTF-8", 0, 0, &s);
-    /* "Hi" + U+00E9 (é = 0xC3 0xA9) */
     const uint8_t in[] = { 'H', 'i', 0xC3, 0xA9 };
     parserutils_inputstream_append(s, in, sizeof in);
     const uint8_t *p = 0; size_t len = 0;
@@ -101,13 +92,12 @@ static int test_libparserutils(void) {
     pe = parserutils_inputstream_peek(s, 0, &p, &len);
     ck("peek 'i'", pe == PARSERUTILS_OK && len == 1 && p[0] == 'i');
     parserutils_inputstream_advance(s, len);
-    pe = parserutils_inputstream_peek(s, 0, &p, &len);   /* multibyte é */
+    pe = parserutils_inputstream_peek(s, 0, &p, &len);
     ck("peek U+00E9 (2 bytes)", pe == PARSERUTILS_OK && len == 2 && p[0] == 0xC3 && p[1] == 0xA9);
     parserutils_inputstream_destroy(s);
     return 0;
 }
 
-/* token-stream accumulator for the libhubbub tokeniser test */
 struct tok_acc { int start, end, chars; char first_tag[16]; char text[32]; int tlen; };
 static hubbub_error tok_cb(const hubbub_token *t, void *pw) {
     struct tok_acc *a = pw;
@@ -136,7 +126,7 @@ static int test_libhubbub(void) {
     parserutils_inputstream *in = 0;
     parserutils_inputstream_create("UTF-8", 0, 0, &in);
     parserutils_inputstream_append(in, (const uint8_t *)html, strlen(html));
-    parserutils_inputstream_append(in, 0, 0);                 /* signal EOF */
+    parserutils_inputstream_append(in, 0, 0);
 
     hubbub_tokeniser *tok = 0;
     hubbub_error he = hubbub_tokeniser_create(in, &tok);
@@ -161,9 +151,6 @@ static int test_libhubbub(void) {
     return 0;
 }
 
-/* ---- real DOM (libdom) + real CSS (libcss) + real selection end-to-end ---- */
-
-/* libcss url resolver: trivial: treat rel as already absolute. */
 static css_error nst_resolve_url(void *pw, const char *base,
                                  lwc_string *rel, lwc_string **abs) {
     (void)pw; (void)base;
@@ -171,12 +158,10 @@ static css_error nst_resolve_url(void *pw, const char *base,
     return CSS_OK;
 }
 
-/* libdom parser message sink (no-op). */
 static void nst_dom_msg(uint32_t severity, void *ctx, const char *msg, ...) {
     (void)severity; (void)ctx; (void)msg;
 }
 
-/* Depth-first search for the first element node whose name equals `tag`. */
 static dom_node *nst_find_tag(dom_node *node, const char *tag) {
     dom_node *child = 0, *found = 0;
     if (!node) return 0;
@@ -213,11 +198,6 @@ static int test_libdom_libcss(void) {
     kprintf("libdom + libcss: HTML->DOM->CSS->selection\n");
     ck("ns_css_select_init", ns_css_select_init() == 0);
 
-    /* --- parse real HTML into a real libdom tree via the hubbub binding --- */
-    /* title (RCDATA) + style (RAWTEXT/CDATA) exercise libhubbub's close-tag
-     * matching: the path that the BoltOS strncpy fix repairs. If RCDATA/
-     * RAWTEXT close tags don't match, <title>/<style> swallow the document and
-     * <body> ends up empty. */
     const char *html =
         "<html><head><title>Hello</title><style>div{color:#0000ff}</style></head>"
         "<body><div><p id=\"intro\" class=\"lead\">Hi</p></div></body></html>";
@@ -237,14 +217,12 @@ static int test_libdom_libcss(void) {
         ck("parse_chunk", de == DOM_HUBBUB_OK);
         de = dom_hubbub_parser_completed(parser);
         ck("parse completed", de == DOM_HUBBUB_OK);
-        dom_hubbub_parser_destroy(parser);   /* ownership of doc -> us */
+        dom_hubbub_parser_destroy(parser);
     }
 
-    /* --- walk the real DOM: find <p> and read its name/id --- */
     dom_element *root = 0;
     dom_document_get_document_element(doc, &root);
     ck("document element (<html>) present", root != 0);
-    /* <body> populated only if <title>/<style> closed correctly (RCDATA fix) */
     dom_node *body = root ? nst_find_tag((dom_node *)root, "body") : 0;
     ck("<body> present", body != 0);
     dom_node *p = nst_find_tag((dom_node *)root, "p");
@@ -257,7 +235,6 @@ static int test_libdom_libcss(void) {
         if (id) dom_string_unref(id);
     }
 
-    /* --- parse a real stylesheet with libcss --- */
     css_stylesheet_params sp;
     memset(&sp, 0, sizeof sp);
     sp.params_version = CSS_STYLESHEET_PARAMS_VERSION_1;
@@ -275,7 +252,6 @@ static int test_libdom_libcss(void) {
     ce = css_stylesheet_data_done(sheet);
     ck("data_done (parsed CSS)", ce == CSS_OK);
 
-    /* --- build a selection context and run REAL selection over the DOM --- */
     css_select_ctx *sctx = 0;
     ck("select_ctx_create", css_select_ctx_create(&sctx) == CSS_OK && sctx);
     ck("append_sheet", css_select_ctx_append_sheet(sctx, sheet,
@@ -292,13 +268,11 @@ static int test_libdom_libcss(void) {
             uint8_t disp = css_computed_display(st, false);
             kprintf("    computed color=0x%08x (type %d), display=%d\n",
                     (unsigned)col, ct, disp);
-            /* class .lead (spec 0,1,0) beats type p (spec 0,0,1): green wins.
-             * css_color is 0xAARRGGBB, so green #00ff00 -> 0xFF00FF00. */
             ck("color resolved (green from .lead beats red from p)",
                ct == CSS_COLOR_COLOR &&
-               ((col >> 16) & 0xff) == 0x00 &&   /* R */
-               ((col >> 8)  & 0xff) == 0xff &&   /* G */
-               ((col)       & 0xff) == 0x00);    /* B */
+               ((col >> 16) & 0xff) == 0x00 &&
+               ((col >> 8)  & 0xff) == 0xff &&
+               ((col)       & 0xff) == 0x00);
             ck("display == block", disp == CSS_DISPLAY_BLOCK);
         }
         if (res) css_select_results_destroy(res);

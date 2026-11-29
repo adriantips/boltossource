@@ -1,4 +1,3 @@
-/* Mini's H.264 decoder on the host, compared frame by frame with ffmpeg. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

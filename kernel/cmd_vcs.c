@@ -8,21 +8,11 @@
 #include "string.h"
 #include <stdio.h>
 
-/* BoltVCS: local version control.
- *
- *   .bvcs/objects/<hash>   file contents by FNV-1a hash, stored once
- *   .bvcs/commits/<n>      parent, branch, author, time, message, and every file
- *   .bvcs/refs/<branch>    the commit a branch points at
- *   .bvcs/HEAD             the checked-out branch
- *   .bvcs/index            what `add` staged
- *
- * Commits are numbered, not hashed. Nothing here is distributed, and you can type a number. */
-
 #define VCS_DIR   ".bvcs"
-#define MAXENT    64            /* files per commit                          */
+#define MAXENT    64
 #define PATHMAX   224
-#define NAMEMAX   128           /* path relative to the repository root       */
-#define MAXDIFF   800           /* lines per side the LCS diff will attempt   */
+#define NAMEMAX   128
+#define MAXDIFF   800
 
 typedef struct { char hash[17]; uint32_t size; char path[NAMEMAX]; } entry_t;
 
@@ -36,7 +26,6 @@ typedef struct {
     int     nent;
 } commit_t;
 
-/* ------------------------------------------------------------- utilities --- */
 static void sset(char *dst, uint32_t cap, const char *src) {
     uint32_t i = 0;
     for (; src[i] && i < cap - 1; i++) dst[i] = src[i];
@@ -44,9 +33,6 @@ static void sset(char *dst, uint32_t cap, const char *src) {
 }
 static void put_n(const uint8_t *p, uint32_t n) { for (uint32_t i = 0; i < n; i++) kputc((char)p[i]); }
 
-/* FNV-1a, 64-bit, printed as 16 hex digits. Not a cryptographic hash and not
- * pretending to be one: it is here to notice that a file changed, and to let an
- * unchanged file share one copy in the object store. */
 static void hash_hex(const void *data, uint32_t len, char *out17) {
     const uint8_t *p = (const uint8_t *)data;
     uint64_t h = 0xcbf29ce484222325ull;
@@ -69,7 +55,6 @@ static int wr(const char *path, const void *data, uint32_t len) {
 }
 static int wr_str(const char *path, const char *s) { return wr(path, s, (uint32_t)strlen(s)); }
 
-/* Read a whole file into a kmalloc'd, NUL-terminated buffer. */
 static char *slurp(const char *path, uint32_t *len_out) {
     fs_node *n = rd(path);
     if (!n) return 0;
@@ -81,11 +66,8 @@ static char *slurp(const char *path, uint32_t *len_out) {
     return b;
 }
 
-/* -------------------------------------------------------- repo locations --- */
-static char g_root[PATHMAX];         /* the directory holding .bvcs           */
+static char g_root[PATHMAX];
 
-/* The root is the one path that already ends in its separator, and a "//" in
- * the middle of a lookup is not worth risking. */
 static void wpath(char *out, uint32_t cap, const char *rel) {
     if (g_root[0] == '/' && !g_root[1]) snprintf(out, cap, "/%s", rel);
     else                                snprintf(out, cap, "%s/%s", g_root, rel);
@@ -96,7 +78,6 @@ static void vpath(char *out, uint32_t cap, const char *fmt, const char *a) {
     else   snprintf(rel, sizeof rel, VCS_DIR "/%s", fmt);
     wpath(out, cap, rel);
 }
-/* The part of an absolute path that is inside the repository, or 0. */
 static const char *repo_rel(const char *full) {
     int rl = (int)strlen(g_root);
     if (g_root[0] == '/' && !g_root[1]) return full[0] == '/' ? full + 1 : 0;
@@ -104,9 +85,6 @@ static const char *repo_rel(const char *full) {
     return full + rl + 1;
 }
 
-/* Walk up from the working directory looking for a .bvcs, the way every tool
- * of this kind does: a repository is a place, and you are usually somewhere
- * inside it rather than exactly at its root. */
 static int repo_find(void) {
     char cur[PATHMAX];
     fs_abspath(fs_cwd(), cur, sizeof cur);
@@ -115,7 +93,7 @@ static int repo_find(void) {
         snprintf(probe, sizeof probe, "%s/" VCS_DIR, cur[1] ? cur : "");
         fs_node *n = fs_lookup(probe);
         if (n && n->is_dir) { sset(g_root, PATHMAX, cur[1] ? cur : "/"); return 0; }
-        if (!cur[1]) break;                       /* reached "/" */
+        if (!cur[1]) break;
         int i = (int)strlen(cur) - 1;
         while (i > 0 && cur[i] != '/') i--;
         cur[i ? i : 1] = 0;
@@ -123,7 +101,6 @@ static int repo_find(void) {
     return -1;
 }
 
-/* ------------------------------------------------------------ HEAD / refs --- */
 static void head_branch(char *out, uint32_t cap) {
     char p[PATHMAX];
     vpath(p, sizeof p, "HEAD", 0);
@@ -158,7 +135,6 @@ static int head_commit(void) {
     return ref_get(b);
 }
 
-/* ------------------------------------------------------------ the index ---- */
 static int index_load(entry_t *e, int max) {
     char p[PATHMAX];
     vpath(p, sizeof p, "index", 0);
@@ -171,7 +147,6 @@ static int index_load(entry_t *e, int max) {
         char *eol = s;
         while (*eol && *eol != '\n') eol++;
         char save = *eol; *eol = 0;
-        /* "<hash> <size> <path>" */
         if (strlen(s) > 18) {
             memcpy(e[n].hash, s, 16); e[n].hash[16] = 0;
             const char *q = s + 17;
@@ -206,12 +181,11 @@ static int ent_find(const entry_t *e, int n, const char *path) {
     return -1;
 }
 
-/* ---------------------------------------------------------- object store --- */
 static int object_put(const void *data, uint32_t len, char *hash17) {
     hash_hex(data, len, hash17);
     char p[PATHMAX];
     vpath(p, sizeof p, "objects/", hash17);
-    if (fs_lookup(p)) return 0;                  /* already stored */
+    if (fs_lookup(p)) return 0;
     return wr(p, data, len);
 }
 static fs_node *object_get(const char *hash) {
@@ -220,7 +194,6 @@ static fs_node *object_get(const char *hash) {
     return rd(p);
 }
 
-/* --------------------------------------------------------------- commits --- */
 static int commit_load(int n, commit_t *c) {
     if (n < 0) return -1;
     char p[PATHMAX], num[16];
@@ -266,9 +239,6 @@ static int commit_save(int n, const commit_t *c) {
     uint32_t cap = (uint32_t)c->nent * (NAMEMAX + 32) + 512;
     char *b = (char *)kmalloc(cap);
     if (!b) return -1;
-    /* snprintf reports the length it *wanted*, so every advance is clamped:
-     * letting `o` run past `cap` would turn the next `cap - o` into a very
-     * large size_t and the write into a very bad idea. */
     uint32_t o = 0;
     #define PUT(...) do { int k_ = snprintf(b + o, cap - o, __VA_ARGS__); \
                           if (k_ > 0) o += (uint32_t)k_;                  \
@@ -289,10 +259,6 @@ static int commit_save(int n, const commit_t *c) {
     return rc;
 }
 
-/* ------------------------------------------------- the working tree walk --- */
-/* Every file under the repository root, as paths relative to it. The .bvcs
- * directory is skipped: a repository that tracked itself would grow without
- * bound, one object per object. */
 static void walk(fs_node *dir, const char *prefix, entry_t *out, int *n, int max) {
     for (fs_node *c = dir->child; c; c = c->next) {
         if (!strcmp(c->name, VCS_DIR)) continue;
@@ -314,13 +280,11 @@ static int work_scan(entry_t *out, int max) {
     return n;
 }
 
-/* Create the directories a relative path needs, then write the file. */
 static int restore_file(const char *rel, const char *hash) {
     fs_node *obj = object_get(hash);
     if (!obj) return -1;
     char full[PATHMAX];
     wpath(full, sizeof full, rel);
-    /* make intermediate directories */
     int skip = (int)(strlen(full) - strlen(rel));
     for (int i = skip; full[i]; i++) {
         if (full[i] != '/') continue;
@@ -331,7 +295,6 @@ static int restore_file(const char *rel, const char *hash) {
     return wr(full, obj->data, obj->size);
 }
 
-/* --------------------------------------------------------------- the diff -- */
 typedef struct { const uint8_t *p; uint32_t n; } line_t;
 
 static int split_lines(const uint8_t *b, uint32_t len, line_t *out, int max) {
@@ -355,11 +318,6 @@ static void put_line(char sign, const line_t *l) {
     kputc('\n');
 }
 
-/* A real diff, not a line-by-line compare: an inserted line at the top must not
- * make every line below it look changed. Common head and tail are trimmed first
- * (which is most of a real edit), and the remaining middle goes through an LCS.
- * Past MAXDIFF lines the table is not worth its memory and the file is reported
- * as changed without a body. */
 static void diff_text(const uint8_t *a, uint32_t alen, const uint8_t *b, uint32_t blen) {
     line_t *la = (line_t *)kmalloc(sizeof(line_t) * (MAXDIFF + 1));
     line_t *lb = (line_t *)kmalloc(sizeof(line_t) * (MAXDIFF + 1));
@@ -381,8 +339,6 @@ static void diff_text(const uint8_t *a, uint32_t alen, const uint8_t *b, uint32_
     int m = ta - lo, n = tb - lo;
     if (m == 0 && n == 0) { kfree(la); kfree(lb); return; }
 
-    /* LCS length table over the changed middle only. Still O(m*n) uint16_t's:
-     * fine at MAXDIFF=800 (~1.2MB worst case), not something to raise casually. */
     uint16_t *L = (uint16_t *)kmalloc((uint64_t)(m + 1) * (n + 1) * sizeof(uint16_t));
     if (!L) { kprintf("  (out of memory)\n"); kfree(la); kfree(lb); return; }
     for (int i = m; i >= 0; i--)
@@ -409,7 +365,6 @@ static void diff_text(const uint8_t *a, uint32_t alen, const uint8_t *b, uint32_
     kfree(L); kfree(la); kfree(lb);
 }
 
-/* ------------------------------------------------------------- commands ---- */
 static void usage(void) {
     kprintf("usage: vcs COMMAND [args]\n"
             "  init                 start a repository in the working directory\n"
@@ -421,10 +376,6 @@ static void usage(void) {
             "  diff [FILE]          working tree against the last commit\n"
             "  checkout N | BRANCH  restore a commit's files, or switch branch\n"
             "  branch [NAME]        list branches, or start one here and switch to it\n");
-    /* TODO: no `merge`. checkout just overwrites the working tree, so two
-     * branches that touched the same file have to be reconciled by hand
-     * (diff one against the other, edit, commit). Fine for the one-person
-     * case this was built for; would need real thought for anything else. */
 }
 
 static void now_string(char *out, uint32_t cap) {
@@ -471,7 +422,6 @@ static int vcs_add(int argc, char **argv) {
             nw = work_scan(work, MAXENT);
             list = work; count = nw;
         } else {
-            /* a path, relative to the working directory or absolute */
             char full[PATHMAX];
             if (argv[a][0] == '/') snprintf(full, sizeof full, "%s", argv[a]);
             else {
@@ -539,7 +489,6 @@ static int vcs_commit(int argc, char **argv) {
     head_branch(br, sizeof br);
     int parent = ref_get(br);
 
-    /* A commit that changes nothing is noise in a history someone has to read. */
     if (parent >= 0) {
         commit_t *p = (commit_t *)kmalloc(sizeof(commit_t));
         if (p && commit_load(parent, p) == 0 && p->nent == c->nent) {
@@ -564,7 +513,6 @@ static int vcs_commit(int argc, char **argv) {
     sset(c->msg, sizeof c->msg, msg);
 
     int n = parent + 1;
-    /* Numbers are per repository, not per branch, so a branch never reuses one. */
     for (;;) {
         char p[PATHMAX], num[16];
         snprintf(num, sizeof num, "%d", n);
@@ -678,7 +626,6 @@ static int vcs_diff(int argc, char **argv) {
     int nw = work_scan(work, MAXENT);
     int changes = 0;
 
-    /* files present now */
     for (int i = 0; i < nw; i++) {
         if (only && strcmp(work[i].path, only)) continue;
         int at = ent_find(h->ent, h->nent, work[i].path);
@@ -698,7 +645,6 @@ static int vcs_diff(int argc, char **argv) {
                       nowf->data, nowf->size);
         }
     }
-    /* files the commit had and the working tree no longer does */
     for (int i = 0; i < h->nent; i++) {
         if (only && strcmp(h->ent[i].path, only)) continue;
         if (ent_find(work, nw, h->ent[i].path) >= 0) continue;

@@ -1,4 +1,3 @@
-/* Pixels: anti-aliased shapes, shadows and the glass blur. */
 #include <stdint.h>
 #include "gfx.h"
 #include "gui.h"
@@ -17,9 +16,6 @@ static inline int ffloor(float v) { int i = (int)v; return (v < (float)i) ? i - 
 static inline int fceil(float v)  { int i = (int)v; return (v > (float)i) ? i + 1 : i; }
 static inline float fclamp1(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
 
-/* ===========================================================================
- *  Bulk moves
- * ===========================================================================*/
 #if defined(__x86_64__)
 void gfx_memcpy32(uint32_t *d, const uint32_t *s, int n) {
     if (n <= 0) return;
@@ -40,13 +36,10 @@ void gfx_memset32(uint32_t *d, uint32_t v, int n) {
 }
 #endif
 
-/* ===========================================================================
- *  Target, origin, clip
- * ===========================================================================*/
 static surface_t *T;
-static int OX, OY;                       /* desktop coords of T's pixel (0,0) */
-static int bx0, by0, bx1, by1;           /* base clip, exclusive hi           */
-static int cx0, cy0, cx1, cy1;           /* active clip                       */
+static int OX, OY;
+static int bx0, by0, bx1, by1;
+static int cx0, cy0, cx1, cy1;
 #define CLIP_DEPTH 16
 static int cstk[CLIP_DEPTH][4];
 static int csp;
@@ -97,9 +90,6 @@ int gfx_clip_hits(int x, int y, int w, int h) {
     return x < cx1 && y < cy1 && x + w > cx0 && y + h > cy0 && w > 0 && h > 0;
 }
 
-/* ===========================================================================
- *  Colour helpers
- * ===========================================================================*/
 uint32_t gfx_lerp(uint32_t a, uint32_t b, int t, int tmax) {
     if (tmax <= 0) return b;
     if (t <= 0) return a;
@@ -113,7 +103,7 @@ uint32_t gfx_shade(uint32_t c, int pct) {
     int r = c >> 16 & 0xFF, g = c >> 8 & 0xFF, b = c & 0xFF;
     if (pct <= 100) {
         r = r * pct / 100; g = g * pct / 100; b = b * pct / 100;
-    } else {                       /* toward white, keeping the hue */
+    } else {
         int k = pct - 100; if (k > 100) k = 100;
         r += (255 - r) * k / 100; g += (255 - g) * k / 100; b += (255 - b) * k / 100;
     }
@@ -123,15 +113,11 @@ int gfx_luma(uint32_t c) {
     return (int)(((c >> 16 & 0xFF) * 77 + (c >> 8 & 0xFF) * 150 + (c & 0xFF) * 29) >> 8);
 }
 
-/* ===========================================================================
- *  Spans
- * ===========================================================================*/
 static inline void px_a(int x, int y, uint32_t c, uint32_t a256) {
     if (x < cx0 || x >= cx1 || y < cy0 || y >= cy1 || !a256) return;
     uint32_t *p = PX(x, y);
     *p = a256 >= 256 ? GFX_OPAQUE(c) : gfx_mix(*p, c, a256);
 }
-/* coverage (0..255) times alpha (0..256) -> 0..256 */
 static inline uint32_t cova(int cov, uint32_t a256) { return (gfx_a256(cov) * a256) >> 8; }
 
 static void span(int y, int x0, int x1, uint32_t c, uint32_t a256) {
@@ -184,7 +170,6 @@ void gfx_hgrad(int x, int y, int w, int h, uint32_t left, uint32_t right, int a)
     }
 }
 
-/* ---- legacy names --------------------------------------------------------- */
 void g_fill(int x, int y, int w, int h, uint32_t c) { gfx_fill(x, y, w, h, c); }
 void g_blend(int x, int y, int w, int h, uint32_t c, uint8_t a) { gfx_fill_a(x, y, w, h, c, a); }
 void g_hline(int x, int y, int w, uint32_t c) { gfx_fill(x, y, w, 1, c); }
@@ -194,8 +179,6 @@ void g_rect(int x, int y, int w, int h, uint32_t c) {
     gfx_fill(x, y + 1, 1, h - 2, c); gfx_fill(x + w - 1, y + 1, 1, h - 2, c);
 }
 
-/* Rounded rectangles: one r x r coverage table per radius, built once. The solid middle
- * of each row is a memset. */
 typedef struct { int r; uint8_t *cov, *ink, *solid; } ctab_t;
 #define NCT 32
 static ctab_t ctabs[NCT];
@@ -234,8 +217,6 @@ static int clamp_r(int r, int w, int h) {
     return r < 0 ? 0 : r;
 }
 
-/* One row of a rounded shape: the corner on each side (or none) decides where
- * the solid span starts and which edge pixels get partial coverage. */
 static void rr_row(int py, int x, int w, int j, int h,
                    int tl, int tr, int br, int bl,
                    const ctab_t *ttl, const ctab_t *ttr, const ctab_t *tbr, const ctab_t *tbl,
@@ -294,7 +275,6 @@ void gfx_rrect_vgrad(int x, int y, int w, int h, int r, uint32_t top, uint32_t b
                gfx_lerp(top, bot, py - y, h > 1 ? h - 1 : 1), a256);
 }
 
-/* Ring coverage for one corner pixel: outer disc minus the inset disc. */
 static inline float ring_cov(int k, int row, int r, int t) {
     float dx = (float)r - ((float)k + 0.5f), dy = (float)r - ((float)row + 0.5f);
     float d = fsq(dx * dx + dy * dy);
@@ -309,13 +289,12 @@ static void stroke_impl(int x, int y, int w, int h, int r, int t, uint32_t c, in
     if (w <= 0 || h <= 0 || t <= 0) return;
     if (x >= cx1 || y >= cy1 || x + w <= cx0 || y + h <= cy0) return;
     r = clamp_r(r, w, h);
-    if (r > 0 && t > r) t = r;                     /* see the note in gfx.h */
+    if (r > 0 && t > r) t = r;
     if (t * 2 > w) t = w / 2;
     if (t * 2 > h) t = h / 2;
     if (t <= 0) return;
     int hm = h > 1 ? h - 1 : 1;
     #define AY(py) gfx_a256(a_top + (a_bot - a_top) * ((py) - y) / hm)
-    /* corners */
     for (int row = 0; row < r; row++) {
         for (int k = 0; k < r; k++) {
             float cv = ring_cov(k, row, r, t);
@@ -328,13 +307,12 @@ static void stroke_impl(int x, int y, int w, int h, int r, int t, uint32_t c, in
             px_a(x + w - 1 - k, by, c, cova(cov, AY(by)));
         }
     }
-    /* straight edges: top and bottom between the corners, then the sides */
     int ex = imax(r, t);
     for (int i = 0; i < t; i++) {
         span(y + i, x + ex, x + w - ex, c, AY(y + i));
         span(y + h - 1 - i, x + ex, x + w - ex, c, AY(y + h - 1 - i));
     }
-    if (r < t) {      /* r == 0: the side strips own the corners */
+    if (r < t) {
         for (int i = 0; i < t; i++) {
             span(y + i, x, x + ex, c, AY(y + i));
             span(y + i, x + w - ex, x + w, c, AY(y + i));
@@ -357,9 +335,6 @@ void gfx_rrect_stroke2(int x, int y, int w, int h, int r, uint32_t c, int a_top,
     stroke_impl(x, y, w, h, r, 1, c, a_top, a_bot);
 }
 
-/* ===========================================================================
- *  Circles, rings, lines, arcs
- * ===========================================================================*/
 void gfx_circle(float cx, float cy, float r, uint32_t c, int a) {
     if (r <= 0.0f || a <= 0) return;
     uint32_t a256 = gfx_a256(a > 255 ? 255 : a);
@@ -436,22 +411,19 @@ void gfx_line(float x0, float y0, float x1, float y1, float width, uint32_t c, i
     }
 }
 
-/* atan2 in degrees, clockwise from 12 o'clock, 0..360. Good to a few tenths
- * of a degree, which is a fraction of a pixel at any radius drawn here. */
 static float angle_cw(float dx, float dy) {
     float ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
     float mx = ax > ay ? ax : ay, mn = ax > ay ? ay : ax;
     if (mx < 1e-6f) return 0.0f;
     float q = mn / mx, s = q * q;
-    float t = ((-0.0464964749f * s + 0.15931422f) * s - 0.327622764f) * s * q + q; /* atan(q), rad */
+    float t = ((-0.0464964749f * s + 0.15931422f) * s - 0.327622764f) * s * q + q;
     if (ay > ax) t = 1.5707963f - t;
-    float ang = t * 57.29578f;                 /* 0..90 from +x toward +y */
-    /* screen coords: +y is down. Convert to clockwise-from-up. */
+    float ang = t * 57.29578f;
     float deg;
-    if (dx >= 0 && dy < 0)       deg = 90.0f - ang;      /* upper right */
-    else if (dx >= 0)            deg = 90.0f + ang;      /* lower right */
-    else if (dy >= 0)            deg = 270.0f - ang;     /* lower left  */
-    else                         deg = 270.0f + ang;     /* upper left  */
+    if (dx >= 0 && dy < 0)       deg = 90.0f - ang;
+    else if (dx >= 0)            deg = 90.0f + ang;
+    else if (dy >= 0)            deg = 270.0f - ang;
+    else                         deg = 270.0f + ang;
     return deg;
 }
 
@@ -476,7 +448,6 @@ void gfx_arc(float cx, float cy, float r, float t, float a0, float a1, uint32_t 
             if (cv > 0.0f) px_a(px, py, c, cova((int)(cv * 255.0f + 0.5f), a256));
         }
     }
-    /* round caps, so the ends are as smooth as the sides */
     float mid = r - t * 0.5f;
     for (int e = 0; e < 2; e++) {
         float deg = (e ? a1 : a0) * 0.017453293f;
@@ -485,10 +456,7 @@ void gfx_arc(float cx, float cy, float r, float t, float a0, float a1, uint32_t 
     }
 }
 
-/* Shadows. A blurred box is separable, so a shadow is two small tables from one cached
- * Gaussian CDF and a multiply per pixel. Rounded corners are ignored; nobody can tell. */
 static float erfc_f(float x) {
-    /* Abramowitz & Stegun 7.1.26 */
     float z = x < 0 ? -x : x;
     float t = 1.0f / (1.0f + 0.3275911f * z);
     float y = t * (0.254829592f + t * (-0.284496736f + t * (1.421413741f +
@@ -497,7 +465,6 @@ static float erfc_f(float x) {
     return x >= 0 ? e : 2.0f - e;
 }
 
-/* The Gaussian CDF, sampled at pixel centres from -ext to +ext, 0..4096. */
 typedef struct { int blur, ext; uint16_t *cdf; } cdf_t;
 #define NCDF 8
 static cdf_t cdfs[NCDF];
@@ -516,13 +483,13 @@ static const cdf_t *cdf_get(int blur) {
     c->blur = blur; c->ext = ext;
     float k = 1.0f / (sigma * 1.41421356f);
     for (int i = 0; i <= 2 * ext; i++) {
-        float d = (float)(i - ext) + 0.5f;           /* pixel centre relative to the edge */
-        float v = 1.0f - 0.5f * erfc_f(d * k);        /* P(sample < d) */
+        float d = (float)(i - ext) + 0.5f;
+        float v = 1.0f - 0.5f * erfc_f(d * k);
         c->cdf[i] = (uint16_t)(fclamp1(v) * 4096.0f + 0.5f);
     }
     return c;
 }
-static inline int cdf_at(const cdf_t *c, int d) {      /* d = distance past the edge */
+static inline int cdf_at(const cdf_t *c, int d) {
     if (d < -c->ext) return 0;
     if (d >= c->ext) return 4096;
     return c->cdf[d + c->ext];
@@ -542,30 +509,28 @@ void gfx_shadow(int x, int y, int w, int h, int r, int blur, int dy, int spread,
     int x0 = imax(ex0, cx0), x1 = imin(ex1, cx1), y0 = imax(ey0, cy0), y1 = imin(ey1, cy1);
     if (x1 <= x0 || y1 <= y0) return;
     if (x1 - ex0 > (int)(sizeof shx / 2) || y1 - ey0 > (int)(sizeof shy / 2)) return;
-    /* profiles: inside the box along x, along y */
     for (int px = x0; px < x1; px++)
         shx[px - ex0] = (uint16_t)(cdf_at(c, px - sx) - cdf_at(c, px - (sx + sw)));
     for (int py = y0; py < y1; py++)
         shy[py - ey0] = (uint16_t)(cdf_at(c, py - sy) - cdf_at(c, py - (sy + sh)));
-    int op = opacity + (opacity >> 7);                /* 0..256 */
+    int op = opacity + (opacity >> 7);
     int hr = clamp_r(r, w, h);
     for (int py = y0; py < y1; py++) {
         uint32_t fy = shy[py - ey0];
         if (!fy) continue;
-        /* the object's opaque part, which hides the shadow under it */
         int sk0 = x1, sk1 = x1;
         if (py >= y && py < y + h) {
             if (py >= y + hr && py < y + h - hr) { sk0 = x; sk1 = x + w; }
             else                                  { sk0 = x + hr; sk1 = x + w - hr; }
         }
         uint32_t *row = PX(0, py);
-        uint32_t fyo = (fy * (uint32_t)op) >> 8;     /* 0..4096 */
+        uint32_t fyo = (fy * (uint32_t)op) >> 8;
         for (int px = x0; px < x1; px++) {
             if (px >= sk0 && px < sk1) { px = sk1 - 1; continue; }
-            uint32_t a = (shx[px - ex0] * fyo) >> 16; /* 0..256 */
+            uint32_t a = (shx[px - ex0] * fyo) >> 16;
             if (!a) continue;
 #ifdef GFX_ALPHA
-            row[px] = gfx_mix(row[px], 0x000000u, a);       /* black, at coverage a */
+            row[px] = gfx_mix(row[px], 0x000000u, a);
             continue;
 #endif
             uint32_t ia = 256 - a;
@@ -575,14 +540,9 @@ void gfx_shadow(int x, int y, int w, int h, int r, int blur, int dy, int spread,
     }
 }
 
-/* ===========================================================================
- *  Images, masks, surfaces
- * ===========================================================================*/
-/* premultiplied ARGB over the target, alpha scaled by a256 */
 static inline void blend_pm(uint32_t *p, uint32_t s, uint32_t a256) {
     uint32_t sa = s >> 24;
     if (a256 < 256) {
-        /* scale the whole premultiplied pixel */
         uint32_t rb = ((s & 0xFF00FFu) * a256 >> 8) & 0xFF00FFu;
         uint32_t g  = ((s & 0x00FF00u) * a256 >> 8) & 0x00FF00u;
         sa = (sa * a256) >> 8;
@@ -604,7 +564,6 @@ static inline void blend_pm(uint32_t *p, uint32_t s, uint32_t a256) {
     *p = (o_rb & 0xFF00FFu) | (o_g & 0x00FF00u);
 }
 
-/* bilinear fetch of premultiplied ARGB, fx/fy in 0..255 */
 static inline uint32_t bilerp4(uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t fx, uint32_t fy) {
     uint32_t ifx = 256 - fx, ify = 256 - fy;
     uint32_t w00 = (ifx * ify) >> 8, w10 = (fx * ify) >> 8, w01 = (ifx * fy) >> 8, w11 = (fx * fy) >> 8;
@@ -638,7 +597,6 @@ static void image_impl(int x, int y, int w, int h, const uint32_t *src, int sw, 
     const ctab_t *ct = r ? corner(r) : 0;
     if (r && !ct) r = 0;
     int same = (w == sw && h == sh);
-    /* source step in 16.16 */
     int64_t stx = ((int64_t)sw << 16) / w, sty = ((int64_t)sh << 16) / h;
     for (int py = y0; py < y1; py++) {
         int j = py - y;
@@ -803,8 +761,6 @@ void gfx_surface_scaled(int x, int y, int w, int h, const surface_t *s, int r, i
     }
 }
 
-/* Legacy: straight-alpha ARGB, nearest-neighbour. The pixel-art apps (DOOM,
- * the Game Boy) depend on staying nearest, so this keeps its old behaviour. */
 void g_blit(int dx, int dy, int dw, int dh, const uint32_t *src, int sw, int sh) {
     if (!src || dw <= 0 || dh <= 0 || sw <= 0 || sh <= 0) return;
     int x0 = imax(dx, cx0), y0 = imax(dy, cy0), x1 = imin(dx + dw, cx1), y1 = imin(dy + dh, cy1);
@@ -832,11 +788,6 @@ void g_blit(int dx, int dy, int dw, int dh, const uint32_t *src, int sw, int sh)
     }
 }
 
-/* ===========================================================================
- *  Glass
- * ===========================================================================*/
-/* One separable box pass over a w*h buffer, radius k, clamped at the edges.
- * Channels are summed in parallel: R and B share one word, G the other. */
 static void box_pass(uint32_t *buf, uint32_t *tmp, int w, int h, int k, int horiz) {
     int n = horiz ? w : h, lines = horiz ? h : w;
     int step = horiz ? 1 : w, lstep = horiz ? w : 1;
@@ -895,10 +846,6 @@ static uint32_t *get_scratch(int n) {
     return scratch;
 }
 
-/* Stretch the small image up over (x, y, w, h), separably: each column's
- * sample position is worked out once, a row is stretched horizontally only
- * when the source row changes, and each output pixel is then one mix of two
- * stretched rows. */
 static void build_full(backdrop_t *b, int x, int y, int w, int h) {
     static int      cxi[4096];
     static uint8_t  cxf[4096];
@@ -951,9 +898,6 @@ void gfx_backdrop_source(const uint32_t *px, int sw, int sh, int dim) {
     bd_dim = dim < 0 ? 0 : dim > 255 ? 255 : dim;
 }
 
-/* The small image, sampled from the handed-over source instead of the
- * target: one nearest sample per cell, since the source is already about the
- * size of the small image and the blur that follows erases the difference. */
 static void capture_from_source(backdrop_t *b) {
     uint32_t keep = 256 - gfx_a256(bd_dim);
     for (int j = 0; j < b->sh; j++) {
@@ -985,11 +929,6 @@ void gfx_backdrop_capture(backdrop_t *b, int x, int y, int w, int h, const glass
         if (!b->small) { b->valid = 0; return; }
     }
     b->x = rx; b->y = ry; b->w = rw; b->h = rh; b->sw = sw; b->sh = sh; b->f = f;
-    /* What we may read is the target's extent; outside it, the edge pixel
-     * repeats. The clamping is done once, into a column map, and the sums
-     * run over row pointers: R and B packed in one word, G in another, so
-     * a sample is a load, two ANDs and two adds. 64 samples of 255 is 14
-     * bits, which leaves R (bits 16..29) and B (0..13) clear of each other. */
     int ax0 = OX, ay0 = OY, ax1 = OX + T->w - 1, ay1 = OY + T->h - 1;
     uint32_t shift = f == 8 ? 6 : 4;
     static int      xmap[4096 + 64];
@@ -1053,11 +992,10 @@ void gfx_backdrop_draw(const backdrop_t *b, int x, int y, int w, int h, int r, i
     const ctab_t *ct = r ? corner(r) : 0;
     if (r && !ct) r = 0;
     uint32_t a256 = gfx_a256(a > 255 ? 255 : a);
-    /* the fast path: the full-size copy covers what is asked for */
     if (b->full && x0 >= b->fx && y0 >= b->fy && x1 <= b->fx + b->fw && y1 <= b->fy + b->fh) {
         for (int py = y0; py < y1; py++) {
             int j = py - y;
-            const uint32_t *sp = b->full + (py - b->fy) * b->fw - b->fx;   /* index by px */
+            const uint32_t *sp = b->full + (py - b->fy) * b->fw - b->fx;
             uint32_t *dp = PX(0, py);
             int crow = r ? (j < r ? j : (j >= h - r ? h - 1 - j : -1)) : -1;
             int sl = x0, sr = x1;
@@ -1073,7 +1011,7 @@ void gfx_backdrop_draw(const backdrop_t *b, int x, int y, int w, int h, int r, i
                 sl = imax(x0, x + r); sr = imin(x1, x + w - r);
             }
             if (sr <= sl) continue;
-            if (a256 >= 256) gfx_memcpy32(dp + sl, sp + sl, sr - sl);   /* tone() made them opaque */
+            if (a256 >= 256) gfx_memcpy32(dp + sl, sp + sl, sr - sl);
             else for (int px = sl; px < sr; px++) dp[px] = gfx_mix(dp[px], sp[px], a256);
         }
         return;
@@ -1081,8 +1019,7 @@ void gfx_backdrop_draw(const backdrop_t *b, int x, int y, int w, int h, int r, i
     int f = b->f, sw = b->sw, sh = b->sh;
     uint32_t *rowbuf = get_scratch(sw + 1);
     if (!rowbuf) return;
-    /* u = (x + 0.5 - b->x) / f - 0.5 in 8.8 fixed point */
-    int fsh = f == 8 ? 3 : 2;                     /* f is 4 or 8: shift, not divide */
+    int fsh = f == 8 ? 3 : 2;
     for (int py = y0; py < y1; py++) {
         int j = py - y;
         int v256 = ((((py - b->y) << 8) + 128) >> fsh) - 128;

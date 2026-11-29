@@ -8,11 +8,9 @@
 #include "interrupts.h"
 #include "kprintf.h"
 
-/* Intel e1000 (82540EM), the NIC QEMU gives you by default. Legacy descriptor rings, INTx. */
 #define E1000_VENDOR 0x8086
-#define E1000_DEV_82540EM 0x100E    /* QEMU default */
+#define E1000_DEV_82540EM 0x100E
 
-/* MMIO registers */
 #define REG_CTRL    0x0000
 #define REG_STATUS  0x0008
 #define REG_EERD    0x0014
@@ -32,7 +30,7 @@
 #define REG_TDLEN   0x3808
 #define REG_TDH     0x3810
 #define REG_TDT     0x3818
-#define REG_MTA     0x5200          /* 128 dwords */
+#define REG_MTA     0x5200
 #define REG_RAL0    0x5400
 #define REG_RAH0    0x5404
 
@@ -41,29 +39,26 @@
 #define CTRL_RST    0x04000000
 
 #define RCTL_EN     0x00000002
-#define RCTL_MPE    0x00000010      /* accept every multicast address */
-#define RCTL_BAM    0x00008000      /* accept broadcast */
-#define RCTL_SECRC  0x04000000      /* strip Ethernet CRC */
-#define RCTL_BSIZE_2048 0x00000000  /* 2048-byte buffers (BSIZE=00, BSEX=0) */
+#define RCTL_MPE    0x00000010
+#define RCTL_BAM    0x00008000
+#define RCTL_SECRC  0x04000000
+#define RCTL_BSIZE_2048 0x00000000
 
 #define TCTL_EN     0x00000002
 #define TCTL_PSP    0x00000008
-#define TCTL_CT     (0x10 << 4)     /* collision threshold */
-#define TCTL_COLD   (0x40 << 12)    /* collision distance, full duplex */
+#define TCTL_CT     (0x10 << 4)
+#define TCTL_COLD   (0x40 << 12)
 
-/* interrupt cause/mask bits */
 #define INT_TXDW    0x01
 #define INT_LSC     0x04
 #define INT_RXDMT0  0x10
 #define INT_RXO     0x40
 #define INT_RXT0    0x80
 
-/* TX cmd / status */
 #define TXD_CMD_EOP  0x01
 #define TXD_CMD_IFCS 0x02
 #define TXD_CMD_RS   0x08
 #define TXD_STA_DD   0x01
-/* RX status */
 #define RXD_STA_DD   0x01
 #define RXD_STA_EOP  0x02
 
@@ -95,8 +90,8 @@ struct e1000 {
     struct dma_buf rx_ring, tx_ring, rx_bufs, tx_bufs;
     struct rx_desc *rx;
     struct tx_desc *tx;
-    uint8_t        *rxbuf;   /* RX_DESCS * BUF_SIZE */
-    uint8_t        *txbuf;   /* TX_DESCS * BUF_SIZE */
+    uint8_t        *rxbuf;
+    uint8_t        *txbuf;
     uint32_t        rx_cur, tx_cur;
     struct netif    nif;
 };
@@ -115,9 +110,8 @@ static void read_mac(uint8_t mac[6]) {
         mac[4] = rah & 0xFF; mac[5] = (rah >> 8) & 0xFF;
         return;
     }
-    /* fallback: read words 0..2 from EEPROM via EERD */
     for (int i = 0; i < 3; i++) {
-        ew(REG_EERD, ((uint32_t)i << 8) | 1u);     /* addr<<8 | START */
+        ew(REG_EERD, ((uint32_t)i << 8) | 1u);
         uint32_t d = 0;
         for (int g = 0; g < 100000; g++) { d = er(REG_EERD); if (d & 0x10) break; }
         uint16_t w = (uint16_t)(d >> 16);
@@ -141,17 +135,6 @@ static void rx_init(void) {
     ew(REG_RDH, 0);
     ew(REG_RDT, RX_DESCS - 1);
     dev.rx_cur = 0;
-    /* Multicast has to be accepted, not just broadcast. IPv4 gets away without
-     * it (ARP and DHCP are broadcast) but every part of IPv6 that finds
-     * anything is multicast: router advertisements to ff02::1, neighbour
-     * solicitations to a solicited-node group. Without this the NIC discarded
-     * all of them before the stack saw a single one, and the machine sat there
-     * with a link-local address and no idea a router existed.
-     *
-     * The precise way is to hash each joined group into the Multicast Table
-     * Array and reprogram it as groups come and go. Accepting all multicast
-     * costs a few frames the stack then drops in ip6_is_ours(), and is what
-     * the rest of this driver's simplicity is already paying for. */
     ew(REG_RCTL, RCTL_EN | RCTL_BAM | RCTL_MPE | RCTL_SECRC | RCTL_BSIZE_2048);
 }
 
@@ -162,7 +145,7 @@ static void tx_init(void) {
     dev.txbuf = (uint8_t *)dev.tx_bufs.virt;
     for (int i = 0; i < TX_DESCS; i++) {
         dev.tx[i].addr   = dev.tx_bufs.phys + (uint64_t)i * BUF_SIZE;
-        dev.tx[i].status = TXD_STA_DD;     /* mark free */
+        dev.tx[i].status = TXD_STA_DD;
     }
     ew(REG_TDBAL, (uint32_t)(dev.tx_ring.phys & 0xFFFFFFFF));
     ew(REG_TDBAH, (uint32_t)(dev.tx_ring.phys >> 32));
@@ -174,13 +157,6 @@ static void tx_init(void) {
     ew(REG_TIPG, 0x0060200A);
 }
 
-/* Hands each received frame up the stack. Reached from two places now: the
- * poll every blocking wait in the network stack performs, and the receive
- * interrupt, so the two have to be kept out of each other: an interrupt
- * arriving while a poll is halfway through the ring would walk the same
- * descriptors and deliver a frame twice. Whichever is already draining takes
- * the new ones as well, since it loops until the ring is empty, so the loser
- * returns and loses nothing. */
 static void rx_drain(void) {
     static volatile int busy;
     if (busy) return;
@@ -193,7 +169,7 @@ static void rx_drain(void) {
         d->status = 0;
         uint32_t old = dev.rx_cur;
         dev.rx_cur = (dev.rx_cur + 1) % RX_DESCS;
-        ew(REG_RDT, old);            /* hand the buffer back to the NIC */
+        ew(REG_RDT, old);
     }
     busy = 0;
 }
@@ -202,7 +178,6 @@ static int e1000_send(struct netif *nif, const void *frame, uint16_t len) {
     (void)nif;
     if (len > BUF_SIZE) return -1;
     uint32_t i = dev.tx_cur;
-    /* wait for the slot to drain (DD set) */
     for (int g = 0; g < 1000000 && !(dev.tx[i].status & TXD_STA_DD); g++) io_wait();
 
     uint8_t *b = dev.txbuf + (uint64_t)i * BUF_SIZE;
@@ -220,7 +195,7 @@ static void e1000_poll(struct netif *nif) { (void)nif; rx_drain(); }
 
 static void e1000_isr(struct registers *r) {
     (void)r;
-    uint32_t icr = er(REG_ICR);     /* read clears the cause bits */
+    uint32_t icr = er(REG_ICR);
     if (icr & INT_LSC)
         dev.nif.link_up = (er(REG_STATUS) & 0x2) ? 1 : 0;
     if (icr & (INT_RXT0 | INT_RXDMT0 | INT_RXO))
@@ -238,18 +213,16 @@ static int e1000_probe(struct device *d) {
     dev.regs = bar.virt;
     pci_enable_bus_master(pd);
 
-    /* reset */
     ew(REG_IMC, 0xFFFFFFFF); (void)er(REG_ICR);
     ew(REG_CTRL, er(REG_CTRL) | CTRL_RST);
     for (int g = 0; g < 1000000 && (er(REG_CTRL) & CTRL_RST); g++) io_wait();
     ew(REG_IMC, 0xFFFFFFFF); (void)er(REG_ICR);
 
     ew(REG_CTRL, er(REG_CTRL) | CTRL_SLU | CTRL_ASDE);
-    for (int i = 0; i < 128; i++) ew(REG_MTA + i * 4, 0);   /* clear multicast filter */
+    for (int i = 0; i < 128; i++) ew(REG_MTA + i * 4, 0);
 
     read_mac(dev.nif.mac);
 
-    /* set our unicast filter (RAL/RAH) with Address Valid */
     {
         const uint8_t *m = dev.nif.mac;
         ew(REG_RAL0, (uint32_t)m[0] | ((uint32_t)m[1] << 8) |
@@ -267,11 +240,6 @@ static int e1000_probe(struct device *d) {
     dev.nif.name[0]='e'; dev.nif.name[1]='t'; dev.nif.name[2]='h';
     dev.nif.name[3]='0'; dev.nif.name[4]=0;
 
-    /* wire the legacy INTx line and enable RX interrupts.
-     * Do not "simplify" this back to irq_install(): that installs the handler
-     * and leaves the line masked, which is what it did for months, and the
-     * only symptom is that an idle machine answers nothing on the network.
-     * Cost me an afternoon and a packet capture to find. */
     uint8_t line = pci_interrupt_line(pd);
     irq_install_pci(line, e1000_isr);
     ew(REG_IMS, INT_RXT0 | INT_RXDMT0 | INT_RXO | INT_LSC);
@@ -283,7 +251,6 @@ static int e1000_probe(struct device *d) {
     return 0;
 }
 
-/* Bind to the QEMU 82540EM via the P4 driver table. */
 static const struct dev_id e1000_ids[] = {
     { .vendor = E1000_VENDOR, .device = E1000_DEV_82540EM },
 };

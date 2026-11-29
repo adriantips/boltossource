@@ -1,4 +1,3 @@
-/* The hot loops: quantized weight rows times a vector, one per GGUF format. */
 #include <stdint.h>
 #include <string.h>
 #include "kern.h"
@@ -33,7 +32,6 @@ int type_ok(int type, int n) {
     return 0;
 }
 
-/* ---- the vector side -------------------------------------------------------------- */
 void quantize_act(const float *x, int n, aq_t *out) {
     for (int b = 0; b < n / 32; b++) {
         const float *v = x + 32 * b;
@@ -57,7 +55,6 @@ void quantize_act(const float *x, int n, aq_t *out) {
     }
 }
 
-/* ---- dequantizing (an embedding row, the tests) --------------------------------------- */
 void dequant_row(int type, const uint8_t *row, float *y, int n) {
     switch (type) {
     case GT_F32: memcpy(y, row, 4ull * (uint64_t)n); return;
@@ -119,7 +116,6 @@ void dequant_row(int type, const uint8_t *row, float *y, int n) {
     }
 }
 
-/* ---- the references ------------------------------------------------------------------- */
 float dot_ref(int type, const uint8_t *row, const aq_t *x, const float *xf, int n) {
     float w[256], s = 0;
     if (type == GT_F32 || type == GT_F16) {
@@ -138,7 +134,6 @@ float dot_ref(int type, const uint8_t *row, const aq_t *x, const float *xf, int 
     return s;
 }
 
-/* ---- NEON ------------------------------------------------------------------------------ */
 static float dot_q4_0(const uint8_t *row, const aq_t *x, int nb) {
     const q4_0_t *w = (const q4_0_t *)row;
     const uint8x16_t m4 = vdupq_n_u8(15);
@@ -190,7 +185,7 @@ static float dot_q4_1(const uint8_t *row, const aq_t *x, int nb) {
         int16x8_t p = vmull_s8(vget_low_s8(a), vget_low_s8(xl));
         p = vmlal_high_s8(p, a, xl);
         p = vmlal_s8(p, vget_low_s8(b), vget_low_s8(xh));
-        p = vmlal_high_s8(p, b, xh);                 /* 4 x 15 x 127: fits */
+        p = vmlal_high_s8(p, b, xh);
         acc = vmlaq_n_f32(acc, vcvtq_f32_s32(vpaddlq_s16(p)), h2f(w[i].d) * x[i].d);
         sm += h2f(w[i].m) * x[i].s;
     }
@@ -224,9 +219,6 @@ static float dot_q8_0(const uint8_t *row, const aq_t *x, int nb) {
     return vaddvq_f32(vaddq_f32(acc0, acc1));
 }
 
-/* Q6_K: 256 weights a block, in two halves of 128; each half is four runs of
- * 32 whose low four bits and high two bits sit in different places (see
- * dequant_row), and every 16 weights have a scale of their own. */
 static inline void q6_unpack(const uint8_t *ql, const uint8_t *qh, int8x16_t q[8]) {
     const uint8x16_t m4 = vdupq_n_u8(15), m3 = vdupq_n_u8(3);
     const int8x16_t s32 = vdupq_n_s8(32);
@@ -242,10 +234,9 @@ static inline void q6_unpack(const uint8_t *ql, const uint8_t *qh, int8x16_t q[8
 #undef Q6_0
 }
 
-/* 16 weights by 16 bytes of the vector: four lanes of 32-bit sums. */
 static inline int32x4_t dot16(int8x16_t a, int8x16_t b) {
     int16x8_t p = vmull_s8(vget_low_s8(a), vget_low_s8(b));
-    p = vmlal_high_s8(p, a, b);                       /* 2 x 32 x 127: fits */
+    p = vmlal_high_s8(p, a, b);
     return vpaddlq_s16(p);
 }
 
@@ -259,7 +250,7 @@ static float dot_q6_k(const uint8_t *row, const aq_t *x, int nb) {
             int8x16_t q[8];
             q6_unpack(w[i].ql + 64 * h, w[i].qh + 32 * h, q);
             const int8_t *sc = w[i].sc + 8 * h;
-            for (int c = 0; c < 4; c++) {                   /* runs of 32: q[2c], q[2c+1] */
+            for (int c = 0; c < 4; c++) {
                 const aq_t *xc = xb + 4 * h + c;
                 int32x4_t s = vmulq_n_s32(dot16(q[2 * c], vld1q_s8(xc->q)), sc[2 * c]);
                 s = vmlaq_n_s32(s, dot16(q[2 * c + 1], vld1q_s8(xc->q + 16)), sc[2 * c + 1]);
@@ -297,8 +288,6 @@ float dot_row(int type, const uint8_t *row, const aq_t *x, const float *xf, int 
     }
 }
 
-/* ---- four vectors at once -------------------------------------------------------------- *
- *  x0..x3 are four tokens' blocks (each n/32 of them); out[k] gets row . xk. */
 static void dot4_q4_0(const uint8_t *row, const aq_t *const xs[4], int nb, float out[4]) {
     const q4_0_t *w = (const q4_0_t *)row;
     const uint8x16_t m4 = vdupq_n_u8(15);
@@ -393,19 +382,10 @@ void dot_row4(int type, const uint8_t *row, const aq_t *const xs[4], const float
     }
 }
 
-/* ---- four rows at a time ----------------------------------------------------------------- *
- *  Each group of four rows is stored block by block, the four rows' blocks
- *  together: their scales first (one load makes a vector of four), then
- *  their weights, each row's 16-byte aligned run after the last. One block
- *  of the vector is then loaded once for four rows, every row has its own
- *  chain of multiplies (an in-order A53 keeps them all moving), and the
- *  four rows' sums are folded into one vector with a single scale multiply.
- *  The 4-bit formats aren't moved to signed before multiplying: a block's
- *  sum of the vector times 8 (Q4_0's zero point) comes off at the end.  */
-typedef struct { uint16_t d[4]; uint8_t qs[4][16]; } q4_0x4_t;               /*  72 */
-typedef struct { uint16_t d[4], m[4]; uint8_t qs[4][16]; } q4_1x4_t;         /*  80 */
-typedef struct { uint16_t d[4]; int8_t qs[4][32]; } q8_0x4_t;                /* 136 */
-typedef struct { uint16_t d[4]; int8_t sc[16][4]; uint8_t ql[4][128], qh[4][64]; } q6_kx4_t;  /* 840 */
+typedef struct { uint16_t d[4]; uint8_t qs[4][16]; } q4_0x4_t;
+typedef struct { uint16_t d[4], m[4]; uint8_t qs[4][16]; } q4_1x4_t;
+typedef struct { uint16_t d[4]; int8_t qs[4][32]; } q8_0x4_t;
+typedef struct { uint16_t d[4]; int8_t sc[16][4]; uint8_t ql[4][128], qh[4][64]; } q6_kx4_t;
 _Static_assert(sizeof(q4_0x4_t) == 72 && sizeof(q4_1x4_t) == 80 && sizeof(q8_0x4_t) == 136 && sizeof(q6_kx4_t) == 840, "x4 sizes");
 
 int x4_able(int type, int rows) {
@@ -458,12 +438,10 @@ void dequant_any(int type, const uint8_t *data, int r, int n, float *y) {
     }
 }
 
-/* The four rows' int32x4 partial sums, folded into one vector: row r in lane r. */
 static inline int32x4_t fold4(int32x4_t a, int32x4_t b, int32x4_t c, int32x4_t d) {
     return vpaddq_s32(vpaddq_s32(a, b), vpaddq_s32(c, d));
 }
 
-/* A 16-byte run of weights (0..15 or -32..31, or Q8) times 16 of the vector, two products a lane. */
 static inline int16x8_t mul16(int8x16_t w, int8x16_t x) {
     return vmlal_high_s8(vmull_s8(vget_low_s8(w), vget_low_s8(x)), w, x);
 }
@@ -481,7 +459,7 @@ static void mm_q4_0x4(const q4_0x4_t *w, int nb, const aq_t *const xs[4], int B,
         for (int b = 0; b < B; b++) {
             const aq_t *x = xs[b] + i;
             int8x16_t xl = vld1q_s8(x->q), xh = vld1q_s8(x->q + 16);
-            int16x8_t p0 = vaddq_s16(mul16(l0, xl), mul16(h0, xh));     /* 4 x 15 x 127: fits */
+            int16x8_t p0 = vaddq_s16(mul16(l0, xl), mul16(h0, xh));
             int16x8_t p1 = vaddq_s16(mul16(l1, xl), mul16(h1, xh));
             int16x8_t p2 = vaddq_s16(mul16(l2, xl), mul16(h2, xh));
             int16x8_t p3 = vaddq_s16(mul16(l3, xl), mul16(h3, xh));
@@ -537,8 +515,6 @@ static void mm_q8_0x4(const q8_0x4_t *w, int nb, const aq_t *const xs[4], int B,
     for (int b = 0; b < B; b++) vst1q_f32(out[b], acc[b]);
 }
 
-/* One run of 32 weights (c = 0..3 of a 128-weight half) of one row, as two
- * vectors of -32..31: the low four bits from ql, the high two from qh. */
 static inline void q6_run(const uint8_t *ql, const uint8_t *qh, int c, int8x16_t *a, int8x16_t *b) {
     const uint8x16_t m4 = vdupq_n_u8(15), m3 = vdupq_n_u8(3);
     const int8x16_t s32 = vdupq_n_s8(32), sh = vdupq_n_s8((int8_t)(-2 * c));
@@ -561,7 +537,7 @@ static void mm_q6_kx4(const q6_kx4_t *w, int nb, const aq_t *const xs[4], int B,
                 q6_run(w[i].ql[1] + 64 * h, w[i].qh[1] + 32 * h, c, &a1, &b1);
                 q6_run(w[i].ql[2] + 64 * h, w[i].qh[2] + 32 * h, c, &a2, &b2);
                 q6_run(w[i].ql[3] + 64 * h, w[i].qh[3] + 32 * h, c, &a3, &b3);
-                int j = 8 * h + 2 * c;                          /* the run's two 16-weight scales */
+                int j = 8 * h + 2 * c;
                 int32x4_t sa = vmovl_s16(vget_low_s16(vmovl_s8(vld1_s8(w[i].sc[j]))));
                 int32x4_t sb = vmovl_s16(vget_low_s16(vmovl_s8(vld1_s8(w[i].sc[j + 1]))));
                 for (int b = 0; b < B; b++) {

@@ -9,9 +9,6 @@ from boltvm import BoltVM, ROOT
 OUT = Path(ROOT) / "test" / "out"
 NASM = Path(r"C:\msys64\usr\bin\nasm.exe")
 
-# Every operand shape the encoder knows, with constants and displacements
-# chosen so NASM has no shorter encoding to prefer. Anything NASM would
-# shorten lives in LONGFORM below instead of being quietly excused here.
 EXACT = [
     "mov rax, rcx", "mov eax, ecx", "mov al, cl", "mov sil, dil", "mov r8b, r15b",
     "mov rax, [rbx]", "mov al, [rbx]", "mov rax, [rbp+300]", "mov rax, [rsp+300]",
@@ -38,12 +35,6 @@ EXACT = [
     "syscall", "ret", "nop", "cqo", "int3",
 ]
 
-# Where BoltAS declines the shorter encoding NASM prefers. That is the whole
-# reason its passes agree: an instruction that changed length once a constant
-# turned out to be small would move every label after it. NASM has no spelling
-# that forces most of these, so the expected bytes are written out: each
-# checked against NASM using an operand too large for the short form, which is
-# the same encoding path with a different immediate.
 LONGFORM = [
     ("mov rax, 1",        "48c7c001000000", "mov rax, strict dword 1"),
     ("mov rax, 100000",   "48c7c0a0860100", "mov rax, strict dword 100000"),
@@ -98,9 +89,6 @@ TINY = [
     '    syscall',
 ]
 
-# .text, then .data, then back to .text. A data label's address depends on the
-# final length of .text, so a sizing pass that has only seen half of it places
-# this one too low. Valid NASM, and the case that needs the middle pass.
 SPLIT = [
     'section .text',
     'global _start',
@@ -223,7 +211,6 @@ def qemu_tests():
             "a .data label between two .text sections landed at the wrong address:\n" + out[-500:]
         print("  ok: .text/.data/.text puts the data label where the code expects it")
 
-        # An unknown mnemonic is named, with its line.
         write_file(vm, "/a/bad.asm", BAD)
         out = vm.run("as /a/bad.asm", timeout=60)
         assert "frobnicate" in out and "line 5" in out, \
@@ -231,12 +218,6 @@ def qemu_tests():
         assert "-> /a/bad" not in out, "a failed assembly still wrote a file:\n" + out[-500:]
         print("  ok: an unknown instruction is named, with its line, and writes nothing")
 
-        # That these ran at all is the ELF check: kernel/elf.c rejects anything
-        # whose e_ident is not 7F 45 4C 46 with ELFCLASS64 before it maps a
-        # single page, so `run` reaching _start means the header is real. What
-        # is worth confirming separately is that the file on disk is the whole
-        # image: .text lives at offset 0x1000, so a truncated write would
-        # still load and would still be wrong.
         out = vm.run("meta /a/hello", timeout=30)
         size = 0
         for line in out.splitlines():

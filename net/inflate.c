@@ -1,9 +1,6 @@
 #include <stdint.h>
 #include "inflate.h"
 
-/* DEFLATE (RFC 1951) and gzip (RFC 1952) inflate, puff/tinf style. Output is bounded,
- * so a hostile stream can't run past the buffer. */
-
 #define MAXBITS    15
 #define MAXLCODES  286
 #define MAXDCODES  30
@@ -37,7 +34,6 @@ static int getbits(struct state *s, int need) {
     return val;
 }
 
-/* decode one symbol using canonical-Huffman tables */
 static int decode(struct state *s, const struct huff *h) {
     int code = 0, first = 0, index = 0;
     for (int len = 1; len <= MAXBITS; len++) {
@@ -52,7 +48,6 @@ static int decode(struct state *s, const struct huff *h) {
     return -1;
 }
 
-/* build canonical-Huffman decode tables from a list of code lengths */
 static void build(struct huff *h, const uint8_t *lengths, int n) {
     for (int i = 0; i <= MAXBITS; i++) h->count[i] = 0;
     for (int i = 0; i < n; i++) h->count[lengths[i]]++;
@@ -68,7 +63,6 @@ static int emit(struct state *s, uint8_t byte) {
     return 0;
 }
 
-/* RFC 1951 length / distance base + extra-bit tables */
 static const uint16_t lbase[29] = {3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258};
 static const uint8_t  lext[29]  = {0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0};
 static const uint16_t dbase[30] = {1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577};
@@ -78,14 +72,14 @@ static int inflate_block(struct state *s, const struct huff *lh, const struct hu
     for (;;) {
         int sym = decode(s, lh);
         if (sym < 0) return -1;
-        if (sym == 256) return 0;                  /* end of block */
+        if (sym == 256) return 0;
         if (sym < 256) { if (emit(s, (uint8_t)sym) != 0) return -1; continue; }
         sym -= 257;
         if (sym >= 29) return -1;
         int len = lbase[sym]; int e = getbits(s, lext[sym]); if (e < 0) return -1; len += e;
         int dsym = decode(s, dh); if (dsym < 0 || dsym >= 30) return -1;
         int dist = dbase[dsym]; e = getbits(s, dext[dsym]); if (e < 0) return -1; dist += e;
-        if ((uint32_t)dist > s->outpos) return -1; /* refers before output start */
+        if ((uint32_t)dist > s->outpos) return -1;
         for (int i = 0; i < len; i++) {
             uint8_t b = s->out[s->outpos - dist];
             if (emit(s, b) != 0) return -1;
@@ -94,10 +88,10 @@ static int inflate_block(struct state *s, const struct huff *lh, const struct hu
 }
 
 static int stored_block(struct state *s) {
-    s->bitbuf = 0; s->bitcnt = 0;                  /* align to byte boundary */
+    s->bitbuf = 0; s->bitcnt = 0;
     if (s->inpos + 4 > s->inlen) return -1;
     uint32_t len = s->in[s->inpos] | (s->in[s->inpos + 1] << 8);
-    s->inpos += 4;                                 /* skip LEN + ~LEN */
+    s->inpos += 4;
     if (s->inpos + len > s->inlen) return -1;
     for (uint32_t i = 0; i < len; i++) if (emit(s, s->in[s->inpos++]) != 0) return -1;
     return 0;
@@ -168,7 +162,7 @@ int inflate_raw(const uint8_t *src, uint32_t slen, uint8_t *dst, uint32_t dcap, 
         if (type == 0)      rc = stored_block(&s);
         else if (type == 1) rc = fixed_block(&s);
         else if (type == 2) rc = dynamic_block(&s);
-        else                return -1;             /* reserved */
+        else                return -1;
         if (rc != 0) return -1;
     } while (!last);
     if (dlen) *dlen = s.outpos;
@@ -178,16 +172,15 @@ int inflate_raw(const uint8_t *src, uint32_t slen, uint8_t *dst, uint32_t dcap, 
 int gunzip(const uint8_t *src, uint32_t slen, uint8_t *dst, uint32_t dcap, uint32_t *dlen) {
     if (slen < 18 || src[0] != 0x1F || src[1] != 0x8B || src[2] != 8) return -1;
     uint8_t flg = src[3];
-    uint32_t p = 10;                               /* fixed header */
-    if (flg & 0x04) {                              /* FEXTRA */
+    uint32_t p = 10;
+    if (flg & 0x04) {
         if (p + 2 > slen) return -1;
         uint32_t xl = src[p] | (src[p + 1] << 8); p += 2 + xl;
     }
-    if (flg & 0x08) { while (p < slen && src[p]) p++; p++; }   /* FNAME */
-    if (flg & 0x10) { while (p < slen && src[p]) p++; p++; }   /* FCOMMENT */
-    if (flg & 0x02) p += 2;                        /* FHCRC */
+    if (flg & 0x08) { while (p < slen && src[p]) p++; p++; }
+    if (flg & 0x10) { while (p < slen && src[p]) p++; p++; }
+    if (flg & 0x02) p += 2;
     if (p >= slen) return -1;
-    /* deflate body runs to 8 bytes before the end (CRC32 + ISIZE) */
     uint32_t blen = slen - p - 8;
     return inflate_raw(src + p, blen, dst, dcap, dlen);
 }

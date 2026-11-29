@@ -34,8 +34,6 @@ def kernel_sum32(image, kernel_lba, sectors):
 
 def build(kernel_lba, kernel_bytes, kernel_sum):
     sectors = (kernel_bytes + SECTOR - 1) // SECTOR
-    # magic[8] version kernel_lba kernel_sectors kernel_bytes flags kernel_sum:
-    # 32 bytes, then a sum32 over exactly those, matching include/boot.h.
     body = struct.pack("<8sIIIIII", MAGIC, VERSION, kernel_lba, sectors,
                        kernel_bytes, 0, kernel_sum)
     checksum = sum(body) & 0xFFFFFFFF

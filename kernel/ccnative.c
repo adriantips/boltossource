@@ -3,10 +3,6 @@
 #include "kheap.h"
 #include "string.h"
 
-/* BoltCC's native backend: the same bytecode, emitted as NASM text for `as` to assemble.
- * The stack machine maps straight onto the machine stack, so no register allocator.
- * Integers only; arrays, structs and the builtins are refused by name. */
-
 #define MAX_STRS 256
 
 typedef struct {
@@ -14,7 +10,7 @@ typedef struct {
     uint32_t len, cap;
 
     const CCProgram *p;
-    uint8_t *is_target;        /* pc -> something jumps here, so it needs a label */
+    uint8_t *is_target;
 
     const char *strs[MAX_STRS]; int nstr;
 
@@ -22,9 +18,6 @@ typedef struct {
     int  failed;
 } NE;
 
-/* BoltRT links this file into a Windows .exe alongside only libc/string.c,
- * which has memcpy and strcmp but not the BSD pair. One append that truncates
- * is all this file wanted from them anyway. */
 static void sapp(char *d, const char *s, uint32_t cap) {
     uint32_t n = 0;
     while (n + 1 < cap && d[n]) n++;
@@ -43,7 +36,6 @@ static void ne_fail(NE *e, const char *msg, const char *what) {
     }
 }
 
-/* ---- the output buffer --------------------------------------------------- */
 static void put(NE *e, const char *s) {
     if (e->failed) return;
     uint32_t n = (uint32_t)strlen(s);
@@ -73,8 +65,6 @@ static void putl(NE *e, long v) {
     put(e, t);
 }
 
-/* `put` three times is most of this file, so these keep the emission itself
- * readable rather than surrounding every instruction with punctuation. */
 static void op0(NE *e, const char *m)                        { put(e, "    "); put(e, m); put(e, "\n"); }
 static void op1(NE *e, const char *m, const char *a)         { put(e, "    "); put(e, m); put(e, " "); put(e, a); put(e, "\n"); }
 static void op2(NE *e, const char *m, const char *a, const char *b) {
@@ -83,7 +73,6 @@ static void op2(NE *e, const char *m, const char *a, const char *b) {
 static void op2n(NE *e, const char *m, const char *a, long b) {
     put(e, "    "); put(e, m); put(e, " "); put(e, a); put(e, ", "); putl(e, b); put(e, "\n");
 }
-/* `mov rax, [rbp-24]` and friends: one register, one frame slot. */
 static void op2slot(NE *e, const char *m, const char *a, const char *base, long off) {
     put(e, "    "); put(e, m); put(e, " "); put(e, a); put(e, ", [");
     put(e, base);
@@ -101,11 +90,6 @@ static void label_pc(NE *e, const char *pfx, long pc, const char *tail) {
     put(e, pfx); putl(e, pc); put(e, tail);
 }
 
-/* A file-scope variable's label. Prefixed, because a C variable is allowed to
- * be called `rax` or `__puts` and the assembler would read the first as a
- * register and the second as this file's own runtime. Functions keep their
- * bare C names: those are what the linker resolves across objects and what a
- * backtrace has to be able to print. */
 static void glabel(NE *e, const CCProgram *p, long i, const char *tail) {
     put(e, "_G_");
     if (p->gnames && p->gnames[i]) put(e, p->gnames[i]);
@@ -113,10 +97,6 @@ static void glabel(NE *e, const CCProgram *p, long i, const char *tail) {
     put(e, tail);
 }
 
-/* ---- what the backend will and will not take ----------------------------- */
-/* Refusing by name matters more than refusing. "cannot compile natively" tells
- * you to give up; "arrays" tells you what to take out, or that -N is simply
- * not for this program yet. */
 static const char *unsupported_op(int op) {
     switch (op) {
     case OP_BUILTIN:       return "the builtin library (len, str, abs, min, ...)";
@@ -133,18 +113,11 @@ static const char *unsupported_op(int op) {
     }
 }
 
-/* A string literal is a pointer here and an integer everywhere else, and
- * nothing at runtime can tell the two apart. That is fine for a literal handed
- * straight to printf or puts, where the format says what it is, and wrong for
- * one that gets stored, concatenated, indexed or returned, so those are
- * refused. Scanning forward linearly misses paths a branch could take; it
- * catches every way a program actually writes these, and the cost of the miss
- * is an error at `as` time rather than a wrong answer at run time. */
 static int string_escapes(const CCProgram *p, int at) {
     for (int i = at + 1; i < p->ncode; i++) {
         switch (p->code[i].op) {
         case OP_PRINT: case OP_PRINTLN: case OP_PRINTF:
-            return 0;                       /* consumed by something that prints */
+            return 0;
         case OP_STOREL: case OP_STOREG: case OP_ADD:
         case OP_INDEX:  case OP_RET:
             return 1;
@@ -174,7 +147,6 @@ static void check_supported(NE *e) {
     }
 }
 
-/* ---- strings ------------------------------------------------------------- */
 static int str_intern(NE *e, const char *s) {
     if (!s) s = "";
     for (int i = 0; i < e->nstr; i++)
@@ -184,10 +156,6 @@ static int str_intern(NE *e, const char *s) {
     return e->nstr++;
 }
 
-/* db with every byte spelled as a number. Quoting would mean deciding what to
- * do about quotes, backslashes and newlines inside the literal, and the
- * assembler would then have to agree with that decision; numbers cannot be
- * misread. */
 static void emit_string_data(NE *e, int idx) {
     const char *s = e->strs[idx];
     put(e, "s"); putl(e, idx); put(e, ": db ");
@@ -195,17 +163,11 @@ static void emit_string_data(NE *e, int idx) {
     put(e, "0\n");
 }
 
-/* ---- the runtime --------------------------------------------------------- */
-/* Written out as text because that is what the backend emits: there is no
- * library to link against on this machine, and a program that prints a number
- * has to carry the code that turns one into digits. Every routine leaves rbx
- * and r12 alone, which is what lets __printf keep its two cursors across the
- * calls it makes. */
 static const char *RUNTIME =
 "; ---- runtime ------------------------------------------------------------\n"
 "; __putc(rdi = byte)\n"
 "__putc:\n"
-"    push rdi\n"                     /* the low byte of the pushed word is it */
+"    push rdi\n"
 "    mov rax, 1\n"
 "    mov rdi, 1\n"
 "    mov rsi, rsp\n"
@@ -336,7 +298,7 @@ static const char *RUNTIME =
 "    je __pf_c\n"
 "    cmp rax, 115\n"
 "    je __pf_s\n"
-"    mov rdi, rax\n"                 /* an unknown conversion prints itself */
+"    mov rdi, rax\n"
 "    call __putc\n"
 "    jmp __pf_loop\n"
 "__pf_pct:\n"
@@ -373,13 +335,9 @@ static const char *RUNTIME =
 "    pop rbx\n"
 "    ret\n";
 
-/* ---- instruction emission ------------------------------------------------ */
-/* Pop the two operands of a binary opcode: right into rcx, left into rax,
- * because the right one was pushed last. */
 static void pop2(NE *e) { op1(e, "pop", "rcx"); op1(e, "pop", "rax"); }
 static void push_rax(NE *e) { op1(e, "push", "rax"); }
 
-/* cmp, then turn the flag into the 0 or 1 the bytecode expects. */
 static void compare(NE *e, const char *setcc) {
     pop2(e);
     op2(e, "cmp", "rax", "rcx");
@@ -399,9 +357,6 @@ static void emit_prologue(NE *e, const CCFunc *f) {
     op1(e, "push", "rbp");
     op2(e, "mov", "rbp", "rsp");
     if (f->nlocals > 0) op2n(e, "sub", "rsp", 8L * f->nlocals);
-    /* Arguments were pushed left to right, so the last one sits nearest the
-     * return address. Copy each into its slot, then zero the rest: the VM
-     * gave every frame zeroed locals and a program is allowed to notice. */
     for (int i = 0; i < f->nparams; i++) {
         op2slot(e, "mov", "rax", "rbp", 16L + 8L * (f->nparams - 1 - i));
         op2slotd(e, "mov", "rbp", -8L * (i + 1), "rax");
@@ -433,8 +388,6 @@ static void emit_instr(NE *e, int pc) {
         put(e, "    mov ["); glabel(e, p, in->a, "], rax\n"); break;
 
     case OP_POP:
-        /* `call main; pop; halt` is how every program ends, and the value it
-         * drops is main's. Keeping it makes the exit status mean something. */
         if (pc + 1 < p->ncode && p->code[pc + 1].op == OP_HALT) op1(e, "pop", "rdi");
         else op2n(e, "add", "rsp", 8);
         break;
@@ -443,9 +396,6 @@ static void emit_instr(NE *e, int pc) {
     case OP_ADD:  pop2(e); op2(e, "add",  "rax", "rcx"); push_rax(e); break;
     case OP_SUB:  pop2(e); op2(e, "sub",  "rax", "rcx"); push_rax(e); break;
     case OP_MUL:  pop2(e); op2(e, "imul", "rax", "rcx"); push_rax(e); break;
-    /* A divide by zero faults here rather than raising the VM's error. The
-     * process dies with a core dump naming the instruction, which on this
-     * machine is a thing you can actually read back: see `core`. */
     case OP_DIV:  pop2(e); op0(e, "cqo"); op1(e, "idiv", "rcx"); push_rax(e); break;
     case OP_MOD:  pop2(e); op0(e, "cqo"); op1(e, "idiv", "rcx");
                   op2(e, "mov", "rax", "rdx"); push_rax(e); break;
@@ -476,12 +426,9 @@ static void emit_instr(NE *e, int pc) {
 
     case OP_CALL: {
         const CCFunc *f = &p->funcs[in->a];
-        /* Within this object a call goes to the pc label, which is local and
-         * needs no relocation. To a function another object defines it goes to
-         * the name, and the linker finds it. */
         if (f->external) { put(e, "    call "); put(e, f->name); put(e, "\n"); }
         else             { put(e, "    call "); label_pc(e, "F", f->entry, "\n"); }
-        if (in->b > 0) op2n(e, "add", "rsp", 8L * in->b);   /* drop the arguments */
+        if (in->b > 0) op2n(e, "add", "rsp", 8L * in->b);
         push_rax(e);
         break; }
     case OP_RET:
@@ -504,9 +451,6 @@ static void emit_instr(NE *e, int pc) {
     case OP_PRINTF: {
         long argc = in->b;
         if (argc < 1) { ne_fail(e, "printf with no format string", 0); break; }
-        /* The pushes put the format deepest and the last argument on top, so
-         * the format is argc-1 slots up and the varargs run downwards from
-         * there, which is the order __printf walks them in. */
         op2slot(e, "mov", "rdi", "rsp", 8L * (argc - 1));
         if (argc >= 2) put(e, "    lea rsi, [rsp+"), putl(e, 8L * (argc - 2)), put(e, "]\n");
         else           op2n(e, "mov", "rsi", 0);
@@ -516,7 +460,6 @@ static void emit_instr(NE *e, int pc) {
         break; }
 
     case OP_HALT:
-        /* rdi already holds main's value when the POP above handed it over. */
         if (!(pc > 0 && p->code[pc - 1].op == OP_POP)) op2n(e, "mov", "rdi", 0);
         op2n(e, "mov", "rax", 60);
         op0(e, "syscall");
@@ -528,7 +471,6 @@ static void emit_instr(NE *e, int pc) {
     }
 }
 
-/* ---- the whole program --------------------------------------------------- */
 char *ccnative_emit(const CCProgram *p, char *err, uint32_t errcap) {
     NE *e = (NE *)kmalloc(sizeof(NE));
     if (!e) { if (errcap) err[0] = 0; sapp(err, "out of memory", errcap); return 0; }
@@ -548,8 +490,6 @@ char *ccnative_emit(const CCProgram *p, char *err, uint32_t errcap) {
                 if (t >= 0 && t <= p->ncode) e->is_target[t] = 1;
             }
         }
-        /* Function entries get an F label unconditionally; they only need an L
-         * as well when something really does jump to one. */
         if (p->start >= 0 && p->start <= p->ncode) e->is_target[p->start] = 1;
     }
 
@@ -558,9 +498,6 @@ char *ccnative_emit(const CCProgram *p, char *err, uint32_t errcap) {
         put(e, "bits 64\n");
         put(e, "section .text\n");
 
-        /* Every name this object needs and does not have. NASM wants them
-         * declared before use and so does BoltAS, and declaring them is the
-         * only difference between a program and one piece of one. */
         for (int i = 0; i < p->nfunc; i++)
             if (p->funcs[i].external) { put(e, "extern "); put(e, p->funcs[i].name); put(e, "\n"); }
         for (int i = 0; i < p->nfunc; i++)
@@ -570,9 +507,6 @@ char *ccnative_emit(const CCProgram *p, char *err, uint32_t errcap) {
         if (p->module)
             for (int i = 0; i < p->nglob; i++) { put(e, "global "); glabel(e, p, i, "\n"); }
 
-        /* The entry point belongs to whichever unit has main(). An object that
-         * does not is a piece of a program, not a program, and saying `global
-         * _start` in two of them is a link error rather than a mystery. */
         if (p->start >= 0) {
             put(e, "global _start\n");
             put(e, "_start:\n");
@@ -583,18 +517,7 @@ char *ccnative_emit(const CCProgram *p, char *err, uint32_t errcap) {
 
         for (int pc = 0; pc < p->ncode && !e->failed; pc++) {
             const CCFunc *f = func_at(p, pc);
-            /* Two labels, and the order between them is the whole point. A
-             * function whose body opens with a loop has its entry pc and that
-             * loop's back edge on the same instruction: F goes in front of the
-             * prologue because a call has to run it, L goes behind because a
-             * back edge must not. One label serving both re-ran the prologue
-             * every iteration, building a fresh frame each time out of
-             * arguments read at offsets from an rbp that had just moved. */
             if (f) {
-                /* The C name sits immediately in front of the pc label, so a
-                 * call from another object and a call from this one arrive at
-                 * the same instruction: in front of the prologue, which both
-                 * of them have to run. */
                 if (p->module && f->name) { put(e, f->name); put(e, ":\n"); }
                 label_pc(e, "F", pc, ":\n");
                 emit_prologue(e, f);
@@ -602,8 +525,6 @@ char *ccnative_emit(const CCProgram *p, char *err, uint32_t errcap) {
             if (e->is_target[pc]) label_pc(e, "L", pc, ":\n");
             emit_instr(e, pc);
         }
-        /* A jump can target one past the last instruction: a loop whose exit
-         * is the end of the program has nowhere else to land. */
         if (e->is_target[p->ncode]) {
             label_pc(e, "L", p->ncode, ":\n");
             op2n(e, "mov", "rdi", 0);

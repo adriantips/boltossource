@@ -1,17 +1,10 @@
-/* Image decoders for PNG, JPEG, GIF, BMP and TGA. Integer-only. */
 #include <stdint.h>
 #include "image.h"
 #include "kheap.h"
 #include "string.h"
 
-/* Ceilings on a single decode. The browser's pair is deliberately mean: a
- * page can point at a hundred-megapixel JPEG and the heap still has to be
- * there afterwards, so anything it loads is rejected above a megapixel and
- * box-averaged down to 640 px on the long edge. The desktop wallpaper asks for
- * its own pair through image_decode_upto(): a render made for this exact panel
- * must not come back at 640 px and get stretched over 4K. */
-#define IMG_BROWSE_PX   1000000u   /* reject absurd headers before allocating */
-#define IMG_BROWSE_DIM  640        /* downscale so max(w,h) <= this           */
+#define IMG_BROWSE_PX   1000000u
+#define IMG_BROWSE_DIM  640
 
 static uint32_t img_max_px  = IMG_BROWSE_PX;
 static int      img_fit_dim = IMG_BROWSE_DIM;
@@ -25,10 +18,6 @@ static uint32_t argb(uint8_t a, uint8_t r, uint8_t g, uint8_t b) {
     return (uint32_t)a<<24 | (uint32_t)r<<16 | (uint32_t)g<<8 | b;
 }
 
-/* ===========================================================================
- *  DEFLATE (RFC 1951) - adapted from Mark Adler's public-domain puff.c, with
- *  error returns instead of longjmp. Output buffer is pre-sized by the caller.
- * ===========================================================================*/
 #define MAXBITS    15
 #define MAXLCODES  286
 #define MAXDCODES  30
@@ -59,7 +48,7 @@ static int inf_stored(inflate_s *s) {
     s->bitbuf = 0; s->bitcnt = 0;
     if (s->incnt + 4 > s->inlen) return -1;
     unsigned len = s->in[s->incnt++]; len |= (unsigned)s->in[s->incnt++] << 8;
-    s->incnt += 2;                              /* skip ones-complement length */
+    s->incnt += 2;
     if (s->incnt + len > s->inlen) return -1;
     while (len--) {
         if (s->outcnt == s->outlen) return -1;
@@ -168,7 +157,6 @@ static int inf_fixed(inflate_s *s, huff_t *lc, huff_t *dc) {
     return inf_codes(s, lc, dc);
 }
 
-/* Inflate a raw DEFLATE stream into out[0..outcap); returns bytes produced or -1 */
 static int inflate_raw(const uint8_t *src, uint32_t srclen, uint8_t *out, uint32_t outcap) {
     inflate_s s = { out, outcap, 0, src, srclen, 0, 0, 0, 0 };
     short lcount[MAXBITS + 1], lsym[FIXLCODES];
@@ -189,9 +177,6 @@ static int inflate_raw(const uint8_t *src, uint32_t srclen, uint8_t *out, uint32
     return (int)s.outcnt;
 }
 
-/* ===========================================================================
- *  Downscale + finalise: box-average the buffer down until it fits img_fit_dim.
- * ===========================================================================*/
 static image_t *finalize(uint32_t *px, int w, int h) {
     if (!px || w <= 0 || h <= 0) { if (px) kfree(px); return 0; }
     while (w > img_fit_dim || h > img_fit_dim) {
@@ -217,9 +202,6 @@ static image_t *finalize(uint32_t *px, int w, int h) {
     return im;
 }
 
-/* ===========================================================================
- *  PNG
- * ===========================================================================*/
 static int paeth(int a, int b, int c) {
     int p = a + b - c, pa = p>a?p-a:a-p, pb = p>b?p-b:b-p, pc = p>c?p-c:c-p;
     if (pa <= pb && pa <= pc) return a;
@@ -230,23 +212,16 @@ static image_t *decode_png(const uint8_t *d, uint32_t len) {
     if (len < 8) return 0;
     uint32_t w = 0, h = 0;
     int bitdepth = 0, colortype = 0, interlace = 0;
-    /* Zeroed because an index past a short PLTE is legal-ish input and the
-     * lookup below does not check: without this the picture is painted with
-     * whatever this function's stack frame happened to contain. */
     uint8_t pal[256*3] = { 0 }; int npal = 0;
     uint8_t trns[256]  = { 0 }; int ntrns = 0;
 
-    /* size the concatenated IDAT buffer first */
     uint32_t idat_total = 0;
     for (uint32_t p = 8; p + 8 <= len; ) {
         uint32_t clen = rd_be32(d + p);
         const uint8_t *type = d + p + 4;
-        /* In 64 bits: clen is whatever the file says, and p + 12 + clen in 32
-         * wraps for a chunk claiming most of the address space, which passes
-         * the check and then moves p backwards. */
         if ((uint64_t)p + 12 + clen > len) break;
         if (type[0]=='I'&&type[1]=='D'&&type[2]=='A'&&type[3]=='T') {
-            if (idat_total + clen < idat_total) break;      /* the sum wraps too */
+            if (idat_total + clen < idat_total) break;
             idat_total += clen;
         }
         if (type[0]=='I'&&type[1]=='E'&&type[2]=='N'&&type[3]=='D') break;
@@ -269,7 +244,7 @@ static image_t *decode_png(const uint8_t *d, uint32_t len) {
         } else if (type[0]=='t'&&type[1]=='R'&&type[2]=='N'&&type[3]=='S') {
             ntrns = clen > 256 ? 256 : clen; memcpy(trns, body, (uint32_t)ntrns);
         } else if (type[0]=='I'&&type[1]=='D'&&type[2]=='A'&&type[3]=='T') {
-            if (clen > idat_total - zlen) break;   /* the two passes disagreed */
+            if (clen > idat_total - zlen) break;
             memcpy(zbuf + zlen, body, clen); zlen += clen;
         } else if (type[0]=='I'&&type[1]=='E'&&type[2]=='N'&&type[3]=='D') break;
         p += 12 + clen;
@@ -280,21 +255,12 @@ static image_t *decode_png(const uint8_t *d, uint32_t len) {
     int channels = colortype==0?1 : colortype==2?3 : colortype==3?1 : colortype==4?2 : colortype==6?4 : 0;
     if (!channels) { kfree(zbuf); return 0; }
 
-    /* Which depths go with which colour type is Table 11.1 of the spec, and it
-     * is not "8 or 16": grey and palette may pack two, four or eight pixels
-     * into a byte, colour and alpha may not, and a palette index is never 16
-     * bits wide. Refusing the packed depths meant refusing most icons and line
-     * art on the web: a 16-colour PNG is written at 4 bits by every encoder
-     * there is, which is how a plain palette image made by Pillow came back as
-     * "not an image at all". */
     if (bitdepth != 1 && bitdepth != 2 && bitdepth != 4 &&
         bitdepth != 8 && bitdepth != 16)                  { kfree(zbuf); return 0; }
     if (bitdepth < 8 && colortype != 0 && colortype != 3) { kfree(zbuf); return 0; }
     if (bitdepth == 16 && colortype == 3)                 { kfree(zbuf); return 0; }
 
     int sample = bitdepth == 16 ? 2 : 1;
-    /* The filter distance is in whole bytes and is one for anything packed:
-     * it is the pixel *stride*, rounded up, not the pixel size. */
     uint32_t bpp = bitdepth < 8 ? 1u : (uint32_t)channels * (uint32_t)sample;
     uint64_t stride64 = ((uint64_t)w * (uint32_t)channels * (uint32_t)bitdepth + 7) / 8;
     uint64_t rawsize64 = (stride64 + 1) * h;
@@ -304,12 +270,10 @@ static image_t *decode_png(const uint8_t *d, uint32_t len) {
 
     uint8_t *raw = (uint8_t *)kmalloc(rawsize);
     if (!raw) { kfree(zbuf); return 0; }
-    /* PNG IDAT is a zlib stream: 2-byte header, then raw DEFLATE */
     int got = (zlen >= 2) ? inflate_raw(zbuf + 2, zlen - 2, raw, rawsize) : -1;
     kfree(zbuf);
     if (got < 0) { kfree(raw); return 0; }
 
-    /* unfilter in place: produce contiguous scanlines (drop the filter byte) */
     uint8_t *lines = (uint8_t *)kmalloc(stride * h);
     if (!lines) { kfree(raw); return 0; }
     for (uint32_t y = 0; y < h; y++) {
@@ -341,7 +305,6 @@ static image_t *decode_png(const uint8_t *d, uint32_t len) {
         for (uint32_t x = 0; x < w; x++) {
             uint8_t r, g, b, al = 255;
             if (bitdepth < 8) {
-                /* Packed: most significant bits first, left pixel first. */
                 uint32_t bit = x * (uint32_t)bitdepth;
                 int v = (row[bit >> 3] >> (8 - bitdepth - (int)(bit & 7))) &
                         ((1 << bitdepth) - 1);
@@ -349,9 +312,6 @@ static image_t *decode_png(const uint8_t *d, uint32_t len) {
                     r = pal[v*3]; g = pal[v*3+1]; b = pal[v*3+2];
                     if (v < ntrns) al = trns[v];
                 } else {
-                    /* Spread the range rather than shifting it: at one bit,
-                     * a shift makes white 0x80 and the picture look like a
-                     * fog. 1 -> 255, 3 -> 255, 15 -> 255. */
                     r = g = b = (uint8_t)(v * 255 / ((1 << bitdepth) - 1));
                 }
                 px[y*w+x] = argb(al, r, g, b);
@@ -371,9 +331,6 @@ static image_t *decode_png(const uint8_t *d, uint32_t len) {
     return finalize(px, (int)w, (int)h);
 }
 
-/* ===========================================================================
- *  BMP (24/32-bit uncompressed)
- * ===========================================================================*/
 static image_t *decode_bmp(const uint8_t *d, uint32_t len) {
     if (len < 54 || d[0] != 'B' || d[1] != 'M') return 0;
     uint32_t off = rd_le32(d + 10);
@@ -388,10 +345,6 @@ static image_t *decode_bmp(const uint8_t *d, uint32_t len) {
     if (w <= 0 || h <= 0 || (uint64_t)w*h > img_max_px) return 0;
     int bytespp = bpp / 8;
     uint32_t rowsz = ((uint32_t)w * bytespp + 3) & ~3u;
-    /* 64-bit, because all three of these came out of the file: a pixel offset
-     * near 4 GB plus a row that is megabytes wraps back to something small,
-     * the check passes, and every row read after that is off the end of the
-     * buffer. */
     if ((uint64_t)off + (uint64_t)rowsz * (uint32_t)h > len) return 0;
     uint32_t *px = (uint32_t *)kmalloc((uint32_t)w * h * 4);
     if (!px) return 0;
@@ -406,8 +359,6 @@ static image_t *decode_bmp(const uint8_t *d, uint32_t len) {
     return finalize(px, w, h);
 }
 
-/* TGA (uncompressed and RLE). No magic number, so it's the last thing we try, and every
- * header field is range-checked. */
 static image_t *decode_tga(const uint8_t *d, uint32_t len) {
     if (len < 18) return 0;
     uint8_t idlen   = d[0];
@@ -418,7 +369,6 @@ static image_t *decode_tga(const uint8_t *d, uint32_t len) {
     int bpp = d[16];
     uint8_t desc = d[17];
 
-    /* only non-colormapped truecolor/grayscale, raw (2/3) or RLE (10/11) */
     if (cmaptyp != 0) return 0;
     if (imgtyp != 2 && imgtyp != 3 && imgtyp != 10 && imgtyp != 11) return 0;
     int rle = (imgtyp == 10 || imgtyp == 11);
@@ -426,9 +376,9 @@ static image_t *decode_tga(const uint8_t *d, uint32_t len) {
     if (w <= 0 || h <= 0 || (uint64_t)w*h > img_max_px) return 0;
 
     int bytespp = bpp / 8;
-    uint32_t pos = 18u + idlen;          /* skip image-ID (no color map here) */
+    uint32_t pos = 18u + idlen;
     if (pos >= len) return 0;
-    int top = (desc & 0x20) != 0;        /* descriptor bit5: top-left origin  */
+    int top = (desc & 0x20) != 0;
 
     uint32_t *px = (uint32_t *)kmalloc((uint32_t)w * h * 4);
     if (!px) return 0;
@@ -441,12 +391,12 @@ static image_t *decode_tga(const uint8_t *d, uint32_t len) {
             if (pos >= len) { kfree(px); return 0; }
             uint8_t pkt = d[pos++];
             count = (pkt & 0x7F) + 1;
-            raw   = !(pkt & 0x80);       /* high bit set => run packet */
+            raw   = !(pkt & 0x80);
         } else { count = (int)(total - done); raw = 1; }
         if ((uint64_t)count > total - done) count = (int)(total - done);
 
         for (int i = 0; i < count; i++) {
-            if (raw || i == 0) {         /* run packet: read one pixel, repeat */
+            if (raw || i == 0) {
                 if (pos + (uint32_t)bytespp > len) { kfree(px); return 0; }
                 for (int b = 0; b < bytespp; b++) pixbuf[b] = d[pos++];
             }
@@ -465,9 +415,6 @@ static image_t *decode_tga(const uint8_t *d, uint32_t len) {
     return finalize(px, w, h);
 }
 
-/* ===========================================================================
- *  GIF (first frame, LZW)
- * ===========================================================================*/
 static image_t *decode_gif(const uint8_t *d, uint32_t len) {
     if (len < 13 || d[0]!='G'||d[1]!='I'||d[2]!='F') return 0;
     int w = (int)rd_le16(d + 6), h = (int)rd_le16(d + 8);
@@ -479,17 +426,16 @@ static image_t *decode_gif(const uint8_t *d, uint32_t len) {
         memcpy(gpal, d + p, (uint32_t)gpaln*3); p += (uint32_t)gpaln*3; }
 
     int transparent = -1;
-    /* walk blocks until the first image descriptor */
     while (p < len) {
         uint8_t b = d[p++];
-        if (b == 0x21) {                       /* extension */
+        if (b == 0x21) {
             uint8_t label = d[p++];
-            if (label == 0xF9) {               /* graphic control */
+            if (label == 0xF9) {
                 uint8_t bs = d[p];
                 if (bs >= 4 && (d[p+1] & 1)) transparent = d[p+4];
             }
             while (p < len) { uint8_t sz = d[p++]; if (!sz) break; p += sz; }
-        } else if (b == 0x2C) {                /* image descriptor */
+        } else if (b == 0x2C) {
             int iw = (int)rd_le16(d + p + 4), ih = (int)rd_le16(d + p + 6);
             uint8_t lf = d[p + 8]; p += 9;
             uint8_t lpal[256*3]; const uint8_t *pal = gpal; int paln = gpaln;
@@ -502,8 +448,6 @@ static image_t *decode_gif(const uint8_t *d, uint32_t len) {
             uint8_t  *idx = (uint8_t *)kmalloc((uint32_t)iw * ih);
             if (!px || !idx) { if (px) kfree(px); if (idx) kfree(idx); return 0; }
 
-            /* LZW decode. The bit stream is continuous across length-prefixed
-             * sub-blocks, so refill one byte at a time tracking the sub-block. */
             int clear = 1 << mincode, end = clear + 1;
             int codesize = mincode + 1, next = end + 1, oldcode = -1;
             uint16_t pref[4096]; uint8_t suf[4096], stack[4096]; int sp = 0;
@@ -519,21 +463,11 @@ static image_t *decode_gif(const uint8_t *d, uint32_t len) {
                 bitbuf >>= codesize; bits -= codesize;
                 if (code == clear) { codesize = mincode + 1; next = end + 1; oldcode = -1; continue; }
                 if (code == end) break;
-                /* The first code after a clear can only be a literal:
-                 * nothing else has been defined yet, and taking one on
-                 * trust is what let the walk below start on an entry that was
-                 * never written. */
                 if (oldcode == -1) { if (code >= clear) goto lzw_done;
                     firstbyte = code; oldcode = code;
                     if (outp < total) idx[outp++] = (uint8_t)code; continue; }
                 int in = code;
                 if (code >= next) { stack[sp++] = (uint8_t)firstbyte; code = oldcode; }
-                /* Two bounds, and both of them were missing. `code >= next`
-                 * is an entry nothing ever wrote: the tables are stack arrays
-                 * and an undefined uint16_t prefix is up to 65535, which then
-                 * indexes 4096 entries. And the stack guard stops one short of
-                 * the end rather than at it, because the byte below is pushed
-                 * after the walk and used to be pushed without a check. */
                 while (code >= clear) {
                     if (code >= next || sp >= 4095) goto lzw_done;
                     stack[sp++] = suf[code]; code = pref[code];
@@ -547,25 +481,12 @@ static image_t *decode_gif(const uint8_t *d, uint32_t len) {
                 oldcode = in;
             }
         lzw_done:
-            /* skip any trailing sub-blocks */
             while (p < len) { uint8_t sz = d[p++]; if (!sz) break; p += sz; }
 
-            /* map source scanlines to destination rows (de-interlace if needed) */
             int *rowmap = 0;
             if (interlaced) {
                 rowmap = (int *)kmalloc((uint32_t)ih * sizeof(int));
                 if (rowmap) {
-                    /* The four interlace passes are not four passes of eight.
-                     * The third steps by four and the fourth by two: 87a,
-                     * section 20, and it is the one thing about interlaced GIF
-                     * that everyone gets wrong once. Written as 8,8,8,8 this
-                     * filled half the map and left the rest as whatever the
-                     * heap had in it, and dy is a row index taken straight out
-                     * of it: px[dy*iw+x] then writes wherever that garbage
-                     * points. Reachable from any page with a progressive GIF on
-                     * it, which is most of them. The identity fill first is
-                     * belt and braces: a map that is somehow short now paints
-                     * the wrong rows instead of the wrong memory. */
                     static const int first[4] = { 0, 4, 2, 1 };
                     static const int step[4]  = { 8, 8, 4, 2 };
                     for (int y = 0; y < ih; y++) rowmap[y] = y;
@@ -592,10 +513,6 @@ static image_t *decode_gif(const uint8_t *d, uint32_t len) {
     return 0;
 }
 
-/* ===========================================================================
- *  JPEG (baseline sequential). Integer Huffman + IDCT (adapted from the
- *  public-domain stb_image), nearest-neighbour chroma upsampling.
- * ===========================================================================*/
 #define JFAST_BITS 9
 static const int JBMASK[17] = {0,1,3,7,15,31,63,127,255,511,1023,2047,4095,8191,16383,32767,65535};
 static const int JBIAS[17]  = {0,-1,-3,-7,-15,-31,-63,-127,-255,-511,-1023,-2047,-4095,-8191,-16383,-32767,-65535};
@@ -625,11 +542,6 @@ typedef struct {
 
 static int jbuild_huff(jhuff_t *h, const uint8_t *count) {
     int i, j, k = 0, code;
-    /* A Huffman table holds at most 256 codes: the values are bytes, so
-     * there is nothing else for a 257th to mean. The sixteen counts come
-     * straight out of the file and sum to as much as 4080, which used to be
-     * written into size[257] and values[256] regardless: 3.8 KB off the end of
-     * the block holding the whole decoder, from any <img> on any page. */
     int total = 0;
     for (i = 0; i < 16; i++) total += count[i];
     if (total > 256) return 0;
@@ -658,9 +570,6 @@ static uint8_t jget8(jpg_t *j) { return j->pos < j->len ? j->d[j->pos++] : 0; }
 static int jget16(jpg_t *j) { int a = jget8(j); return (a << 8) | jget8(j); }
 
 static void jgrow(jpg_t *j) {
-    /* 24 - code_bits is the shift below, so a full buffer makes it negative and
-     * a count that has gone negative makes it enormous. Both are undefined, and
-     * jhuff_decode's give-up path really can leave the count below zero. */
     if (j->code_bits > 24) return;
     if (j->code_bits < 0) { j->code_bits = 0; j->code_buffer = 0; }
     do {
@@ -695,9 +604,6 @@ static int jhuff_decode(jpg_t *j, jhuff_t *h) {
 }
 
 static int jextend(jpg_t *j, int n) {
-    /* n indexes JBMASK and JBIAS, which have seventeen entries, and is used as
-     * a shift distance and as 32 minus one. Anything outside 1..16 is a broken
-     * file, and a broken file is what this is for. */
     if (n <= 0 || n > 16) return 0;
     if (j->code_bits < n) jgrow(j);
     int sgn = (int32_t)j->code_buffer >> 31;
@@ -710,8 +616,6 @@ static int jextend(jpg_t *j, int n) {
 
 static int jdecode_block(jpg_t *j, short data[64], jhuff_t *hdc, jhuff_t *hac, uint16_t *dq) {
     int t = jhuff_decode(j, hdc);
-    /* The DC category is a byte out of a table the file wrote, so it is 0..255
-     * until something says otherwise; only 0..15 means anything. */
     if (t < 0 || t > 15) return 0;
     int diff = t ? jextend(j, t) : 0;
     memset(data, 0, 64 * sizeof(short));
@@ -723,12 +627,11 @@ static int jdecode_block(jpg_t *j, short data[64], jhuff_t *hdc, jhuff_t *hac, u
         if (s == 0) { if (rs != 0xf0) break; k += 16; }
         else { k += r; if (k >= 64) break; int zig = JZZ[k]; data[zig] = (short)(jextend(j, s) * dq[k]); k++; }
     } while (k < 64);
-    /* DC stored by caller; return diff via data[0] convention */
-    data[0] = (short)diff;             /* caller adds predictor and re-multiplies */
+    data[0] = (short)diff;
     return 1;
 }
 
-#define JF2F(x) ((int)((x) * 4096 + 0.5))     /* compile-time constant fold */
+#define JF2F(x) ((int)((x) * 4096 + 0.5))
 #define JFSH(x) ((x) * 4096)
 #define JIDCT_1D(s0,s1,s2,s3,s4,s5,s6,s7) \
     int t0,t1,t2,t3,p1,p2,p3,p4,p5,x0,x1,x2,x3; \
@@ -748,13 +651,6 @@ static int jdecode_block(jpg_t *j, short data[64], jhuff_t *hdc, jhuff_t *hac, u
     p3 = p3 * JF2F(-1.961570560f); p4 = p4 * JF2F(-0.390180644f); \
     t3 += p1 + p4; t2 += p2 + p3; t1 += p2 + p4; t0 += p1 + p3;
 
-/* The row pass below multiplies each of these by up to 3.07 << 12 and sums
- * four, so anything past about 42000 overflows the int it is accumulated in.
- * A real picture stays four orders of magnitude inside that: a column result
- * is eight times a pixel, but the file picks both the coefficients and the
- * quantisation table they are multiplied by, so the bound gets enforced rather
- * than assumed. Clamping here rather than widening the arithmetic keeps the
- * IDCT to 32-bit integers, which is the whole reason it is written this way. */
 static int jclamp16(int v) { return v < -32768 ? -32768 : v > 32767 ? 32767 : v; }
 
 static void jidct(uint8_t *out, int stride, short data[64]) {
@@ -794,22 +690,18 @@ static image_t *decode_jpeg(const uint8_t *d, uint32_t len) {
         int m = jget8(j);
         if (m != 0xFF) { if (j->pos >= len) goto fail; continue; }
         while (m == 0xFF) m = jget8(j);
-        if (m == 0xD9) goto fail;                         /* EOI before SOS */
-        if (m == 0xDA) break;                             /* SOS -> decode  */
+        if (m == 0xD9) goto fail;
+        if (m == 0xDA) break;
         int L = jget16(j); if (L < 2) goto fail;
         uint32_t seg_end = j->pos + (L - 2);
-        /* jget8 stops advancing at the end of the file rather than
-         * running off it, so a segment claiming to end past the end left
-         * `while (j->pos < seg_end)` below spinning forever on a buffer
-         * that would never move again. A hung kernel, from a web page. */
         if (seg_end > len) goto fail;
-        if (m == 0xDB) {                                  /* DQT */
+        if (m == 0xDB) {
             while (j->pos < seg_end) {
                 int q = jget8(j), id = q & 15, prec = q >> 4;
                 if (id > 3) goto fail;
                 for (int i = 0; i < 64; i++) j->dequant[id][i] = (uint16_t)(prec ? jget16(j) : jget8(j));
             }
-        } else if (m == 0xC4) {                           /* DHT */
+        } else if (m == 0xC4) {
             while (j->pos < seg_end) {
                 int tc = jget8(j), cls = tc >> 4, id = tc & 15;
                 if (id > 3) goto fail;
@@ -819,8 +711,8 @@ static image_t *decode_jpeg(const uint8_t *d, uint32_t len) {
                 if (!jbuild_huff(hh, cnt)) goto fail;
                 for (int i = 0; i < total; i++) hh->values[i] = jget8(j);
             }
-        } else if (m == 0xC0 || m == 0xC1) {              /* baseline / extended SOF */
-            jget8(j);                                     /* precision */
+        } else if (m == 0xC0 || m == 0xC1) {
+            jget8(j);
             j->img_h = jget16(j); j->img_w = jget16(j);
             j->ncomp = jget8(j);
             if (j->ncomp != 1 && j->ncomp != 3) goto fail;
@@ -829,35 +721,28 @@ static image_t *decode_jpeg(const uint8_t *d, uint32_t len) {
                 j->comp[c].id = jget8(j);
                 int hv = jget8(j); j->comp[c].h = hv >> 4; j->comp[c].v = hv & 15;
                 j->comp[c].qt = jget8(j);
-                /* h and v are sampling factors, 1..4 by the standard; qt
-                 * indexes dequant[4]. A component claiming h = 0 gets a
-                 * zero-sized plane that the colour conversion then reads out
-                 * of anyway, and qt = 200 reads 12 KB past the tables. */
                 if (j->comp[c].h < 1 || j->comp[c].h > 4 ||
                     j->comp[c].v < 1 || j->comp[c].v > 4 ||
                     j->comp[c].qt > 3) goto fail;
             }
             got_sof = 1;
-        } else if (m == 0xC2) { goto fail; }              /* progressive: unsupported */
-        else if (m == 0xDD) { j->restart = jget16(j); }   /* DRI */
-        /* APPn, COM, etc: skipped by seg_end */
+        } else if (m == 0xC2) { goto fail; }
+        else if (m == 0xDD) { j->restart = jget16(j); }
         j->pos = seg_end;
     }
     if (!got_sof) goto fail;
 
-    /* SOS header */
     {
         int L = jget16(j); (void)L;
         int ns = jget8(j);
         for (int i = 0; i < ns; i++) {
             int cid = jget8(j), td = jget8(j);
-            if ((td >> 4) > 3 || (td & 15) > 3) goto fail;      /* huff_*[4] */
+            if ((td >> 4) > 3 || (td & 15) > 3) goto fail;
             for (int c = 0; c < j->ncomp; c++) if (j->comp[c].id == cid) { j->comp[c].dc = td >> 4; j->comp[c].ac = td & 15; }
         }
-        jget8(j); jget8(j); jget8(j);                     /* Ss, Se, Ah/Al */
+        jget8(j); jget8(j); jget8(j);
     }
 
-    /* sampling geometry */
     j->hmax = j->vmax = 1;
     for (int c = 0; c < j->ncomp; c++) { if (j->comp[c].h > j->hmax) j->hmax = j->comp[c].h; if (j->comp[c].v > j->vmax) j->vmax = j->comp[c].v; }
     j->mcu_w = j->hmax * 8; j->mcu_h = j->vmax * 8;
@@ -870,7 +755,6 @@ static image_t *decode_jpeg(const uint8_t *d, uint32_t len) {
         if (!j->comp[c].data) goto fail;
     }
 
-    /* entropy-decode every MCU */
     j->code_bits = 0; j->code_buffer = 0; j->marker = 0; j->nomore = 0;
     for (int c = 0; c < j->ncomp; c++) j->comp[c].dcpred = 0;
     int todo = j->restart ? j->restart : 0x7fffffff;
@@ -883,13 +767,6 @@ static image_t *decode_jpeg(const uint8_t *d, uint32_t len) {
                         if (!jdecode_block(j, data, &j->huff_dc[j->comp[c].dc], &j->huff_ac[j->comp[c].ac], j->dequant[j->comp[c].qt]))
                             goto fail;
                         int diff = data[0];
-                        /* A running total of differences, each up to +/-32767,
-                         * over as many blocks as the file has: it overflows an
-                         * int on a file built to do it, and it is then
-                         * multiplied by a quantiser the same file chose.
-                         * Clamped, the product is at most 32767 * 65535, which
-                         * is 98 thousand short of INT_MAX, so the line below
-                         * needs nothing else to be safe. */
                         j->comp[c].dcpred = jclamp16(j->comp[c].dcpred + diff);
                         data[0] = (short)(j->comp[c].dcpred * j->dequant[j->comp[c].qt][0]);
                         int bx = (mx * j->comp[c].h + hx) * 8;
@@ -899,7 +776,6 @@ static image_t *decode_jpeg(const uint8_t *d, uint32_t len) {
                 }
             }
             if (--todo <= 0) {
-                /* restart marker: realign and reset predictors */
                 if (j->code_bits < 24) jgrow(j);
                 int mk = j->marker;
                 if (mk >= 0xD0 && mk <= 0xD7) {
@@ -911,7 +787,6 @@ static image_t *decode_jpeg(const uint8_t *d, uint32_t len) {
         }
     }
 
-    /* assemble RGB(A) with nearest-neighbour upsampling */
     int W = j->img_w, H = j->img_h;
     uint32_t *px = (uint32_t *)kmalloc((uint32_t)W * H * 4);
     if (!px) goto fail;
@@ -944,21 +819,15 @@ fail:
     return 0;
 }
 
-/* ===========================================================================
- *  Dispatch
- * ===========================================================================*/
 image_t *image_decode(const uint8_t *buf, uint32_t len) {
     if (!buf || len < 4) return 0;
     if (buf[0]==0x89 && buf[1]=='P' && buf[2]=='N' && buf[3]=='G') return decode_png(buf, len);
     if (buf[0]==0xFF && buf[1]==0xD8)                                return decode_jpeg(buf, len);
     if (buf[0]=='G' && buf[1]=='I' && buf[2]=='F')                  return decode_gif(buf, len);
     if (buf[0]=='B' && buf[1]=='M')                                  return decode_bmp(buf, len);
-    return decode_tga(buf, len);   /* no magic: validated fallback */
+    return decode_tga(buf, len);
 }
 
-/* Same decoders, a taller ceiling. Used by the wallpaper, which wants the
- * render at the panel's own size and nothing smaller. Not reentrant: the
- * kernel decodes one image at a time, on whichever thread asked for it. */
 image_t *image_decode_upto(const uint8_t *buf, uint32_t len, int fit_dim) {
     if (fit_dim < IMG_BROWSE_DIM) fit_dim = IMG_BROWSE_DIM;
     if (fit_dim > 8192) fit_dim = 8192;

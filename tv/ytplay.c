@@ -1,4 +1,3 @@
-/* YouTube playback on the TV, picture and sound. */
 #include <stdint.h>
 #include "tv.h"
 #include "yt.h"
@@ -21,14 +20,11 @@
 #define YT_UA    "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip"
 #define BLOCK    (64u * 1024)
 #define CHUNK    (1024u * 1024)
-#define AHEAD    (48ull * 1024 * 1024)          /* stop fetching this far past playback */
+#define AHEAD    (48ull * 1024 * 1024)
 #define WIN_MAX  (384ull * 1024 * 1024)
 #define RING     5
 #define AUDIO_AHEAD_MS 250
 
-/* ======================================================================== *
- *  Search
- * ======================================================================== */
 static struct {
     fetch_t  job;
     char     query[300];
@@ -62,7 +58,6 @@ static int yt_video(const jv *v, void *ud) {
     return 0;
 }
 
-/* On the network thread. */
 static void search_run(fetch_t *f) {
     (void)f;
     char eq[700], u[800];
@@ -72,8 +67,6 @@ static void search_run(fetch_t *f) {
     char *buf = kmalloc(cap + 1);
     if (!buf) { snprintf(SR.err, sizeof SR.err, "Out of memory"); f->len = -1; return; }
     int code = 0;
-    /* SOCS=CAI: the cookie banner answered "reject all", so the results come
-     * back instead of a consent page. */
     int n = http_request("GET", u, "Cookie: SOCS=CAI\r\nAccept-Language: en-US,en\r\n", 0, 0, buf, cap, &code, 0, 0);
     if (n > 0) {
         buf[n] = 0;
@@ -116,35 +109,28 @@ int yt_search_poll(void) {
 const yt_item *yt_results(int *n) { *n = SR.n; return SR.items; }
 const char *yt_search_error(void) { return SR.err; }
 
-/* ======================================================================== *
- *  The video
- * ======================================================================== */
 static struct {
     volatile int state;
     char     msg[160];
     char     id[16], title[200], author[120];
     int      len_ms;
-    /* the file, in a window of RAM at its own offsets */
     char     url[2048], host[160], path[1900];
     uint64_t file_len;
     uint8_t *big; uint64_t big_cap, big_phys;
     uint8_t  have[(WIN_MAX / BLOCK) / 8];
-    /* the network thread's: the connection and the request in flight */
     struct tls_conn *tc;
     int      in_body;
     uint64_t req_at, req_end, body_at;
     char     hdr[4096]; int hdr_len;
     uint64_t last_byte_ms;
     int      failures;
-    /* the shell's to set, the network thread's to read */
-    volatile uint64_t want;              /* fetch from here on                     */
-    volatile int stop;                   /* drop it all                            */
-    volatile int opened;                 /* the open job found the index           */
+    volatile uint64_t want;
+    volatile int stop;
+    volatile int opened;
     uint64_t moov_off, moov_len;
     fetch_t  job;
-    int      job_open;                   /* job is the open (1) or a download (2)  */
+    int      job_open;
     uint64_t next_dl;
-    /* the media: the shell's */
     mp4_t    mp4; int have_mp4;
     h264    *dec;
     aac     *ad;
@@ -154,16 +140,14 @@ static struct {
     int      eos, verr, flushed, buffering, at_end;
     surface_t ring[RING]; int ring_ms[RING];
     uint32_t wr, rd;
-    int      shown;                      /* ring slot on screen, -1 none           */
+    int      shown;
     int      pos_ms;
-    /* the clock */
-    int      sound;                      /* the audio ring is ours                 */
-    int      a_ms0;                      /* media time of the first frame written  */
-    uint64_t a_written;                  /* 48 kHz frames written since then       */
-    uint64_t wall0; int paused_ms;       /* the clock with no sound                */
-    double   rs_t; int16_t rs_prev[2];   /* the resampler                          */
-    int      prime;                      /* decode this unit for its overlap, drop it */
-    /* numbers */
+    int      sound;
+    int      a_ms0;
+    uint64_t a_written;
+    uint64_t wall0; int paused_ms;
+    double   rs_t; int16_t rs_prev[2];
+    int      prime;
     uint32_t decoded, skipped, dropped, shown_n;
     uint64_t dec_us, stat_at;
 } P = { .shown = -1 };
@@ -176,7 +160,6 @@ static void fail(const char *why) {
 
 static uint64_t now_ms(void) { return tv_now_ms(); }
 
-/* ---- the window ----------------------------------------------------------- */
 static int window_take(void) {
     if (P.big) return 0;
     for (uint64_t cap = WIN_MAX; cap >= 32ull << 20; cap /= 2) {
@@ -200,7 +183,6 @@ static int have_range(uint64_t a, uint64_t b) {
     return 1;
 }
 
-/* ---- the download: on the network thread -------------------------------- */
 static void mark_arrived(void) {
     __atomic_thread_fence(__ATOMIC_RELEASE);
     for (uint64_t k = P.req_at / BLOCK; k * BLOCK < P.body_at; k++)
@@ -243,7 +225,6 @@ static void take(const uint8_t *p, int n) {
     mark_arrived();
 }
 
-/* Fetch for up to `ms`: 1 if anything arrived, -1 on a failure that ends it. */
 static int dl_for(int ms) {
     uint64_t end = now_ms() + (uint64_t)ms;
     int got = 0;
@@ -262,7 +243,7 @@ static int dl_for(int ms) {
             if (send_request(a, b) < 0) { drop_conn(); continue; }
         }
         int n = tls_recv(P.tc, buf, sizeof buf, 50);
-        if (n == 0) { drop_conn(); continue; }                 /* closed: again on a new one */
+        if (n == 0) { drop_conn(); continue; }
         if (n < 0) {
             if (now_ms() - P.last_byte_ms > 15000) {
                 drop_conn();
@@ -297,7 +278,7 @@ static int dl_for(int ms) {
                 url_host(u, P.host, sizeof P.host);
                 const char *path = strchr(u + 8, '/');
                 snprintf(P.path, sizeof P.path, "%s", path ? path : "/");
-                P.body_at = P.req_end;                         /* the same range, from there */
+                P.body_at = P.req_end;
                 continue;
             }
             if (status != 206 && status != 200) {
@@ -325,7 +306,6 @@ static void dl_run(fetch_t *f) {
     if (dl_for(2500) < 0) f->len = -1;
 }
 
-/* Until [a, b) is in, or ms run out. On the network thread. */
 static int dl_until(uint64_t a, uint64_t b, uint32_t ms) {
     P.want = a;
     uint64_t end = now_ms() + ms;
@@ -334,8 +314,6 @@ static int dl_until(uint64_t a, uint64_t b, uint32_t ms) {
     return have_range(a, b);
 }
 
-/* The open: the player API, then the head of the file with its index. On
- * the network thread; the shell carries on once `opened` is set. */
 static void open_run(fetch_t *f) {
     char body[600];
     int bl = snprintf(body, sizeof body,
@@ -398,7 +376,6 @@ static void open_run(fetch_t *f) {
     P.opened = 1;
 }
 
-/* ---- pictures -------------------------------------------------------------- */
 static void to_rgb(const h264_pic *p, surface_t *s) {
     if (!s->px || s->w != p->w || s->h != p->h) {
         if (s->px) kfree(s->px);
@@ -436,7 +413,6 @@ static int ats(int i) {
     return i < 0 ? 0 : (int)(P.mp4.audio.s[i].pts * 1000 / (P.mp4.audio.timescale ? P.mp4.audio.timescale : 1000));
 }
 
-/* A picture nothing refers to (nal_ref_idc 0): skippable when behind. */
 static int disposable(const uint8_t *s, int len) {
     int nl = (P.mp4.avcc[4] & 3) + 1, o = 0;
     while (o + nl < len) {
@@ -451,7 +427,6 @@ static int disposable(const uint8_t *s, int len) {
     return 0;
 }
 
-/* ---- the clock ------------------------------------------------------------- */
 static int clock_ms(void) {
     if (P.state == YT_PAUSED) return P.paused_ms;
     if (P.sound) {
@@ -472,8 +447,6 @@ static void sound_stop(void) {
     P.sound = 0;
 }
 
-/* The sound from `ms` on: the unit before it is decoded only for its
- * overlap, so the first one heard is whole. */
 static void audio_restart(int ms) {
     if (!P.ad) return;
     aac_reset(P.ad);
@@ -486,7 +459,6 @@ static void audio_restart(int ms) {
     P.rs_t = 0; P.rs_prev[0] = P.rs_prev[1] = 0;
 }
 
-/* Decode and write sound until a quarter of a second is queued. */
 static void feed_audio(void) {
     if (!P.sound) return;
     static int16_t pcm[2048], out[2 * 1400];
@@ -499,7 +471,6 @@ static void feed_audio(void) {
         P.anext++;
         if (P.prime) { P.prime = 0; continue; }
         if (got < 0) memset(pcm, 0, sizeof pcm);
-        /* 44.1 (or whatever it is) to 48 kHz, linearly; v[0] is the last frame before */
         int rate = aac_rate(P.ad), n = 0;
         double step = (double)rate / AUDIO_RATE;
         while (P.rs_t < 1024 && n < 1400) {
@@ -519,8 +490,6 @@ static void feed_audio(void) {
     }
 }
 
-/* ---- decoding ------------------------------------------------------------------ */
-/* One step: a picture out into the ring, or a sample in. 0 if nothing to do now. */
 static int decode_step(int now) {
     if (P.wr - P.rd >= RING - 1) return 0;
     h264_pic pic;
@@ -573,7 +542,6 @@ static void restart_at(int ms) {
     if (P.state != YT_PAUSED) sound_start();
 }
 
-/* ---- the API ----------------------------------------------------------------- */
 static void free_media(void) {
     if (P.dec) h264_close(P.dec);
     if (P.ad) aac_close(P.ad);
@@ -585,8 +553,6 @@ static void free_media(void) {
 
 static int job_busy(void) { return P.job.state == FETCH_QUEUED || P.job.state == FETCH_RUNNING; }
 
-/* The network thread may still be in a job that writes into the window: wait
- * it out (it checks `stop` between reads, so it's quick), then close. */
 static void wait_job(void) {
     P.stop = 1;
     uint64_t end = now_ms() + 4000;
@@ -596,11 +562,11 @@ static void wait_job(void) {
 void yt_close(void) {
     sound_stop();
     wait_job();
-    if (job_busy()) {                       /* still out there: leave its memory alone */
+    if (job_busy()) {
         kprintf("[yt] the download didn't stop; its window is left as it is\n");
         P.big = 0; P.big_cap = 0;
     }
-    if (P.tc) { tls_close(P.tc); P.tc = 0; }  /* the network thread is idle now */
+    if (P.tc) { tls_close(P.tc); P.tc = 0; }
     free_media();
     window_give();
     memset(&P, 0, sizeof P);
@@ -624,7 +590,6 @@ int yt_open(const char *id) {
     return 0;
 }
 
-/* The open job finished: read the index, open the decoders, start. */
 static void begin(void) {
     if (mp4_parse(P.big + P.moov_off, P.moov_len, &P.mp4) < 0 || !P.mp4.video.n ||
         !(P.dec = h264_open(P.mp4.avcc, P.mp4.avcc_len))) {
@@ -661,7 +626,6 @@ int yt_tick(uint64_t now) {
     if (P.job.state == FETCH_FAILED && P.state != YT_ERROR) { fail("The video stopped arriving"); return 1; }
     if (P.state == YT_ERROR) return 1;
 
-    /* keep the download going from what plays next */
     uint64_t w = P.vnext < P.mp4.video.n ? P.mp4.video.s[P.vnext].off : P.file_len;
     if (P.ad && P.anext < P.mp4.audio.n && P.mp4.audio.s[P.anext].off < w) w = P.mp4.audio.s[P.anext].off;
     P.want = w;
@@ -688,7 +652,6 @@ int yt_tick(uint64_t now) {
     uint64_t t0 = now_us();
     while (now_us() - t0 < 12000 && decode_step(clk)) { }
 
-    /* waiting for bytes: nothing decoded to show and the next sample isn't in */
     int starved = P.rd == P.wr && !P.eos && P.vnext < P.mp4.video.n &&
                   !have_range(P.mp4.video.s[P.vnext].off, P.mp4.video.s[P.vnext].off + P.mp4.video.s[P.vnext].size);
     if (starved != P.buffering) {
@@ -720,8 +683,6 @@ int  yt_state(void) { return P.state; }
 int  yt_buffering(void) { return P.buffering || P.state == YT_LOADING; }
 const char *yt_message(void) { return P.msg; }
 const surface_t *yt_picture(void) {
-    /* The slot shown stays put until the one after it is due: rd has moved
-     * past it, but the decoder writes only slots outside [rd, wr) and one more. */
     return P.shown >= 0 && P.ring[P.shown].px ? &P.ring[P.shown] : 0;
 }
 int  yt_pos_ms(void) { return P.pos_ms; }

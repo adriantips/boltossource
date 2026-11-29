@@ -1,4 +1,3 @@
-/* Clipboard history (Win+V). The store itself is in kernel/clipboard.c. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"
@@ -19,10 +18,6 @@ static struct {
 
 static window_t *win;
 
-/* ------------------------------------------------------------- drawing ---- */
-/* One line of a text entry, with control characters flattened. A clipboard
- * entry is very often a whole file, and rendering the newlines as glyphs makes
- * every row look identical. */
 static void preview_line(char *out, int cap, const char *src, int from, int len) {
     int k = 0, i = from;
     while (i < len && k < cap - 1) {
@@ -45,7 +40,6 @@ static void kind_badge(int x, int y, int kind, int pinned) {
     g_round(x, y, w, 14, 4, c, 200);
     g_text(x + 5, y + 3, t, 0x101018, 1);
     if (pinned) {
-        /* a pushpin, four fills: head, shaft, point, and the little crossbar */
         int px = x + w + 8;
         g_fill(px - 3, y + 1, 7, 4, COL_WARN);
         g_fill(px - 1, y + 5, 3, 5, COL_WARN);
@@ -61,7 +55,6 @@ static void cb_draw(window_t *w, int cx, int cy, int cw, int ch) {
 
     int n = clip_hist_count();
 
-    /* header */
     g_text(cx + 12, cy + 14, "Clipboard history", COL_TEXT, 1);
     char cnt[40];
     snprintf(cnt, sizeof cnt, "%d of %d", n, CLIP_HIST);
@@ -94,7 +87,7 @@ static void cb_draw(window_t *w, int cx, int cy, int cw, int ch) {
 
         g_round(cx + PAD, y + 2, cw - 2 * PAD, ROW_H - 6, 6,
                 i == H.sel ? COL_ACCENT_DIM : COL_PANEL_2, 255);
-        if (i == 0) g_fill(cx + PAD, y + 2, 3, ROW_H - 6, COL_ACCENT);   /* on the clipboard now */
+        if (i == 0) g_fill(cx + PAD, y + 2, 3, ROW_H - 6, COL_ACCENT);
 
         int tx = cx + PAD + 10;
         kind_badge(tx, y + 8, kind, clip_hist_pinned(i));
@@ -121,7 +114,6 @@ static void cb_draw(window_t *w, int cx, int cy, int cw, int ch) {
             if (cols > (int)sizeof(line) - 1) cols = (int)sizeof(line) - 1;
             if (cols < 8) cols = 8;
 
-            /* two lines of preview, then how much more there is */
             int p = 0;
             for (int l = 0; l < 2 && p < len; l++) {
                 preview_line(line, cols + 1, t, p, len);
@@ -140,7 +132,6 @@ static void cb_draw(window_t *w, int cx, int cy, int cw, int ch) {
             g_text(cx + cw - PAD - 52 - g_text_width(sz, 1), y + 10, sz, COL_TEXT_DIM, 1);
         }
 
-        /* per-row buttons: pin, and remove */
         int bx = cx + cw - PAD - 38;
         g_round(bx, y + 8, 16, 16, 4, clip_hist_pinned(i) ? COL_WARN : COL_PANEL_3, 255);
         g_fill(bx + 5, y + 11, 6, 3, clip_hist_pinned(i) ? 0x101018 : COL_TEXT_DIM);
@@ -160,7 +151,6 @@ static void cb_draw(window_t *w, int cx, int cy, int cw, int ch) {
     }
 }
 
-/* --------------------------------------------------------------- input ---- */
 static void cb_scroll(window_t *w, int delta) {
     (void)w;
     H.scroll -= delta;
@@ -228,9 +218,6 @@ static void cb_key(window_t *w, char c) {
     gui_request_redraw();
 }
 
-/* The list changes when anything anywhere copies, and nothing tells us. Two
- * ticks a second is cheap and the alternative is a hook into the clipboard for
- * the sake of one window. */
 static void cb_tick(window_t *w) {
     static int last = -1;
     (void)w;

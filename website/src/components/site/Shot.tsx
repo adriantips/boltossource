@@ -14,7 +14,6 @@ type Props = {
   eager?: boolean
 }
 
-// A screenshot in a thin frame. Monochrome until you hover it, click for full size.
 export function Shot({ k, list, className, imgClassName, caption, thumb = false, colour = false, eager = false }: Props) {
   const { open } = useLightbox()
   if (!hasShot(k)) return null

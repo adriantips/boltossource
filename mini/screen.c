@@ -1,4 +1,3 @@
-/* Two buffers: the shell draws into back, and screen_present() copies what changed to front. */
 #include <stdint.h>
 #include "mini.h"
 #include "kheap.h"
@@ -14,10 +13,8 @@ uint32_t *g_tile_gen;
 
 static void front_flush(int x, int y, int w, int h);
 
-/* The pointer is a sprite drawn over `back` on the way to `front`, so front never shows
- * the frame without the arrow (the display reads front directly). */
 #define PTR_MAX 64
-static struct { int px, py, x, y, w, h, shown; } ptr;  /* where it is drawn now   */
+static struct { int px, py, x, y, w, h, shown; } ptr;
 static int ptr_want, ptr_want_x, ptr_want_y, ptr_pending;
 static uint32_t spr_p[PTR_MAX * PTR_MAX], spr_t[PTR_MAX * PTR_MAX];
 static int spr_w, spr_h;
@@ -47,7 +44,6 @@ static void arrow(surface_t *s, float k) {
     }
 }
 
-/* The sprite for this screen's size: bigger on screens taller than 600. */
 static void spr_make(void) {
     float k = scr_h > 600 ? (float)scr_h / 600.0f : 1.0f;
     if (k == spr_k) return;
@@ -71,7 +67,6 @@ static void spr_make(void) {
     }
 }
 
-/* What the screen shows at a pixel the sprite covers: `under` is back's. */
 static inline uint32_t spr_on(uint32_t under, int i) {
     uint32_t t = spr_t[i];
     if (t == 0xFFFFFF) return under;
@@ -85,7 +80,6 @@ static inline uint32_t spr_on(uint32_t under, int i) {
     return o;
 }
 
-/* The arrow's rectangle with its tip at (px, py), cut to the screen. */
 static void ptr_rect(int px, int py, int *x, int *y, int *w, int *h) {
     *x = px - 2; *y = py - 2; *w = spr_w; *h = spr_h;
     if (*x < 0) { *w += *x; *x = 0; }
@@ -94,7 +88,6 @@ static void ptr_rect(int px, int py, int *x, int *y, int *w, int *h) {
     if (*y + *h > scr_h) *h = scr_h - *y;
 }
 
-/* Front over a rectangle: back, with the arrow on top where it is drawn. */
 static void ptr_paint(int x, int y, int w, int h) {
     for (int r = y; r < y + h; r++) {
         const uint32_t *s = g_back.px + (size_t)r * g_back.stride;
@@ -108,8 +101,6 @@ static void ptr_paint(int x, int y, int w, int h) {
     }
 }
 
-/* Move the arrow to where it is wanted, once the display isn't reading the
- * rows it leaves or lands on. Called every turn of the main loop. */
 void screen_pointer_poll(void) {
     if (!ptr_pending || !g_front) return;
     spr_make();
@@ -119,7 +110,7 @@ void screen_pointer_poll(void) {
     int y0 = scr_h, y1 = -1;
     if (was && oh > 0) { y0 = oy; y1 = oy + oh - 1; }
     if (ptr_want && nh > 0) { if (ny < y0) y0 = ny; if (ny + nh - 1 > y1) y1 = ny + nh - 1; }
-    if (y1 >= 0 && hdmi_beam_near(y0, y1)) return;     /* the next turn, a moment later */
+    if (y1 >= 0 && hdmi_beam_near(y0, y1)) return;
     ptr_pending = 0;
     ptr.shown = ptr_want && nw > 0 && nh > 0;
     ptr.px = ptr_want_x; ptr.py = ptr_want_y; ptr.x = nx; ptr.y = ny; ptr.w = nw; ptr.h = nh;
@@ -140,10 +131,6 @@ void screen_pointer(int x, int y, int shown) {
     screen_pointer_poll();
 }
 
-/* ---- the buffers ------------------------------------------------------------------------- *
- *  front starts on a page: the display engine scans it out of RAM on the Pi
- *  (hdmi.c), and while it does, what changed in it is cleaned out of the
- *  data cache after every present so the monitor sees it.                   */
 static void *front_raw, *back_raw;
 static int scanout;
 
@@ -152,7 +139,7 @@ static void front_flush(int x, int y, int w, int h) {
     for (int r = y; r < y + h; r++) {
         uintptr_t a = (uintptr_t)(g_front + (size_t)r * scr_w + x) & ~(uintptr_t)63;
         uintptr_t e = (uintptr_t)(g_front + (size_t)r * scr_w + x + w);
-        if (x == 0 && w == scr_w) {                    /* whole rows: one run       */
+        if (x == 0 && w == scr_w) {
             e = (uintptr_t)(g_front + (size_t)(y + h) * scr_w);
             r = y + h;
         }
@@ -166,7 +153,6 @@ void screen_scanout(int on) {
     front_flush(0, 0, scr_w, scr_h);
 }
 
-/* New buffers for w x h. The old ones stay if there's no room for these. */
 static int alloc_buffers(int w, int h) {
     uint64_t bytes = (uint64_t)w * h * 4;
     int tw = (w + SCR_TILE - 1) / SCR_TILE, th = (h + SCR_TILE - 1) / SCR_TILE;
@@ -190,7 +176,6 @@ static int alloc_buffers(int w, int h) {
     g_back.px = (uint32_t *)b; g_back.w = w; g_back.h = h; g_back.stride = w;
     g_front = fa;
     scr_w = w; scr_h = h; scr_tw = tw; scr_th = th;
-    /* Every tile is new to every viewer. */
     uint32_t gen = g_front_gen + 1;
     for (int i = 0; i < tw * th; i++) tg[i] = gen;
     g_tile_gen = tg;
@@ -207,13 +192,11 @@ int screen_init(int w, int h) {
     return 0;
 }
 
-/* A new size while running (Settings, or a monitor plugged in). Viewers
- * that know DesktopSize are told; the shell draws everything again. */
 int screen_resize(int w, int h) {
     if (w == scr_w && h == scr_h) return 0;
     ptr.shown = 0;
     if (alloc_buffers(w, h) != 0) return -1;
-    ptr_pending = ptr_want;                        /* the arrow, back on the new screen */
+    ptr_pending = ptr_want;
     if (g_plat == PLAT_QEMU) qemu_ramfb_init(g_front, w, h);
     kprintf("[screen] now %dx%d\n", w, h);
     return 0;
@@ -222,10 +205,8 @@ int screen_resize(int w, int h) {
 typedef uint64_t u64u __attribute__((aligned(1), may_alias));
 typedef uint32_t v4u __attribute__((vector_size(16), aligned(4), may_alias));
 
-/* Do the two runs of n pixels differ? Eight bytes at a time, no early exit
- * inside a run: runs are short and mostly equal. */
 static inline int row_differs(const uint32_t *a, const uint32_t *b, int n) {
-    if (n == 16) {                                 /* a whole tile's width: four q loads a side */
+    if (n == 16) {
         const v4u *x = (const v4u *)a, *y = (const v4u *)b;
         v4u d = (x[0] ^ y[0]) | (x[1] ^ y[1]) | (x[2] ^ y[2]) | (x[3] ^ y[3]);
         return (d[0] | d[1] | d[2] | d[3]) != 0;
@@ -245,9 +226,6 @@ void screen_present(int x, int y, int w, int h) {
     if (w <= 0 || h <= 0) return;
     uint32_t gen = g_front_gen + 1;
     int changed = 0, cy0 = scr_h, cy1 = -1;
-    /* Row by row, not tile by tile: rows are what the A53's prefetcher
-     * follows, and a tile's rows are 4 KB apart. Only the 16-pixel pieces
-     * of a row that differ are copied. */
     int tx0 = x / SCR_TILE, tx1 = (x + w - 1) / SCR_TILE;
     int px0 = tx0 * SCR_TILE, px1 = (tx1 + 1) * SCR_TILE < scr_w ? (tx1 + 1) * SCR_TILE : scr_w;
     for (int py = y / SCR_TILE * SCR_TILE; py < y + h; py++) {
@@ -260,8 +238,6 @@ void screen_present(int x, int y, int w, int h) {
             const uint32_t *src = s + px;
             uint32_t mixed[SCR_TILE];
             if (arow && px < ptr.x + ptr.w && px + pw > ptr.x) {
-                /* The arrow is in this piece: what front should hold is
-                 * back with the arrow over it, never back alone. */
                 int i0 = (py - (ptr.py - 2)) * PTR_MAX - (ptr.px - 2);
                 for (int i = 0; i < pw; i++) {
                     int c = px + i;

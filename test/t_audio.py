@@ -47,8 +47,6 @@ def hda_plays_real_audio():
         print("  ok: the AC'97 in the same machine was left alone")
 
         open_terminal(vm)
-        # Two lengths. One would also be satisfied by a driver that waits a
-        # fixed time and streams nothing; both together will not be.
         short_ms = play(vm, 300, "Intel HDA")
         long_ms = play(vm, 1200, "Intel HDA")
         assert long_ms > short_ms * 2, (
@@ -59,13 +57,10 @@ def hda_plays_real_audio():
         vm.expect_absent("KERNEL PANIC")
         wav_path = vm.wav_path
 
-    # QEMU has exited, so the capture is complete and its header is fixed up.
     rate, chans, frames, samples = read_wav(wav_path)
     assert chans == 2, "the capture is %d-channel, not stereo" % chans
     print("  ok: QEMU received %d frames at %d Hz, stereo" % (frames, rate))
 
-    # 1.5 s of tone went out; the pad and scheduling slack put the rest around
-    # it. Well under a second means most of the samples never left the machine.
     secs = seconds(frames, rate)
     assert secs >= 1.2, \
         "only %.2f s of audio reached the sound card for 1.5 s of tone" % secs

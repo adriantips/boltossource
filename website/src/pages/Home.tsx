@@ -39,13 +39,7 @@ export default function Home() {
 function Hero() {
   const ref = useRef<HTMLElement>(null)
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end start'] })
-  // The copy drifts up and out. It used to drift *down*, which walked it
-  // past the section's bottom padding into overflow-hidden, and the desktop
-  // shot below then sat on top of a sliced-off paragraph.
   const y = useTransform(scrollYProgress, [0, 1], ['0%', '-12%'])
-  // Both ranges run to 1 on purpose. motion hands scroll-linked opacity to a
-  // native scroll timeline, and a range that stops at 0.06 gets an implicit
-  // keyframe at 1 -- the hint faded out and then faded back in.
   const fade = useTransform(scrollYProgress, [0, 0.7, 1], [1, 0, 0])
   const hint = useTransform(scrollYProgress, [0, 0.06, 1], [1, 0, 0])
 
@@ -143,7 +137,6 @@ function HeroShot() {
   )
 }
 
-// BoltOS on an Orange Pi Zero3, on an HDMI monitor or with the Mac as its screen.
 function MiniBand() {
   const card = miniDownloads[0]
   const shots = ['mini_web', 'mini_video', 'mini_terminal', 'mini_settings'].filter(hasShot)
@@ -212,7 +205,6 @@ function MiniBand() {
   )
 }
 
-// The television edition, as loud as this site gets: the one band in colour.
 function TvBand() {
   const usb = tvDownloads[0]
   const minis = ['tv_guide', 'tv_web', 'tv_adblock', 'tv_appletv'].filter(hasShot)
@@ -354,7 +346,7 @@ function Layers() {
         </div>
       </Container>
 
-      {/* the screenshot that follows the cursor over the list */}
+      { }
       <AnimatePresence>
         {hovered && hasShot(hovered.shot) && (
           <motion.div

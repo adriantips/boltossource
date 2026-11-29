@@ -1,14 +1,4 @@
 #!/bin/sh
-# ===========================================================================
-#  BoltOS Mini  -  mini/firefox/init  (the guest's /sbin/boltinit, PID 1)
-#
-#  The Firefox machine's whole start: the read-only root under a layer in
-#  RAM, swap compressed in RAM, the network BoltOS routes, the home disk
-#  (made the first time), udev for the screen and input, and then cage --
-#  one Wayland window, full screen -- with Firefox in it, again whenever it
-#  quits. BoltOS passes what it knows on the kernel's command line:
-#  boltos.dns=, boltos.tz= (minutes east of UTC).
-# ===========================================================================
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 if [ "$1" != stage2 ]; then
@@ -41,17 +31,11 @@ for a in $(cat /proc/cmdline); do
     esac
 done
 
-# The disks are the Pi's SD card, which BoltOS reads on the core that also
-# draws its screen: small read-ahead and small requests, so that a page
-# Firefox touches costs 256 KB off the card (Linux's 8 MB read-around made
-# it 8 MB), and no request holds BoltOS up for more than a few ms.
 for d in vda vdb; do
     echo 256 > /sys/block/$d/queue/read_ahead_kb
     echo 256 > /sys/block/$d/queue/max_sectors_kb
 done
 
-# Memory: what Firefox sets aside, compressed in RAM -- before the files
-# it runs from are dropped, since those would come off the card again.
 if [ -e /sys/block/zram0 ]; then
     echo zstd > /sys/block/zram0/comp_algorithm 2>/dev/null
     echo 640M > /sys/block/zram0/disksize
@@ -60,14 +44,12 @@ fi
 echo 180 > /proc/sys/vm/swappiness
 echo 0 > /proc/sys/vm/page-cluster
 
-# The network: BoltOS is the router, at 10.0.3.1.
 ip link set lo up
 ip link set eth0 up
 ip addr add 10.0.3.2/24 dev eth0
 ip route add default via 10.0.3.1
 echo "nameserver $dns" > /etc/resolv.conf
 
-# Home: the second disk, given a file system the first time.
 if ! blkid /dev/vdb >/dev/null 2>&1; then
     mkfs.ext4 -q -L home -m 0 /dev/vdb
 fi
@@ -76,7 +58,6 @@ chown firefox:firefox /home/firefox
 chown firefox:firefox /run/user/1000
 chmod 700 /run/user/1000
 
-# Firefox's profile: Windows Firefox's settings, fresh at every start.
 P=/home/firefox/profile
 mkdir -p "$P/chrome"
 v=$(sed -n 's/.* \([0-9][0-9]*\)\..*/\1/p' /opt/boltfx/version)
@@ -84,7 +65,6 @@ sed "s/@VERSION@/${v:-140}.0/g" /opt/boltfx/user.js > "$P/user.js"
 cp /opt/boltfx/userChrome.css "$P/chrome/userChrome.css"
 chown -R firefox:firefox "$P"
 
-# The time zone, as POSIX writes it (west is positive).
 h=$(( -tz / 60 )); m=$(( (tz < 0 ? -tz : tz) % 60 ))
 export TZ=$(printf 'BOLT%+d:%02d' "$h" "$m")
 

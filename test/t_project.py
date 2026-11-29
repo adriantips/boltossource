@@ -16,8 +16,6 @@ UTIL = [
     'int square(int n) { return n * n; }',
     'int cube(int n) { return n * square(n); }',
 ]
-# GREET comes from the target's `define` line, so it only compiles if the
-# build file's macros actually reach the preprocessor.
 MAIN = [
     '#include \\"util.h\\"',
     'int main() {',
@@ -67,44 +65,37 @@ def main():
         write_file(vm, "/proj/tool.c", TOOL)
         write_file(vm, "/proj/build.txt", BUILD)
 
-        # --- the default target is the first one declared -------------------
         out = vm.run("build /proj", timeout=120)
         assert "app sum=30" in out, "the first target did not build and run:\n" + out
         assert "greet=7" in out, "the target's `define` never reached the preprocessor:\n" + out
         assert "2 files" in out, "the banner does not report both sources:\n" + out
         print("  ok: `build DIR` builds the first target, with its own macros")
 
-        # --- a second target in the same project ----------------------------
         out = vm.run("build -t tool /proj", timeout=120)
         assert "tool cube=27" in out, "the second target did not build:\n" + out
         assert "app sum" not in out, "the second target dragged in the first's main:\n" + out
         print("  ok: `-t NAME` builds a different target from the same project")
 
-        # --- listing builds nothing -----------------------------------------
         out = vm.run("build -l /proj", timeout=60)
         assert "target app" in out and "target tool" in out, "targets not listed:\n" + out
         assert "main.c" in out and "util.c" in out, "sources not listed:\n" + out
         assert "sum=" not in out, "`-l` ran the program instead of listing it:\n" + out
         print("  ok: `-l` lists the targets and their sources without building")
 
-        # --- the working directory is the default project -------------------
         out = vm.run("cd /proj ; build -q", timeout=120)
         assert "app sum=30" in out, "the cwd was not used as the project:\n" + out
         vm.run("cd /")
 
-        # --- a directory with no build file is still a project --------------
         vm.run("mkdir /solo")
         write_file(vm, "/solo/hello.c", SOLO)
         out = vm.run("build /solo", timeout=120)
         assert "solo ok" in out, "a build-file-less directory did not build:\n" + out
         print("  ok: a directory with no build.txt builds every source in it")
 
-        # --- a target that does not exist fails, and says why ----------------
         out = vm.run("build -t nope /proj", timeout=60)
         assert "nope" in out and "no target" in out, "a bad target name was not reported:\n" + out
         print("  ok: an unknown target is refused with a reason")
 
-        # --- and `cc` still builds a plain file list ------------------------
         out = vm.run("cc /proj/main.c /proj/util.c -DGREET=7", timeout=120)
         assert "app sum=30" in out, "cc regressed on an explicit file list:\n" + out
         print("  ok: `cc FILE...` still builds an explicit list")

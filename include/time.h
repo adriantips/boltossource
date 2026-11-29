@@ -1,20 +1,19 @@
 #pragma once
 #include <stddef.h>
-/* <time.h>: BoltOS freestanding C library (libc/time.c). Backed by the RTC. */
 
 typedef long time_t;
 typedef long clock_t;
 #define CLOCKS_PER_SEC 1000
 
 struct tm {
-    int tm_sec;    /* 0-60 */
-    int tm_min;    /* 0-59 */
-    int tm_hour;   /* 0-23 */
-    int tm_mday;   /* 1-31 */
-    int tm_mon;    /* 0-11 */
-    int tm_year;   /* years since 1900 */
-    int tm_wday;   /* 0-6, Sunday=0 */
-    int tm_yday;   /* 0-365 */
+    int tm_sec;
+    int tm_min;
+    int tm_hour;
+    int tm_mday;
+    int tm_mon;
+    int tm_year;
+    int tm_wday;
+    int tm_yday;
     int tm_isdst;
     long tm_gmtoff;
     const char *tm_zone;

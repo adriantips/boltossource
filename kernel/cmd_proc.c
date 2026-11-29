@@ -18,7 +18,6 @@ static uint64_t secs_since(uint64_t start) {
     return (pit_ticks() - start) / hz;
 }
 
-/* -------------------------------- ps ------------------------------------- */
 static void ps_header(void) {
     sh_pad("PID", 5); sh_pad("NAME", 12); sh_pad("STATE", 8);
     sh_pad("PRI", 5); kprintf("TIME\n");
@@ -40,7 +39,6 @@ int cmd_ps(int argc, char **argv) {
     kprintf("(%d kernel contexts; BoltOS is a cooperative single-address-space kernel)\n",
             task_count());
 
-    /* The real scheduler threads, which is what `kill` actually operates on. */
     kprintf("\nscheduler threads (%lu ticks, %lu switches):\n",
             (unsigned long)sched_ticks(), (unsigned long)sched_switches());
     sh_pad("SLOT", 6); sh_pad("NAME", 12); sh_pad("RING", 6);
@@ -60,15 +58,10 @@ int cmd_ps(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------- kill ------------------------------------ */
 int cmd_kill(int argc, char **argv) {
     if (argc < 2) { kprintf("usage: kill PID\n"); return 1; }
     int pid = atoi(argv[1]);
 
-    /* A real ring-3 process first: this actually terminates it, frees its
-     * address space and kernel stack, and lets the machine carry on. Until now
-     * `kill` only edited a label in the service registry, which meant a runaway
-     * user program could not be stopped at all. */
     int slot = sched_slot_of_pid(pid);
     if (slot >= 0) {
         int rc = sched_kill(slot);
@@ -77,7 +70,6 @@ int cmd_kill(int argc, char **argv) {
         return 0;
     }
 
-    /* Otherwise it names a registry task (the advisory bookkeeping shown by ps). */
     task_t *t = task_find_pid(pid);
     if (!t) { kprintf("kill: no such pid %s\n", argv[1]); return 1; }
     if (t->protect) {
@@ -90,7 +82,6 @@ int cmd_kill(int argc, char **argv) {
     return 0;
 }
 
-/* ----------------------------- freeze/resume ----------------------------- */
 static int set_state(int argc, char **argv, const char *st, const char *verb) {
     if (argc < 2) { kprintf("usage: %s PID\n", verb); return 1; }
     task_t *t = task_find_pid(atoi(argv[1]));
@@ -104,7 +95,6 @@ static int set_state(int argc, char **argv, const char *st, const char *verb) {
 int cmd_freeze(int argc, char **argv) { return set_state(argc, argv, "froze", "freeze"); }
 int cmd_resume(int argc, char **argv) { return set_state(argc, argv, "run",   "resume"); }
 
-/* ----------------------------- priority ---------------------------------- */
 int cmd_priority(int argc, char **argv) {
     if (argc < 3) { kprintf("usage: priority PID NICE(-20..19)\n"); return 1; }
     task_t *t = task_find_pid(atoi(argv[1]));
@@ -116,7 +106,6 @@ int cmd_priority(int argc, char **argv) {
     return 0;
 }
 
-/* -------------------------------- top ------------------------------------ */
 int cmd_top(int argc, char **argv) {
     (void)argc; (void)argv;
     for (;;) {
@@ -138,7 +127,6 @@ int cmd_top(int argc, char **argv) {
     }
 }
 
-/* ------------------------------ monitor ---------------------------------- */
 int cmd_monitor(int argc, char **argv) {
     int n = (argc > 1) ? atoi(argv[1]) : 5;
     if (n <= 0) n = 5;
@@ -160,7 +148,6 @@ int cmd_monitor(int argc, char **argv) {
     return 0;
 }
 
-/* ----------------------------- services ---------------------------------- */
 int cmd_services(int argc, char **argv) {
     (void)argc; (void)argv;
     sh_pad("SERVICE", 12); sh_pad("KIND", 10); sh_pad("STATE", 9); kprintf("UPTIME\n");
@@ -186,10 +173,6 @@ int cmd_service(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------ winrun ----------------------------------- */
-/* Run a real Windows PE32+ console .exe through the in-kernel loader. With no
- * argument it runs the embedded demo (user/winhello.c, built into a genuine PE
- * by the mingw toolchain); with a path it loads that .exe from the filesystem. */
 extern const uint8_t _binary_winhello_exe_start[];
 extern const uint8_t _binary_winhello_exe_end[];
 
@@ -209,19 +192,9 @@ int cmd_winrun(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------ compile ---------------------------------- */
-/* Compile a BoltOS source file (.c/.cpp/.cs/.py) into a real Windows PE32+ .exe.
- *
- * The trick: a runtime stub (user/boltrt.c) with the actual BoltCC/BoltPython
- * front-ends baked in is embedded in the kernel as a PE template. We copy that
- * template, find its payload marker, and write the user's source into it. The
- * result is a genuine Windows console executable that runs on Windows 11 and on
- * BoltOS itself (`winrun out.exe`), since the stub imports only kernel32, which
- * the in-kernel PE loader shims. */
 extern const uint8_t _binary_boltrt_exe_start[];
 extern const uint8_t _binary_boltrt_exe_end[];
 
-/* 16-byte payload marker the boltrt stub scans for at run time. */
 static const uint8_t BOLTRT_MAGIC[16] = {
     0x42, 0x6F, 0x4C, 0x74, 0x50, 0x41, 0x59, 0x31,
     0xDE, 0xAD, 0xBE, 0xEF, 0xCA, 0xFE, 0x13, 0x37
@@ -232,7 +205,6 @@ uint8_t *pe_build_exe(int lang, const uint8_t *src, uint32_t len, uint32_t *out_
     const uint8_t *tpl = _binary_boltrt_exe_start;
     uint32_t tsz = (uint32_t)(_binary_boltrt_exe_end - _binary_boltrt_exe_start);
 
-    /* payload buffer is 64 KiB: 16 magic + 1 lang + 4 len + source + NUL */
     if (21u + len + 1u > 65536u) return 0;
 
     uint8_t *img = (uint8_t *)kmalloc(tsz);
@@ -260,11 +232,11 @@ uint8_t *pe_build_exe(int lang, const uint8_t *src, uint32_t len, uint32_t *out_
 static int compile_lang(const char *name) {
     const char *dot = strrchr(name, '.');
     if (!dot) return -1;
-    if (!strcmp(dot, ".c"))   return 0;             /* C   */
+    if (!strcmp(dot, ".c"))   return 0;
     if (!strcmp(dot, ".cpp") || !strcmp(dot, ".cc") || !strcmp(dot, ".cxx") ||
-        !strcmp(dot, ".cp")  || !strcmp(dot, ".c++")) return 1;   /* C++ */
-    if (!strcmp(dot, ".cs"))  return 2;             /* C#  */
-    if (!strcmp(dot, ".py"))  return 3;             /* Python */
+        !strcmp(dot, ".cp")  || !strcmp(dot, ".c++")) return 1;
+    if (!strcmp(dot, ".cs"))  return 2;
+    if (!strcmp(dot, ".py"))  return 3;
     return -1;
 }
 
@@ -281,7 +253,6 @@ int cmd_compile(int argc, char **argv) {
     int lang = compile_lang(f->name);
     if (lang < 0) { kprintf("compile: unknown source type (use .c/.cpp/.cs/.py)\n"); return 1; }
 
-    /* derive an output name: base of SRC with the extension replaced by .exe */
     char out[64];
     if (argc >= 3) {
         uint32_t i = 0; for (; argv[2][i] && i < sizeof(out) - 1; i++) out[i] = argv[2][i]; out[i] = 0;
@@ -312,7 +283,6 @@ int cmd_compile(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------- jobs ------------------------------------ */
 int cmd_jobs(int argc, char **argv) {
     (void)argc; (void)argv;
     kprintf("no background jobs.\n");

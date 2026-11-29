@@ -4,15 +4,6 @@
 #include "netif.h"
 #include "string.h"
 
-/* Minimal UDP: send + a port -> callback demux for receive (DHCP, DNS, NTP
- * all register one). No real socket object: a "listener" is just a port
- * number and a function pointer in a small table.
- *
- * The checksum is where the two families differ and the only place they do.
- * Over IPv4 it is optional, so this sends 0 and computes nothing. Over IPv6
- * there is no header checksum underneath to fall back on, so it is mandatory,
- * and a zero there means "not computed", which a conforming receiver
- * drops, so a sum that comes out zero goes on the wire as all ones. */
 static uint8_t udppkt[1500];
 
 int udp_send_addr(struct netif *nif, const netaddr *dst, uint16_t sport, uint16_t dport,
@@ -42,8 +33,6 @@ int udp_send(struct netif *nif, uint32_t dst_ip, uint16_t sport, uint16_t dport,
     return udp_send_addr(nif, &dst, sport, dport, data, len);
 }
 
-/* Port -> listener demux. Small table; the DNS resolver binds one ephemeral
- * port at a time. */
 #define UDP_LISTENERS 8
 static struct { uint16_t port; udp_listener_fn fn; } listeners[UDP_LISTENERS];
 
@@ -51,7 +40,6 @@ void udp_listen(uint16_t port, udp_listener_fn fn) {
     for (int i = 0; i < UDP_LISTENERS; i++)
         if (listeners[i].port == 0) { listeners[i].port = port; listeners[i].fn = fn; return; }
 }
-/* The bound UDP ports, for `ports`. 0 when slot i is empty. */
 int udp_listener_dump(int i, uint16_t *port) {
     if (i < 0 || i >= UDP_LISTENERS || !listeners[i].port) return 0;
     if (port) *port = listeners[i].port;
@@ -89,7 +77,6 @@ void udp_input6(struct netif *nif, const ip6_addr *src6, const ip6_addr *dst6,
     (void)nif;
     if (len < (int)sizeof(struct udp_hdr)) return;
     const struct udp_hdr *h = (const struct udp_hdr *)pkt;
-    /* A v6 datagram with no checksum is malformed, not lenient. */
     if (h->checksum == 0) return;
     if (ip6_checksum(src6, dst6, IPPROTO_UDP, pkt, len) != 0) return;
     netaddr src = netaddr_v6(src6);

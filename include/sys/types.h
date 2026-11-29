@@ -1,7 +1,6 @@
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
-/* <sys/types.h>: minimal POSIX type set for ported libraries (NetSurf). */
 typedef long           ssize_t;
 typedef long           off_t;
 typedef int64_t        off64_t;

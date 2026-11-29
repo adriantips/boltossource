@@ -76,7 +76,7 @@ def boltfs(name, malformed=False, mirror=False):
     ])
     if malformed:
         data = bytearray(data)
-        struct.pack_into("<I", data, 64, 1)  # parent is itself; checksum still correct
+        struct.pack_into("<I", data, 64, 1)
     sb = bytearray(struct.pack("<8sIIQIIQIIQII", b"BOLTFS2\0", 3, 0, 7, 6, 1,
                                len(data), fnv(data), half, 1, 0, 0))
     struct.pack_into("<I", sb, 56, fnv(sb[:56]))
@@ -111,7 +111,6 @@ def vm_for(name, disks, ahci=False):
     vm = BoltVM(name="storage-" + name, data_disks=disks,
                 snapshot=False, net=False, extra=["-vga", "none"])
     if ahci:
-        # QEMU must create the controller before the disks that name its bus.
         vm.args[1:1] = ["-device", "ich9-ahci,id=safeahci"]
     return vm
 

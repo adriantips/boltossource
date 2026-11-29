@@ -5,9 +5,6 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* kbd: pick a keyboard layout. `kbd show` prints the rows so you can compare them
- * with your keycaps. */
-
 static void usage(void) {
     kprintf("usage: kbd                 list the layouts, marking the active one\n"
             "       kbd NAME            switch to one (kbd de, kbd fr, ...)\n"
@@ -25,9 +22,6 @@ static void list(void) {
             "  so they are absent rather than present and typing blanks.\n");
 }
 
-/* One byte as something you can read in a terminal. The high half of Latin-1
- * has no name most people know, so it is printed as the character AND its
- * value: on a console that cannot draw it, the number is still the answer. */
 static void put(uint8_t c) {
     if (!c)            kprintf("   .  ");
     else if (c == ' ') kprintf("  sp  ");
@@ -36,7 +30,6 @@ static void put(uint8_t c) {
     else               kprintf(" %c/%02X ", (char)c, c);
 }
 
-/* The rows in the order they sit on the keyboard, by scancode. */
 static const uint8_t ROW1[] = { 0x29,0x02,0x03,0x04,0x05,0x06,0x07,0x08,0x09,0x0A,0x0B,0x0C,0x0D,0 };
 static const uint8_t ROW2[] = { 0x10,0x11,0x12,0x13,0x14,0x15,0x16,0x17,0x18,0x19,0x1A,0x1B,0 };
 static const uint8_t ROW3[] = { 0x1E,0x1F,0x20,0x21,0x22,0x23,0x24,0x25,0x26,0x27,0x28,0x2B,0 };
@@ -62,7 +55,6 @@ static void show(void) {
             "RIGHT Alt key, which is not Alt: on de/fr/es/it it is the only way\n"
             "to type @ and the braces.\n");
 
-    /* Dead keys are the thing people report as a broken keyboard, so say so. */
     int any = 0;
     for (int sc = 0; sc < 0x60; sc++) {
         for (int lv = 0; lv < 2; lv++) {
@@ -100,7 +92,6 @@ int cmd_kbd(int argc, char **argv) {
             kbd_layout_set(i);
         }
         show();
-        /* Looking at a layout must not leave you typing on it. */
         if (argc > 2) kbd_layout_set(back);
         return 0;
     }

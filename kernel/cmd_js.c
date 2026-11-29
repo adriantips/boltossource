@@ -1,6 +1,3 @@
-/* The js command.
- *   js -c "code"   run inline
- *   js FILE.js     run a script */
 #include <stdint.h>
 #include "commands.h"
 #include "js.h"
@@ -19,7 +16,6 @@ static int  cli_getinner(void *ud, js_dom_node n, char *o, uint32_t c) { (void)u
 static void cli_settext(void *ud, js_dom_node n, const char *t) { (void)ud; (void)n; (void)t; }
 static void cli_write(void *ud, const char *h) { (void)ud; kprintf("%s", h); }
 static void cli_title(void *ud, const char *t) { (void)ud; (void)t; }
-/* fetch(): one-shot HTTP GET so shell scripts can do fetch().then(...) too */
 static int cli_fetch(void *ud, const char *url, char *out, uint32_t cap, int *status) {
     (void)ud; if(cap)out[0]=0; int code=0; char loc[256];
     int n = http_get(url, out, cap, &code, loc, sizeof loc);
@@ -29,10 +25,10 @@ static int cli_fetch(void *ud, const char *url, char *out, uint32_t cap, int *st
 
 static js_host cli_host = {
     0, cli_byid, cli_bytag, cli_setinner, cli_getinner, cli_settext, cli_write, cli_title, cli_log,
-    0, 0, 0, 0, 0,    /* query/createElement/append/set+get attr: no DOM in the shell */
-    0, 0, 0,          /* localStorage */
-    0, 0,             /* document.cookie */
-    cli_fetch         /* fetch() */
+    0, 0, 0, 0, 0,
+    0, 0, 0,
+    0, 0,
+    cli_fetch
 };
 
 static int run_src(const char *src, uint32_t len) {
@@ -57,10 +53,6 @@ int cmd_js(int argc, char **argv) {
         code[n] = 0;
         return run_src(code, (uint32_t)n);
     }
-    /* A script file runs in RING 3: exec /bin/js (the same BoltJS engine built
-     * as a userland ELF) with the path as argv[1]. The interpreter executes in
-     * ring 3, reading the file and printing output through syscalls: no part
-     * of the language runtime touches kernel mode. Output goes to the console. */
     fs_node *f = fs_lookup(argv[1]);
     if (!f)        { kprintf("js: can't open '%s'\n", argv[1]); return 1; }
     if (f->is_dir) { kprintf("js: '%s' is a directory\n", argv[1]); return 1; }
@@ -71,11 +63,6 @@ int cmd_js(int argc, char **argv) {
     return 0;
 }
 
-/* `webx [url-or-path]`: launch the RING-3 web browser (/bin/browser). The
- * whole rendering pipeline (HTML->DOM, CSS cascade + box/flex/grid layout, and
- * JavaScript) executes in ring 3; it grabs the framebuffer via SYS_FBINFO,
- * reads keys via SYS_GETKEY and fetches over the net via SYS_HTTPGET. Press q
- * inside the browser to return to the desktop. */
 int cmd_webx(int argc, char **argv) {
     const char *url = (argc > 1) ? argv[1] : "/web/index.html";
     if (proc_exec_argv("/bin/browser", url) < 0) {

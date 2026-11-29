@@ -1,4 +1,3 @@
-/* Kernel log ring and crash log. Has to work inside a fault handler, so no allocation. */
 #include <stdint.h>
 #include "klog.h"
 #include "fs.h"
@@ -6,10 +5,9 @@
 #include "string.h"
 #include "pit.h"
 
-/* ------------------------------------------------------------- the ring ----*/
 static char     ring[KLOG_CAP];
-static uint32_t head;              /* next write position                     */
-static uint64_t total;             /* bytes ever written                      */
+static uint32_t head;
+static uint64_t total;
 
 void klog_putc(char c) {
     ring[head] = c;
@@ -22,17 +20,12 @@ uint64_t klog_total(void) { return total; }
 
 uint32_t klog_snapshot(char *out, uint32_t cap) {
     uint32_t used = klog_used();
-    uint32_t n = used < cap ? used : cap;                 /* newest n bytes */
+    uint32_t n = used < cap ? used : cap;
     uint32_t start = (head + KLOG_CAP - n) % KLOG_CAP;
     for (uint32_t i = 0; i < n; i++) out[i] = ring[(start + i) % KLOG_CAP];
     return n;
 }
 
-/* --------------------------------------------------------- formatting ------*/
-/* A tiny local formatter. kprintf would work, but it writes through kputc,
- * which feeds this very ring, so building a crash record with it would echo
- * the record into the log it is about to save. These write into a caller
- * buffer instead and stay allocation-free. */
 typedef struct { char *p; char *end; } sb;
 
 static void sb_ch(sb *b, char c) { if (b->p < b->end) *b->p++ = c; }
@@ -68,8 +61,6 @@ static inline uint64_t read_cr2_local(void) {
     uint64_t v; __asm__ volatile("mov %%cr2,%0" : "=r"(v)); return v;
 }
 
-/* Same conservative frame-pointer test the panic dumper uses: only walk into
- * memory that is definitely mapped, so the report cannot fault. */
 static int rbp_ok(uint64_t p) {
     if (p & 7) return 0;
     if (p >= 0x1000 && p < 0x100000000ull) return 1;
@@ -128,19 +119,15 @@ static uint32_t format_record(char *out, uint32_t cap, const char *kind,
     return (uint32_t)(b.p - out);
 }
 
-/* ------------------------------------------------------- persistence -------*/
 static void ensure_log_dir(void) {
     if (!fs_lookup("/var"))     fs_create("/var", 1);
     if (!fs_lookup("/var/log")) fs_create("/var/log", 1);
 }
 
-/* Keep a log file from growing without bound: once it passes `cap`, drop the
- * oldest half. Cheap, and it keeps the newest records, which is what matters. */
 static void trim_file(fs_node *f, uint32_t cap) {
     if (!f || f->size <= cap) return;
     uint32_t keep = cap / 2;
     uint32_t from = f->size - keep;
-    /* start at the line boundary after `from` so the file never begins mid-record */
     while (from < f->size && f->data[from] != '\n') from++;
     if (from < f->size) from++;
     fs_write(f, f->data + from, f->size - from);
@@ -162,26 +149,19 @@ int klog_persist(void) {
     return append_log(KERNEL_LOG_PATH, buf, n, 96 * 1024);
 }
 
-/* ------------------------------------------------------------ crashes ------*/
 static int in_progress;
 
 int crash_in_progress(void) { return in_progress; }
 
 void crash_record(const char *kind, const char *name, struct registers *r) {
-    if (in_progress) return;              /* a fault inside the reporter */
+    if (in_progress) return;
     in_progress = 1;
 
-    /* Static, because a crash handler must not depend on the heap. */
     static char rec[3072];
     uint32_t n = format_record(rec, sizeof rec, kind, name, r);
 
-    /* Straight to serial first: even if everything below fails, the record
-     * exists somewhere. Written through kputc so it lands in the ring too. */
     for (uint32_t i = 0; i < n; i++) kputc(rec[i]);
 
-    /* Then to disk, so it is still there after the reboot. Best effort: the
-     * machine may be too far gone to reach the filesystem, and that is exactly
-     * why the serial copy above happens first. */
     if (fs_persist_active() && !fs_persist_readonly()) {
         if (append_log(CRASH_LOG_PATH, rec, n, 64 * 1024) == 0)
             fs_sync();

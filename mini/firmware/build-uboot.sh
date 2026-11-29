@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Rebuilds mini/firmware/u-boot-sunxi-with-spl.bin on a Mac: U-Boot 2026.07 with
-# TF-A 2.15 and uboot-mini.config on top. The result is committed, so you only
-# need this to change the firmware.
-#
-#   bash mini/firmware/build-uboot.sh
-#
-# Needs build/.tools/env (TV.md) plus: make bison flex dtc swig setuptools pyelftools bash.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 W="$ROOT/build/mini-fw"

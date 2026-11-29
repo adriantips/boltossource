@@ -7,26 +7,17 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* display: panel size, desktop size and scaling. Handy when the desktop came up too
- * small to click Settings. */
-
 static void show(void) {
     int pw = gui_panel_w(), ph = gui_panel_h();
     int pct = settings_scale_percent(g_settings.scale_index, pw, ph);
     kprintf("panel    %d x %d\n", pw, ph);
     kprintf("desktop  %d x %d\n", gui_screen_w(), gui_screen_h());
     kprintf("scale    %s (%d%%)", settings_scale_name(g_settings.scale_index), pct);
-    /* A scale that would leave less than 640x480 to work in is declined, and
-     * saying "200%" while showing a native desktop would be a lie. */
     if (gui_screen_w() == pw && pct != 100)
         kprintf("  -- declined: %d%% leaves too little desktop", pct);
     kprintf("\n");
 
     kprintf("bright   %d%% (%s)\n", backlight_get(), backlight_name());
-    /* What is on the panel, not what /home/.wallpaper says: the boot restore
-     * stopped writing that file with the glass desktop, and a swap that
-     * follows a mode change never did, so it can name a picture nobody is
-     * looking at. */
     const char *wp = gui_wallpaper_path();
     kprintf("wallpaper %s\n", wp && wp[0] ? wp : "none (a colour field)");
     int us = gui_frame_copy_us(), bl = gui_blend_us();
@@ -79,9 +70,6 @@ int cmd_display(int argc, char **argv) {
         if (argc < 3) { kprintf("usage: display brightness 10..100\n"); return 1; }
         int pct = atoi(argv[2]);
         if (pct < 10 || pct > 100) {
-            /* Refused rather than clamped: somebody who types 5 wants 5, and a
-             * screen they cannot read well enough to undo it with is worse
-             * than being told no. */
             kprintf("display: brightness is 10 to 100 (%s)\n", argv[2]);
             return 1;
         }

@@ -11,7 +11,6 @@ import { cn } from '@/lib/utils'
 
 const cats: ('All' | AppCategory)[] = ['All', 'System', 'Internet', 'Create', 'Media', 'Productivity', 'Games']
 
-// The window crop reads best at card size; the full desktop is the fallback.
 const best = (k?: string) => (k ? pick(k, '_win') : k)
 
 export default function Apps() {

@@ -9,7 +9,7 @@
 import argparse, os, socket, struct, sys, threading, time, urllib.request, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from vncshot import vnc_response, recv  # noqa: E402
+from vncshot import vnc_response, recv
 
 ENC = {"zrle": 16, "zlib": 6, "hextile": 5, "raw": 0}
 
@@ -35,9 +35,9 @@ class Viewer:
         self.w, self.h = struct.unpack(">HH", recv(self.s, 4))
         recv(self.s, 16)
         recv(self.s, struct.unpack(">I", recv(self.s, 4))[0])
-        if depth32:                                   # what Screen Sharing sends
+        if depth32:
             self.s.sendall(struct.pack(">BxxxBBBBHHHBBBxxx", 0, 32, 32, 0, 1, 255, 255, 255, 16, 8, 0))
-        self.cp = 4 if depth32 else 3                 # RFC 6143: 3-byte CPIXELs only at depth <= 24
+        self.cp = 4 if depth32 else 3
         encs = [ENC[enc], 0, -239, -223]
         self.s.sendall(struct.pack(">BxH", 2, len(encs)) + b"".join(struct.pack(">i", e) for e in encs))
         self.decode = decode
@@ -60,7 +60,7 @@ class Viewer:
         fb, W = self.fb, self.w
         if bpp == 4:
             data = bytearray(data)
-            data[3::4] = bytes(len(data) // 4)              # only the colour counts
+            data[3::4] = bytes(len(data) // 4)
         for r in range(h):
             row = data[r * w * bpp:(r + 1) * w * bpp]
             if bpp == 3:
@@ -85,7 +85,7 @@ class Viewer:
                 self.hextile(x, y, w, h)
             elif enc == 6:
                 data = self.rd(struct.unpack(">I", self.rd(4))[0])
-                raw = self.zl.decompress(data)                  # every rect is checked, decoded or not
+                raw = self.zl.decompress(data)
                 if len(raw) != w * h * 4:
                     raise SystemExit("zlib rect: %d bytes, not %d" % (len(raw), w * h * 4))
                 self.put(x, y, w, h, raw)
@@ -178,7 +178,7 @@ def main(argv):
     host, _, port = a.host.partition(":")
     v = Viewer(host, int(port or 5900), a.password, a.enc, a.verify, a.depth32)
     v.request(0)
-    v.update()                                        # the first, whole screen
+    v.update()
     first = v.bytes
     http(host, "/perf")
     if a.anim != "none":
@@ -202,7 +202,7 @@ def main(argv):
           (a.enc, first // 1024, n, dt, n / dt, rects, v.bytes / 1024, v.bytes / 1024 / max(n, 1), v.bytes / dt / 1e6))
     print("  the Pi says: " + perf.strip().replace("\n", "\n  the Pi says: "))
     if a.verify:
-        time.sleep(1.0)                               # let the screen settle
+        time.sleep(1.0)
         while True:
             v.request(1)
             v.s.settimeout(0.5)

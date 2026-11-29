@@ -7,7 +7,6 @@ The chip wants these two vendor commands (0xFCA0, 0xFCA2) before its Bluetooth s
 """
 import struct, sys
 
-# (name, how many, bytes each), in the order hciattach_sprd.c sends them
 PSKEY = [("device_class", 1, 4), ("feature_set", 16, 1), ("device_addr", 6, 1), ("comp_id", 1, 2),
          ("g_sys_uart0_communication_supported", 1, 1), ("cp2_log_mode", 1, 1), ("LogLevel", 1, 1),
          ("g_central_or_perpheral", 1, 1), ("Log_BitMask", 1, 2), ("super_ssp_enable", 1, 1),

@@ -5,18 +5,12 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ===========================================================================
- *  ACPI table discovery + power management.  All physical table addresses are
- *  reached through the direct map (P2V); ACPI tables live well under 4 GiB.
- * ===========================================================================*/
-
 struct rsdp {
-    char     signature[8];     /* "RSD PTR " */
+    char     signature[8];
     uint8_t  checksum;
     char     oem_id[6];
     uint8_t  revision;
     uint32_t rsdt_address;
-    /* v2+ */
     uint32_t length;
     uint64_t xsdt_address;
     uint8_t  ext_checksum;
@@ -71,20 +65,16 @@ struct fadt {
     struct acpi_gas x_pm1a_evt_blk;
     struct acpi_gas x_pm1b_evt_blk;
     struct acpi_gas x_pm1a_cnt_blk;
-    /* remaining fields unused */
 } __attribute__((packed));
 
-/* Firmware ACPI Control Structure. The only field anyone here needs is the
- * waking vector, but the signature and length are worth reading to be sure
- * the FADT's pointer is aimed at what it says it is. */
 struct facs {
     char     signature[4];
     uint32_t length;
     uint32_t hardware_signature;
-    uint32_t firmware_waking_vector;      /* 32-bit, real mode */
+    uint32_t firmware_waking_vector;
     uint32_t global_lock;
     uint32_t flags;
-    uint64_t x_firmware_waking_vector;    /* 64-bit, protected mode */
+    uint64_t x_firmware_waking_vector;
     uint8_t  version;
     uint8_t  reserved[31];
 } __attribute__((packed));
@@ -92,9 +82,6 @@ struct facs {
 static struct acpi_info g_acpi;
 static const struct fadt *g_fadt;
 
-/* SLP_TYPa/b for each sleep state named in the DSDT, plus the PM1 ports.
- * S5 was the only one anybody wanted until suspend arrived; the parse was
- * always general and only the storage was not. */
 #define NSTATE 6
 static struct { int valid; uint16_t a, b; } sstate[NSTATE];
 static uint16_t pm1a_cnt_port, pm1b_cnt_port;
@@ -107,7 +94,6 @@ static int sdt_checksum_ok(const struct acpi_sdt_header *h) {
     return sum == 0;
 }
 
-/* Scan a physical window for "RSD PTR " on a 16-byte boundary. */
 static const struct rsdp *scan_rsdp(uint64_t phys_start, uint64_t phys_end) {
     for (uint64_t a = phys_start; a < phys_end; a += 16) {
         const struct rsdp *r = (const struct rsdp *)P2V(a);
@@ -122,7 +108,6 @@ static const struct rsdp *scan_rsdp(uint64_t phys_start, uint64_t phys_end) {
 }
 
 static const struct rsdp *find_rsdp(void) {
-    /* EBDA segment pointer lives at physical 0x40E (word, in paragraphs). */
     uint16_t ebda_seg = *(const uint16_t *)P2V(0x40E);
     uint64_t ebda = (uint64_t)ebda_seg << 4;
     const struct rsdp *r;
@@ -130,7 +115,6 @@ static const struct rsdp *find_rsdp(void) {
     return scan_rsdp(0xE0000, 0x100000);
 }
 
-/* Cache pointers to every SDT referenced by the RSDT/XSDT. */
 #define MAX_TABLES 32
 static const struct acpi_sdt_header *g_tables[MAX_TABLES];
 static int g_table_count;
@@ -148,26 +132,11 @@ static void cache_table(uint64_t phys) {
     g_tables[g_table_count++] = h;
 }
 
-/* Targeted DSDT scan for \_S5_ -> SLP_TYPa/b. Pattern after the "_S5_" name is
- * a small PackageOp: 12 <pkglen> 04 <a> <b> ... where <a>/<b> are either a
- * BytePrefix (0x0A v) or a constant op (Zero/One/0x00..). */
 int acpi_pm_profile(void) {
     return g_fadt ? (int)g_fadt->preferred_pm_profile : 0;
 }
 
-/* Every \_Sn_ package in the DSDT, not just S5.
- *
- * The pattern after the four-character name is a small PackageOp:
- *   12 <pkglen> 04 <a> <b> ...
- * where <a>/<b> are either a BytePrefix (0x0A v) or a constant op (Zero, One,
- * or a small integer). This is pattern-matching on AML rather than executing
- * it, which is enough for the sleep types: they are constants in every
- * firmware there is, and is emphatically not enough for a battery, which is
- * why include/power.h says what it says. */
 static void parse_sstates(const struct fadt *f) {
-    /* The 64-bit X_DSDT field only exists in the extended (ACPI 2.0+) FADT.
-     * On a 1.0 FADT (length ~116) reading it walks off the end of the table, so
-     * fall back to the 32-bit DSDT pointer unless the table is long enough. */
     uint64_t dsdt_phys = (f->h.length > 140 && f->x_dsdt) ? f->x_dsdt : (uint64_t)f->dsdt;
     if (!dsdt_phys) return;
     const struct acpi_sdt_header *d = (const struct acpi_sdt_header *)P2V(dsdt_phys);
@@ -180,15 +149,14 @@ static void parse_sstates(const struct fadt *f) {
         if (aml[i+2] < '0' || aml[i+2] > '5') continue;
         int n = aml[i+2] - '0';
         const uint8_t *p = aml + i + 4;
-        if (*p != 0x12) continue;              /* PackageOp */
+        if (*p != 0x12) continue;
         p++;
-        /* pkglength: top 2 bits of the first byte give #following length bytes */
         uint8_t lead = *p;
         p += 1 + (lead >> 6);
-        p++;                                    /* numelements */
+        p++;
         int a = -1, b = -1;
-        if (*p == 0x0A) { a = p[1]; p += 2; }   /* BytePrefix */
-        else if (*p <= 0x09) { a = *p; p += 1; } /* small const */
+        if (*p == 0x0A) { a = p[1]; p += 2; }
+        else if (*p <= 0x09) { a = *p; p += 1; }
         if (*p == 0x0A) { b = p[1]; }
         else if (*p <= 0x09) { b = *p; }
         if (a < 0) continue;
@@ -210,16 +178,10 @@ void acpi_pm1_ports(uint16_t *a, uint16_t *b) {
     if (b) *b = pm1b_cnt_port;
 }
 
-/* Where to leave the address the firmware jumps to on wake. NULL if the FADT
- * does not point at a FACS this machine can find, which means no S3, and it
- * is better to say so than to sleep with nowhere to come back to. */
 int acpi_set_waking_vector(uint32_t phys) {
     if (!g_facs) return -1;
     struct facs *f = (struct facs *)(uintptr_t)g_facs;
     f->firmware_waking_vector = phys;
-    /* The 64-bit vector takes precedence when it is non-zero, and it means a
-     * *protected-mode* entry with no paging: a different trampoline than the
-     * one that exists. Zero it so the real-mode vector above is the one used. */
     if (f->length >= 32 && f->version >= 1) f->x_firmware_waking_vector = 0;
     return 0;
 }
@@ -232,7 +194,6 @@ void acpi_init(void) {
     g_acpi.present  = 1;
     g_acpi.revision = r->revision;
 
-    /* Prefer the XSDT (64-bit entries) on ACPI 2.0+. */
     if (r->revision >= 2 && r->xsdt_address) {
         const struct acpi_sdt_header *xsdt =
             (const struct acpi_sdt_header *)P2V(r->xsdt_address);
@@ -247,7 +208,6 @@ void acpi_init(void) {
         for (int i = 0; i < n; i++) cache_table(ent[i]);
     }
 
-    /* FADT: power management + reset register. */
     g_fadt = (const struct fadt *)acpi_find("FACP");
     if (g_fadt) {
         pm1a_cnt_port = (uint16_t)g_fadt->pm1a_cnt_blk;
@@ -262,22 +222,21 @@ void acpi_init(void) {
         }
     }
 
-    /* MADT: APIC topology. */
     const struct acpi_sdt_header *madt = acpi_find("APIC");
     if (madt) {
         const uint8_t *p = (const uint8_t *)madt + sizeof(*madt);
-        g_acpi.lapic_addr = *(const uint32_t *)p;       /* local APIC addr */
-        p += 8;                                          /* skip addr+flags */
+        g_acpi.lapic_addr = *(const uint32_t *)p;
+        p += 8;
         const uint8_t *end = (const uint8_t *)madt + madt->length;
         while (p < end) {
             uint8_t type = p[0], reclen = p[1];
             if (reclen < 2) break;
             switch (type) {
-            case 0: /* processor local APIC */
+            case 0:
                 if ((p[4] & 1) && g_acpi.cpu_count < ACPI_MAX_CPUS)
                     g_acpi.cpu_lapic_id[g_acpi.cpu_count++] = p[3];
                 break;
-            case 1: /* IO-APIC */
+            case 1:
                 if (g_acpi.ioapic_count < ACPI_MAX_IOAPIC) {
                     struct acpi_ioapic *io = &g_acpi.ioapic[g_acpi.ioapic_count++];
                     io->id       = p[2];
@@ -285,7 +244,7 @@ void acpi_init(void) {
                     io->gsi_base = *(const uint32_t *)(p + 8);
                 }
                 break;
-            case 2: /* interrupt source override */
+            case 2:
                 if (g_acpi.iso_count < ACPI_MAX_ISO) {
                     struct acpi_iso *iso = &g_acpi.iso[g_acpi.iso_count++];
                     iso->bus    = p[2];
@@ -294,7 +253,7 @@ void acpi_init(void) {
                     iso->flags  = *(const uint16_t *)(p + 8);
                 }
                 break;
-            case 5: /* local APIC address override (64-bit) */
+            case 5:
                 g_acpi.lapic_addr = *(const uint64_t *)(p + 4);
                 break;
             }
@@ -302,7 +261,6 @@ void acpi_init(void) {
         }
     }
 
-    /* HPET base. */
     const struct acpi_sdt_header *hpet = acpi_find("HPET");
     if (hpet) {
         const struct acpi_gas *gas = (const struct acpi_gas *)((const uint8_t *)hpet + 44);
@@ -327,47 +285,38 @@ uint32_t acpi_irq_to_gsi(uint8_t irq, uint16_t *flags_out) {
     return irq;
 }
 
-/* ---- power -------------------------------------------------------------- */
-
-/* QEMU/Bochs ACPI poweroff also responds to a simple word write to PM1a; the
- * 0x604 and 0xB004 ports are QEMU's well-known shutdown channels. */
 static void legacy_poweroff(void) {
-    outw(0x604,  0x2000);   /* QEMU (newer) */
-    outw(0xB004, 0x2000);   /* QEMU (older) / Bochs */
-    outw(0x4004, 0x3400);   /* VirtualBox */
+    outw(0x604,  0x2000);
+    outw(0xB004, 0x2000);
+    outw(0x4004, 0x3400);
 }
 
 void acpi_poweroff(void) {
     cli();
     uint16_t a, b;
     if (acpi_sleep_type(5, &a, &b) && pm1a_cnt_port) {
-        outw(pm1a_cnt_port, (uint16_t)(a | (1 << 13)));           /* SLP_EN */
+        outw(pm1a_cnt_port, (uint16_t)(a | (1 << 13)));
         if (pm1b_cnt_port)
             outw(pm1b_cnt_port, (uint16_t)(b | (1 << 13)));
     }
     legacy_poweroff();
-    /* If still alive, park. */
     for (;;) __asm__ volatile("cli; hlt");
 }
 
 void acpi_reboot(void) {
     cli();
-    /* 1) ACPI reset register, if the FADT advertises one. */
     if (g_fadt && (g_fadt->flags & (1u << 10)) && g_fadt->reset_reg.address) {
         const struct acpi_gas *rr = &g_fadt->reset_reg;
-        if (rr->address_space == 1)               /* system I/O */
+        if (rr->address_space == 1)
             outb((uint16_t)rr->address, g_fadt->reset_value);
-        else if (rr->address_space == 0)          /* system memory */
+        else if (rr->address_space == 0)
             *(volatile uint8_t *)P2V(rr->address) = g_fadt->reset_value;
     }
-    /* 2) 0xCF9 reset control. */
     outb(0xCF9, 0x02);
     outb(0xCF9, 0x06);
-    /* 3) 8042 keyboard-controller pulse of the CPU reset line. */
     uint8_t good = 0x02;
     while (good & 0x02) good = inb(0x64);
     outb(0x64, 0xFE);
-    /* 4) triple fault: load a zero-limit IDT and raise an interrupt. */
     struct { uint16_t limit; uint64_t base; } __attribute__((packed)) nidt = {0, 0};
     __asm__ volatile("lidt %0; int3" :: "m"(nidt));
     for (;;) __asm__ volatile("cli; hlt");

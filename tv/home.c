@@ -1,4 +1,3 @@
-/* The home screen: a film, edge to edge, and the apps in a glass pane on the left. */
 #include <stdint.h>
 #include "tv.h"
 #include "string.h"
@@ -10,7 +9,7 @@ enum { A_LIVE, A_YOUTUBE, A_NETFLIX, A_PRIME, A_DISNEY, A_HBOMAX, A_APPLETV, A_H
 typedef struct {
     int         tile;
     const char *name;
-    const char *line;          /* the hero's description */
+    const char *line;
 } app_t;
 
 static const app_t APPS[] = {
@@ -29,25 +28,23 @@ static const app_t APPS[] = {
 #define NAPPS ((int)(sizeof APPS / sizeof APPS[0]))
 
 static int   focus;
-static float fy = -1;                      /* focus pill, animated, design px */
-static float hero_a = 1, ui_a;             /* hero fade, whole-UI fade        */
+static float fy = -1;
+static float hero_a = 1, ui_a;
 static int   hero_shown = -1, hero_prev = -1;
 static uint64_t hero_t0, last_input, intro_t0, last_tick;
 static int   ambient;
 static glasscache_t gc_side;
 
-/* geometry, in design pixels (see S() in tv.h) */
-#define SX 60                              /* the pane's left edge            */
-#define SY 60                              /* and its top and bottom margin   */
-#define SW 400                             /* its width                       */
-#define PAD 20                             /* inside the pane, above the rows */
+#define SX 60
+#define SY 60
+#define SW 400
+#define PAD 20
 #define ROW_H 84
-#define GROUP_GAP 22                       /* between watching, inputs and apps */
+#define GROUP_GAP 22
 #define AMBIENT_MS 45000
-#define INTRO_MS    3800                   /* the startup, black to film           */
-#define INTRO_UI_MS 3000                   /* the pane and the corner come in here */
+#define INTRO_MS    3800
+#define INTRO_UI_MS 3000
 
-/* The pane runs the height of the screen, 1080 / density design px. */
 static int pane_y(void) { return SY; }
 static int pane_h(void) { return 1080 * 100 / UI_DENSITY - 2 * SY; }
 static int row_y(int i) {
@@ -82,7 +79,7 @@ static int wake(void) {
 }
 
 static void home_key(tvkey_t k) {
-    if (wake()) return;                    /* the first press just wakes it */
+    if (wake()) return;
     int old = focus;
     switch (k.k) {
     case K_UP:   if (focus > 0) focus--; break;
@@ -93,7 +90,7 @@ static void home_key(tvkey_t k) {
     case K_CHAR:
         if (k.ch >= '1' && k.ch <= '9') { live_tune(k.ch - '1'); tv_push(&view_live); }
         return;
-    case K_BACK: ambient = 1; return;      /* Back on home: just the film */
+    case K_BACK: ambient = 1; return;
     default: return;
     }
     if (focus != old) sfx_move();
@@ -116,7 +113,6 @@ static void home_tick(uint64_t now) {
     last_tick = now;
     if (!ambient && now - last_input > AMBIENT_MS && tv_top() == &view_home) ambient = 1;
 
-    /* the intro (draw_intro), then the glass slides in as it lifts */
     float target_ui = ambient ? 0.0f : 1.0f;
     if (now - intro_t0 < INTRO_UI_MS) target_ui = 0.0f;
     float nu = ui_ease(ui_a, target_ui, dt, ambient ? 1600 : 650);
@@ -133,12 +129,8 @@ static void home_tick(uint64_t now) {
     ui_a = nu; fy = nfy; hero_a = nh;
 }
 
-/* ---- drawing ------------------------------------------------------------- */
-
-/* Top right, small: the name, and under it the day and the time. */
 static void draw_corner(int alpha) {
     int right = tv_w - S(72), cy = S(70);
-    /* a soft shade under it, so small type stays readable on snow and sky */
     ui_glow(tv_w - S(60), S(40), S(560), S(200), 0x000000, alpha * 150 / 255);
     int wt = font_width(FONT_REGULAR, S(26), " TV", -1);
     int wb = font_width(FONT_SEMIBOLD, S(26), "BoltOS", -1);
@@ -177,7 +169,6 @@ static void draw_sidebar(int alpha, int slide) {
     int x = S(SX) - slide, y = S(pane_y()), w = S(SW), h = S(pane_h());
     ui_glass(&gc_side, x, y, w, h, S(34), 140, alpha);
 
-    /* the focus pill slides between rows */
     ui_focus(x + S(12), S((int)fy), w - S(24), S(ROW_H), S(26), alpha);
 
     for (int i = 0; i < NAPPS; i++) {
@@ -188,30 +179,19 @@ static void draw_sidebar(int alpha, int slide) {
         ui_text(FONT_MEDIUM, S(28), x + S(30) + S(56) + S(22), cy, APPS[i].name,
                 on ? 0x101318 : 0xFFFFFF, on ? alpha : alpha * 220 / 255, 0);
     }
-    /* hairlines between watching, the inputs and doing */
     gfx_fill_a(x + S(34), S(row_y(A_APPLETV)) - S(GROUP_GAP) / 2 - 1, w - S(68), 1, 0xFFFFFF, alpha * 34 / 255);
     gfx_fill_a(x + S(34), S(row_y(A_WEB)) - S(GROUP_GAP) / 2 - 1, w - S(68), 1, 0xFFFFFF, alpha * 34 / 255);
 }
 
-/* The startup. The set comes on to black; the BoltOS mark draws itself in
- * the middle of it: the two arcs of the ring sweep slowly round into place,
- * the bolt strikes down through the gap and the whole mark blooms with light
- * where it lands, a band of light crosses it, and the name fades up small
- * underneath. Then it lifts: the mark drifts towards you and fades as the
- * black opens onto the film, and the pane slides in. Times in ms. */
 static void draw_intro(uint64_t now) {
-    /* The clock starts with the first frame drawn, not when Home was set up:
-     * the film's first picture can take a moment, and the start is the part
-     * worth seeing. */
     static int started;
     if (!started) { started = 1; intro_t0 = now; }
     uint64_t dt = now - intro_t0;
     if (dt > INTRO_MS) { boltmark_release(); return; }
     float t = (float)dt;
-    float out = bm_ease_in_out(bm_span(t, 2900.0f, 3700.0f));     /* lifting off the film */
+    float out = bm_ease_in_out(bm_span(t, 2900.0f, 3700.0f));
     int a = (int)(255.0f * (1.0f - out));
 
-    /* black under it all until it lifts, and the film is in by then */
     int black = (int)(255.0f * (1.0f - bm_ease_in_out(bm_span(t, 2800.0f, 3800.0f))));
     if (black > 0) gfx_fill_a(0, 0, tv_w, tv_h, 0x000000, black);
     if (a <= 0) { tv_redraw(); return; }
@@ -238,7 +218,6 @@ static void draw_intro(uint64_t now) {
     boltmark_draw_pose(mx, my, size, &p, 0xFFFFFF, ma * a / 255, 0xFFFFFF, hot ? a : 0,
                        0xBFD3FF, (int)(150.0f * fl) * a / 255);
 
-    /* the name, small, under the bolt's lower point */
     float w = bm_ease_out(bm_span(t, 1750.0f, 2350.0f));
     if (w > 0.0f) {
         int px = S(36);
@@ -254,8 +233,6 @@ static void draw_intro(uint64_t now) {
 
 static void home_draw(uint64_t now) {
     int ua = (int)(ui_a * 255);
-    /* A soft darkening behind the pane and the corner, scaled with the UI so
-     * ambient mode is the film at full strength. */
     if (ua > 0) ui_scrim_left(S(820), 90 * ua / 255);
     ui_scrim_top(S(200), 60);
 

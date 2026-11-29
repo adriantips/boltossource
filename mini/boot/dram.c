@@ -1,4 +1,3 @@
-/* H616/H618 DRAM init: the controller, Allwinner's glue, and a PHY with no public docs. Fun. */
 #include "hw.h"
 #include "boot0.h"
 
@@ -7,7 +6,6 @@
 #define PHY 0x04800000u
 #define DRAM_BASE 0x40000000u
 
-/* COM (the glue) */
 #define COM_CR      (COM + 0x000)
 #define COM_008     (COM + 0x008)
 #define COM_TMR     (COM + 0x00C)
@@ -21,7 +19,6 @@
 #define COM_MCFG1(p) (COM + 0x214 + (p) * 0x10)
 #define COM_500     (COM + 0x500)
 
-/* CTL (uMCTL2) */
 #define MSTR       (CTL + 0x000)
 #define STAT       (CTL + 0x004)
 #define CLKEN      (CTL + 0x00C)
@@ -47,7 +44,6 @@
 #define SWCTL      (CTL + 0x320)
 #define SWSTAT     (CTL + 0x324)
 
-/* CCU */
 #define PLL_DDR0   (CCU + 0x010)
 #define MBUS_CFG   (CCU + 0x540)
 #define DRAM_CLK   (CCU + 0x800)
@@ -55,7 +51,6 @@
 #define R_PRCM_RES_CAL  0x07010310u
 #define R_PRCM_OHMS240  0x07010318u
 
-/* The Zero3's numbers (Orange Pi's, as in its U-Boot defconfig). */
 #define CLK_MHZ  792
 #define DX_ODT   0x07070707u
 #define DX_DRI   0x0E0E0E0Eu
@@ -76,7 +71,7 @@
 
 typedef struct { int cols, rows, ranks, full; } geom_t;
 
-static int g_timeout;                    /* a wait ran out: this attempt failed */
+static int g_timeout;
 
 static void wait(uintptr_t reg, uint32_t mask, uint32_t val) {
     if (g_timeout) return;
@@ -89,31 +84,28 @@ static void wait(uintptr_t reg, uint32_t mask, uint32_t val) {
         }
 }
 
-/* Controller cycles (half the DRAM clock) for ns nanoseconds, rounded up. */
 static uint32_t ns(uint32_t n) { return ((CLK_MHZ / 2) * n + 999) / 1000; }
 static uint32_t max2(uint32_t a, uint32_t b) { return a > b ? a : b; }
 
-/* ---- clocks and resets ----------------------------------------------------- */
 static void sys_init(void) {
-    clr32(MBUS_CFG, 1u << 31);                    /* MBUS off, held in reset     */
+    clr32(MBUS_CFG, 1u << 31);
     clr32(MBUS_CFG, 1u << 30);
-    clr32(DRAM_BGR, 1u << 0);                     /* DRAM bus gate, reset        */
+    clr32(DRAM_BGR, 1u << 0);
     udelay(5);
     clr32(DRAM_BGR, 1u << 16);
     clr32(PLL_DDR0, 1u << 31);
-    clr32(DRAM_CLK, 1u << 30);                    /* DRAM module reset           */
+    clr32(DRAM_CLK, 1u << 30);
     udelay(5);
 
-    /* PLL_DDR0 at twice the DRAM clock: 24 MHz * 66 = 1584 MHz. */
     w32(PLL_DDR0, (1u << 31) | (1u << 29) | (1u << 27) | ((CLK_MHZ * 2 / 24 - 1) << 8));
     wait(PLL_DDR0, 1u << 28, 1u << 28);
 
-    w32(DRAM_CLK, 0);                             /* from PLL_DDR0, /1           */
+    w32(DRAM_CLK, 0);
     w32(DRAM_BGR, 1u << 16);
     udelay(5);
     set32(DRAM_BGR, 1u << 0);
 
-    w32(COM_MAER0, 0);                            /* no bus masters yet          */
+    w32(COM_MAER0, 0);
     w32(COM_MAER1, 0);
     w32(COM_MAER2, 0);
 
@@ -122,16 +114,15 @@ static void sys_init(void) {
     clr32(COM_500, 1u << 25);
     set32(DRAM_CLK, 1u << 30);
     udelay(5);
-    w32(CLKEN, 0x8000);                           /* lets the CTL registers be written */
+    w32(CLKEN, 0x8000);
 }
 
-/* ---- where rows, columns, banks and ranks sit in an address -------------- */
 static void set_addrmap(const geom_t *g) {
     int cols = g->full ? g->cols : g->cols - 1, rows = g->rows;
     uint32_t c3 = (uint32_t)(cols - 3);
 
     w32(ADDRMAP(0), g->ranks == 2 ? (uint32_t)(rows + cols - 3) : 0x1F);
-    w32(ADDRMAP(1), (uint32_t)(cols - 2) * 0x010101u);       /* 8 banks */
+    w32(ADDRMAP(1), (uint32_t)(cols - 2) * 0x010101u);
     w32(ADDRMAP(2), 0);
     static const uint32_t a3[] = { 0x1F1F1F00, 0x1F1F0000, 0x1F000000, 0, 0, 0 };
     static const uint32_t a4[] = { 0x1F1F, 0x1F1F, 0x1F1F, 0x1F1F, 0x1F00, 0 };
@@ -145,14 +136,13 @@ static void set_addrmap(const geom_t *g) {
     case 15: a6 = c3 * 0x010101u | 0x0F000000; break;
     case 16: a6 = c3 * 0x01010101u; break;
     case 17: a6 = c3 * 0x01010101u; a7 = c3 | 0x0F00; break;
-    default: a6 = c3 * 0x01010101u; a7 = c3 * 0x0101u; break;     /* 18 */
+    default: a6 = c3 * 0x01010101u; a7 = c3 * 0x0101u; break;
     }
     w32(ADDRMAP(6), a6);
     w32(ADDRMAP(7), a7);
-    w32(ADDRMAP(8), 0x3F3F);                       /* bank groups: DDR4 only      */
+    w32(ADDRMAP(8), 0x3F3F);
 }
 
-/* ---- timings, for LPDDR4 at 792 MHz ---------------------------------------- */
 static void set_timing(void) {
     uint32_t tccd = 4, tfaw = ns(40), trrd = max2(ns(10), 2), trcd = max2(ns(18), 2);
     uint32_t trc = ns(65), txp = max2(ns(8), 2), trtp = 4, trp = ns(21), tras = ns(42);
@@ -182,10 +172,10 @@ static void set_timing(void) {
     w32(INIT(1), 0x01F20000);
     w32(INIT(2), 0x00000D05);
     w32(DFIMISC, 0);
-    w32(INIT(3), 0x0034001B);                     /* MR1, MR2                    */
-    w32(INIT(4), 0x00330000);                     /* MR3                         */
-    w32(INIT(6), 0x00040072);                     /* MR11, MR12                  */
-    w32(INIT(7), 0x00240009);                     /* MR22, MR14                  */
+    w32(INIT(3), 0x0034001B);
+    w32(INIT(4), 0x00330000);
+    w32(INIT(6), 0x00040072);
+    w32(INIT(7), 0x00240009);
     clrset32(RANKCTL, 0xFF0, 0x660);
 
     w32(DFITMG0, tphy_wrlat | 0x2000000 | t_rdata_en << 16 | 0x808000);
@@ -193,8 +183,6 @@ static void set_timing(void) {
     w32(RFSHTMG, trefi << 16 | trfc);
 }
 
-/* ---- the PHY --------------------------------------------------------------- */
-/* Which controller address line goes to which PHY pin (map 0, LPDDR4). */
 static const uint8_t phy_map[27] = {
     0x02, 0x00, 0x17, 0x05, 0x04, 0x19, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D,
     0x0E, 0x0F, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x01, 0x18, 0x03, 0x1A,
@@ -203,7 +191,6 @@ static const uint8_t phy_map[27] = {
 #define B(v, n) (((v) >> ((n) * 8)) & 0x1F)
 
 static void phy_odt(void) {
-    /* per byte lane (0x40 apart): drive strength, then ODT */
     static const uint32_t lane[4] = { 0x380, 0x3C0, 0x400, 0x440 };
     for (int i = 0; i < 4; i++) clrset32(PHY + lane[i] + 0x10, 1u << 5, 1u << 4);
     for (int i = 0; i < 4; i++) {
@@ -223,7 +210,7 @@ static int phy_write_leveling(const geom_t *g) {
     int ok = 1;
     uint32_t done = g->full ? 0xF : 0x3;
     clrset32(PHY + 8, 0xC0, 0x80);
-    w32(PHY + 0x0C, 0x1B);                        /* MR2 for leveling            */
+    w32(PHY + 0x0C, 0x1B);
     w32(PHY + 0x10, 0);
     set32(PHY + 8, 4);
     wait(PHY + 0x188, done, done);
@@ -272,8 +259,6 @@ static int phy_read_calibration(const geom_t *g) {
     return ok;
 }
 
-/* A training result is a window per bit: the right edge must be more than
- * 6 steps past the left one, for all 9 bits (8 data + mask) of a lane. */
 static int windows_ok(uint32_t right, uint32_t left) {
     for (int i = 0; i < 9; i++)
         if (r32(PHY + right + i * 4) - r32(PHY + left + i * 4) <= 6) return 0;
@@ -336,8 +321,6 @@ static int phy_write_training(const geom_t *g) {
     return ok && !g_timeout;
 }
 
-/* Nine values to every other word from base (and the same 0xC0 further on:
- * the other half of the lane pair). */
 static void put9(uint32_t base, uint32_t v) {
     for (int i = 0; i < 9; i++) { w32(PHY + base + i * 8, v); w32(PHY + base + 0xC0 + i * 8, v); }
 }
@@ -345,10 +328,8 @@ static void put4(uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t v) {
     w32(PHY + a, v); w32(PHY + b, v); w32(PHY + c, v); w32(PHY + d, v);
 }
 
-/* The tuning values' per-bit delays (TPR10 bit 30: TPR11/12 hold 6-bit
- * values and ODT_EN the DQS ones). */
 static void phy_bit_delays(void) {
-    if (TPR10 & TPR10_DX_BIT_DELAY1) {             /* write side, from TPR11     */
+    if (TPR10 & TPR10_DX_BIT_DELAY1) {
         clr32(PHY + 0x60, 1);
         set32(PHY + 8, 8);
         clr32(PHY + 0x190, 0x10);
@@ -364,7 +345,7 @@ static void phy_bit_delays(void) {
         dsb();
         set32(PHY + 0x60, 1);
     }
-    if (TPR10 & TPR10_DX_BIT_DELAY0) {             /* read side, from TPR12      */
+    if (TPR10 & TPR10_DX_BIT_DELAY0) {
         clr32(PHY + 0x54, 0x80);
         clr32(PHY + 0x190, 4);
         put9(0x480, TPR12 & 0x3F);
@@ -381,14 +362,13 @@ static void phy_bit_delays(void) {
 }
 
 static void phy_ca_delays(const geom_t *g) {
-    uint32_t v = (TPR10 >> 3) & 0x1E;              /* TPR0 is 0 on the Zero3      */
+    uint32_t v = (TPR10 >> 3) & 0x1E;
     for (int i = 0; i < 32; i++) w32(PHY + 0x780 + i * 4, v);
     put4(0x7D8, 0x7DC, 0x7E0, 0x7F4, (TPR10 << 1) & 0x1E);
     w32(PHY + 0x788, (TPR10 >> 7) & 0x1E);
     if (g->ranks == 2) w32(PHY + 0x794, (TPR10 >> 11) & 0x1E);
 }
 
-/* An LPDDR4 mode register write through the controller: MR number and value. */
 static void mrw(uint32_t mr_val, int slow) {
     w32(MRCTRL1, mr_val);
     if (slow) udelay(10);
@@ -401,7 +381,6 @@ static int phy_init(const geom_t *g) {
     clr32(PHY + 0x4, 0x80);
     clrset32(PHY + 0x3C, 0xF, g->full ? 0xF : 0x3);
 
-    /* read and write latencies, LPDDR4: 20 and 10 */
     put4(0x14, 0x35C, 0x368, 0x374, 20);
     put4(0x18, 0x360, 0x36C, 0x378, 0);
     put4(0x1C, 0x364, 0x370, 0x37C, 10);
@@ -414,7 +393,6 @@ static int phy_init(const geom_t *g) {
     phy_odt();
     clrset32(PHY + 4, 7, 0x0D);
 
-    /* 792 MHz: above 672 and 500 */
     clr32(PHY + 0x144, 1u << 7);
     clr32(PHY + 0x14C, 0xE0);
 
@@ -425,7 +403,6 @@ static int phy_init(const geom_t *g) {
     udelay(1000);
     w32(PHY + 0x58, 0x37);
 
-    /* DFI init, through the controller's quasi-dynamic register gate */
     w32(SWCTL, 0);
     set32(DFIMISC, 1);
     set32(DFIMISC, 0x20);
@@ -437,7 +414,7 @@ static int phy_init(const geom_t *g) {
     clr32(PWRCTL, 0x20);
     w32(SWCTL, 1);
     wait(SWSTAT, 1, 1);
-    wait(STAT, 3, 1);                              /* normal operating mode       */
+    wait(STAT, 3, 1);
     udelay(200);
     w32(SWCTL, 0);
     clr32(DFIMISC, 1);
@@ -445,14 +422,13 @@ static int phy_init(const geom_t *g) {
     wait(SWSTAT, 1, 1);
     if (g_timeout) return 0;
 
-    /* the mode registers: MR0, 1, 2, 3, 4, 11, 12, 14, 22 */
     mrw(0x0000, 0); mrw(0x0134, 0); mrw(0x021B, 0); mrw(0x0333, 0); mrw(0x0403, 0);
     mrw(0x0B04, 1); mrw(0x0C72, 1); mrw(0x0E09, 1); mrw(0x1624, 1);
     if (g_timeout) return 0;
 
     w32(PHY + 0x54, 0);
     w32(SWCTL, 0);
-    clr32(RFSHCTL3, 1);                            /* refresh on                  */
+    clr32(RFSHCTL3, 1);
     w32(SWCTL, 1);
 
     int i;
@@ -477,7 +453,6 @@ static int phy_init(const geom_t *g) {
     return !g_timeout;
 }
 
-/* ---- one whole bring-up with one geometry ---------------------------------- */
 static int core_init(const geom_t *g) {
     g_timeout = 0;
     sys_init();
@@ -485,12 +460,11 @@ static int core_init(const geom_t *g) {
     clrset32(COM_500, 1u << 24, 0x200);
     w32(CLKEN, 0x8000);
     set32(COM_008, 0xFF00);
-    w32(COM_050, 1);                               /* LPDDR4                      */
+    w32(COM_050, 1);
     clrset32(SCHED0, 0xFF00, 0x3000);
     w32(HWLPCTL, 0);
     set32(COM_008, 0xFF00);
 
-    /* LPDDR4, burst 16, active ranks, bus width */
     w32(MSTR, (1u << 31) | (1u << 30) | ((g->ranks == 2 ? 3u : 1u) << 24) | (8u << 16) | (1u << 5) |
               (g->full ? 0 : 1u << 12));
     w32(ODTMAP, g->ranks == 2 ? 0x0303 : 0x0201);
@@ -516,7 +490,7 @@ static int core_init(const geom_t *g) {
     set32(CLKEN, 1u << 8);
     clrset32(COM_500, 1u << 24, 0x300);
     udelay(1);
-    set32(COM_500, 1u << 24);                      /* opens the PHY's registers   */
+    set32(COM_500, 1u << 24);
     udelay(1);
 
     if (!phy_init(g)) return 0;
@@ -524,7 +498,7 @@ static int core_init(const geom_t *g) {
     w32(SWCTL, 0);
     clr32(RFSHCTL3, 1);
     set32(COM_014, 1u << 31);
-    w32(COM_MAER0, 0xFFFFFFFF);                    /* every bus master on         */
+    w32(COM_MAER0, 0xFFFFFFFF);
     w32(COM_MAER1, 0x7FF);
     w32(COM_MAER2, 0xFFFF);
     w32(SWCTL, 1);
@@ -532,7 +506,6 @@ static int core_init(const geom_t *g) {
     return !g_timeout;
 }
 
-/* ---- finding the geometry --------------------------------------------------- */
 static volatile uint32_t *const ram = (volatile uint32_t *)(uintptr_t)DRAM_BASE;
 
 static void pattern_write(void) {
@@ -542,8 +515,6 @@ static void pattern_write(void) {
     }
 }
 
-/* 1 if the 16 words at DRAM_BASE + off read back as the pattern: that
- * address bit doesn't exist, the access wrapped round to the start. */
 static int pattern_at(uint64_t off) {
     volatile uint32_t *p = (volatile uint32_t *)(uintptr_t)(DRAM_BASE + off);
     for (int i = 0; i < 16; i++) {
@@ -579,7 +550,6 @@ uint64_t dram_init(void) {
     }
     if (t == 4) { logf("  dram: no setting trains\n"); return 0; }
 
-    /* columns: the most there could be, then see where the pattern repeats */
     uint32_t keep[16];
     g.cols = 11; g.rows = 13;
     if (!core_init(&g)) { logf("  dram: no longer trains (columns)\n"); return 0; }
@@ -590,7 +560,6 @@ uint64_t dram_init(void) {
         if (pattern_at(1ull << (cols + shift))) break;
     restore16(keep);
 
-    /* rows: the fewest columns and the most rows, the same way */
     g.cols = 8; g.rows = 17;
     if (!core_init(&g)) { logf("  dram: no longer trains (rows)\n"); return 0; }
     save16(keep);
@@ -605,7 +574,6 @@ uint64_t dram_init(void) {
     if (!core_init(&g)) { logf("  dram: the final setting did not train\n"); return 0; }
 
     uint64_t size = (1ull << (g.cols + g.rows + 3)) * (g.full ? 4 : 2) * (uint64_t)g.ranks;
-    /* 1.5 / 3 GiB boards show up as 2 / 4: the last quarter isn't there */
     if (!check_word(DRAM_BASE + size / 4 * 3)) {
         if (check_word(DRAM_BASE + size / 4 * 3 - 64)) size = size / 4 * 3;
         else { logf("  dram: no RAM at %lx\n", (uint64_t)DRAM_BASE + size / 4 * 3 - 64); return 0; }
@@ -613,8 +581,7 @@ uint64_t dram_init(void) {
     logf("  dram: LPDDR4 %u MHz, %d-bit, %d rank%s, %d columns, %d rows: %lu MiB\n",
          CLK_MHZ, g.full ? 32 : 16, g.ranks, g.ranks == 2 ? "s" : "", g.cols, g.rows, size >> 20);
 
-    /* bus masters' priorities and bandwidth limits, as Allwinner sets them */
-    w32(COM_TMR, 399);                             /* 1 us windows                */
+    w32(COM_TMR, 399);
     w32(COM_BWCR, 1u << 16);
     static const struct { uint8_t port, prio, qos, acs; uint16_t b0, b1, b2; } mb[] = {
         { 0, 0, 3, 0, 256, 128, 100 },   { 1, 0, 2, 0, 1536, 1400, 256 }, { 2, 0, 3, 0, 512, 256, 96 },

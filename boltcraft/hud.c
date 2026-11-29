@@ -1,5 +1,3 @@
-/* Overlay drawing. All of it runs at panel resolution after the 3D has been
- * upscaled, which is the only reason the text is readable at scale 4. */
 #include "craft.h"
 
 extern const unsigned char font8x8_basic[128][8];
@@ -20,9 +18,6 @@ static void glyph(uint32_t *fb, int fbw, int fbh, int x, int y, char ch,
     unsigned u = (unsigned char)ch;
     if (u > 127) u = '?';
 
-    /* Scale 1 is most of the text on screen and used to go through hud_rect
-     * once per lit pixel: a clipped 1x1 fill, call and all. Four lines of
-     * help is a few thousand of those every frame. */
     if (s == 1) {
         if (x < 0 || y < 0 || x + 8 > fbw || y + 8 > fbh) return;
         for (int row = 0; row < 8; row++) {
@@ -51,24 +46,16 @@ void hud_text(uint32_t *fb, int fbw, int fbh, int x, int y, const char *s,
     }
 }
 
-/* Same text twice, offset by one. Without it the white lines vanish against
- * snow and the dark ones vanish against a cave wall. */
 void hud_text_shadow(uint32_t *fb, int fbw, int fbh, int x, int y, const char *s,
                      uint32_t c, int scale) {
     hud_text(fb, fbw, fbh, x + scale, y + scale, s, 0x00000000u, scale);
     hud_text(fb, fbw, fbh, x, y, s, c, scale);
 }
 
-/* The hotbar tile: the block's side texture, nearest-sampled up to `side`
- * pixels, composited over whatever is already there so glass and leaves keep
- * their holes. */
 void hud_block_icon(uint32_t *fb, int fbw, int fbh, int x, int y, int side, uint8_t b) {
     const uint32_t *t = g_tex[b][F_SIDE];
     int seethru = blk_seethru[b];
 
-    /* One divide per column instead of one per pixel: ten tiles a frame is
-     * fifteen thousand of them otherwise, and division is not free anywhere,
-     * least of all inside an emulator. */
     unsigned char map[256];
     int n = side > 256 ? 256 : side;
     for (int i = 0; i < n; i++) map[i] = (unsigned char)(i * TEXW / side);
@@ -85,7 +72,6 @@ void hud_block_icon(uint32_t *fb, int fbw, int fbh, int x, int y, int side, uint
             int a = seethru ? (int)(texel >> 24) : 255;
             if (!a) continue;
             uint32_t c = texel & 0x00FFFFFFu;
-            /* a touch of the face shading so the tiles match the world */
             c = scale32(c, 232);
             d[px] = a == 255 ? c : mix32(d[px], c, a);
         }

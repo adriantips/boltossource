@@ -11,7 +11,7 @@ def counters(vm, timeout=60):
     vm.type("usb\n")
     assert vm.wait_for("input:", timeout=timeout), \
         "`usb` printed no input line:\n" + vm.serial()[-1200:]
-    time.sleep(0.8)                     # let the rest of the listing arrive
+    time.sleep(0.8)
     out = vm.serial()
     got = {}
     for m in re.finditer(r"slot\s+(\d+)\s+(keyboard|mouse)\s+DCI\s+(\d+)\s+"
@@ -21,32 +21,13 @@ def counters(vm, timeout=60):
 
 
 def run(uefi=False, hub=False):
-    # usb-kbd and usb-mouse are boot-protocol devices (subclass 1, protocol 1
-    # and 2), which is exactly what this driver claims to drive.
-    #
-    # `hub` puts both of them behind a hub instead of on root ports, which is
-    # where a real keyboard usually is: a Dell keyboard has a hub inside it, a
-    # monitor has one, a dock has one. QEMU addresses that with a port path:
-    # port=1 is the hub on a root port, port=1.1 is the first socket on it.
-    # Worth knowing that this also exercises transaction translation, because
-    # QEMU's usb-hub is high speed and its usb-kbd is full speed, so the
-    # keyboard is only reachable through the hub's TT.
     devs = (["usb-hub,port=1", "usb-kbd,id=ukbd,port=1.1",
              "usb-mouse,id=umouse,port=1.2"] if hub else
             ["usb-kbd,id=ukbd", "usb-mouse,id=umouse"])
     name = "usbhid" + ("-hub" if hub else "") + ("-efi" if uefi else "")
     with BoltVM(name=name, net=False, uefi=uefi, usb=devs) as vm:
-        # Safe mode: a serial shell, and USB is probed either way: xhci_init
-        # runs well before the branch that skips the network and the audio.
         log = vm.reach_shell(420 if uefi else 240, "2")
 
-        # The UEFI half is the whole reason this test has two passes. Firmware
-        # puts 64-bit BARs above the 4 GiB the kernel direct-maps: OVMF at
-        # 768 GiB, and pci_map_bar() used to refuse them and return, so the
-        # controller below was never mapped and the machine had no USB at all.
-        # It also has no fallback: on a UEFI boot the firmware's own USB driver
-        # stops at ExitBootServices, and there is no legacy PS/2 emulation
-        # behind it, so a keyboard that is USB is a keyboard or nothing.
         if uefi:
             for bad in ("outside the low 4 GiB", "could not map MMIO"):
                 assert bad not in log, \
@@ -63,9 +44,6 @@ def run(uefi=False, hub=False):
         print("  ok: keyboard on slot %s DCI %s, mouse on slot %s DCI %s"
               % (kb.group(1), kb.group(3), ms.group(1), ms.group(3)))
 
-        # The report size has to come from the endpoint descriptor rather than
-        # from the protocol: ask for fewer bytes than the device sends and the
-        # packet is a babble error, which halts the endpoint on the first key.
         assert int(kb.group(4)) >= 8, \
             "keyboard reports sized %s bytes; a boot report is 8" % kb.group(4)
 

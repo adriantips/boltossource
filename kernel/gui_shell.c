@@ -1,5 +1,3 @@
-/* Everything around the windows: dock, tray, Start, Quick Settings, notifications,
- * menus and Alt+Tab. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui_int.h"
@@ -32,12 +30,9 @@ static int in_rect(int x, int y, int rx, int ry, int rw, int rh) {
     return x >= rx && x < rx + rw && y >= ry && y < ry + rh;
 }
 
-/* ===========================================================================
- *  Materials
- * ===========================================================================*/
 static glass_t G_SHELL, G_POPUP, G_MENU;
-static uint32_t ink, ink_dim, ink_mute;          /* text on glass */
-static uint32_t fill_hot, fill_press;            /* hover/press washes on glass */
+static uint32_t ink, ink_dim, ink_mute;
+static uint32_t fill_hot, fill_press;
 
 static void styles(void) {
     int dark = g_theme.dark;
@@ -53,28 +48,24 @@ static void styles(void) {
 #define HOT_A   (g_theme.dark ? 26 : 16)
 #define PRESS_A (g_theme.dark ? 40 : 26)
 
-/* A rule across glass. COL_SEP is an opaque colour picked for window
- * backgrounds, and painted over a blurred wallpaper it comes out as a hard
- * black line: the notification centre had one under its last card. */
 static void glass_rule(int x, int y, int w) {
     gfx_fill_a(x, y, w, 1, g_theme.dark ? 0xFFFFFF : 0x000000, g_theme.dark ? 30 : 24);
 }
 
-/* A glass panel: where it is, the cache of what is behind it, its layer. */
 typedef struct {
     int        layer;
     int        vis;
     int        x, y, w, h, r;
-    int        alpha;             /* panel opacity, for fades               */
+    int        alpha;
     int        palpha;
-    rect_t     env;               /* what the backdrop covers               */
+    rect_t     env;
     backdrop_t bd;
     const glass_t *g;
     int        dirty;
-    int        pending;           /* something under it changed; re-blur soon */
-    uint64_t   captured;          /* when it last did                       */
-    int        px, py, pw, ph, pvis;   /* last frame, for damage           */
-    int        shadow;            /* blur of its drop shadow, 0 none        */
+    int        pending;
+    uint64_t   captured;
+    int        px, py, pw, ph, pvis;
+    int        shadow;
 } panel_t;
 
 enum { P_PILL, P_DOCK, P_TRAY, P_TIP, P_START, P_QS, P_NC, P_MENU, P_SWITCH,
@@ -87,9 +78,6 @@ static void panel_place(panel_t *p, int x, int y, int w, int h, int r, int alpha
 }
 static int shadow_reach(const panel_t *p) { return p->shadow ? p->shadow + p->shadow / 2 + 12 : 4; }
 
-/* Shadow, blurred backdrop, then the rim that makes it read as glass: a
- * bright line along the top edge where light would catch it, fading down
- * the sides, and a faint dark hairline outside for the busy wallpapers. */
 static void panel_glass(panel_t *p) {
     if (!p->vis || p->alpha <= 0) return;
     int a = p->alpha;
@@ -105,11 +93,8 @@ static void panel_glass(panel_t *p) {
     }
 }
 
-/* ===========================================================================
- *  State
- * ===========================================================================*/
-static int hov = 0;                 /* hover id, see hov_* below */
-static int press = 0;               /* element held down */
+static int hov = 0;
+static int press = 0;
 #define H_DOCK    0x100
 #define H_PILL    0x200
 #define H_TRAY    0x300
@@ -126,7 +111,7 @@ static int press = 0;               /* element held down */
 static int  start_open, qs_open, nc_open;
 static uint64_t start_t0, qs_t0, nc_t0;
 static int  start_closing, qs_closing, nc_closing;
-static int  dnd;                    /* focus: toasts held back */
+static int  dnd;
 
 static void dmg_panel(int k) {
     panel_t *p = &P[k];
@@ -135,9 +120,6 @@ static void dmg_panel(int k) {
     if (p->pvis) gui_damage(p->px - e, p->py - e, p->pw + 2 * e, p->ph + 2 * e, p->layer);
 }
 
-/* ===========================================================================
- *  Window chrome
- * ===========================================================================*/
 static const uint32_t LIGHT_COL[3] = { 0xFF5F57, 0xFEBC2E, 0x28C840 };
 static int light_cx(window_t *w, int k) { return w->x + 18 + k * 20; }
 
@@ -158,7 +140,6 @@ void chrome_draw(window_t *w, int focused, int hot, int maximized) {
     uint32_t tb = COL_TITLEBAR;
     gfx_vgrad(x, y, ww, TITLE_H, gfx_shade(tb, g_theme.dark ? 106 : 101), tb, 255);
     gfx_fill(x, y + TITLE_H - 1, ww, 1, COL_SEP);
-    /* traffic lights */
     int cy = y + TITLE_H / 2;
     int group = hot >= 0;
     for (int k = 0; k < 3; k++) {
@@ -175,7 +156,6 @@ void chrome_draw(window_t *w, int focused, int hot, int maximized) {
             } else if (k == 1) {
                 gfx_line(cx - 3.0f, cy + 0.5f, cx + 3.0f, cy + 0.5f, 1.5f, mk, a);
             } else {
-                /* two corner wedges: the macOS full-screen mark */
                 gfx_line(cx - 2.6f, cy - 2.4f, cx + 0.6f, cy - 2.4f, 1.3f, mk, a);
                 gfx_line(cx - 2.6f, cy - 2.4f, cx - 2.6f, cy + 0.8f, 1.3f, mk, a);
                 gfx_line(cx + 2.6f, cy + 3.0f, cx - 0.6f, cy + 3.0f, 1.3f, mk, a);
@@ -184,7 +164,6 @@ void chrome_draw(window_t *w, int focused, int hot, int maximized) {
             if (hot == k) gfx_circle(cx, (float)cy, 6.5f, 0x000000, 26);
         }
     }
-    /* icon + title, centred on the window */
     int avail = ww - 2 * 78;
     if (avail > 40) {
         uint32_t tc = focused ? COL_TEXT : COL_TEXT_DIM;
@@ -198,7 +177,6 @@ void chrome_draw(window_t *w, int focused, int hot, int maximized) {
     (void)maximized;
 }
 
-/* The edge every frame gets, drawn after the app so nothing paints over it. */
 void chrome_edge(window_t *w, int maximized) {
     if (maximized) return;
     if (g_theme.dark) {
@@ -214,9 +192,6 @@ void window_shadow(int x, int y, int w, int h, int r, int focused, int alpha) {
     gfx_shadow(x, y, w, h, r, focused ? 38 : 24, focused ? 16 : 8, 0, op * alpha / 255);
 }
 
-/* ===========================================================================
- *  Desktop icons + drag-and-drop
- * ===========================================================================*/
 #define MAX_DESKICON 64
 #define DI_W 88
 #define DI_H 94
@@ -227,7 +202,6 @@ static int      desk_drag = -1, desk_dx, desk_dy, desk_moved;
 static uint64_t desk_last_tick;
 static int      desk_last_idx = -1;
 
-/* drag payload: a file being dragged out of a window onto the desktop */
 static fs_node *dnd_node;
 static char     dnd_label[40];
 static int      dnd_icon, dnd_armed, dnd_active, dnd_px, dnd_py, press_x, press_y;
@@ -266,7 +240,6 @@ void gui_desktop_add(fs_node *node, const char *label, int icon) {
     }
 }
 
-/* Seed an app launcher onto the desktop (double-click opens the window). */
 void gui_desktop_add_app(window_t *win, const char *label, int icon) {
     if (!win) return;
     for (int i = 0; i < MAX_DESKICON; i++) {
@@ -326,7 +299,6 @@ static void deskicon_open(int i) {
     else if (dicons[i].node) files_open_node(dicons[i].node);
 }
 
-/* text with a soft dark halo under it, for labels sitting on a photo */
 static void label_on_photo(int cx, int base, const char *s, int maxw) {
     char tmp[44];
     int n = (int)strlen(s); if (n > 43) n = 43;
@@ -361,9 +333,6 @@ void shell_draw_desktop(void) {
     }
 }
 
-/* ===========================================================================
- *  The dock
- * ===========================================================================*/
 #define DOCK_ICON 40
 #define DOCK_SLOT 50
 #define DOCK_PAD  8
@@ -477,7 +446,6 @@ static void draw_dock(void) {
         window_t *wn = &wm_wins[d->win];
         if (press == (H_DOCK | k)) size -= 4;
         icon_draw(wn->icon, cxk - size / 2, iy, size, 255);
-        /* running indicator: a dot, a pill for the one in front */
         if (wn->open) {
             int active = d->win == top && !wn->minimized;
             if (active) gfx_rrect(cxk - 8, y + ISLAND_H - 5, 16, 3, 2, COL_ACCENT, 255);
@@ -487,7 +455,6 @@ static void draw_dock(void) {
     gfx_clip_pop();
 }
 
-/* the label that floats over a hovered dock icon */
 static char tip_text[64];
 static int  tip_cx, tip_cy;
 static void draw_tip(void) {
@@ -497,9 +464,6 @@ static void draw_tip(void) {
     text_c(p->x + p->w / 2, p->y + p->h / 2, tip_text, FONT_MEDIUM, 12, ink);
 }
 
-/* ===========================================================================
- *  The desktop switcher (left)
- * ===========================================================================*/
 static int desk_occupied(int d) {
     for (int i = 0; i < wm_nwin; i++) if (wm_wins[i].open && wm_wins[i].desk == d) return 1;
     return 0;
@@ -525,9 +489,6 @@ static void draw_pill(void) {
     }
 }
 
-/* ===========================================================================
- *  The tray (right)
- * ===========================================================================*/
 static int net_is_up(void) {
     struct netif *n = netif_default();
     return (n && n->link_up && net_ip != 0);
@@ -546,7 +507,6 @@ static void clock_strings(char *hm, char *date) {
     snprintf(date, 20, "%s %d %s", WD[wd], d, MO[m]);
 }
 
-/* group geometry: 0 = recording dot (if any), 1 = status icons, 2 = clock */
 static int tray_group(int g, int *gx, int *gw) {
     int x, y, w, h; tray_layout(&x, &y, &w, &h);
     int cur = x + 8;
@@ -641,9 +601,6 @@ static void draw_tray(void) {
     }
 }
 
-/* ===========================================================================
- *  Context menus
- * ===========================================================================*/
 enum { MF_SEP = 1, MF_DANGER = 2, MF_OFF = 4, MF_CHECK = 8 };
 typedef struct { const char *label; int glyph; int act; int flags; } mitem_t;
 #define MAXMI 14
@@ -735,15 +692,12 @@ static void draw_menu(void) {
     }
 }
 
-/* ===========================================================================
- *  Start
- * ===========================================================================*/
 enum { SM_PINNED = 0, SM_ALL, SM_SEARCH };
 static int  sm_mode;
 static char sm_query[40];
 static int  sm_qlen;
-static int  sm_scroll;              /* rows, All apps */
-static int  sm_sel;                 /* selected search result */
+static int  sm_scroll;
+static int  sm_sel;
 static const char *PINS[] = {
     "File Explorer", "Browser", "Terminal", "Code", "Notepad", "Calculator",
     "Photos", "Media", "Music", "Calendar", "Clock", "Settings",
@@ -752,16 +706,14 @@ static const char *PINS[] = {
 #define NPINS ((int)(sizeof(PINS) / sizeof(PINS[0])))
 static int pin_idx[NPINS];
 static int npin;
-static int all_idx[MAX_WIN];        /* every app, by name */
+static int all_idx[MAX_WIN];
 static int nall;
 
-/* search results: apps first, then files */
 #define SR_MAX 9
 typedef struct { int app; char path[FS_PATH_MAX]; int dir; } sres_t;
 static sres_t sres[SR_MAX];
 static int    nsres;
 
-/* "Recommended": the files most recently written under home */
 #define REC_MAX 4
 static char recent_path[REC_MAX][FS_PATH_MAX];
 static int  nrec;
@@ -811,9 +763,6 @@ static void sm_scan(fs_node *d, int depth, int *nf) {
     }
 }
 
-/* Called when the query changes, not per frame: it walks the tree. Apps whose
- * name starts with the query rank above ones that merely contain it, which is
- * what makes "te" mean Terminal and not Device Manager. */
 static void sm_search(void) {
     nsres = 0; sm_sel = 0;
     if (!sm_qlen) return;
@@ -840,7 +789,6 @@ static void rec_scan(fs_node *d, int depth) {
         if (c->is_dir) { rec_scan(c, depth + 1); continue; }
         char p[FS_PATH_MAX];
         fs_abspath(c, p, sizeof p);
-        /* insertion into the top REC_MAX by mtime */
         int pos = nrec;
         for (int i = 0; i < nrec; i++) {
             fs_node *o = fs_lookup(recent_path[i]);
@@ -880,7 +828,6 @@ static void start_rect(int *x, int *y, int *w, int *h) {
     *x = (SW - *w) / 2;
     *y = SH - SHELF_H - *h - 6;
 }
-/* the rectangles inside Start, relative to its frame */
 static void sm_search_rect(int x, int y, int w, int *fx, int *fy, int *fw, int *fh) {
     *fx = x + SM_PAD; *fy = y + 22; *fw = w - 2 * SM_PAD; *fh = 38;
 }
@@ -931,8 +878,6 @@ static void sm_launch_path(const char *path) {
     if (n) files_launch(n);
 }
 
-/* Where search result k sits, and the section header above it if any:
- * "Best match" over the first, then "Apps" and "Files" where those start. */
 static void sr_row(int k, int y0, int *ry, int *rh, const char **hdr) {
     int yy = y0;
     for (int i = 0; i <= k && i < nsres; i++) {
@@ -965,7 +910,6 @@ static void draw_start(void) {
     int x = p->x, y = p->y, w = p->w, h = p->h;
     int a = p->alpha;
     (void)a;
-    /* search field */
     int fx, fy, fw, fh; sm_search_rect(x, y, w, &fx, &fy, &fw, &fh);
     gfx_rrect(fx, fy, fw, fh, fh / 2, g_theme.dark ? 0x000000 : 0xFFFFFF, g_theme.dark ? 70 : 150);
     gfx_rrect_stroke(fx, fy, fw, fh, fh / 2, 1, g_theme.dark ? 0xFFFFFF : 0x000000, sm_qlen ? 60 : 24);
@@ -1037,7 +981,6 @@ static void draw_start(void) {
                 int cx = x + SM_PAD + col * cw + cw / 2, top = gy + row * SM_CELL_H;
                 draw_app_cell(pin_idx[k], cx, top, cw, hov == (H_START | 0x40 | k));
             }
-            /* Recommended */
             int ry = gy + prow * SM_CELL_H + 6;
             if (nrec && ry + 90 < y + h - sm_footer_h()) {
                 text_l(x + SM_PAD + 4, ry + 10, "Recommended", FONT_SEMIBOLD, 14, ink);
@@ -1070,7 +1013,7 @@ static void draw_start(void) {
                 draw_app_cell(all_idx[k], cx, top, cw, hov == (H_START | 0x100000 | k));
             }
             gfx_clip_pop();
-            if (maxscroll > 0) {             /* a thin scroll indicator */
+            if (maxscroll > 0) {
                 int th = rows * SM_CELL_H - 8, ty = gy + 4;
                 int kh = th * rows / (rows + maxscroll);
                 int ky = ty + (th - kh) * sm_scroll / maxscroll;
@@ -1078,7 +1021,6 @@ static void draw_start(void) {
             }
         }
     }
-    /* footer: who is signed in, and the power button */
     int fy0 = y + h - sm_footer_h();
     gfx_rrect4(x, fy0, w, sm_footer_h(), 0, 0, p->r, p->r, g_theme.dark ? 0x000000 : 0xFFFFFF, g_theme.dark ? 46 : 70);
     gfx_fill_a(x, fy0, w, 1, g_theme.dark ? 0xFFFFFF : 0x000000, g_theme.dark ? 22 : 16);
@@ -1094,7 +1036,6 @@ static void draw_start(void) {
     glyph_draw_c(GLYPH_POWER, pbx + pbw / 2, pby + pbh / 2, 20, ink, 255);
 }
 
-/* Start hit test: returns an H_START id or 0 */
 static int start_hit(int mx, int my) {
     panel_t *p = &P[P_START];
     if (!start_open || !p->vis || !in_rect(mx, my, p->x, p->y, p->w, p->h)) return 0;
@@ -1136,12 +1077,9 @@ static int start_hit(int mx, int my) {
     return H_START;
 }
 
-/* ===========================================================================
- *  Quick Settings
- * ===========================================================================*/
 #define QS_W 352
 enum { QT_WIFI = 0, QT_FOCUS, QT_DARK, QT_MUTE, QT_REC, QT_SHOT, QT_COUNT };
-static int qs_slider_drag = -1;     /* 0 brightness, 1 volume */
+static int qs_slider_drag = -1;
 
 static void qs_rect(int *x, int *y, int *w, int *h) {
     int tx, ty, tw, th; tray_layout(&tx, &ty, &tw, &th);
@@ -1211,7 +1149,6 @@ static void draw_qs(void) {
         gfx_circle((float)kx, (float)sy, hot ? 11.0f : 10.0f, 0xFFFFFF, 255);
         gfx_ring((float)kx, (float)sy, hot ? 11.0f : 10.0f, 1.0f, 0x000000, 30);
     }
-    /* footer */
     int fy0 = y + p->h - 48;
     glass_rule(x + 16, fy0, QS_W - 32);
     battery_t b;
@@ -1258,12 +1195,9 @@ static void qs_slider_set(int k, int mx) {
     dmg_panel(P_QS); dmg_panel(P_TRAY);
 }
 
-/* ===========================================================================
- *  Notification centre + calendar
- * ===========================================================================*/
 #define NC_W 368
 static int nc_scroll;
-static int cal_y, cal_m;            /* the month on show; 0 = this one */
+static int cal_y, cal_m;
 
 static void nc_rect(int *x, int *y, int *w, int *h) {
     *w = NC_W; *x = SW - NC_W - 12; *y = 12; *h = SH - SHELF_H - 18;
@@ -1329,7 +1263,6 @@ static void draw_nc(void) {
         if (notify_count() - vis - nc_scroll > 0)
             text_c(x + w / 2, ly + vis * (note_card_h() + 8) + 2, sc, FONT_REGULAR, 11, ink_mute);
     }
-    /* the calendar */
     int cy0 = y + h - CAL_H;
     glass_rule(x + 16, cy0, w - 32);
     static const char *MON[13] = { "", "January", "February", "March", "April", "May", "June",
@@ -1382,9 +1315,6 @@ static int nc_hit(int mx, int my) {
     return H_NC;
 }
 
-/* ===========================================================================
- *  Toasts
- * ===========================================================================*/
 #define TOAST_MS    4200
 #define TOAST_STACK 3
 #define TOAST_W     344
@@ -1420,9 +1350,6 @@ static void draw_toast(int k) {
     text_wrap(x + 58, y + 32, TOAST_W - 74, e->text, FONT_REGULAR, 12, 16, 2, ink_dim);
 }
 
-/* ===========================================================================
- *  Alt+Tab
- * ===========================================================================*/
 static int sw_open, sw_sel, sw_n;
 static int sw_list[MAX_WIN];
 static uint64_t sw_t0;
@@ -1441,7 +1368,6 @@ static void make_thumb(int i) {
     if (!t->px) t->px = (uint32_t *)kmalloc((uint64_t)SW_TW * SW_TH * 4);
     if (!t->px) return;
     t->w = tw; t->h = th;
-    /* a box filter: every source pixel counts, so text does not shimmer */
     for (int j = 0; j < th; j++) {
         int y0 = j * s->h / th, y1 = (j + 1) * s->h / th; if (y1 <= y0) y1 = y0 + 1;
         for (int i2 = 0; i2 < tw; i2++) {
@@ -1470,7 +1396,6 @@ void shell_switcher(int dir) {
                 if (wm_wins[i].z == z && wm_wins[i].open && !wm_wins[i].minimized && wm_on_desk(&wm_wins[i]))
                     sw_list[sw_n++] = i;
         if (sw_n < 2) {
-            /* nothing to switch to: just focus what there is */
             if (sw_n == 1) gui_focus(&wm_wins[sw_list[0]]);
             return;
         }
@@ -1517,9 +1442,6 @@ static void draw_switcher(void) {
     }
 }
 
-/* ===========================================================================
- *  The modal prompt
- * ===========================================================================*/
 static int        prompt_active;
 static char       prompt_title[40];
 static char       prompt_buf[FS_PATH_MAX];
@@ -1580,9 +1502,6 @@ static void draw_prompt(void) {
 }
 int shell_modal(void) { return prompt_active; }
 
-/* ===========================================================================
- *  Snap preview
- * ===========================================================================*/
 static int      snap_shown = SNAP_NONE;
 static uint64_t snap_t0;
 void shell_draw_snap(void) {
@@ -1599,9 +1518,6 @@ void shell_draw_snap(void) {
     gfx_rrect_stroke2(x + 2, y + 2, w - 4, h - 4, 12, 0xFFFFFF, (int)(90 * t), (int)(20 * t));
 }
 
-/* ===========================================================================
- *  Frame bookkeeping: where everything is this frame, what needs repainting
- * ===========================================================================*/
 static int panel_alpha_anim(int open, int closing, uint64_t t0, int din, int dout, float *tt) {
     uint64_t now = gui_now();
     if (open) { float t = ease_out(anim_t(now, t0, din)); *tt = t; return (int)(255.0f * t); }
@@ -1625,7 +1541,6 @@ static void layout_panels(void) {
     P[P_DOCK].env = (rect_t){ P[P_DOCK].x, P[P_DOCK].y, P[P_DOCK].w, P[P_DOCK].h };
     P[P_TRAY].env = (rect_t){ P[P_TRAY].x, P[P_TRAY].y, P[P_TRAY].w, P[P_TRAY].h };
 
-    /* tooltip over the hovered dock icon or desktop dot */
     tip_text[0] = 0;
     if (HKIND(hov) == H_DOCK && !start_open && !menu_open) {
         int k = hov & 0xFF;
@@ -1727,7 +1642,6 @@ static const glass_t *glass_of(int k) {
 
 int shell_update(uint64_t now) {
     int anim = 0;
-    /* dock magnification: ease every icon toward its target */
     for (int k = 0; k < ndock; k++) {
         dockitem_t *d = &ditems[k];
         float tg = 1.0f;
@@ -1755,7 +1669,7 @@ int shell_update(uint64_t now) {
     if (menu_open && RUNNING(menu_t0, 160)) anim = 1;
     if (sw_open && RUNNING(sw_t0, 180)) anim = 1;
     if (prompt_active && RUNNING(prompt_t0, 200)) anim = 1;
-    if (rec_active()) anim = 1;          /* the recording dot breathes */
+    if (rec_active()) anim = 1;
     int sh = gui_snap_hint();
     if (sh != snap_shown) { snap_shown = sh; snap_t0 = now; }
     if (sh != SNAP_NONE && RUNNING(snap_t0, 200)) {
@@ -1782,17 +1696,11 @@ void shell_prepare(void) {
         int m = p->g->blur + 8;
         rect_t e = p->env;
         int stale = p->dirty || !p->bd.valid;
-        /* recapture when the envelope moved, or anything beneath it changed */
         if (!stale) {
             int bm = p->g->blur + (p->g->blur > 40 ? 8 : 4);
             if (p->bd.x != e.x - bm || p->bd.y != e.y - bm || p->bd.w != e.w + 2 * bm || p->bd.h != e.h + 2 * bm)
                 stale = 1;
         }
-        /* What is under a panel changing: a caret blinking in the window
-         * behind Start: does not need a fresh blur every frame: that blur
-         * is the most expensive thing on screen and nobody can read through
-         * it anyway. At most four times a second, and always on the frame
-         * after things go quiet so the last state is the one left showing. */
         if (!stale && gui_damage_under(e.x - m, e.y - m, e.w + 2 * m, e.h + 2 * m, p->layer)) p->pending = 1;
         if (!stale && p->pending && gui_now() >= p->captured + 250) stale = 1;
         if (p->pending) gui_animating();
@@ -1841,9 +1749,6 @@ void shell_draw(int layer) {
     }
 }
 
-/* ===========================================================================
- *  Input
- * ===========================================================================*/
 static int hit_any(int mx, int my) {
     int h;
     if (prompt_active) {
@@ -2016,7 +1921,6 @@ int shell_mouse_down(int x, int y, int button) {
         if (start_open && HKIND(h) == H_START) return 1;
         return 0;
     }
-    /* a modal prompt swallows all clicks; only its buttons act */
     if (prompt_active) {
         if (h == (H_PROMPT | 1)) prompt_confirm();
         else if (h == (H_PROMPT | 0)) prompt_close();
@@ -2029,7 +1933,6 @@ int shell_mouse_down(int x, int y, int button) {
             return 1;
         }
         menu_close();
-        /* and the click lands where it was aimed */
     }
     if (HKIND(h) == H_TOAST) {
         int idx[TOAST_STACK]; int n = toast_live(idx);
@@ -2113,7 +2016,6 @@ int shell_mouse_down(int x, int y, int button) {
         }
         return 1;
     }
-    /* outside every open popup: they close, and the click carries on */
     int was_popup = start_open || qs_open || nc_open;
     if (start_open && HKIND(h) != H_DOCK) start_close();
     if (qs_open && !(HKIND(h) == H_TRAY && (h & 0xFF) == 1)) { qs_open = 0; qs_closing = 1; qs_t0 = gui_now(); gui_animating(); }
@@ -2172,7 +2074,7 @@ int shell_mouse_desktop(int x, int y, int button) {
     int di = deskicon_hit(x, y);
     if (di >= 0) {
         uint64_t now = gui_now();
-        if (desk_last_idx == di && now - desk_last_tick < 400) {   /* double-click */
+        if (desk_last_idx == di && now - desk_last_tick < 400) {
             desk_sel = di; desk_last_idx = -1; dmg_icon(di); deskicon_open(di); return 1;
         }
         int old = desk_sel;
@@ -2217,7 +2119,6 @@ void shell_mouse_move(int x, int y, int buttons) {
     int h = hit_any(x, y);
     if (!h) {
         int di = deskicon_hit(x, y);
-        /* only when nothing is on top of the desktop there */
         if (di >= 0) {
             int covered = 0;
             for (int i = 0; i < wm_nwin && !covered; i++) {
@@ -2241,7 +2142,6 @@ void shell_mouse_up(int x, int y, int button) {
     if (desk_drag >= 0) { desk_drag = -1; }
     if (dnd_active) {
         gui_damage(dnd_px - 70, dnd_py - 40, 140, 100, L_DESK);
-        /* dropped on the wallpaper: make a shortcut */
         int over = y >= SH - SHELF_H;
         for (int i = 0; i < wm_nwin && !over; i++) {
             window_t *w = &wm_wins[i];
@@ -2269,9 +2169,6 @@ int shell_wheel(int x, int y, int dz) {
     }
     int over_tray = tray_hit(x, y) == 1;
     if (over_tray || (qs_open && in_rect(x, y, P[P_QS].x, P[P_QS].y, P[P_QS].w, P[P_QS].h))) {
-        /* over the brightness row the wheel means brightness: a wheel that
-         * changes the volume while the pointer is on a brightness slider is the
-         * sort of thing that only gets noticed at night */
         if (qs_open) {
             int sx, sy, sw; qs_slider_rect(0, P[P_QS].x, P[P_QS].y, &sx, &sy, &sw);
             if (y >= sy - 16 && y < sy + 16) { backlight_set(backlight_get() + dz * 5); dmg_panel(P_QS); return 1; }
@@ -2351,15 +2248,12 @@ void shell_tick(uint64_t now) {
     static int last_min = -1;
     struct rtc_time t; rtc_now(&t);
     if (t.min != last_min) { last_min = t.min; dmg_panel(P_TRAY); if (nc_open) dmg_panel(P_NC); }
-    /* tray state that changes without telling anybody: link, battery, volume */
     static int last_sig;
     int sig = net_is_up() * 1000 + audio_volume() * 2 + mixer_muted(MIX_MASTER) + rec_active() * 4000;
     battery_t b; if (power_battery(&b) && b.present) sig += b.percent * 7 + b.charging * 3000;
     if (sig != last_sig) { last_sig = sig; dmg_panel(P_TRAY); if (qs_open) dmg_panel(P_QS); }
-    /* carets */
     if (start_open && sm_qlen) dmg_panel(P_START);
     if (prompt_active) dmg_panel(P_PROMPT);
-    /* toasts expiring */
     static int last_toasts = -1;
     int idx[TOAST_STACK]; int n = toast_live(idx);
     if (n != last_toasts) { last_toasts = n; for (int k = 0; k < TOAST_STACK; k++) dmg_panel(P_TOAST0 + k); }
@@ -2380,7 +2274,6 @@ void shell_theme_changed(void) {
     gui_damage_all();
 }
 
-/* ---- setup ------------------------------------------------------------------ */
 static int title_cmp(int a, int b) { return strcasecmp(wm_wins[a].title, wm_wins[b].title); }
 
 void shell_init(void) {
@@ -2389,7 +2282,6 @@ void shell_init(void) {
     P[P_DOCK].shadow = P[P_TRAY].shadow = P[P_PILL].shadow = 26;
     P[P_TIP].shadow = 14;
     P[P_MENU].shadow = 24;
-    /* what is in the dock before anybody has opened anything */
     static const char *DOCK_PINS[] = { "File Explorer", "Browser", "Terminal", "Code", "Notepad",
                                        "Photos", "Media", "Settings" };
     for (unsigned k = 0; k < sizeof(DOCK_PINS) / sizeof(DOCK_PINS[0]); k++)
@@ -2401,7 +2293,7 @@ void shell_init(void) {
             if (!strcmp(wm_wins[i].title, PINS[k])) { pin_idx[npin++] = i; break; }
     nall = 0;
     for (int i = 0; i < wm_nwin; i++) all_idx[nall++] = i;
-    for (int a = 1; a < nall; a++) {               /* insertion sort by name */
+    for (int a = 1; a < nall; a++) {
         int v = all_idx[a], b = a - 1;
         while (b >= 0 && title_cmp(all_idx[b], v) > 0) { all_idx[b + 1] = all_idx[b]; b--; }
         all_idx[b + 1] = v;

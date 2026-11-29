@@ -1,7 +1,3 @@
-// BoltOS Mini: BoltOS for small ARM boards, October 2026. Everything here is
-// what mini/ does today on an Orange Pi Zero3 -- the screenshots come off the
-// board itself (/screen.bmp), and the numbers were measured on it.
-
 import { links } from './site'
 
 export const mini = {

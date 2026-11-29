@@ -1,4 +1,3 @@
-/* The H.264 loop filter (8.7), run once a picture's slices are decoded. */
 #include <stdint.h>
 #include "h264int.h"
 
@@ -15,7 +14,6 @@ static const uint8_t tc0_t[52][3] = {
 
 static int mvdiff(const int16_t *a, const int16_t *b) { return iabs(a[0] - b[0]) >= 4 || iabs(a[1] - b[1]) >= 4; }
 
-/* bS between 4x4 luma blocks bp (in p) and bq (in q); mb_edge if they are in different MBs. */
 static int strength(mbinfo *p, int bp, mbinfo *q, int bq, int mb_edge) {
     if (p->intra || q->intra) return mb_edge ? 4 : 3;
     if (p->nz[bp] || q->nz[bq]) return 2;
@@ -29,7 +27,6 @@ static int strength(mbinfo *p, int bp, mbinfo *q, int bq, int mb_edge) {
         const int16_t *mp = pr0 >= 0 ? p->mv[0][bp] : p->mv[1][bp], *mq = qr0 >= 0 ? q->mv[0][bq] : q->mv[1][bq];
         return mvdiff(mp, mq);
     }
-    /* two each: the same pair of pictures, matched up by picture */
     if (!((pr0 == qr0 && pr1 == qr1) || (pr0 == qr1 && pr1 == qr0))) return 1;
     const int16_t *p0 = p->mv[0][bp], *p1 = p->mv[1][bp], *q0 = q->mv[0][bq], *q1 = q->mv[1][bq];
     if (pr0 != pr1) {
@@ -39,7 +36,6 @@ static int strength(mbinfo *p, int bp, mbinfo *q, int bq, int mb_edge) {
     return (mvdiff(p0, q0) || mvdiff(p1, q1)) && (mvdiff(p0, q1) || mvdiff(p1, q0));
 }
 
-/* Filter n lines across an edge: q0 at s, the edge between s[-step] and s[0], lines `along` apart. */
 static void edge(uint8_t *s, int step, int along, int n, const int *bs, int per, int indexA, int beta, int chroma) {
     int alpha = alpha_t[indexA];
     if (!alpha || !beta) return;
@@ -81,7 +77,7 @@ static void edge(uint8_t *s, int step, int along, int n, const int *bs, int per,
     }
 }
 
-int h264_skip_deblock;                  /* tests: compare against ffmpeg -skip_loop_filter all */
+int h264_skip_deblock;
 
 void h264_deblock(h264 *d) {
     if (h264_skip_deblock) return;
@@ -98,7 +94,7 @@ void h264_deblock(h264 *d) {
             }
             uint8_t *Y = c->y + my * 16 * ys + mx * 16;
             uint8_t *U = c->u + my * 8 * cs + mx * 8, *V = c->v + my * 8 * cs + mx * 8;
-            for (int dir = 0; dir < 2; dir++) {                      /* 0 vertical edges, 1 horizontal */
+            for (int dir = 0; dir < 2; dir++) {
                 for (int e = 0; e < 4; e++) {
                     if (e == 0 && !(dir ? top : left)) continue;
                     mbinfo *p = e ? q : &c->mb[(my - dir) * d->mb_w + mx - (dir ^ 1)];
@@ -113,7 +109,7 @@ void h264_deblock(h264 *d) {
                     int ia = clip3(0, 51, qpav + q->aoff), ib = clip3(0, 51, qpav + q->boff);
                     if (dir == 0) edge(Y + e * 4, 1, ys, 16, bs, 4, ia, beta_t[ib], 0);
                     else edge(Y + e * 4 * ys, ys, 1, 16, bs, 4, ia, beta_t[ib], 0);
-                    if (e & 1) continue;                              /* chroma: edges 0 and 2 only */
+                    if (e & 1) continue;
                     for (int k = 0; k < 2; k++) {
                         int qpc = (p->qpc[k] + q->qpc[k] + 1) >> 1;
                         int ca = clip3(0, 51, qpc + q->aoff), cb = clip3(0, 51, qpc + q->boff);

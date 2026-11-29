@@ -2,8 +2,6 @@
 #include <stddef.h>
 #include <stdarg.h>
 
-/* <stdio.h> for the freestanding libc: printf.c, scanf.c and stdio_file.c. */
-
 #define EOF (-1)
 #define BUFSIZ 1024
 #define FOPEN_MAX 32
@@ -20,7 +18,6 @@ extern FILE *stdin;
 extern FILE *stdout;
 extern FILE *stderr;
 
-/* --- formatted output --- */
 int snprintf(char *str, size_t size, const char *fmt, ...) __attribute__((format(printf,3,4)));
 int vsnprintf(char *str, size_t size, const char *fmt, va_list ap);
 int sprintf(char *str, const char *fmt, ...) __attribute__((format(printf,2,3)));
@@ -33,13 +30,11 @@ int dprintf(int fd, const char *fmt, ...) __attribute__((format(printf,2,3)));
 int asprintf(char **out, const char *fmt, ...) __attribute__((format(printf,2,3)));
 int vasprintf(char **out, const char *fmt, va_list ap);
 
-/* --- formatted input --- */
 int sscanf(const char *str, const char *fmt, ...) __attribute__((format(scanf,2,3)));
 int vsscanf(const char *str, const char *fmt, va_list ap);
 int fscanf(FILE *f, const char *fmt, ...) __attribute__((format(scanf,2,3)));
 int scanf(const char *fmt, ...) __attribute__((format(scanf,1,2)));
 
-/* --- streams --- */
 FILE  *fopen(const char *path, const char *mode);
 FILE  *fdopen(int fd, const char *mode);
 FILE  *freopen(const char *path, const char *mode, FILE *f);
@@ -61,7 +56,6 @@ int    fileno(FILE *f);
 void   setbuf(FILE *f, char *buf);
 int    setvbuf(FILE *f, char *buf, int mode, size_t size);
 
-/* --- character / line I/O --- */
 int    fgetc(FILE *f);
 int    getc(FILE *f);
 int    getchar(void);
@@ -73,7 +67,6 @@ int    putchar(int c);
 int    fputs(const char *s, FILE *f);
 int    puts(const char *s);
 
-/* --- misc --- */
 int    remove(const char *path);
 int    rename(const char *from, const char *to);
 void   perror(const char *s);

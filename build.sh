@@ -1,16 +1,8 @@
 #!/usr/bin/env bash
-# ===========================================================================
-#  BoltOS build: stage1 + stage2 (nasm) + kernel (clang/lld) -> raw disk image
-# ===========================================================================
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
-# The toolchain: msys2's on Windows (works from msys2, Git Bash and WSL), or
-# anywhere else the one build-tv.sh uses: build/.tools/env from TV.md's
-# micromamba line, or $BOLTOS_TOOLS: with LLVM's own tools in place of
-# mingw's: llvm-dlltool makes the kernel32 import library the two Windows
-# programs below link against.
 M=/c/msys64; [ -d "$M" ] || M=/mnt/c/msys64
 TOOLS="${BOLTOS_TOOLS:-$ROOT/build/.tools/env/bin}"
 if [ -d "$M" ]; then
@@ -40,24 +32,10 @@ CFLAGS=(--target=x86_64-elf -ffreestanding -fno-pic -fno-pie
         -mno-red-zone -msse -msse2 -mno-mmx -mno-80387
         -fstack-protector-strong -mstack-protector-guard=global
         -Wall -Wextra -O2 -std=c11 -Iinclude -c)
-# Which of boltos.dev's update descriptions it asks for: release.sh --channel
-# NAME builds one that asks for a test channel.
 [ -n "${BOLTOS_UPDATE_CHANNEL:-}" ] && CFLAGS+=("-DUPDATE_CHANNEL=\"$BOLTOS_UPDATE_CHANNEL\"")
 
-# Locate a host Python (mkboothdr.py + mkhpfs.py). $BOLTOS_PYTHON wins,
-# otherwise every interpreter on PATH and in the usual Windows install roots is
-# tried, under both msys (/c) and WSL (/mnt/c) mount styles. Hard-coding one
-# machine's Python311 path made a fresh checkout fail at the very last step.
-#
-# A machine can easily have several Pythons (msys2 ships one of its own), and
-# only some will have pycdlib, which mkhpfs.py needs for the ISO. So candidates
-# that can import it are preferred; the first that merely runs is the fallback,
-# and the ISO step then reports what to install.
 py_candidates() {
     local c
-    # NB: not the `py` launcher: it re-dispatches on the script's shebang, so
-    # `py -c "import pycdlib"` can succeed while `py mkhpfs.py` picks a
-    # different interpreter that lacks it.
     for c in python3 python; do command -v "$c" 2>/dev/null; done
     ls -1 /c/Python3*/python.exe /mnt/c/Python3*/python.exe           /c/Users/*/AppData/Local/Programs/Python/Python3*/python.exe           /mnt/c/Users/*/AppData/Local/Programs/Python/Python3*/python.exe 2>/dev/null
 }
@@ -75,21 +53,11 @@ fi
 
 mkdir -p build iso
 
-# A stamp the running kernel can print, so a screen photographed across the
-# room answers "which build is this?" on its own.
-#
-# This exists because two rounds of a real-hardware bug hunt were spent on
-# screenshots of a kernel that turned out to predate the fix being tested, and
-# the only way anyone noticed was recognising that a sentence in the log had
-# been deleted days earlier. A machine with no working keyboard cannot be asked
-# what it is running; it has to say so.
 BOLT_BUILD_ID="$(date '+%Y-%m-%d %H:%M')"
 if command -v git >/dev/null 2>&1 && git rev-parse --short HEAD >/dev/null 2>&1; then
     BOLT_BUILD_ID="$BOLT_BUILD_ID $(git rev-parse --short HEAD)"
     git diff --quiet 2>/dev/null || BOLT_BUILD_ID="$BOLT_BUILD_ID+dirty"
 fi
-# kernel/VERSION: release.sh raises it and publishes the kernel as an
-# update (kernel/sysupdate.c compares it with boltos.dev's).
 BOLT_VERSION="$(tr -d ' \n\r' < kernel/VERSION)"
 cat > include/buildid.h <<EOF
 #pragma once
@@ -100,11 +68,6 @@ EOF
 echo "      BoltOS $BOLT_VERSION, build id: $BOLT_BUILD_ID"
 
 echo "[1/6] boot chain (stage1 + stage2 + BOOTX64.EFI)"
-# The whole boot chain is built BEFORE the kernel now, and embedded into the
-# kernel image as blobs. That is what lets `install` write a bootable BoltOS
-# onto another disk from inside BoltOS: the running system carries its own
-# bootloader. It is only possible because stage2 no longer needs the kernel's
-# size baked in: it reads the boot header at LBA 33 (include/boot.h) instead.
 "$NASM" -f bin boot/stage1.asm -o build/stage1.bin
 "$NASM" -f bin boot/stage2.asm -o build/stage2.bin
 S2SIZE=$(fsize build/stage2.bin)
@@ -112,16 +75,12 @@ if [ "$S2SIZE" -gt $((32 * 512)) ]; then
     echo "ERROR: stage2 is $S2SIZE bytes, exceeds 16384 (32 sectors)"; exit 1
 fi
 
-# A genuine UEFI application (PE32+) that loads the kernel on CSM-less firmware.
-# MS ABI (which UEFI uses); no red zone; SSE off so it runs before the kernel
-# turns the FPU on. Linked by lld-link as an EFI Application.
 UEFI_CFLAGS=(--target=x86_64-unknown-windows -ffreestanding -fno-stack-protector
              -fshort-wchar -mno-red-zone -mno-sse -mno-sse2 -mno-mmx -mno-80387
              -Wall -O2 -Iinclude -c)
 "$CLANG" "${UEFI_CFLAGS[@]}" boot/uefi_boot.c -o build/uefi_boot.o
 "$LLDLINK" -subsystem:efi_application -entry:efi_main     -out:build/BOOTX64.EFI build/uefi_boot.o
 
-# Blobs the installer writes verbatim onto a target disk / ESP.
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 stage1.bin    stage1_blob.o )
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 stage2.bin    stage2_blob.o )
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 BOOTX64.EFI   bootx64_blob.o )
@@ -130,11 +89,8 @@ echo "[2/6] kernel asm (boot + isr + syscall + AP trampoline)"
 "$NASM" -f elf64 kernel/boot.asm    -o build/kboot.o
 "$NASM" -f elf64 kernel/isr.asm     -o build/isr.o
 "$NASM" -f elf64 kernel/syscall.asm -o build/sc_entry.o
-# SMP application-processor trampoline: flat 16/32/64-bit blob copied to 0x8000
 "$NASM" -f bin kernel/ap_boot.asm -o build/ap_boot.bin
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 ap_boot.bin ap_boot_blob.o )
-# The S3 resume trampoline: the same real->long mode climb, for a processor
-# woken by the firmware rather than by a SIPI.
 "$NASM" -f bin kernel/s3_wake.asm -o build/s3_wake.bin
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 s3_wake.bin s3_wake_blob.o )
 
@@ -142,9 +98,6 @@ echo "[2b/6] user program (user/hello.c) -> static ELF64 -> embed blob"
 UCFLAGS=(--target=x86_64-elf -ffreestanding -fno-stack-protector -fno-pic -fno-pie
          -mno-red-zone -msse -msse2 -mno-mmx -mno-80387
          -Wall -Wextra -O2 -std=c11 -Iuser -Iinclude -c
-         # Frame pointers are kept in ring 3 on purpose: a core dump's
-         # backtrace is walked from RBP, and a program you cannot get a
-         # backtrace out of is one you cannot debug.
          -fno-omit-frame-pointer)
 "$NASM" -f elf64 user/crt0.asm -o build/u_crt0.o
 "$CLANG" "${UCFLAGS[@]}" user/ulibc.c      -o build/u_ulibc.o
@@ -155,15 +108,9 @@ UCFLAGS=(--target=x86_64-elf -ffreestanding -fno-stack-protector -fno-pic -fno-p
 "$LLD" -m elf_x86_64 -T user/user.ld -no-pie -o build/hello.elf \
        build/u_crt0.o build/u_hello.o build/u_ulibc.o build/u_stdlib.o \
        build/u_libm.o build/u_string.o
-# embed the raw ELF as an object exposing _binary_hello_elf_start/_end
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 hello.elf hello_blob.o )
 
 echo "[2b2/6] RING-3 engines: JS interpreter + web browser (DOM+layout+JS) -> ELF64"
-# The browser, DOM/layout engine and JS interpreter, compiled into userland ELFs
-# and run in RING 3. kernel/{js,dom,layout,font8x8}.c are the SAME sources the
-# kernel uses, but here built with the user flags (-Iuser first, so kheap.h is
-# the malloc shim) and linked against ulibc: no part runs in ring 0. They reach
-# the framebuffer / keyboard / network only through syscalls.
 "$CLANG" "${UCFLAGS[@]}" libc/string_ext.c -o build/u_string_ext.o
 "$CLANG" "${UCFLAGS[@]}" kernel/js.c        -o build/u_js.o
 "$CLANG" "${UCFLAGS[@]}" kernel/dom.c       -o build/u_dom.o
@@ -174,32 +121,20 @@ echo "[2b2/6] RING-3 engines: JS interpreter + web browser (DOM+layout+JS) -> EL
 "$CLANG" "${UCFLAGS[@]}" user/js_main.c      -o build/u_js_main.o
 "$CLANG" "${UCFLAGS[@]}" user/browser_main.c -o build/u_browser_main.o
 UCORE=(build/u_ulibc.o build/u_stdlib.o build/u_libm.o build/u_string.o build/u_string_ext.o)
-# /bin/js: the JavaScript interpreter as a ring-3 program
 "$LLD" -m elf_x86_64 -T user/user.ld -no-pie -o build/js.elf \
        build/u_crt0.o build/u_js_main.o build/u_js.o "${UCORE[@]}"
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 js.elf js_blob.o )
-# /bin/browser: the web browser (DOM + layout + JS) as a ring-3 program
 "$LLD" -m elf_x86_64 -T user/user.ld -no-pie -o build/browser.elf \
        build/u_crt0.o build/u_browser_main.o build/u_js.o build/u_dom.o \
        build/u_layout.o build/u_font8x8.o "${UCORE[@]}"
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 browser.elf browser_blob.o )
-# /bin/crashme: faults on purpose, so per-process fault isolation can be shown
-# and regression tested (`crash ring3`). Tiny; links only the user core.
 "$LLD" -m elf_x86_64 -T user/user.ld -no-pie -o build/crashme.elf \
        build/u_crt0.o build/u_crashme.o "${UCORE[@]}"
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 crashme.elf crashme_blob.o )
-# /bin/netget: fetches a URL over a ring-3 socket, so the socket syscalls are
-# exercised by a real user program rather than only from the kernel.
 "$LLD" -m elf_x86_64 -T user/user.ld -no-pie -o build/netget.elf build/u_crt0.o build/u_netget.o "${UCORE[@]}"
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 netget.elf netget_blob.o )
 
 echo "[2b3/6] boltcraft -> ELF64 -> embed blob"
-# The voxel sandbox under boltcraft/. It is a third-party program in every way
-# that matters: built against the published headers, talking to the kernel
-# only through the syscalls in SDK.md, and the kernel links not one line of it.
-# It is shipped in the image anyway, because a game you can only get by running
-# an HTTP server on another machine and typing a `download` line is a game
-# nobody on a fresh install will ever see. 90 KiB.
 for c in main world tex render hud; do
     "$CLANG" "${UCFLAGS[@]}" "boltcraft/$c.c" -o "build/u_craft_$c.o"
 done
@@ -209,10 +144,6 @@ done
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 boltcraft.elf boltcraft_blob.o )
 
 echo "[2c/6] windows program (user/winhello.c) -> real PE32+ EXE -> embed blob"
-# A genuine Windows x86-64 console .exe: freestanding, imports kernel32, linked
-# by the mingw toolchain. BoltOS's PE loader binds the imports to its shim.
-# NB: built with SSE/MMX/x87 disabled to match the kernel (which runs with SSE
-# off), so the PE contains only general-purpose-register code the loader can run.
 "$CLANG" --target=x86_64-w64-mingw32 -nostdlib -ffreestanding -fno-stack-protector \
          -mno-sse -mno-sse2 -mno-mmx -mno-80387 -mno-red-zone \
          -O2 -Wl,-e,entry -Wl,--subsystem,console \

@@ -8,13 +8,10 @@
 #include "string.h"
 #include "kprintf.h"
 
-/* virtio-net over the legacy (0.9.5) PCI transport: a few I/O ports instead of the modern
- * capability layout. Smallest amount of code that works on KVM, Proxmox, VirtualBox and QEMU. */
 #define VIRTIO_VENDOR      0x1AF4
-#define VIRTIO_DEV_NET_LEG 0x1000     /* legacy/transitional virtio-net */
-#define VIRTIO_DEV_NET_MOD 0x1041     /* modern id; transitional devices answer both */
+#define VIRTIO_DEV_NET_LEG 0x1000
+#define VIRTIO_DEV_NET_MOD 0x1041
 
-/* Legacy PCI configuration registers, offsets from BAR0 (port I/O). */
 #define VR_DEVICE_FEATURES 0x00
 #define VR_GUEST_FEATURES  0x04
 #define VR_QUEUE_PFN       0x08
@@ -23,7 +20,7 @@
 #define VR_QUEUE_NOTIFY    0x10
 #define VR_STATUS          0x12
 #define VR_ISR             0x13
-#define VR_MAC             0x14       /* present when VIRTIO_NET_F_MAC */
+#define VR_MAC             0x14
 
 #define ST_ACK             0x01
 #define ST_DRIVER          0x02
@@ -34,11 +31,11 @@
 #define VIRTIO_NET_F_MAC   (1u << 5)
 
 #define VRING_DESC_F_NEXT  1
-#define VRING_DESC_F_WRITE 2          /* device writes into this buffer */
+#define VRING_DESC_F_WRITE 2
 
-#define QSIZE      256                /* both queues; QEMU offers 256 or 1024 */
-#define BUFSZ      1536               /* one Ethernet frame plus the net header */
-#define VNET_HDRSZ 10                 /* legacy header without mergeable buffers */
+#define QSIZE      256
+#define BUFSZ      1536
+#define VNET_HDRSZ 10
 
 struct vring_desc  { uint64_t addr; uint32_t len; uint16_t flags, next; } __attribute__((packed));
 struct vring_avail { uint16_t flags, idx; uint16_t ring[]; } __attribute__((packed));
@@ -46,18 +43,18 @@ struct vring_used_elem { uint32_t id, len; } __attribute__((packed));
 struct vring_used  { uint16_t flags, idx; struct vring_used_elem ring[]; } __attribute__((packed));
 
 struct virtq {
-    struct dma_buf      mem;          /* descriptors + avail + used             */
-    struct dma_buf      bufs;         /* QSIZE packet buffers, BUFSZ each       */
+    struct dma_buf      mem;
+    struct dma_buf      bufs;
     struct vring_desc  *desc;
     struct vring_avail *avail;
     struct vring_used  *used;
     uint16_t            size;
-    uint16_t            last_used;    /* how far we have consumed the used ring */
-    uint16_t            free_head;    /* next descriptor to hand out (TX)       */
+    uint16_t            last_used;
+    uint16_t            free_head;
 };
 
 static struct {
-    uint16_t     io;                  /* BAR0 port base */
+    uint16_t     io;
     struct virtq rx, tx;
     struct netif nif;
     int          up;
@@ -70,13 +67,11 @@ static inline void     vw16(uint16_t off, uint16_t v){ outw(vn.io + off, v); }
 static inline uint32_t vr32(uint16_t off)            { return inl(vn.io + off); }
 static inline void     vw32(uint16_t off, uint32_t v){ outl(vn.io + off, v); }
 
-/* Byte size of a vring with `n` descriptors, laid out per the spec (the used
- * ring starts on the next 4 KiB boundary after the avail ring). */
 static uint64_t vring_bytes(uint16_t n) {
-    uint64_t a = (uint64_t)16 * n                       /* desc  */
-               + (uint64_t)6 + (uint64_t)2 * n;         /* avail */
+    uint64_t a = (uint64_t)16 * n
+               + (uint64_t)6 + (uint64_t)2 * n;
     a = (a + 4095) & ~4095ull;
-    a += (uint64_t)6 + (uint64_t)8 * n;                 /* used  */
+    a += (uint64_t)6 + (uint64_t)8 * n;
     return (a + 4095) & ~4095ull;
 }
 
@@ -99,7 +94,6 @@ static int q_setup(struct virtq *q, uint16_t index, int device_writes) {
     q->last_used = 0;
     q->free_head = 0;
 
-    /* One descriptor per buffer, so a frame never needs a chain. */
     for (uint16_t i = 0; i < n; i++) {
         q->desc[i].addr  = q->bufs.phys + (uint64_t)i * BUFSZ;
         q->desc[i].len   = BUFSZ;
@@ -107,12 +101,10 @@ static int q_setup(struct virtq *q, uint16_t index, int device_writes) {
         q->desc[i].next  = 0;
     }
 
-    /* The queue address is given as a page frame number. */
     vw32(VR_QUEUE_PFN, (uint32_t)(q->mem.phys >> 12));
     return 0;
 }
 
-/* Hand every receive descriptor to the device so frames have somewhere to land. */
 static void rx_fill(void) {
     for (uint16_t i = 0; i < vn.rx.size; i++)
         vn.rx.avail->ring[i] = i;
@@ -122,12 +114,6 @@ static void rx_fill(void) {
     vw16(VR_QUEUE_NOTIFY, 0);
 }
 
-/* Drain the receive used-ring into the stack. Called from the ISR and from the
- * poll hook, so a machine whose interrupt never arrives still receives. */
-/* Reached from the poll every blocking wait performs and from the receive
- * interrupt, so the two are kept out of each other: both walk the same used
- * ring, and one arriving in the middle of the other would deliver a frame
- * twice. Whichever is already draining takes the new ones too. */
 static void rx_drain(void) {
     static volatile int busy;
     if (busy) return;
@@ -143,7 +129,6 @@ static void rx_drain(void) {
             netif_rx(&vn.nif, p + VNET_HDRSZ, (uint16_t)(len - VNET_HDRSZ));
         }
 
-        /* Recycle the descriptor immediately. */
         uint16_t ai = vn.rx.avail->idx % vn.rx.size;
         vn.rx.avail->ring[ai] = (uint16_t)id;
         __asm__ volatile("" ::: "memory");
@@ -157,7 +142,7 @@ static void rx_drain(void) {
 
 static void virtio_net_isr(struct registers *r) {
     (void)r;
-    uint8_t isr = vr8(VR_ISR);      /* reading it acknowledges the interrupt */
+    uint8_t isr = vr8(VR_ISR);
     if (isr & 1) rx_drain();
 }
 
@@ -174,7 +159,7 @@ static int virtio_net_send(struct netif *nif, const void *frame, uint16_t len) {
     vn.tx.free_head = (uint16_t)((vn.tx.free_head + 1) % vn.tx.size);
 
     uint8_t *buf = (uint8_t *)vn.tx.bufs.virt + (uint64_t)id * BUFSZ;
-    memset(buf, 0, VNET_HDRSZ);                 /* no checksum offload requested */
+    memset(buf, 0, VNET_HDRSZ);
     memcpy(buf + VNET_HDRSZ, frame, len);
     vn.tx.desc[id].addr  = vn.tx.bufs.phys + (uint64_t)id * BUFSZ;
     vn.tx.desc[id].len   = VNET_HDRSZ + len;
@@ -187,8 +172,6 @@ static int virtio_net_send(struct netif *nif, const void *frame, uint16_t len) {
     __asm__ volatile("" ::: "memory");
     vw16(VR_QUEUE_NOTIFY, 1);
 
-    /* Wait briefly for the device to take it. Bounded, so a wedged device
-     * costs one stall rather than the machine. */
     for (int spin = 0; spin < 200000; spin++) {
         if (vn.tx.used->idx != vn.tx.last_used) { vn.tx.last_used = vn.tx.used->idx; break; }
         __asm__ volatile("pause");
@@ -197,26 +180,19 @@ static int virtio_net_send(struct netif *nif, const void *frame, uint16_t len) {
 }
 
 static int virtio_net_probe(struct device *d) {
-    if (vn.up) return -1;                        /* one interface is enough */
+    if (vn.up) return -1;
     const struct pci_dev *pd = &d->pci;
 
-    /* Legacy virtio puts its registers in an I/O BAR. A device that only offers
-     * the modern MMIO layout is left for a future driver rather than
-     * half-driven. */
     struct pci_bar bar;
     if (pci_bar(pd, 0, &bar) != 0 || bar.is_mmio) return -1;
     vn.io = bar.port;
     pci_enable_bus_master(pd);
 
-    /* Handshake: acknowledge, claim to be a driver, negotiate, then go live. */
-    vw8(VR_STATUS, 0);                           /* reset */
+    vw8(VR_STATUS, 0);
     vw8(VR_STATUS, ST_ACK);
     vw8(VR_STATUS, ST_ACK | ST_DRIVER);
 
     uint32_t features = vr32(VR_DEVICE_FEATURES);
-    /* Take only VIRTIO_NET_F_MAC. Everything else: mergeable buffers, offloads,
-     * multiqueue: would change the header layout or the ring discipline, and
-     * this driver deliberately implements the simplest one that works. */
     vw32(VR_GUEST_FEATURES, features & VIRTIO_NET_F_MAC);
 
     if (q_setup(&vn.rx, 0, 1) != 0) { vw8(VR_STATUS, ST_FAILED); return -1; }
@@ -225,8 +201,6 @@ static int virtio_net_probe(struct device *d) {
     if (features & VIRTIO_NET_F_MAC) {
         for (int i = 0; i < ETH_ALEN; i++) vn.nif.mac[i] = vr8(VR_MAC + i);
     } else {
-        /* No MAC from the device: use a locally administered one so the address
-         * is at least valid and stable for this boot. */
         static const uint8_t la[ETH_ALEN] = { 0x02, 0x42, 0xB0, 0x17, 0x05, 0x01 };
         memcpy(vn.nif.mac, la, ETH_ALEN);
     }

@@ -1,18 +1,12 @@
-/* @NAME@: a BoltOS program that takes over the screen.
- *
- * SYS_FBINFO grabs the panel, SYS_FBPRESENT shows a frame, SYS_FBEND gives it back.
- * Exiting (or crashing) gives it back too. Esc or q quits. */
 #include "ulibc.h"
 #include "stdio.h"
 #include "stdlib.h"
 #include "string.h"
 
-/* The 8x8 bitmap font out of kernel/font8x8.c, which the SDK links into every
- * program. One byte per row, bit 0 is the leftmost pixel. */
 extern const unsigned char font8x8_basic[128][8];
 
 static struct user_fbinfo FB;
-static uint32_t *px;                 /* backbuffer: packed FB.w * FB.h xRGB */
+static uint32_t *px;
 
 static void clear(uint32_t colour) {
     uint64_t n = (uint64_t)FB.w * FB.h;
@@ -29,8 +23,6 @@ static void rect(int x, int y, int w, int h, uint32_t colour) {
             px[(uint64_t)(y + r) * FB.w + (x + c)] = colour;
 }
 
-/* One glyph, scaled by whole pixels. Anything past ASCII draws as nothing,
- * which is the right amount of effort for a font with 128 entries. */
 static void glyph(int x, int y, char ch, uint32_t colour, int scale) {
     unsigned c = (unsigned char)ch;
     if (c > 127) return;
@@ -89,9 +81,6 @@ int main(void) {
         int k = getkey();
         if (k == 27 || k == 'q') break;
 
-        /* There is no sleep syscall, so this runs as fast as the scheduler
-         * lets it and the box moves at whatever speed that turns out to be.
-         * yield() at least stops it starving everything else. */
         yield();
     }
 

@@ -8,7 +8,6 @@ from wavcheck import read_wav, freq_windows, held_tone, seconds
 LOGIN_USER, LOGIN_PASS = "user", "bolt"
 SOUNDS = "/usr/share/sounds"
 
-# What mkwav.py generates, and therefore what has to come back out.
 CHIME = dict(path=SOUNDS + "/chime.wav", rate=22050, ch=1, bits=8, secs="1.00", hz=880)
 BLIP = dict(path=SOUNDS + "/blip.wav", rate=44100, ch=2, bits=16, secs="0.50", hz=1320)
 
@@ -51,9 +50,6 @@ def main():
         play_file(vm, CHIME)
         play_file(vm, BLIP)
 
-        # A path that is not there, and a file that is not a WAV. Both have to
-        # say which of the two happened: a decoder that reports "cannot open"
-        # for a corrupt file sends you looking in the wrong place entirely.
         out = run(vm, "play " + SOUNDS + "/nope.wav", "play:")
         assert "cannot open" in out, "a missing file was not reported:\n" + out[-400:]
         out = run(vm, "play /bin/hello", "play:")
@@ -64,7 +60,6 @@ def main():
         vm.expect_absent("KERNEL PANIC")
         wav_path = vm.wav_path
 
-    # QEMU has exited, so the capture is complete and its header fixed up.
     rate, chans, frames, samples = read_wav(wav_path)
     total = seconds(frames, rate)
     print("  ok: %.2f s of audio reached the sound card" % total)
@@ -72,8 +67,6 @@ def main():
         "only %.2f s arrived for 1.5 s of sound. Most of it never left the "
         "machine, whatever the decoder said it had read." % total)
 
-    # The backend records only while a stream runs, so the two sounds sit next
-    # to each other in the file with no gap to split on: hence windows.
     wins = freq_windows(samples, chans, rate)
     for spec, name in ((CHIME, "chime"), (BLIP, "blip")):
         assert held_tone(wins, spec["hz"]), (

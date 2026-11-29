@@ -15,11 +15,10 @@ from PIL import Image, ImageFilter
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
-# ---- the mark, in the website's viewBox units (12..88) -------------------------
 BOLT = [(63.2, 18.2), (36.5, 52.0), (48.2, 52.0), (37.8, 78.0), (63.6, 44.8), (51.4, 44.8)]
-ARCS = [(49.948, 48.581, -59.855, 158.672), (49.906, 48.557, 118.361, 159.838)]   # cx, cy, start, sweep (deg)
+ARCS = [(49.948, 48.581, -59.855, 158.672), (49.906, 48.557, 118.361, 159.838)]
 RING_R = 23.8
-RING_C = (49.93, 48.57)          # where the ring is centred: what icons centre on
+RING_C = (49.93, 48.57)
 
 
 def mark_coverage(n, scale, ox, oy, stroke):
@@ -29,7 +28,6 @@ def mark_coverage(n, scale, ox, oy, stroke):
     u = pix[None, :] + ox
     v = pix[:, None] + oy
     u, v = np.broadcast_arrays(u, v)
-    # the bolt: distance to its edges, sign from crossings
     d2 = np.full(u.shape, 1e18)
     inside = np.zeros(u.shape, bool)
     for i in range(6):
@@ -43,7 +41,6 @@ def mark_coverage(n, scale, ox, oy, stroke):
             crosses = ((ay > v) != (by > v)) & (u < ax + (v - ay) * ex / ey)
         inside ^= crosses
     d = np.where(inside, -np.sqrt(d2), np.sqrt(d2))
-    # the arcs: the ring, cut to each arc's wedge
     hw = stroke / 2
     for cx, cy, a0, sweep in ARCS:
         dx, dy = u - cx, v - cy
@@ -70,7 +67,6 @@ def mark_image(px, box, cx, cy, stroke, color=(255, 255, 255), ss=4):
     return out
 
 
-# ---- the desktop tile, in mkicons.py's house style -------------------------------
 def squircle(cx=64.0, cy=64.0, a=56.0, n=4.6, pts=360):
     out = []
     for i in range(pts):
@@ -103,28 +99,24 @@ def start_tile(size):
     sq = squircle()
     sqm = mask(sq)
     canvas = Image.new("RGBA", (N, N), (0, 0, 0, 0))
-    # drop shadow: dy 2.6, blur 2.4, 30% black
     sh = mask(sq, 2.6).filter(ImageFilter.GaussianBlur(2.4 * k))
     shadow = Image.new("RGBA", (N, N), (0, 0, 0, 0))
     shadow.putalpha(sh.point(lambda a: int(a * 0.30)))
     canvas.alpha_composite(shadow)
-    # the tile: near black, a touch lighter at the top, like the favicon
     top, bot = np.array([0x2C, 0x2D, 0x33], float), np.array([0x06, 0x06, 0x08], float)
     g = vgrad(1, N, [(0.0, 0.0), (1.0, 1.0)])[:, 0]
     rgb = (top[None, :] * (1 - g[:, None]) + bot[None, :] * g[:, None]).astype(np.uint8)
     body = Image.fromarray(np.repeat(rgb[:, None, :], N, axis=1), "RGB").convert("RGBA")
     body.putalpha(sqm)
     canvas.alpha_composite(body)
-    # sheen over the top half (mkicons' #sheen over the squircle's box, y 8..120)
     sheen_a = np.zeros((N, N))
     y0, y1 = 8 * k, 120 * k
     sheen_a[y0:y1, :] = vgrad(N, y1 - y0, [(0, .30), (.46, .05), (.5, 0), (1, 0)])
     sheen = Image.new("RGBA", (N, N), (255, 255, 255, 0))
     sa = Image.fromarray((sheen_a * 255).astype(np.uint8), "L")
     sheen.putalpha(Image.fromarray((np.asarray(sa, float) * np.asarray(sqm, float) / 255).astype(np.uint8), "L"))
-    # the mark: white, the ring centred on the tile, a soft shadow under it
-    box_units = 98.0                        # the mark's 76-unit box, in tile units
-    px_box = box_units / 128.0 * size       # what that is at this icon size
+    box_units = 98.0
+    px_box = box_units / 128.0 * size
     stroke = max(3.6, 1.05 * 76.0 / px_box)
     mk = mark_image(N, box_units * k, 64 * k, 64.5 * k, stroke, ss=1)
     ma = mk.getchannel("A")
@@ -134,7 +126,6 @@ def start_tile(size):
     canvas.alpha_composite(gs)
     canvas.alpha_composite(sheen)
     canvas.alpha_composite(mk)
-    # the glass rim
     from PIL import ImageDraw as D
     rim_m = Image.new("L", (N, N), 0)
     D.Draw(rim_m).line([(x * k, y * k) for x, y in sq + sq[:1]], fill=255, width=int(2.2 * k), joint="curve")
@@ -155,11 +146,11 @@ def icon_index(name):
     m = re.search(r"enum\s*\{\s*ICON_NONE\s*=\s*0\s*,(.*?)\}", src, re.S)
     names = [n.strip() for n in m.group(1).replace("\n", " ").split(",") if n.strip()]
     names = [n for n in names if n.startswith("ICON_") and n != "ICON_COUNT"]
-    return 1 + names.index(name)          # index 0 is ICON_NONE
+    return 1 + names.index(name)
 
 
 def main():
-    cols = 8                               # mkicons.py COLS
+    cols = 8
     idx = icon_index("ICON_START")
     for s in (16, 20, 24, 32, 40, 48, 64, 96):
         p = os.path.join(ROOT, "assets", "icons", "apps-%d.png" % s)

@@ -1,6 +1,3 @@
-/* MP3 (MPEG-1/2/2.5 Layer III) decoder. See mp3.h.
- * Huffman, requantise, stereo, reorder, alias reduction, IMDCT, synthesis.
- * Get any one of them wrong and you just hear noise. */
 #include <stdint.h>
 #include <stddef.h>
 #include "mp3.h"
@@ -9,10 +6,6 @@
 #include "string.h"
 #include "math.h"
 
-/* Huffman code tables, ISO 11172-3 Table B.7. Each is a complete
- * prefix code over (x,y) pairs, or over the four-value quadruples,
- * for the two count1 tables at the end. Lengths and codes are held
- * apart so the tree builder can walk them without unpacking. */
 static const uint8_t  hl1[] = {
      1,  3,  2,  3,
 };
@@ -244,11 +237,11 @@ static const uint16_t hc33[] = {
 
 static const struct { const uint8_t *len; const uint16_t *cod;
                      uint16_t n; uint8_t side; uint8_t linbits; } htab[34] = {
-    { 0, 0, 0, 0, 0 },        /* 0: not used by any encoder */
+    { 0, 0, 0, 0, 0 },
     { HTAB(1), 2, 0 },
     { HTAB(2), 3, 0 },
     { HTAB(3), 3, 0 },
-    { 0, 0, 0, 0, 0 },        /* 4: not used by any encoder */
+    { 0, 0, 0, 0, 0 },
     { HTAB(5), 4, 0 },
     { HTAB(6), 4, 0 },
     { HTAB(7), 6, 0 },
@@ -258,7 +251,7 @@ static const struct { const uint8_t *len; const uint16_t *cod;
     { HTAB(11), 8, 0 },
     { HTAB(12), 8, 0 },
     { HTAB(13), 16, 0 },
-    { 0, 0, 0, 0, 0 },        /* 14: not used by any encoder */
+    { 0, 0, 0, 0, 0 },
     { HTAB(15), 16, 0 },
     { HTAB(16), 16, 1 },
     { HTAB(16), 16, 2 },
@@ -276,16 +269,10 @@ static const struct { const uint8_t *len; const uint16_t *cod;
     { HTAB(24), 16, 9 },
     { HTAB(24), 16, 11 },
     { HTAB(24), 16, 13 },
-    /* The count1 codebooks. They are indexed by a four-bit mask rather than by
-     * an (x,y) pair, so `side` means nothing here and nothing reads it. */
     { HTAB(32), 0, 0 },
     { HTAB(33), 0, 0 },
 };
 
-/* Scalefactor band boundaries, ISO 11172-3 Table B.8, in the sample-rate
- * order the frame header uses: 44100/48000/32000, then the MPEG-2 halves
- * and the MPEG-2.5 quarters of each. The short table is per window, so a
- * short band covers three times as many lines as its width suggests. */
 static const uint16_t sfb_long[9][23] = {
     { 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 52, 62, 74, 90, 110, 134, 162, 196, 238, 288, 342, 418, 576 },
     { 0, 4, 8, 12, 16, 20, 24, 30, 36, 42, 50, 60, 72, 88, 106, 128, 156, 190, 230, 276, 330, 384, 576 },
@@ -309,9 +296,6 @@ static const uint16_t sfb_short[9][14] = {
     { 0, 8, 16, 24, 36, 52, 72, 96, 124, 160, 162, 164, 166, 192 },
 };
 
-/* Synthesis window, ISO 11172-3 Table B.3, first half. Every value in
- * that table is an exact multiple of 1/65536, so it is kept as the
- * integer and divided once at startup. The second half is the mirror. */
 static const int32_t winbase[257] = {
           0,      -1,      -1,      -1,      -1,      -1,      -1,      -2,      -2,      -2,
          -2,      -3,      -3,      -4,      -4,      -5,      -5,      -6,      -7,      -7,
@@ -341,38 +325,29 @@ static const int32_t winbase[257] = {
       73415,   73908,   74313,   74630,   74856,   74992,   75038,
 };
 
-/* ---------------------------------------------------------------------------
- *  Tables built once, the first time anything opens an MP3.
- * ------------------------------------------------------------------------*/
-
 #define TREE_NODES 3072
 
-static int16_t  tree[TREE_NODES][2];    /* >=0 child, <0 leaf = -(symbol+1) */
-static int16_t  root[34];               /* per table number, -1 if unused   */
+static int16_t  tree[TREE_NODES][2];
+static int16_t  root[34];
 static uint16_t tree_used;
 
-static float dwin[512];                 /* synthesis window, Table B.3      */
-static float smat[64][32];              /* the 64x32 matrixing              */
+static float dwin[512];
+static float smat[64][32];
 static float imdct36[36][18];
 static float imdct12[12][6];
-static float bwin[4][36];               /* the four block window shapes     */
+static float bwin[4][36];
 static float alias_ca[8], alias_cs[8];
-static float pow43[256];                /* |is|^(4/3) for the common range  */
-static float is_ratio[2][8];            /* MPEG-1 intensity stereo weights  */
+static float pow43[256];
+static float is_ratio[2][8];
 static int   tables_ready;
 
-/* Preemphasis, Table B.6. Only applied when a granule sets preflag. */
 static const uint8_t pretab[22] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 3, 2, 0
 };
 
-/* Scalefactor field widths, Table B.4, indexed by scalefac_compress. */
 static const uint8_t slen1[16] = { 0, 0, 0, 0, 3, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4 };
 static const uint8_t slen2[16] = { 0, 1, 2, 3, 0, 1, 2, 3, 1, 2, 3, 1, 2, 3, 2, 3 };
 
-/* How many scalefactor bands each of the four MPEG-2 partitions covers, by
- * the slen index the scalefac_compress arithmetic lands on and by block
- * shape (long / short / mixed). Table B.5's layout, one row per index. */
 static const uint8_t lsf_nr[6][3][4] = {
     { {  6,  5,  5, 5 }, {  9,  9,  9, 9 }, {  6,  9,  9, 9 } },
     { {  6,  5,  7, 3 }, {  9,  9, 12, 6 }, {  6,  9, 12, 6 } },
@@ -383,9 +358,7 @@ static const uint8_t lsf_nr[6][3][4] = {
 };
 
 static const uint16_t bitrate_tab[2][15] = {
-    /* MPEG-1 Layer III */
     { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320 },
-    /* MPEG-2 and 2.5 Layer III */
     { 0,  8, 16, 24, 32, 40, 48, 56,  64,  80,  96, 112, 128, 144, 160 }
 };
 static const uint16_t rate_tab[3] = { 44100, 48000, 32000 };
@@ -401,7 +374,7 @@ static int tree_insert(int r, uint32_t code, int len, int sym) {
             tree[tree_used][0] = tree[tree_used][1] = 0;
             tree_used++;
         }
-        if (tree[at][dir] < 0) return -1;        /* a code is another's prefix */
+        if (tree[at][dir] < 0) return -1;
         at = tree[at][dir];
     }
     return 0;
@@ -412,8 +385,6 @@ static void build_trees(void) {
     tree_used = 0;
     for (int t = 0; t < 34; t++) {
         if (!htab[t].n || root[t] >= 0) continue;
-        /* 16..23 share one codebook and 24..31 another; only the linbits
-         * differ, so the tree is built once and pointed at eight times. */
         int shared = -1;
         for (int u = 0; u < t; u++)
             if (htab[u].cod == htab[t].cod) { shared = root[u]; break; }
@@ -430,8 +401,6 @@ static void build_trees(void) {
     }
 }
 
-/* The synthesis window, unfolded from Table B.3's 257 values. Watch out: the printed table
- * reads down its columns (D[32c + r]), not along the rows. */
 static void build_window(void) {
     for (int d = 0; d < 512; d++) {
         int32_t v = winbase[d <= 256 ? d : 512 - d];
@@ -461,10 +430,10 @@ static void build_tables(void) {
     const double PI = 3.14159265358979323846;
     for (int i = 0; i < 36; i++) {
         double n = sin(PI / 36.0 * (i + 0.5));
-        bwin[0][i] = (float)n;                       /* normal        */
-        bwin[1][i] = (float)n;                       /* start, fixed up below */
-        bwin[3][i] = (float)n;                       /* stop,  likewise       */
-        bwin[2][i] = 0.0f;                           /* short: unused here    */
+        bwin[0][i] = (float)n;
+        bwin[1][i] = (float)n;
+        bwin[3][i] = (float)n;
+        bwin[2][i] = 0.0f;
     }
     for (int i = 18; i < 24; i++) bwin[1][i] = 1.0f;
     for (int i = 24; i < 30; i++) bwin[1][i] = (float)sin(PI / 12.0 * (i - 18 + 0.5));
@@ -472,12 +441,8 @@ static void build_tables(void) {
     for (int i = 0; i < 6; i++)   bwin[3][i] = 0.0f;
     for (int i = 6; i < 12; i++)  bwin[3][i] = (float)sin(PI / 12.0 * (i - 6 + 0.5));
     for (int i = 12; i < 18; i++) bwin[3][i] = 1.0f;
-    /* The short window is the same twelve-point sine three times over; it is
-     * applied inside the short IMDCT rather than across the 36 samples. */
     for (int i = 0; i < 12; i++) bwin[2][i] = (float)sin(PI / 12.0 * (i + 0.5));
 
-    /* Alias reduction, Table B.9: eight butterflies either side of each
-     * subband boundary, with cs/ca the normalised pair of each ci. */
     static const double ci[8] = { -0.6, -0.535, -0.33, -0.185,
                                   -0.095, -0.041, -0.0142, -0.0037 };
     for (int i = 0; i < 8; i++) {
@@ -489,24 +454,18 @@ static void build_tables(void) {
     for (int i = 0; i < 256; i++)
         pow43[i] = (float)(i * cbrt((double)i));
 
-    /* MPEG-1 intensity stereo: the right channel's scalefactor is an angle,
-     * and the two weights are its tangent normalised so they sum to one.
-     * Position 7 is the illegal one and is left alone by the caller. */
     for (int p = 0; p < 8; p++) {
         double t = tan(p * PI / 12.0);
-        is_ratio[0][p] = (float)(t / (1.0 + t));     /* left  */
-        is_ratio[1][p] = (float)(1.0 / (1.0 + t));   /* right */
+        is_ratio[0][p] = (float)(t / (1.0 + t));
+        is_ratio[1][p] = (float)(1.0 / (1.0 + t));
     }
 
     tables_ready = 1;
 }
 
-/* 2^(e/4), with e in quarter-steps of the exponent. Everything the standard
- * asks for (global_gain, subblock_gain, the scalefactors) lands in these
- * units, so the whole requantisation exponent is one integer. */
 static float exp4(int e) {
     static const float frac[4] = { 1.0f, 1.18920712f, 1.41421356f, 1.68179283f };
-    int q = e >> 2;                    /* arithmetic: floors, which is wanted */
+    int q = e >> 2;
     if (q < -140) return 0.0f;
     if (q > 120) q = 120;
     return (float)ldexp((double)frac[e & 3], q);
@@ -517,11 +476,6 @@ static float pow43_of(int v) {
     return (float)(v * cbrt((double)v));
 }
 
-/* ---------------------------------------------------------------------------
- *  Bit reader. Reading past the end returns zeros and raises `over`, because a
- *  truncated frame is a thing that happens to files and must not be a thing
- *  that happens to memory.
- * ------------------------------------------------------------------------*/
 typedef struct {
     const uint8_t *p;
     uint32_t bytes;
@@ -555,21 +509,17 @@ static uint32_t br_bit(br_t *b) {
     return got;
 }
 
-/* ---------------------------------------------------------------------------
- *  Frame header and side information.
- * ------------------------------------------------------------------------*/
-
 typedef struct {
-    int ver;           /* 3 = MPEG-1, 2 = MPEG-2, 0 = MPEG-2.5 */
-    int lsf;           /* 1 when there is one granule of 576 instead of two */
-    int rate_idx;      /* 0..8 into the scalefactor band tables */
+    int ver;
+    int lsf;
+    int rate_idx;
     int rate;
     int kbps;
     int chans;
     int mode, mode_ext;
     int crc;
-    uint32_t bytes;    /* whole frame including the header */
-    uint32_t side;     /* side information length */
+    uint32_t bytes;
+    uint32_t side;
 } hdr_t;
 
 static int parse_header(const uint8_t *p, uint32_t avail, hdr_t *h) {
@@ -578,7 +528,7 @@ static int parse_header(const uint8_t *p, uint32_t avail, hdr_t *h) {
 
     int ver = (p[1] >> 3) & 3;
     int layer = (p[1] >> 1) & 3;
-    if (ver == 1 || layer != 1) return -1;          /* reserved, or not Layer III */
+    if (ver == 1 || layer != 1) return -1;
 
     int br_idx = (p[2] >> 4) & 15;
     int sr_idx = (p[2] >> 2) & 3;
@@ -595,8 +545,6 @@ static int parse_header(const uint8_t *p, uint32_t avail, hdr_t *h) {
     h->chans = (h->mode == 3) ? 1 : 2;
 
     int pad = (p[2] >> 1) & 1;
-    /* 1152 samples a frame on MPEG-1, 576 on the low-sampling-rate versions,
-     * which is the whole of why the byte count halves. */
     h->bytes = (uint32_t)((h->lsf ? 72000 : 144000) * h->kbps / h->rate) + (uint32_t)pad;
     if (h->bytes < 24 || h->bytes > avail) return -1;
 
@@ -623,7 +571,7 @@ typedef struct {
 typedef struct {
     uint16_t main_data_begin;
     uint8_t  scfsi[2][4];
-    gr_t     gr[2][2];              /* [granule][channel] */
+    gr_t     gr[2][2];
 } side_t;
 
 static void parse_side(br_t *b, const hdr_t *h, side_t *s) {
@@ -654,8 +602,6 @@ static void parse_side(br_t *b, const hdr_t *h, side_t *s) {
                 g->table_select[0] = (uint8_t)br_get(b, 5);
                 g->table_select[1] = (uint8_t)br_get(b, 5);
                 for (int i = 0; i < 3; i++) g->subblock_gain[i] = (uint8_t)br_get(b, 3);
-                /* The fields that would carry the region split are not in the
-                 * stream for a switched granule; the standard fixes them. */
                 g->region0_count = 7;
                 g->region1_count = 13;
             } else {
@@ -671,35 +617,26 @@ static void parse_side(br_t *b, const hdr_t *h, side_t *s) {
     }
 }
 
-/* ---------------------------------------------------------------------------
- *  The decoder proper.
- * ------------------------------------------------------------------------*/
-
 #define RESERVOIR 511
 #define MAINMAX   2048
 
 struct mp3 {
     const uint8_t *file;
     uint32_t len;
-    uint32_t first;              /* byte offset of the first frame        */
-    uint32_t pos;                /* byte offset of the next frame         */
-    uint32_t end;                /* one past the last audio byte          */
+    uint32_t first;
+    uint32_t pos;
+    uint32_t end;
 
-    hdr_t h;                     /* the first frame's shape               */
-    hdr_t cur;                   /* and this frame's, which is not the same
-                                  * thing: an encoder picks mid/side per
-                                  * frame, so mode_ext changes underneath a
-                                  * decoder that only read the first header */
-    uint32_t nframes;            /* counted, or taken from a VBR header   */
+    hdr_t h;
+    hdr_t cur;
+    uint32_t nframes;
     uint32_t vbr_bytes;
     uint8_t  toc[100];
     int      have_toc;
 
-    /* bit reservoir: main data spilling backwards out of earlier frames */
     uint8_t  res[RESERVOIR + MAINMAX];
     uint32_t res_len;
 
-    /* persistent per-channel filter state */
     float overlap[2][32][18];
     float V[2][1024];
     int   voff[2];
@@ -707,31 +644,19 @@ struct mp3 {
     int scalefac_l[2][23];
     int scalefac_s[2][13][3];
 
-    /* Scratch for the frame being decoded. These were function-level statics
-     * until it was pointed out that two threads reach this at once: the
-     * compositor calls media_pump() while a blocking `play` decodes in the
-     * shell's thread, and the preempt hook only stops the *stream*, after the
-     * decode has already happened. Two open files would have shared them in
-     * any case. Nine kilobytes to not have to think about it again. */
     int   is[2][576];
     float xr[2][576];
     float sb[32];
 
-    /* one decoded MPEG frame, at the file's own rate. Slot 0 carries the last
-     * sample of the previous frame so the resampler can interpolate across the
-     * seam; the stream therefore comes out one sample late, forever, which
-     * nobody can hear and which costs nothing to keep consistent. */
     int16_t  nat[(1152 + 1) * 2];
     uint32_t nat_frames;
-    uint64_t posf;               /* 16.16 cursor into nat, in source frames */
-    uint64_t step;               /* source frames per output frame, 16.16   */
-    uint64_t out_done;           /* output frames handed out so far         */
+    uint64_t posf;
+    uint64_t step;
+    uint64_t out_done;
     int      started;
     int      ended;
     char     desc[80];
 };
-
-/* ---- scalefactors -------------------------------------------------------- */
 
 static void read_scalefac_mpeg1(mp3_t *m, br_t *b, const side_t *s,
                                 int gr, int ch, const gr_t *g) {
@@ -752,17 +677,10 @@ static void read_scalefac_mpeg1(mp3_t *m, br_t *b, const side_t *s,
                 for (int w = 0; w < 3; w++) m->scalefac_s[ch][sfb][w] = (int)br_get(b, n);
             }
         }
-        /* Twelve bands are transmitted and thirteen exist; the last one's
-         * scalefactor is zero by definition. Leaving it alone instead means the
-         * top third of a short granule is requantised with whatever the
-         * previous short granule put there, which is silent on steady material
-         * and audibly wrong on exactly the transients short blocks are for. */
         for (int w = 0; w < 3; w++) m->scalefac_s[ch][12][w] = 0;
         return;
     }
 
-    /* Long blocks, where scfsi lets granule 1 inherit granule 0's values in
-     * four groups. Inheriting is the common case on steady material. */
     static const int grp[4][2] = { { 0, 6 }, { 6, 11 }, { 11, 16 }, { 16, 21 } };
     for (int k = 0; k < 4; k++) {
         if (gr == 1 && s->scfsi[ch][k]) continue;
@@ -815,14 +733,7 @@ static void read_scalefac_lsf(mp3_t *m, br_t *b, int ch, const gr_t *g, int is_r
     memset(m->scalefac_s[ch], 0, sizeof m->scalefac_s[ch]);
 
     if (g->block_type == 2) {
-        /* The partition sizes count scalefactors, not bands: a short granule
-         * has twelve bands times three windows and the four partitions of
-         * {9,9,9,9} add up to those 36, not to 36 bands. Reading them as bands
-         * takes three times too many bits, which the count1 region then hides
-         * by filling whatever is left: the granule parses, the spectrum is
-         * wrong, and only a transient at a low bitrate is coded finely enough
-         * for anyone to hear it. */
-        int first = g->mixed ? 3 : 0;    /* mixed: the long part took bands 0..2 */
+        int first = g->mixed ? 3 : 0;
         int part = 0, idx = 0;
         if (g->mixed) {
             for (int i = 0; i < nr[0] && i < 22; i++)
@@ -843,37 +754,26 @@ static void read_scalefac_lsf(mp3_t *m, br_t *b, int ch, const gr_t *g, int is_r
     }
 }
 
-/* ---- Huffman ------------------------------------------------------------- */
-
 static int huff_sym(br_t *b, int r) {
     int at = r;
     for (int steps = 0; steps < 24; steps++) {
         int nxt = tree[at][br_bit(b)];
         if (nxt < 0) return -nxt - 1;
-        if (nxt == 0) return -1;             /* a code that is not in the book */
+        if (nxt == 0) return -1;
         at = nxt;
     }
     return -1;
 }
 
-/* Decode one granule's spectrum into `is`. Returns the number of lines that
- * turned out to be non-zero, which is what intensity stereo needs to know. */
 static int huff_decode(mp3_t *m, br_t *b, const gr_t *g, uint32_t end_bit, int *is) {
     memset(is, 0, 576 * sizeof *is);
 
     const uint16_t *sfb = sfb_long[m->cur.rate_idx];
     uint32_t r1, r2;
     if (g->window_switching && g->block_type == 2) {
-        /* A short granule's regions are not in the stream: region 0 is the
-         * first three scalefactor bands of all three windows, and there is no
-         * region 2. That is 36 lines at every rate anyone encodes at, which is
-         * why it is so often written as a constant, but not at 8 kHz, where
-         * the bands are twice as wide. */
         r1 = (uint32_t)sfb_short[m->cur.rate_idx][3] * 3;
         r2 = 576;
     } else {
-        /* A switched long block does not carry the counts either; the standard
-         * fixes them at 7 and 13, which parse_side has already filled in. */
         int a = g->region0_count + 1;
         int c = g->region0_count + g->region1_count + 2;
         if (a > 22) a = 22;
@@ -907,9 +807,6 @@ static int huff_decode(mp3_t *m, br_t *b, const gr_t *g, uint32_t end_bit, int *
         }
     }
 
-    /* count1: quadruples of -1, 0 or 1, which is what the top of the spectrum
-     * almost always decays to. It runs until the granule's bits are gone, so
-     * overshooting the budget by one codeword is normal and is rolled back. */
     int r = root[g->count1table ? 33 : 32];
     while (i + 3 < 576 && b->bit < end_bit && !b->over) {
         uint32_t at = b->bit;
@@ -927,17 +824,15 @@ static int huff_decode(mp3_t *m, br_t *b, const gr_t *g, uint32_t end_bit, int *
     return nz;
 }
 
-/* ---- requantisation ------------------------------------------------------ */
-
 static void requantize(mp3_t *m, const gr_t *g, int ch, const int *is, float *xr) {
     const uint16_t *sl = sfb_long[m->cur.rate_idx];
     const uint16_t *ss = sfb_short[m->cur.rate_idx];
-    int mul = 1 + g->scalefac_scale;             /* quarter-step multiplier */
+    int mul = 1 + g->scalefac_scale;
     int gain = (int)g->global_gain - 210;
 
     for (int i = 0; i < 576; i++) xr[i] = 0.0f;
 
-    int short_from = 0;                          /* first line of the short part */
+    int short_from = 0;
     if (g->window_switching && g->block_type == 2) {
         if (g->mixed) {
             short_from = sl[8];
@@ -953,8 +848,6 @@ static void requantize(mp3_t *m, const gr_t *g, int ch, const int *is, float *xr
                 }
             }
         }
-        /* Short bands are stored band-major: all three windows of a band sit
-         * next to each other, which is also the order they were coded in. */
         int start_sfb = g->mixed ? 3 : 0;
         for (int sfb = start_sfb; sfb < 13; sfb++) {
             int w0 = ss[sfb], w1 = ss[sfb + 1];
@@ -991,15 +884,10 @@ static void requantize(mp3_t *m, const gr_t *g, int ch, const int *is, float *xr
     }
 }
 
-/* ---- stereo -------------------------------------------------------------- */
-
 static void stereo(mp3_t *m, const gr_t *g, float xr[2][576], int nz_right) {
     int ms = (m->cur.mode == 1) && (m->cur.mode_ext & 2);
     int is_on = (m->cur.mode == 1) && (m->cur.mode_ext & 1);
 
-    /* Intensity stereo, MPEG-1 only: above the last line the right channel
-     * coded, the pair is one signal plus an angle, and the angle arrives as
-     * what would otherwise be the right channel's scalefactor. */
     int is_from = 576;
     if (is_on && !m->cur.lsf) {
         const uint16_t *sl = sfb_long[m->cur.rate_idx];
@@ -1055,9 +943,6 @@ static void stereo(mp3_t *m, const gr_t *g, float xr[2][576], int nz_right) {
     }
 }
 
-/* ---- reorder, alias, IMDCT ----------------------------------------------- */
-
-/* Short blocks are coded band by band; the IMDCT wants them window by window. */
 static void reorder(mp3_t *m, const gr_t *g, float *xr) {
     if (!(g->window_switching && g->block_type == 2)) return;
     const uint16_t *ss = sfb_short[m->cur.rate_idx];
@@ -1094,7 +979,6 @@ static void antialias(const gr_t *g, float *xr) {
     }
 }
 
-/* One subband: 18 lines in, 18 samples out, 18 carried into the next granule. */
 static void imdct_band(const gr_t *g, const float *in, float *out, float *over) {
     float raw[36];
 
@@ -1124,8 +1008,6 @@ static void imdct_band(const gr_t *g, const float *in, float *out, float *over) 
     }
 }
 
-/* ---- polyphase synthesis ------------------------------------------------- */
-
 static void synth(mp3_t *m, int ch, const float *sb, int16_t *out, int stride) {
     float *V = m->V[ch];
     int off = (m->voff[ch] - 64) & 1023;
@@ -1145,17 +1027,9 @@ static void synth(mp3_t *m, int ch, const float *sb, int16_t *out, int stride) {
             int v = 128 * (u >> 6) + (u & 63) + ((u & 32) ? 64 : 0);
             sum += dwin[u] * V[(off + v) & 1023];
         }
-        /* Clamp before the conversion, not after. A float that does not fit in
-         * an int converts to whatever the hardware feels like: on SSE2 that
-         * is INT_MIN, so the old clamp turned the loudest possible positive
-         * sample into the loudest possible negative one. That is a click, not
-         * a clip, and it is exactly what you hear on a file with a damaged
-         * frame. A corrupt frame can also drive the filterbank to infinity and
-         * then to NaN, which compares false against everything, so the NaN
-         * case is written out rather than left to fall through. */
         float v = sum * 32767.0f;
         int s;
-        if (v != v)                 s = 0;          /* silence beats a bang */
+        if (v != v)                 s = 0;
         else if (v >= 32767.0f)     s = 32767;
         else if (v <= -32768.0f)    s = -32768;
         else                        s = (int)(v + (v >= 0 ? 0.5f : -0.5f));
@@ -1163,12 +1037,6 @@ static void synth(mp3_t *m, int ch, const float *sb, int16_t *out, int stride) {
     }
 }
 
-/* ---- one MPEG frame ------------------------------------------------------ */
-
-/* Decode the frame at m->pos into m->nat. Returns frames produced, 0 at the
- * end of the stream. A frame that will not decode is not fatal: it is skipped
- * and the next one tried, which is what a player should do with a file that
- * has a bad patch in the middle. */
 static uint32_t decode_frame(mp3_t *m) {
     int   (*is)[576] = m->is;
     float (*xr)[576] = m->xr;
@@ -1182,7 +1050,6 @@ static uint32_t decode_frame(mp3_t *m) {
 
         hdr_t h;
         if (parse_header(m->file + m->pos, m->end - m->pos, &h) != 0) {
-            /* Resync: an ID3 tag, a bad byte or padding between frames. */
             m->pos++;
             continue;
         }
@@ -1200,12 +1067,7 @@ static uint32_t decode_frame(mp3_t *m) {
 
         if (mainlen > MAINMAX) mainlen = MAINMAX;
 
-        /* Slot the frame's main data behind whatever the reservoir still holds,
-         * then decode from main_data_begin bytes before the join. A granule
-         * routinely starts in the frame before the one carrying its header. */
         if (si.main_data_begin > m->res_len) {
-            /* Not enough history: the first frames after opening or seeking.
-             * Keep the data, produce nothing, and try the next frame. */
             if (m->res_len + mainlen > sizeof m->res) m->res_len = 0;
             memcpy(m->res + m->res_len, frame + hlen + h.side, mainlen);
             m->res_len += mainlen;
@@ -1245,7 +1107,7 @@ static uint32_t decode_frame(mp3_t *m) {
                     read_scalefac_mpeg1(m, &b, &si, gr, ch, g);
                 }
                 nz[ch] = huff_decode(m, &b, g, end_bit, is[ch]);
-                b.bit = end_bit;                    /* whatever we did, land here */
+                b.bit = end_bit;
                 requantize(m, g, ch, is[ch], xr[ch]);
             }
 
@@ -1261,9 +1123,6 @@ static uint32_t decode_frame(mp3_t *m) {
                     imdct_band(g, xr[ch] + band * 18, pcmband[band],
                                m->overlap[ch][band]);
 
-                /* Frequency inversion: every other subband comes out of the
-                 * IMDCT with its odd samples flipped, and the filterbank below
-                 * expects them the other way up. */
                 for (int band = 1; band < 32; band += 2)
                     for (int i = 1; i < 18; i += 2) pcmband[band][i] = -pcmband[band][i];
 
@@ -1297,34 +1156,19 @@ static uint32_t decode_frame(mp3_t *m) {
     }
 }
 
-/* ---------------------------------------------------------------------------
- *  Opening, and the tags that get in the way of it.
- * ------------------------------------------------------------------------*/
-
 static uint32_t id3v2_len(const uint8_t *p, uint32_t len) {
     if (len < 10 || p[0] != 'I' || p[1] != 'D' || p[2] != '3') return 0;
-    /* Syncsafe: seven bits a byte, so a size can never look like a frame sync. */
     uint32_t n = ((uint32_t)(p[6] & 0x7F) << 21) | ((uint32_t)(p[7] & 0x7F) << 14) |
                  ((uint32_t)(p[8] & 0x7F) << 7)  |  (uint32_t)(p[9] & 0x7F);
     uint32_t total = 10 + n + ((p[5] & 0x10) ? 10u : 0u);
     return total <= len ? total : len;
 }
 
-/* Xing/Info (LAME and most others) or VBRI (Fraunhofer): a frame count in the
- * first frame, which is the only way to know how long a variable-bitrate file
- * runs without decoding all of it. */
 static void read_vbr_header(mp3_t *m, const hdr_t *h) {
     const uint8_t *f = m->file + m->first;
     uint32_t avail = m->end - m->first;
     if (avail < h->bytes) return;
 
-    /* After the CRC, not before it. A protected stream carries two bytes
-     * between the header and the side information, and looking for "Xing" two
-     * bytes early finds nothing at all, so a CRC-protected VBR file silently
-     * fell back to the constant-bitrate estimate: wrong duration, and a seek
-     * that guesses by byte offset instead of using the table of contents that
-     * was sitting right there. Rare, because almost nothing sets the
-     * protection bit, which is exactly why it went unnoticed. */
     uint32_t off = 4 + (h->crc ? 2u : 0u) + h->side;
     if (off + 8 <= h->bytes &&
         (memcmp(f + off, "Xing", 4) == 0 || memcmp(f + off, "Info", 4) == 0)) {
@@ -1345,8 +1189,6 @@ static void read_vbr_header(mp3_t *m, const hdr_t *h) {
             memcpy(m->toc, f + at, 100);
             m->have_toc = 1;
         }
-        /* The header frame itself carries no audio; stepping over it keeps a
-         * file from starting with 26 ms of silence and a wrong duration. */
         m->first += h->bytes;
         m->pos = m->first;
         return;
@@ -1366,11 +1208,6 @@ int mp3_sniff(const void *file, uint32_t len) {
     const uint8_t *p = (const uint8_t *)file;
     if (!p || len < 4) return 0;
 
-    /* Containers that announce themselves. Layer III has no magic of its own:
-     * only an eleven-bit run of set bits somewhere in the file, and eleven
-     * set bits turn up in ordinary PCM often enough that two of five real WAVs
-     * on this machine scanned as MP3s and would have played as static. A
-     * format that says what it is gets to say it first. */
     if (len >= 12 && memcmp(p, "RIFF", 4) == 0) return 0;
     if (memcmp(p, "OggS", 4) == 0 || memcmp(p, "fLaC", 4) == 0 ||
         memcmp(p, "FORM", 4) == 0 || memcmp(p, "\x1a\x45\xdf\xa3", 4) == 0)
@@ -1379,9 +1216,6 @@ int mp3_sniff(const void *file, uint32_t len) {
     uint32_t at = id3v2_len(p, len);
     if (at) return 1;
 
-    /* No tag, so the only evidence is the frames themselves: three in a row,
-     * each exactly where the one before said the next would start, and all
-     * agreeing about the stream. Two was not enough. */
     for (uint32_t scan = 0; scan < 8192 && at + 4 <= len; scan++, at++) {
         hdr_t h;
         if (parse_header(p + at, len - at, &h) != 0) continue;
@@ -1389,7 +1223,7 @@ int mp3_sniff(const void *file, uint32_t len) {
         for (int i = 0; i < 2; i++) {
             hdr_t n;
             uint32_t next = off + h.bytes;
-            if (next + 4 > len) { agreed = 3; break; }   /* ran out: take it */
+            if (next + 4 > len) { agreed = 3; break; }
             if (parse_header(p + next, len - next, &n) != 0) break;
             if (n.rate != h.rate || n.chans != h.chans || n.ver != h.ver) break;
             off = next;
@@ -1406,10 +1240,6 @@ static const char *mode_name(int mode) {
          : mode == 2 ? "dual mono" : "mono";
 }
 
-/* Enough string building for one label. snprintf would do it in a line, but
- * pulling libc's stdio into the decoder for that is not a trade worth making:
- * the host harness compiles this file against the real stdio.h, and the two
- * declarations of FILE do not agree. */
 static char *put_str(char *at, char *end, const char *s) {
     while (*s && at < end - 1) *at++ = *s++;
     *at = 0;
@@ -1432,8 +1262,6 @@ mp3_t *mp3_open(const void *file, uint32_t len, const char **err) {
     build_tables();
 
     uint32_t end = len;
-    /* An ID3v1 tag at the tail is 128 bytes that are not audio. Harmless to
-     * decode (it never syncs) but it throws the frame count off. */
     if (end > 128 && memcmp(p + end - 128, "TAG", 3) == 0) end -= 128;
 
     uint32_t at = id3v2_len(p, len);
@@ -1458,8 +1286,6 @@ mp3_t *mp3_open(const void *file, uint32_t len, const char **err) {
 
     read_vbr_header(m, &h);
     if (!m->nframes) {
-        /* Constant bitrate, or near enough: the byte count divided by a frame
-         * is within a frame of the truth and costs nothing to work out. */
         uint32_t bytes = m->end - m->first;
         m->nframes = h.bytes ? bytes / h.bytes : 0;
     }
@@ -1500,8 +1326,6 @@ uint32_t mp3_position_ms(const mp3_t *m) {
     return (uint32_t)(m->out_done * 1000 / AUDIO_RATE);
 }
 
-/* Pull `frames` output frames out of the current decoded MPEG frame, decoding
- * at most `budget` more of them. Shared by mp3_read and mp3_step. */
 static uint32_t pull(mp3_t *m, int16_t *out, uint32_t frames, int budget) {
     uint32_t made = 0;
     while (made < frames) {
@@ -1513,12 +1337,6 @@ static uint32_t pull(mp3_t *m, int16_t *out, uint32_t frames, int budget) {
             m->posf -= (uint64_t)old << 16;
             continue;
         }
-        /* Interpolating reads one frame past idx, and idx runs to
-         * nat_frames - 1, so this reads nat_frames. That is in bounds by
-         * construction rather than by luck: nat holds 1152 + 1 frames laid out
-         * as [carry][the frame], the carry being the previous MPEG frame's last
-         * sample, so the lookahead always lands on a real one. See the note on
-         * `nat` in struct mp3 for why the stream comes out a sample late. */
         uint32_t frac = (uint32_t)(m->posf & 0xFFFF);
         const int16_t *a = m->nat + idx * 2;
         const int16_t *b = a + 2;
@@ -1551,8 +1369,6 @@ void mp3_seek_ms(mp3_t *m, uint32_t ms) {
     uint32_t bytes = m->end - m->first;
     uint64_t at;
     if (m->have_toc && dur) {
-        /* The Xing table of contents is 100 percentiles of the file, which is
-         * as good as seeking gets without an index of every frame. */
         uint32_t pct = (uint32_t)((uint64_t)ms * 100 / dur);
         if (pct > 99) pct = 99;
         at = (uint64_t)m->toc[pct] * bytes / 256;
@@ -1563,10 +1379,6 @@ void mp3_seek_ms(mp3_t *m, uint32_t ms) {
     m->pos = m->first + (uint32_t)at;
     if (m->pos > m->end) m->pos = m->end;
 
-    /* Everything carried between frames is now wrong: the reservoir belongs to
-     * frames we skipped and the overlap is the tail of a sound that is not
-     * playing any more. Both refill within two frames, which is what the
-     * short burst of quiet after a seek is. */
     m->res_len = 0;
     m->nat_frames = 0;
     m->posf = 0;

@@ -4,8 +4,6 @@ import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
 
-# Written with single quotes so the shell stores the `$` rather than expanding
-# it, which is itself the thing single quotes are for.
 SCRIPT = [
     '# count.sh -- everything a small script needs',
     'greet() {',
@@ -41,7 +39,6 @@ def main():
     with BoltVM(name="script", extra=["-vga", "none"]) as vm:
         reach_shell(vm)
 
-        # --- at the prompt ---------------------------------------------------
         out = vm.run("NAME=world ; echo hello $NAME")
         assert "hello world" in out, "a variable did not expand:\n" + out
         out = vm.run("echo '$NAME stays'")
@@ -107,7 +104,6 @@ def main():
         assert '\ninner\r\n' in out, out
         print('  ok: arithmetic bounds, runaway limits, recursive scripts and nested redirection')
 
-        # --- and the same language, in a file --------------------------------
         vm.run("write /count.sh '%s'" % SCRIPT[0])
         for line in SCRIPT[1:]:
             vm.run("write -a /count.sh '%s'" % line)
@@ -122,7 +118,6 @@ def main():
         assert "exit=3" in out, "`exit 3` did not become the script's status:\n" + out
         print("  ok: the same language, in a file, with arguments and an exit status")
 
-        # A script is not a special case: `sh` runs the same interpreter.
         out = vm.run("sh /nosuch.sh")
         assert "cannot read" in out, "a missing script was not reported:\n" + out
 

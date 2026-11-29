@@ -1,4 +1,3 @@
-/* time(), localtime() and friends. Wall clock from the RTC, milliseconds from the PIT. */
 #include <stdint.h>
 #include "time.h"
 #include "string.h"
@@ -6,7 +5,6 @@
 #include "hw.h"
 #include "pit.h"
 
-/* days since 1970-01-01 for a proleptic-Gregorian y/m/d (m in 1..12) */
 static long days_from_civil(long y, unsigned m, unsigned d) {
     y -= m <= 2;
     long era = (y >= 0 ? y : y - 399) / 400;
@@ -32,7 +30,7 @@ time_t timegm(struct tm *tm) {
     long days = days_from_civil(tm->tm_year + 1900, (unsigned)(tm->tm_mon + 1), (unsigned)tm->tm_mday);
     return (time_t)days * 86400 + tm->tm_hour * 3600 + tm->tm_min * 60 + tm->tm_sec;
 }
-time_t mktime(struct tm *tm) { return timegm(tm); }   /* C locale, UTC */
+time_t mktime(struct tm *tm) { return timegm(tm); }
 
 struct tm *gmtime_r(const time_t *tp, struct tm *out) {
     time_t t = *tp;
@@ -41,7 +39,7 @@ struct tm *gmtime_r(const time_t *tp, struct tm *out) {
     out->tm_hour = (int)(rem / 3600); out->tm_min = (int)((rem % 3600) / 60); out->tm_sec = (int)(rem % 60);
     int y, m, d; civil_from_days(days, &y, &m, &d);
     out->tm_year = y - 1900; out->tm_mon = m - 1; out->tm_mday = d;
-    int wd = (int)((days % 7 + 4) % 7); if (wd < 0) wd += 7;   /* 1970-01-01 = Thu */
+    int wd = (int)((days % 7 + 4) % 7); if (wd < 0) wd += 7;
     out->tm_wday = wd;
     out->tm_yday = (int)(days - days_from_civil(y, 1, 1));
     out->tm_isdst = 0; out->tm_gmtoff = 0; out->tm_zone = "UTC";
@@ -63,7 +61,7 @@ time_t time(time_t *t) {
 }
 clock_t clock(void) {
     uint32_t hz = pit_hz(); if (!hz) hz = 1000;
-    return (clock_t)(pit_ticks() * 1000 / hz);          /* CLOCKS_PER_SEC = 1000 */
+    return (clock_t)(pit_ticks() * 1000 / hz);
 }
 int clock_gettime(int clk, struct timespec *ts) {
     (void)clk;

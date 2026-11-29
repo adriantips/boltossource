@@ -1,10 +1,3 @@
-/* The TV's AAC-LC decoder on the host. aaccmp.py compares it with ffmpeg.
- *
- *   aactest FILE.mp4 OUT.raw
- *   aactest --imdct            (the transform against its definition)
- *
- * Build (aaccmp.py does this for you):
- *   cc -O2 -DAAC_SELFTEST -I test/host/shim -o aactest test/host/aactest.c tv/aac.c tv/aactab.c mini/mp4.c -lm */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

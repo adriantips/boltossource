@@ -1,4 +1,3 @@
-/* Text. Glyphs are rasterised from Inter and DejaVu Sans Mono on first use, then cached. */
 #include <stdint.h>
 #include "font.h"
 #include "gfx.h"
@@ -14,7 +13,6 @@ static inline float fsqrt(float x) { float r; __asm__("sqrtss %1, %0" : "=x"(r) 
 static inline float fsqrt(float x) { return __builtin_sqrtf(x); }
 #endif
 
-/* ---- the blobs build.sh embeds -------------------------------------------- */
 #define BLOB(n) extern const uint8_t _binary_##n##_bfnt_start[], _binary_##n##_bfnt_end[];
 BLOB(font_r) BLOB(font_m) BLOB(font_sb) BLOB(font_b) BLOB(font_d) BLOB(font_mono) BLOB(font_monob)
 #undef BLOB
@@ -29,8 +27,8 @@ typedef struct {
     int            upm, asc, desc, gap, cap, xh;
     int            nglyph, nkern, mono;
     const uint8_t *gt, *pb, *kt;
-    int16_t        slot[256];       /* byte -> glyph record, -1 if absent */
-    uint16_t       kfirst[257];     /* kern entries for left byte b: [kfirst[b], kfirst[b+1]) */
+    int16_t        slot[256];
+    uint16_t       kfirst[257];
     int            ok;
 } face_t;
 
@@ -52,7 +50,6 @@ static void face_load(face_t *f, const uint8_t *s, const uint8_t *e) {
     if (!f->upm || tot > n || gt + 20u * f->nglyph > n || kt + 4u * f->nkern > n || pb > n) return;
     f->gt = s + gt; f->pb = s + pb; f->kt = s + kt;
     for (int i = 0; i < f->nglyph; i++) f->slot[f->gt[i * 20]] = (int16_t)i;
-    /* kern index: entries are sorted by (left, right) */
     int k = 0;
     for (int b = 0; b < 256; b++) {
         f->kfirst[b] = (uint16_t)k;
@@ -70,8 +67,6 @@ int font_init(void) {
     face_load(&faces[FONT_DISPLAY],   _binary_font_d_bfnt_start,     _binary_font_d_bfnt_end);
     face_load(&faces[FONT_MONO],      _binary_font_mono_bfnt_start,  _binary_font_mono_bfnt_end);
     face_load(&faces[FONT_MONO_BOLD], _binary_font_monob_bfnt_start, _binary_font_monob_bfnt_end);
-    /* A face that failed to load borrows a sibling, so a missing weight is a
-     * slightly wrong weight rather than no text at all. */
     for (int i = 0; i < FONT_FACES; i++) {
         if (faces[i].ok) continue;
         int alt = (i == FONT_MONO_BOLD) ? FONT_MONO : FONT_REGULAR;
@@ -93,7 +88,6 @@ static inline face_t *F(int face) {
     return &faces[face];
 }
 
-/* kerning in font units, 0 if the pair has none */
 static int kern(const face_t *f, unsigned char l, unsigned char r) {
     int lo = f->kfirst[l], hi = f->kfirst[l + 1] - 1;
     while (lo <= hi) {
@@ -111,14 +105,10 @@ static inline const uint8_t *grec(const face_t *f, unsigned char c) {
     return s < 0 ? 0 : f->gt + s * 20;
 }
 
-/* advance of c in 1/64 px at size q (quarter pixels) */
 static inline int adv64(const face_t *f, const uint8_t *g, int q) {
     return (int)(((int64_t)rd16(g + 2) * q * 16 + f->upm / 2) / f->upm);
 }
 
-/* ===========================================================================
- *  Rasteriser
- * ===========================================================================*/
 static float *acc;
 static int    acc_cap;
 
@@ -174,7 +164,6 @@ static void acc_line(float x0, float y0, float x1, float y1, int w, int h, int s
     }
 }
 
-/* Quadratic bezier, flattened to within ~0.2 px. */
 static void acc_quad(float x0, float y0, float cx, float cy, float x1, float y1, int w, int h, int stride) {
     float ddx = x0 - 2.0f * cx + x1, ddy = y0 - 2.0f * cy + y1;
     float dd2 = ddx * ddx + ddy * ddy;
@@ -190,10 +179,9 @@ static void acc_quad(float x0, float y0, float cx, float cy, float x1, float y1,
     }
 }
 
-/* ---- the cache ------------------------------------------------------------ */
 typedef struct {
-    uint32_t key;               /* 0 = empty */
-    int16_t  ox, oy;            /* bitmap top-left relative to pen x / baseline */
+    uint32_t key;
+    int16_t  ox, oy;
     uint16_t w, h;
     uint8_t *bm;
 } gent_t;
@@ -223,9 +211,6 @@ static uint8_t *arena_alloc(uint32_t n) {
     return p;
 }
 
-/* Two contrast curves. Blending in gamma space makes light-on-dark text look
- * thinner than the same glyph dark-on-light; lifting the partial coverage of
- * light text by a power curve evens the two out. */
 static uint8_t lut_light[256], lut_dark[256];
 static int     luts_ok;
 static void build_luts(void) {
@@ -244,7 +229,7 @@ static uint32_t mkkey(int face, int q, int phase, int italic, int light, unsigne
 
 static const gent_t *glyph(int face, int q, int phase, int italic, int light, unsigned char c) {
     uint32_t key = mkkey(face, q, phase, italic, light, c);
-    uint32_t h = (key * 2654435761u) >> 20;            /* 12 bits */
+    uint32_t h = (key * 2654435761u) >> 20;
     for (int probe = 0; probe < 32; probe++) {
         gent_t *e = &gc[(h + probe) & (GC_SLOTS - 1)];
         if (e->key == key) return e;
@@ -354,9 +339,6 @@ static const gent_t *glyph(int face, int q, int phase, int italic, int light, un
     return &gc[h & (GC_SLOTS - 1)];
 }
 
-/* ===========================================================================
- *  Drawing and measuring
- * ===========================================================================*/
 static int draw_q(int face, int q, int x, int y, const char *s, int len, uint32_t color, int alpha, int italic) {
     face_t *f = F(face);
     if (!f->ok || !s) return 0;
@@ -369,7 +351,7 @@ static int draw_q(int face, int q, int x, int y, const char *s, int len, uint32_
         const uint8_t *g = grec(f, c);
         if (!g) continue;
         if (prev && f->nkern) pen += (int)(((int64_t)kern(f, prev, c) * q * 16) / f->upm);
-        int sub = ((pen & 63) + 8) >> 4;       /* quarter-pixel phase */
+        int sub = ((pen & 63) + 8) >> 4;
         int px = pen >> 6;
         if (sub == 4) { sub = 0; px++; }
         const gent_t *e = glyph(face, q, sub, italic, light, c);
@@ -440,7 +422,6 @@ int font_descent(int face, int px)  { face_t *f = F(face); return f->ok ? (-f->d
 int font_capheight(int face, int px){ face_t *f = F(face); return f->ok ? (f->cap * px + f->upm / 2) / f->upm : px * 7 / 10; }
 int font_has(int face, unsigned char c) { face_t *f = F(face); return f->ok && f->slot[c] >= 0; }
 
-/* baseline that centres the cap height on cy */
 static inline int base_c(int cy, int face, int px) { return cy + (font_capheight(face, px) + 1) / 2; }
 
 int text_l(int x, int cy, const char *s, int face, int px, uint32_t color) {
@@ -469,7 +450,7 @@ int text_wrap(int x, int top, int w, const char *s, int face, int px, int line_h
         int len = (int)strlen(s);
         int nl = 0; while (nl < len && s[nl] != '\n') nl++;
         int n = font_fit(face, px, s, nl, w);
-        if (n < nl) {                          /* break at the last space */
+        if (n < nl) {
             int b = n;
             while (b > 0 && s[b] != ' ') b--;
             if (b > 0) n = b;
@@ -491,8 +472,6 @@ int text_wrap(int x, int top, int w, const char *s, int face, int px, int line_h
     return lines;
 }
 
-/* The legacy text API from gui.h. Keeps the old geometry: y is the top of a 16 px line
- * and the baseline sits 12 px below. */
 extern const unsigned char font8x8_basic[128][8];
 extern const unsigned char font8x8_latin1[128][8];
 
@@ -506,9 +485,6 @@ void g_set_font(int face) {
 }
 int g_get_font(void) { return g_face; }
 int g_font_height(int scale) { return (g_face == FONT_RETRO ? 8 : 16) * scale; }
-/* Two pixels under the baseline. The browser had 8 * scale + 1 written in,
- * which is right for the 8x8 face and straight through the x-height of
- * every other one: links came out struck through. */
 int g_underline_y(int scale) { return g_face == FONT_RETRO ? 8 * scale + 1 : 12 * scale + 2; }
 
 static int legacy_retro(void) { return g_face == FONT_RETRO || !fonts_ok; }
@@ -525,8 +501,6 @@ static void retro_char(int x, int y, unsigned char c, uint32_t color, int s) {
             if (g[ry] & (1u << rx)) gfx_fill(x + rx * s, y + ry * s, s, s, color);
 }
 
-/* UI size and weight for a legacy scale: 1 is body text, anything bigger was
- * always a heading. */
 static int lg_px(int scale)   { return scale <= 1 ? 13 : scale == 2 ? 24 : 12 * scale; }
 static int lg_face(int scale) { return scale <= 1 ? FONT_REGULAR : FONT_SEMIBOLD; }
 
@@ -535,8 +509,6 @@ void g_char(int x, int y, char ch, uint32_t color, int s) {
     unsigned char c = (unsigned char)ch;
     if (legacy_retro()) { retro_char(x, y, c, color, s); return; }
     if (c == ' ') return;
-    /* 53 quarter-pixels: DejaVu Sans Mono's advance comes out at 8 px, so a
-     * glyph fills its terminal cell exactly. */
     draw_q(FONT_MONO, 53 * s, x, y + 12 * s, (const char *)&c, 1, color, 255, 0);
 }
 
@@ -575,8 +547,6 @@ int g_glyph_ink(char ch) {
     return rd16(f->gt + f->slot[c] * 20 + 12) != 0;
 }
 
-/* Proportional text for the browser: one glyph at a time, whole-pixel
- * advances, an optional slant for italics. */
 int g_glyph_adv(char c, int scale) {
     if (scale < 1) scale = 1;
     if (legacy_retro()) return 8 * scale;
@@ -601,7 +571,6 @@ int g_text_pn(int x, int y, const char *s, int len, uint32_t color, int scale, i
     return x;
 }
 
-/* The old TrueType helpers the sign-in screen used. y is the text top. */
 void g_text_tt(int x, int y_top, const char *s, uint32_t color, int px) {
     font_draw(FONT_REGULAR, px, x, y_top + font_ascent(FONT_REGULAR, px), s, -1, color, 255);
 }

@@ -1,21 +1,4 @@
 #!/usr/bin/env bash
-# Publish a new version of BoltOS as an update.
-#
-#   bash release.sh mini | tv | desktop
-#
-# Bumps the edition's VERSION file, builds it, and uploads to boltos.dev:
-#   /update/<edition>-<version>.bin, /update/<edition>.json, /update/<edition>-history.json
-#
-# Options:
-#   --big                 never installs by itself
-#   --notes "a\nb"        what's new (default: commit subjects since the last release)
-#   --version X.Y.Z       set the version instead of bumping it
-#   --minor, --major      bump the middle or first number
-#   --channel NAME        publish as NAME.json (a test channel)
-#   --site                then rebuild and deploy boltos.dev too
-#   --dry-run             build and describe, upload nothing
-#
-# Uploads go through wrangler. Commit the VERSION file afterwards.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
@@ -58,7 +41,6 @@ done
 OUT="build/release/$CHANNEL"
 mkdir -p "$OUT"
 
-# ---- what boltos.dev has now ------------------------------------------------
 curl -fsS --max-time 20 "$SITE/update/$CHANNEL.json" -o "$OUT/published.json" 2>/dev/null || echo '{}' > "$OUT/published.json"
 curl -fsS --max-time 20 "$SITE/update/$CHANNEL-history.json" -o "$OUT/history-old.json" 2>/dev/null || echo '[]' > "$OUT/history-old.json"
 
@@ -71,7 +53,6 @@ PY
 )
 HAVE="$(tr -d ' \n' < "$VFILE")"
 
-# ---- the new version ---------------------------------------------------------
 VERSION="$("$PYTHON" - "$HAVE" "$PUBLISHED" "$BUMP" "$WANT" <<'PY'
 import sys
 have, pub, bump, want = sys.argv[1:5]
@@ -93,10 +74,8 @@ PY
 echo "== $NAME $VERSION ($KIND update; boltos.dev has $PUBLISHED, channel $CHANNEL)"
 OLD_VFILE="$HAVE"
 printf '%s\n' "$VERSION" > "$VFILE"
-# A failed build or upload puts the version back as it was.
 trap '[ "$(tr -d " \n" < "$VFILE")" = "$VERSION" ] && [ "${DONE:-0}" != 1 ] && printf "%s\n" "$OLD_VFILE" > "$VFILE"' EXIT
 
-# ---- what's new -----------------------------------------------------------------
 if [ -z "$NOTES" ]; then
     RANGE="HEAD~1..HEAD"
     if [ "$PREV_COMMIT" != "-" ] && git cat-file -e "$PREV_COMMIT^{commit}" 2>/dev/null; then RANGE="$PREV_COMMIT..HEAD"; fi
@@ -106,19 +85,14 @@ if [ -z "$NOTES" ]; then
 fi
 NOTES="$(printf '%b' "$NOTES")"
 
-# ---- build ---------------------------------------------------------------------
-# A test channel's kernel asks for that channel's updates, not everyone's.
 [ "$CHANNEL" != "$EDITION" ] && export BOLTOS_UPDATE_CHANNEL="$CHANNEL"
 case "$EDITION" in
 mini)
-    # What boltos.dev hands out has no Unisoc firmware in it (see MINI.md):
-    # a Pi keeps the copy its own kernel left on the card.
     BOLTOS_NO_FW=1 BOLTOS_BUILD_DIR=build/release-mini bash build-mini.sh
     KERNEL=build/release-mini/boltos.bin
     if [ "$CHANNEL" = mini ]; then
         BOLTOS_NO_FW=1 BOLTOS_BUILD_DIR=build/release-mini-release bash build-mini.sh release
         EXTRA_KERNEL=build/release-mini-release/boltos.bin
-        # The card image boltos.dev/mini offers: the same kernel.
         gzip -9 -n -c build/release-mini/sdcard.img > iso/boltos-mini-sdcard.img.gz
     fi ;;
 tv)
@@ -130,8 +104,7 @@ desktop)
 esac
 [ -f "$KERNEL" ] || { echo "ERROR: the build made no $KERNEL"; exit 1; }
 
-# ---- the description -------------------------------------------------------------
-describe() {   # describe CHANNEL KERNEL -> $OUT/<channel>.json and its history
+describe() {
     "$PYTHON" - "$1" "$2" "$EDITION" "$NAME" "$VERSION" "$KIND" "$NOTES" "$(git rev-parse --short HEAD 2>/dev/null || echo -)" \
                 "$SITE" "$OUT/history-old.json" "$OUT" <<'PY'
 import hashlib, json, os, sys, time
@@ -163,10 +136,9 @@ if [ "$DRY" = 1 ]; then
     exit 0
 fi
 
-# ---- upload: the kernel first, the description last -------------------------------
 cd website
 WR=(npx --yes wrangler r2 object put)
-put() {   # put KEY FILE TYPE
+put() {
     "${WR[@]}" "$BUCKET/update/$1" --file "$ROOT/$2" --content-type "$3" --remote > /dev/null
     echo "   uploaded update/$1"
 }

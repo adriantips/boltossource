@@ -1,7 +1,3 @@
-// BoltOS TV: the television edition, October 2026. Everything here is what
-// the build in iso/ does today -- the screenshots are QEMU screendumps of it,
-// and the limits are written down as plainly as the features.
-
 import { links } from './site'
 
 export const tv = {

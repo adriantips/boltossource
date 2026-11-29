@@ -1,4 +1,3 @@
-/* The control kit. Colours come from the live theme, so apps work in light and dark. */
 #include <stdint.h>
 #include "ui.h"
 #include "gfx.h"
@@ -25,12 +24,10 @@ int ui_hit(const ui_ctx_t *c, int lx, int ly) {
 }
 int ui_hover(const ui_ctx_t *c, int x, int y, int w, int h) {
     if (c && c->win && !gui_window_focused(c->win)) {
-        /* an unfocused window can still be hovered; only the cursor matters */
     }
     return in_rect(gui_mouse_x(), gui_mouse_y(), x, y, w, h);
 }
 
-/* ---- surfaces -------------------------------------------------------------- */
 static uint32_t card_fill(void)   { return COL_PANEL_2; }
 static uint32_t card_edge(void)   { return THEME_DARK ? 0x000000 : 0x000000; }
 static int      card_edge_a(void) { return THEME_DARK ? 60 : 18; }
@@ -56,7 +53,6 @@ void ui_label2(int x, int cy, const char *title, const char *sub) {
     }
 }
 
-/* ---- buttons ----------------------------------------------------------------- */
 int ui_button_w(const char *label) { return font_width(FONT_MEDIUM, 13, label, -1) + 32; }
 
 void ui_button(ui_ctx_t *c, int x, int y, int w, int h, const char *label, int style, int id) {
@@ -70,7 +66,6 @@ void ui_button(ui_ctx_t *c, int x, int y, int w, int h, const char *label, int s
     }
     if (hot) fill = gfx_shade(fill, style == UI_BTN_SECONDARY && !THEME_DARK ? 96 : 112);
     if (style == UI_BTN_SUBTLE && !hot) {
-        /* nothing behind it until you point at it */
     } else {
         gfx_rrect(x, y, w, h, 8, fill, 255);
         if (style == UI_BTN_SECONDARY) {
@@ -91,7 +86,6 @@ void ui_button_icon(ui_ctx_t *c, int x, int y, int sz, int glyph, int id) {
     if (c) ui_hot(c, x, y, sz, sz, id);
 }
 
-/* ---- toggles, sliders, pickers -------------------------------------------------- */
 void ui_toggle(ui_ctx_t *c, int x, int y, int on, int id) {
     int w = 40, h = 22;
     if (on) {

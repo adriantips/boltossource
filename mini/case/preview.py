@@ -19,8 +19,7 @@ def tris(m):
 def render_view(items, el, az, size=900, path=None):
     from PIL import Image
     a, e = np.radians(az), np.radians(el)
-    # camera basis: looking from direction d toward the origin
-    d = np.array([np.cos(e) * np.sin(a), -np.cos(e) * np.cos(a), np.sin(e)])   # toward camera
+    d = np.array([np.cos(e) * np.sin(a), -np.cos(e) * np.cos(a), np.sin(e)])
     right = np.cross([0, 0, 1], d); right /= np.linalg.norm(right)
     up = np.cross(d, right)
     light = 0.7 * d + 0.5 * up + 0.3 * right; light /= np.linalg.norm(light)
@@ -32,7 +31,7 @@ def render_view(items, el, az, size=900, path=None):
         s = 0.35 + 0.65 * np.abs(n @ light)
         T.append(t); C.append(np.clip(hex2rgb(col)[None] * s[:, None], 0, 1))
     T = np.concatenate(T); C = np.concatenate(C)
-    P = np.stack([T @ right, T @ up, T @ d], axis=-1)          # screen x, y, depth (bigger = nearer)
+    P = np.stack([T @ right, T @ up, T @ d], axis=-1)
     lo = P[..., :2].reshape(-1, 2).min(0); hi = P[..., :2].reshape(-1, 2).max(0)
     scale = (size * 0.9) / (hi - lo).max()
     off = (size - (hi - lo) * scale) / 2
@@ -56,7 +55,6 @@ def render_view(items, el, az, size=900, path=None):
         upd = inside & (z > zb)
         zb[upd] = z[upd]
         img[y0:y1, x0:x1][upd] = c
-    # outline: darken depth discontinuities
     zf = np.where(np.isfinite(zbuf), zbuf, zbuf[np.isfinite(zbuf)].min() - 50)
     edge = (np.abs(np.diff(zf, axis=0, prepend=zf[:1])) > 3) | (np.abs(np.diff(zf, axis=1, prepend=zf[:, :1])) > 3)
     img[edge] *= 0.35

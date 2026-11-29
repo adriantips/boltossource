@@ -3,14 +3,12 @@
 #include "hw.h"
 #include "kprintf.h"
 
-/* Walk the driver table the linker collected (see linker.ld) and give every device to
- * the first driver that wants it. */
 extern const struct driver *const __drivers_start[];
 extern const struct driver *const __drivers_end[];
 
 int driver_match(const struct driver *d, const struct device *dev) {
     if (d->bus != dev->bus) return 0;
-    if (dev->bus != BUS_PCI) return 0;          /* only PCI ids defined so far */
+    if (dev->bus != BUS_PCI) return 0;
     for (int i = 0; i < d->nids; i++) {
         const struct dev_id *id = &d->ids[i];
         if (id->match_class) {
@@ -34,7 +32,7 @@ static int probe_pci(void) {
         for (const struct driver *const *pp = __drivers_start; pp < __drivers_end; pp++) {
             const struct driver *d = *pp;
             if (!driver_match(d, &dev)) continue;
-            if (d->probe(&dev) == 0) { claimed++; break; }   /* first claim wins */
+            if (d->probe(&dev) == 0) { claimed++; break; }
         }
     }
     return claimed;
@@ -44,6 +42,5 @@ int driver_probe_all(void) {
     int ndrv = (int)(__drivers_end - __drivers_start);
     kprintf("[drv] %d driver(s) registered; probing PCI\n", ndrv);
     int claimed = probe_pci();
-    /* BUS_USB drivers (ath9k-htc / P5) wait on a USB host stack, not built. */
     return claimed;
 }

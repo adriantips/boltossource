@@ -1,4 +1,3 @@
-/* Read-only ext2: superblock, block groups, inodes, directories and indirect blocks. */
 #include <stdint.h>
 #include "ext2.h"
 #include "blk.h"
@@ -9,7 +8,6 @@
 #define ROOT_INO   2
 #define EXT2_S_IFDIR 0x4000
 
-/* on-disk superblock (only the fields we use) */
 struct sb {
     uint32_t inodes_count, blocks_count, r_blocks_count, free_blocks, free_inodes;
     uint32_t first_data_block, log_block_size, log_frag_size;
@@ -20,7 +18,6 @@ struct sb {
     uint16_t def_resuid, def_resgid;
     uint32_t first_ino;
     uint16_t inode_size;
-    /* ... rest unused ... */
 } __attribute__((packed));
 
 struct gdesc {
@@ -48,12 +45,11 @@ static struct {
     uint32_t  blocks_per_group;
     uint32_t  first_data_block;
     uint32_t  inode_size;
-    uint32_t  gdt_block;          /* block holding the group descriptor table */
+    uint32_t  gdt_block;
     uint32_t  blocks_count;
     uint32_t  free_blocks;
 } fs;
 
-/* read one filesystem block into buf (must hold block_size bytes) */
 static int read_block(uint32_t blk, void *buf) {
     uint32_t spb = fs.block_size / BLK_SECTOR;
     return blk_read(fs.dev, (uint64_t)blk * spb, spb, buf);
@@ -78,25 +74,23 @@ static int read_inode(uint32_t ino, struct dinode *out) {
     uint64_t lba  = byte / BLK_SECTOR;
     uint32_t off  = (uint32_t)(byte % BLK_SECTOR);
     static uint8_t sec[BLK_SECTOR * 2];
-    if (blk_read(fs.dev, lba, 2, sec) != 0) return -1;   /* inode may straddle 2 sectors */
+    if (blk_read(fs.dev, lba, 2, sec) != 0) return -1;
     memcpy(out, sec + off, sizeof(struct dinode));
     return 0;
 }
 
-/* map a file's logical block index to its physical block, following direct,
- * single- and double-indirect pointers. Returns 0 (a hole) if unmapped. */
 static uint32_t bmap(const struct dinode *in, uint32_t lbn) {
-    uint32_t ppb = fs.block_size / 4;                 /* pointers per block */
+    uint32_t ppb = fs.block_size / 4;
     if (lbn < 12) return in->block[lbn];
     lbn -= 12;
     static uint8_t ib[4096];
-    if (lbn < ppb) {                                  /* single indirect */
+    if (lbn < ppb) {
         if (!in->block[12]) return 0;
         if (read_block(in->block[12], ib) != 0) return 0;
         return ((uint32_t *)ib)[lbn];
     }
     lbn -= ppb;
-    if (lbn < ppb * ppb) {                            /* double indirect */
+    if (lbn < ppb * ppb) {
         if (!in->block[13]) return 0;
         if (read_block(in->block[13], ib) != 0) return 0;
         uint32_t mid = ((uint32_t *)ib)[lbn / ppb];
@@ -105,10 +99,9 @@ static uint32_t bmap(const struct dinode *in, uint32_t lbn) {
         if (read_block(mid, ib2) != 0) return 0;
         return ((uint32_t *)ib2)[lbn % ppb];
     }
-    return 0;                                          /* triple indirect: unsupported */
+    return 0;
 }
 
-/* copy up to cap bytes of inode `in` into buf; returns bytes copied */
 static uint32_t read_file_data(const struct dinode *in, uint8_t *buf, uint32_t cap) {
     uint32_t size = in->size;
     if (size > cap) size = cap;
@@ -118,14 +111,13 @@ static uint32_t read_file_data(const struct dinode *in, uint8_t *buf, uint32_t c
         uint32_t phys = bmap(in, lbn);
         uint32_t take = fs.block_size;
         if (done + take > size) take = size - done;
-        if (phys == 0) { memset(buf + done, 0, take); }   /* sparse hole */
+        if (phys == 0) { memset(buf + done, 0, take); }
         else { if (read_block(phys, blk) != 0) break; memcpy(buf + done, blk, take); }
         done += take;
     }
     return done;
 }
 
-/* find `name` in directory inode `dir`; returns its inode number or 0 */
 static uint32_t dir_find(const struct dinode *dir, const char *name, int namelen) {
     static uint8_t blk[4096];
     uint32_t nblocks = (dir->size + fs.block_size - 1) / fs.block_size;
@@ -146,7 +138,6 @@ static uint32_t dir_find(const struct dinode *dir, const char *name, int namelen
     return 0;
 }
 
-/* resolve an absolute path to an inode number (0 on failure) */
 static uint32_t path_to_ino(const char *path, struct dinode *out) {
     struct dinode cur;
     if (read_inode(ROOT_INO, &cur) != 0) return 0;
@@ -170,7 +161,6 @@ static uint32_t path_to_ino(const char *path, struct dinode *out) {
 
 int ext2_mount(blkdev_t *dev) {
     static uint8_t buf[1024];
-    /* superblock lives at byte offset 1024 (LBA 2 for 512-byte sectors) */
     if (blk_read(dev, 2, 2, buf) != 0) return -1;
     struct sb *sb = (struct sb *)buf;
     if (sb->magic != EXT2_MAGIC) return -1;
@@ -184,7 +174,7 @@ int ext2_mount(blkdev_t *dev) {
     fs.gdt_block        = sb->first_data_block + 1;
     fs.blocks_count     = sb->blocks_count;
     fs.free_blocks      = sb->free_blocks;
-    if (fs.block_size > 4096) { fs.dev = 0; return -1; }   /* our buffers are 4 KiB */
+    if (fs.block_size > 4096) { fs.dev = 0; return -1; }
     fs.mounted = 1;
     kprintf("[ok] ext2 mounted on %s: %u blocks x %u B, %u inodes/group\n",
             dev->name, fs.blocks_count, fs.block_size, fs.inodes_per_group);
@@ -219,7 +209,7 @@ int ext2_list(const char *path, ext2_dirent *out, int max) {
                 memcpy(out[count].name, blk + off + 8, n);
                 out[count].name[n] = 0;
                 out[count].inode = ino;
-                out[count].is_dir = (ftyp == 2);     /* EXT2_FT_DIR */
+                out[count].is_dir = (ftyp == 2);
                 struct dinode di;
                 out[count].size = (read_inode(ino, &di) == 0) ? di.size : 0;
                 count++;

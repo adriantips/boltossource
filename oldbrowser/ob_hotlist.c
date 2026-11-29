@@ -1,4 +1,3 @@
-/* Bookmarks, saved to the filesystem. */
 #include "oldbrowser.h"
 #include "string.h"
 #include "fs.h"

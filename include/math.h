@@ -1,5 +1,4 @@
 #pragma once
-/* <math.h> for the freestanding libc. Doubles run on SSE2; only x87 is off. */
 
 #define M_PI     3.14159265358979323846
 #define M_PI_2   1.57079632679489661923
@@ -70,7 +69,6 @@ double sinh(double x);
 double cosh(double x);
 double tanh(double x);
 
-/* float aliases (NetSurf image/SVG code occasionally uses the f-suffixed set) */
 float  fabsf(float x);
 float  sqrtf(float x);
 float  floorf(float x);

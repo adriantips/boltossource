@@ -1,5 +1,3 @@
-/* C and C++ for the Code app, the front end: tokens, preprocessor, and a parser that types
- * every expression as it goes. */
 #include <stdint.h>
 #include <stdarg.h>
 #include "cc.h"
@@ -23,7 +21,6 @@ void cc_error(const char *fmt, ...) {
 static void *zalloc(size_t n) { return rt_alloc(n); }
 static char *sdup(const char *s, int n) { char *d = rt_alloc_leaf((size_t)n + 1); memcpy(d, s, (size_t)n); d[n] = 0; return d; }
 
-/* ---- types ------------------------------------------------------------------------------------ */
 static CType T_void = { .kind = TY_VOID, .size = 1, .align = 1 }, T_bool = { .kind = TY_BOOL, .size = 1, .align = 1 }, T_char = { .kind = TY_CHAR, .size = 1, .align = 1 }, T_uchar = { .kind = TY_UCHAR, .size = 1, .align = 1 },
              T_short = { .kind = TY_SHORT, .size = 2, .align = 2 }, T_ushort = { .kind = TY_USHORT, .size = 2, .align = 2 }, T_int = { .kind = TY_INT, .size = 4, .align = 4 }, T_uint = { .kind = TY_UINT, .size = 4, .align = 4 },
              T_long = { .kind = TY_LONG, .size = 8, .align = 8 }, T_ulong = { .kind = TY_ULONG, .size = 8, .align = 8 }, T_float = { .kind = TY_FLOAT, .size = 4, .align = 4 }, T_double = { .kind = TY_DOUBLE, .size = 8, .align = 8 },
@@ -35,9 +32,8 @@ CType *ty_void = &T_void, *ty_bool = &T_bool, *ty_char = &T_char, *ty_uchar = &T
       *ty_istream = &T_istream, *ty_nullptr = &T_nullptr;
 
 static CType *newty(int kind, int size, int align) { CType *t = zalloc(sizeof(CType)); t->kind = kind; t->size = size; t->align = align; return t; }
-/* one pointer type (and one reference type) per type, so they compare by address */
 typedef struct { CType *base, *t; int kind; } dtab_t;
-static dtab_t *tab;                       /* on the collected heap, so it has to be a root */
+static dtab_t *tab;
 static int used;
 static CType **made; static int nmade;
 void cc_types_reset(void) {
@@ -64,7 +60,6 @@ CType *ty_ptr(CType *b) { return derived(TY_PTR, b); }
 CType *ty_ref(CType *b) { if (b->kind == TY_REF) return b; return derived(TY_REF, b); }
 CType *ty_array(CType *b, int len) { CType *t = newty(TY_ARRAY, len > 0 ? b->size * len : 0, b->align); t->base = b; t->len = len; t->owns = b->owns; return t; }
 static CType *cont(int kind, CType *a, CType *b) {
-    /* one type per element type, so they compare equal by pointer */
     for (int i = 0; i < nmade; i++) if (made[i]->kind == kind && made[i]->base == a && made[i]->base2 == b) return made[i];
     CType *t = newty(kind, kind == TY_PAIR ? 0 : 24, 8);
     t->base = a; t->base2 = b; t->owns = 1;
@@ -108,15 +103,14 @@ const char *ty_str(CType *t, char *b, int cap) {
     return b;
 }
 
-/* ---- tokens ------------------------------------------------------------------------------------- */
 enum { K_EOF, K_ID, K_NUM, K_FNUM, K_STR, K_P };
 typedef struct {
     uint8_t k, bol, space, isf;
     int line, len;
-    char *s;                              /* the text; a string literal's bytes            */
+    char *s;
     int64_t ival; double fval;
-    CType *ty;                            /* a number's or character's type               */
-    int16_t hide;                         /* macro expansion: don't expand this name again */
+    CType *ty;
+    int16_t hide;
 } Tok;
 
 typedef struct { Tok *t; int n, cap; } TV;
@@ -143,7 +137,7 @@ static int escape(const char **pp) {
     case 'x': c = 0; while (hexd((unsigned char)*p) >= 0) c = c * 16 + hexd((unsigned char)*p++); break;
     case 'a': c = 7; break; case 'b': c = 8; break; case 'f': c = 12; break; case 'v': c = 11; break;
     case 'e': c = 27; break;
-    default: break;                    /* \\ \' \" \? */
+    default: break;
     }
     *pp = p;
     return c & 0xFF;
@@ -203,7 +197,6 @@ static void tokenize(const char *src, TV *out) {
             const char *s = p;
             while ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '_' || (unsigned char)*p >= 128) p++;
             int n = (int)(p - s);
-            /* L"..", u8".." : the prefix goes */
             if ((n == 1 && (*s == 'L' || *s == 'u' || *s == 'U')) || (n == 2 && s[0] == 'u' && s[1] == '8')) {
                 if (*p == '"' || *p == '\'') goto literal;
             }
@@ -256,7 +249,6 @@ static void tokenize(const char *src, TV *out) {
     tv_push(out, e);
 }
 
-/* ---- the preprocessor ------------------------------------------------------------------------------ */
 typedef struct { char *name; int fn, nparams, variadic; char **params; Tok *body; int nbody; int line; } Macro;
 static Macro *macros; static int nmacros, macro_cap;
 
@@ -276,7 +268,6 @@ static void def_macro(const char *name, const char *body) {
 
 static int tok_is(Tok *t, const char *s) { return (t->k == K_P || t->k == K_ID) && t->len == (int)strlen(s) && !memcmp(t->s, s, (size_t)t->len); }
 
-/* #if's expression, on already-expanded tokens */
 typedef struct { Tok *t; int i, n; } PE;
 static int64_t pe_cond(PE *e);
 static int64_t pe_prim(PE *e) {
@@ -288,7 +279,7 @@ static int64_t pe_prim(PE *e) {
     if (tok_is(t, "~")) return ~pe_prim(e);
     if (tok_is(t, "+")) return pe_prim(e);
     if (t->k == K_NUM) return t->ival;
-    return 0;                                 /* an unknown name is 0 */
+    return 0;
 }
 static int64_t pe_bin(PE *e, int lvl) {
     static const char *const L[][4] = { { "||" }, { "&&" }, { "|" }, { "^" }, { "&" }, { "==", "!=" }, { "<", ">", "<=", ">=" },
@@ -326,7 +317,6 @@ static int64_t pe_cond(PE *e) {
 
 static void expand(Tok *in, int n, TV *out, int depth);
 
-/* A macro's use at in[*i]: its arguments read, the body substituted and expanded again. */
 static int expand_one(Tok *in, int n, int *i, TV *out, int depth) {
     Tok *t = &in[*i];
     Macro *m = find_macro(t->s, t->len);
@@ -335,7 +325,6 @@ static int expand_one(Tok *in, int n, int *i, TV *out, int depth) {
     if (m->fn) {
         int j = *i + 1;
         if (j >= n || !tok_is(&in[j], "(")) return 0;
-        /* the arguments */
         int argstart[64], argend[64], na = 0, d = 0;
         j++;
         argstart[0] = j;
@@ -354,7 +343,6 @@ static int expand_one(Tok *in, int n, int *i, TV *out, int depth) {
             if (bt->k == K_ID) for (int q = 0; q < m->nparams; q++) if (!strcmp(m->params[q], bt->s)) pi = q;
             if (bt->k == K_ID && m->variadic && !strcmp(bt->s, "__VA_ARGS__")) pi = m->nparams - 1;
             if (tok_is(bt, "#") && b + 1 < m->nbody) {
-                /* #param: as a string */
                 int pq = -1;
                 for (int q = 0; q < m->nparams; q++) if (!strcmp(m->params[q], m->body[b + 1].s)) pq = q;
                 if (pq >= 0) {
@@ -371,7 +359,6 @@ static int expand_one(Tok *in, int n, int *i, TV *out, int depth) {
                 }
             }
             if (tok_is(bt, "##") && body.n && b + 1 < m->nbody) {
-                /* paste the last token and the next */
                 Tok *nx = &m->body[++b];
                 Tok *prev = &body.t[body.n - 1];
                 char s[256];
@@ -423,12 +410,11 @@ static void expand(Tok *in, int n, TV *out, int depth) {
 static int read_include(const char *name, char **src);
 
 static void preprocess(Tok *t, int n, TV *out, int depth) {
-    int skip[64], taken[64], sp = 0;              /* the #if stack */
+    int skip[64], taken[64], sp = 0;
     #define SKIPPING (sp > 0 && skip[sp - 1])
     int i = 0;
     while (i < n && t[i].k != K_EOF) {
         if (!(tok_is(&t[i], "#") && t[i].bol)) {
-            /* a run of ordinary tokens up to the next directive, expanded */
             int j = i;
             while (j < n && t[j].k != K_EOF && !(tok_is(&t[j], "#") && t[j].bol)) j++;
             if (!SKIPPING) expand(t + i, j - i, out, 0);
@@ -438,7 +424,7 @@ static void preprocess(Tok *t, int n, TV *out, int depth) {
         int line = t[i].line;
         i++;
         int e = i;
-        while (e < n && t[e].k != K_EOF && !t[e].bol) e++;   /* the directive's tokens: [i, e) */
+        while (e < n && t[e].k != K_EOF && !t[e].bol) e++;
         const char *d = i < e && t[i].k == K_ID ? t[i].s : "";
         cc_line = line;
         if (!strcmp(d, "ifdef") || !strcmp(d, "ifndef")) {
@@ -448,7 +434,6 @@ static void preprocess(Tok *t, int n, TV *out, int depth) {
         } else if (!strcmp(d, "if") || !strcmp(d, "elif")) {
             int on = 0;
             if (!strcmp(d, "elif") && sp) { if (taken[sp - 1] || (sp > 1 && skip[sp - 2])) { skip[sp - 1] = 1; i = e; continue; } }
-            /* defined(X) first, then the macros, then the arithmetic */
             TV a = { 0 };
             for (int k = i + 1; k < e; k++) {
                 if (t[k].k == K_ID && !strcmp(t[k].s, "defined")) {
@@ -506,9 +491,7 @@ static void preprocess(Tok *t, int n, TV *out, int depth) {
                     preprocess(inc.t, inc.n, out, depth + 1);
                     cc_line = line;
                 }
-                /* a standard header written with quotes is the same as with <> */
             }
-            /* <stdio.h> and the others: what they declare is built in */
         } else if (!strcmp(d, "error")) {
             char msg[300]; int mn = 0;
             for (int k = i + 1; k < e && mn < 280; k++) mn += snprintf(msg + mn, sizeof msg - (size_t)mn, "%s%.*s", k > i + 1 ? " " : "", t[k].len, t[k].s);
@@ -521,13 +504,12 @@ static void preprocess(Tok *t, int n, TV *out, int depth) {
     #undef SKIPPING
 }
 
-/* ---- the parser's state ------------------------------------------------------------------------------- */
 typedef struct Var {
     char *name;
     CType *ty;
     int local, is_typedef, is_enum, depth;
-    int64_t off;                          /* frame offset, or address                  */
-    int64_t ival;                         /* an enum constant                          */
+    int64_t off;
+    int64_t ival;
     CFunc *fn;
     struct Var *next;
 } Var;
@@ -537,8 +519,8 @@ typedef struct Scope { Var *vars; Var *tags; struct Scope *up; CNode *block; } S
 typedef struct Templ {
     char *name;
     char **params; int nparams;
-    Tok **pdefault; int *ndefault;        /* default type arguments, as tokens           */
-    Tok *body; int nbody;                 /* from `class` or the return type to the end  */
+    Tok **pdefault; int *ndefault;
+    Tok *body; int nbody;
     int is_class;
     struct Inst { CType **args; void *made; } *inst; int ninst;
     struct Templ *next;
@@ -546,17 +528,17 @@ typedef struct Templ {
 
 static Tok *tk; static int ntk, pos;
 static Scope *scope;
-static CFunc *cur_fn;                     /* the function being parsed                 */
-static CType *cur_class;                  /* the class whose method is being parsed    */
+static CFunc *cur_fn;
+static CType *cur_class;
 static int frame_size, lambda_depth;
 static CFunc **funcs; static int nfuncs, func_cap;
 static Templ *templates;
 static CType **classes; static int nclasses;
-static uint64_t data_top;                 /* globals and literals go below this        */
+static uint64_t data_top;
 static CNode **global_init; static int nginit, ginit_cap;
 static int loop_depth, switch_depth;
 static CType **tmpl_bind_ty; static char **tmpl_bind_name; static int ntmpl_bind;
-static CType *cur_inst_type; static const char *cur_inst_base;   /* the class template being instantiated */
+static CType *cur_inst_type; static const char *cur_inst_base;
 
 CType *cc_class_by_id(int id) { return id > 0 && id <= nclasses ? classes[id - 1] : 0; }
 
@@ -586,7 +568,6 @@ static char *ident(void) {
     next();
     return s;
 }
-/* `>>` closing two template argument lists */
 static int split_gt;
 static void expect_gt(void) {
     if (split_gt) { split_gt = 0; next(); return; }
@@ -652,7 +633,6 @@ int cc_func_index(CFunc *f) { for (int i = 0; i < nfuncs; i++) if (funcs[i] == f
 CFunc *cc_func_by_index(int i);
 CFunc *cc_func_by_index(int i) { return i > 0 && i <= nfuncs ? funcs[i - 1] : 0; }
 
-/* ---- types in declarations ------------------------------------------------------------------------------ */
 static CType *declspec(int *is_typedef, int *is_static, int need);
 static CType *declarator(CType *base, char **name);
 static CType *abstract_type(void);
@@ -693,11 +673,9 @@ static CType *bound_param(const char *name) {
 static CType *struct_decl(int is_union, int is_class_kw);
 static CType *enum_decl(void);
 
-/* vector<int>, map<string, int>, pair<int,int>, function<...> */
 static CType *std_template(const char *nm) {
     expect("<");
     if (!strcmp(nm, "function")) {
-        /* function<int(int, int)>: any callable */
         int d = 1;
         while (d && cur()->k != K_EOF) {
             if (at("<")) d++;
@@ -711,7 +689,7 @@ static CType *std_template(const char *nm) {
     }
     CType *a = abstract_type(), *b = 0;
     if (accept(",")) b = abstract_type();
-    while (accept(",")) abstract_type();            /* allocators, hashers, comparators */
+    while (accept(",")) abstract_type();
     expect_gt();
     if (!strcmp(nm, "vector") || !strcmp(nm, "deque") || !strcmp(nm, "list") || !strcmp(nm, "array")) return ty_vector(a);
     if (!strcmp(nm, "set") || !strcmp(nm, "unordered_set") || !strcmp(nm, "multiset")) return ty_set(a);
@@ -738,7 +716,6 @@ static CType *declspec(int *is_typedef, int *is_static, int need) {
             !strcmp(s, "thread_local") || !strcmp(s, "friend")) { next(); any = 1; continue; }
         if (!strcmp(s, "std") && at_k(1, "::")) { next(); next(); continue; }
         if (ty || base >= 0) {
-            /* `long long`, `unsigned int` keep going; a second type name doesn't */
             if (!strcmp(s, "int") || !strcmp(s, "long") || !strcmp(s, "short") || !strcmp(s, "char") || !strcmp(s, "double") ||
                 !strcmp(s, "unsigned") || !strcmp(s, "signed")) { } else break;
             if (ty) break;
@@ -774,7 +751,6 @@ static CType *declspec(int *is_typedef, int *is_static, int need) {
             !strcmp(s, "unordered_set") || !strcmp(s, "multiset") || !strcmp(s, "multimap") || !strcmp(s, "function") ||
             !strcmp(s, "deque") || !strcmp(s, "list") || !strcmp(s, "array")) {
             if (!strcmp(s, "array")) {
-                /* array<int, 5>: a vector of that many */
                 next(); expect("<");
                 CType *e = abstract_type(); expect(",");
                 const_expr();
@@ -787,23 +763,20 @@ static CType *declspec(int *is_typedef, int *is_static, int need) {
         if (bp) { ty = bp; next(); any = 1; continue; }
         Templ *tp = find_template(s);
         if (tp && tp->is_class) {
-            /* inside the template itself, its bare name is the class being made */
             if (!at_k(1, "<") && cur_inst_type && !strcmp(cur_inst_base, s)) { next(); ty = cur_inst_type; any = 1; continue; }
             next(); ty = template_args_type(tp); any = 1; continue;
         }
         Var *v = find_var(s);
         if (v && v->is_typedef) {
-            /* a class's own name, inside it, is the constructor: not a type there */
             if (cur_class && v->ty == cur_class && at_k(1, "(") && !cur_fn) break;
             ty = v->ty; next(); any = 1;
-            /* Outer::Inner */
             continue;
         }
         break;
     }
     if (!any) { if (need) syntax("expected a type before '%.*s'", cur()->len, cur()->s); return 0; }
     if (!ty) {
-        if (base == -2) return 0;                 /* auto: from the initializer */
+        if (base == -2) return 0;
         if (base == TY_VOID) ty = ty_void;
         else if (base == TY_BOOL) ty = ty_bool;
         else if (base == TY_CHAR) ty = uns ? ty_uchar : ty_char;
@@ -814,12 +787,10 @@ static CType *declspec(int *is_typedef, int *is_static, int need) {
         else ty = uns ? ty_uint : ty_int;
         (void)sgn;
     }
-    /* const is kept on numbers and pointers (to catch assignments); other types stay the one type */
     if (cnst && (ty_is_num(ty) || ty->kind == TY_PTR) && !ty->is_const) { CType *c = zalloc(sizeof(CType)); *c = *ty; c->is_const = 1; ty = c; }
     return ty;
 }
 
-/* the same type without const, so pointer comparisons work */
 static CType *unconst(CType *t) {
     if (!t || !t->is_const) return t;
     switch (t->kind) {
@@ -843,7 +814,6 @@ static CType *array_dims(CType *t) {
 
 static CType *func_params(CType *ret, CFunc *proto);
 
-/* *, &, the name, [] and () after a declaration's type */
 static CType *declarator(CType *ty, char **name) {
     for (;;) {
         if (accept("*")) { ty = ty_ptr(ty); while (accept("const") || accept("volatile") || accept("restrict") || accept("__restrict")) { } continue; }
@@ -852,7 +822,6 @@ static CType *declarator(CType *ty, char **name) {
         break;
     }
     if (at("(") && (at_k(1, "*") || at_k(1, "&"))) {
-        /* (*name)(params): a pointer to a function, or to an array */
         next(); next();
         char *nm = 0;
         if (cur()->k == K_ID) nm = ident();
@@ -863,7 +832,6 @@ static CType *declarator(CType *ty, char **name) {
         return ty_ptr(ty);
     }
     if (cur()->k == K_ID && !strcmp(cur()->s, "operator") && name) {
-        /* operator<< and friends, as a free function */
         next();
         char op[16] = "operator";
         if (at("(")) { next(); expect(")"); strcat(op, "()"); }
@@ -873,7 +841,6 @@ static CType *declarator(CType *ty, char **name) {
     }
     else if (cur()->k == K_ID && (!is_type_name(cur()) || (name && at_k(1, "::"))) && strcmp(cur()->s, "const")) { if (name) *name = ident(); else ident(); }
     else if (name) *name = 0;
-    /* Class::name for a method defined outside */
     while (name && *name && at("::") && peekt(1)->k == K_ID) { next(); char *b = rt_alloc_leaf(strlen(*name) + strlen(cur()->s) + 3); snprintf(b, strlen(*name) + strlen(cur()->s) + 3, "%s::%s", *name, cur()->s); *name = b; next(); }
     if (name && *name && at("::") && at_k(1, "~")) { next(); next(); char *dn = ident(); char *b = rt_alloc_leaf(strlen(*name) + strlen(dn) + 4); snprintf(b, strlen(*name) + strlen(dn) + 4, "%s::~%s", *name, dn); *name = b; }
     return array_dims(ty);
@@ -893,7 +860,6 @@ static CType *abstract_type(void) {
 
 static CType *func_type(CType *ret) { CType *t = newty(TY_FUNC, 1, 1); t->ret = ret; return t; }
 
-/* (int a, char *b, ...): the type, and with `proto` the names and defaults too */
 static CType *func_params(CType *ret, CFunc *proto) {
     expect("(");
     CType *ft = func_type(ret);
@@ -922,18 +888,15 @@ static CType *func_params(CType *ret, CFunc *proto) {
         proto->pdefault = zalloc(sizeof(CNode *) * (size_t)(n ? n : 1));
         memcpy(proto->pdefault, df, sizeof(CNode *) * (size_t)n);
     }
-    /* const, override, noexcept, = 0 after it are for the caller to see */
     return ft;
 }
 
-/* ---- conversions -------------------------------------------------------------------------------------- */
 static CNode *new_cast(CNode *e, CType *t);
 static CType *rank_type(CType *t) {
     if (t->kind == TY_ENUM || t->kind == TY_BOOL || t->kind == TY_CHAR || t->kind == TY_UCHAR || t->kind == TY_SHORT || t->kind == TY_USHORT) return ty_int;
     return unconst(t);
 }
 
-/* where a reference is used, what it refers to */
 static CNode *deref_ref(CNode *e) {
     if (e && e->ty && e->ty->kind == TY_REF) {
         CNode *d = node(C_DEREF); d->a = e; d->ty = e->ty->base; d->line = e->line;
@@ -989,7 +952,6 @@ static void need_lvalue(CNode *e, const char *what) {
     if (!is_lvalue(e) && !(e->ty && is_obj(e->ty))) syntax("%s needs a variable (an lvalue) on its left", what);
 }
 
-/* the value converted to t, for an assignment, an argument or a return */
 static CNode *convert(CNode *e, CType *t, const char *what) {
     char b1[80], b2[80];
     if (t->kind == TY_REF) {
@@ -997,19 +959,16 @@ static CNode *convert(CNode *e, CType *t, const char *what) {
         CNode *v = deref_ref(e);
         if (is_obj(bt) || is_lvalue(v)) {
             if (!is_lvalue(v) && !is_obj(v->ty)) syntax("%s: a reference needs a variable, not a value", what);
-            /* a class's address for a base-class reference is the same address */
             CNode *a = node(C_ADDR); a->a = v; a->ty = ty_ptr(v->ty); a->line = e->line;
             CType *vt = unconst(v->ty);
             int same = vt == bt || (ty_is_num(bt) && ty_is_num(vt) && bt->size == vt->size && ty_is_flt(bt) == ty_is_flt(vt));
             if (!same && bt->kind == TY_STRUCT && vt->kind == TY_STRUCT) for (CType *s2 = vt->super; s2; s2 = s2->super) if (s2 == bt) same = 1;
             if (!same) {
-                /* a T& from something else (a "literal" for a string&): bound to a converted temporary */
                 CNode *c = node(C_COPY); c->a = convert(v, bt, what); c->ty = ty_ptr(bt); c->flag = 1; c->line = e->line;
                 return c;
             }
             return a;
         }
-        /* const int& x = 5: a temporary */
         CNode *c = node(C_COPY); c->a = convert(v, bt, what); c->ty = ty_ptr(bt); c->flag = 1; c->line = e->line;
         return c;
     }
@@ -1021,7 +980,7 @@ static CNode *convert(CNode *e, CType *t, const char *what) {
     if (t->kind == TY_BOOL && (ty_is_ptr(from) || from->kind == TY_NULLPTR)) return new_cast(e, t);
     if (t->kind == TY_PTR && (from->kind == TY_PTR || from->kind == TY_NULLPTR)) { CNode *c = new_cast(e, t); return c; }
     if (t->kind == TY_PTR && ty_is_int(from) && e->k == C_NUM && e->ival == 0) return new_cast(e, t);
-    if (t->kind == TY_PTR && ty_is_int(from)) return new_cast(e, t);           /* C allows it, with a warning */
+    if (t->kind == TY_PTR && ty_is_int(from)) return new_cast(e, t);
     if (ty_is_int(t) && from->kind == TY_PTR) return new_cast(e, t);
     if (t->kind == TY_STRING && from->kind == TY_PTR && unconst(from->base)->kind == TY_CHAR) { CNode *c = node(C_CAST); c->a = e; c->ty = ty_string; c->line = e->line; return c; }
     if (t->kind == TY_STRING && from->kind == TY_CHAR) { CNode *c = node(C_CAST); c->a = e; c->ty = ty_string; c->flag = 1; c->line = e->line; return c; }
@@ -1032,18 +991,16 @@ static CNode *convert(CNode *e, CType *t, const char *what) {
     }
     if (t->kind == from->kind && (t->kind == TY_VECTOR || t->kind == TY_MAP || t->kind == TY_SET || t->kind == TY_PAIR) && t == from) return e;
     if (t->kind == TY_PAIR && from->kind == TY_PAIR) {
-        /* pair<int,int> from pair<int,long>: member by member */
         CNode *c = node(C_CAST); c->a = e; c->ty = t; c->flag = 3; return c;
     }
     if (t->kind == TY_STRUCT && e->k == C_INIT) { e->ty = t; return e; }
     syntax("%s: can't convert %s to %s", what, ty_str(from, b1, sizeof b1), ty_str(t, b2, sizeof b2));
 }
 
-/* ---- names in expressions ---------------------------------------------------------------------------- */
 static CNode *var_node(Var *v) {
     CNode *n = node(C_VAR);
     n->ty = v->ty; n->off = v->off; n->global = !v->local; n->name = v->name;
-    n->flag = lambda_depth - v->depth;          /* frames out, through lambdas */
+    n->flag = lambda_depth - v->depth;
     return n;
 }
 
@@ -1069,7 +1026,6 @@ static CNode *this_node(void) {
 }
 
 static CNode *member_of(CNode *obj, const char *name);
-/* *this: the object a method runs on */
 static CNode *self_obj(void) { CNode *t = this_node(); CNode *d = node(C_DEREF); d->a = t; d->ty = cur_class; return d; }
 static CNode *call_args(CFunc *f, CNode *callee_obj, int is_method, CNode **args, int nargs);
 static CNode *method_call(CNode *obj, const char *name);
@@ -1078,7 +1034,6 @@ static CNode *primary_template_call(Templ *tp);
 static CType T_manip = { .kind = TY_INT, .size = 4, .align = 4 };
 CType *ty_manip = &T_manip;
 
-/* ---- expressions ---------------------------------------------------------------------------------------- */
 static CNode *binop(int k, CNode *a, CNode *b, CType *t) {
     CNode *n = node(k); n->a = a; n->b = b; n->ty = t; n->line = a->line;
     return n;
@@ -1100,7 +1055,6 @@ static CNode *to_bool(CNode *e) {
 }
 
 static CNode *user_op(const char *op, CNode *a, CNode *b) {
-    /* a + b on a class: a.operator+(b), or operator+(a, b) */
     char nm[24]; snprintf(nm, sizeof nm, "operator%s", op);
     CNode *x = deref_ref(a);
     if (x->ty->kind == TY_STRUCT) {
@@ -1110,7 +1064,6 @@ static CNode *user_op(const char *op, CNode *a, CNode *b) {
     Var *v = find_var(nm);
     if (v && v->fn) {
         CNode *args[2] = { a, b };
-        /* the overload whose first parameter takes a */
         for (CFunc *f = v->fn; f; f = f->next_overload) {
             if (f->ty->nparams != (b ? 2 : 1)) continue;
             CType *p0 = f->ty->params[0]; if (p0->kind == TY_REF) p0 = p0->base;
@@ -1136,10 +1089,9 @@ static CNode *arith(int k, const char *op, CNode *a, CNode *b) {
     CType *ta = deref_ref(a)->ty, *tb = deref_ref(b)->ty;
     if ((ta->kind == TY_STRUCT || tb->kind == TY_STRUCT || (ta->kind == TY_OSTREAM && tb->kind == TY_STRUCT)) && (u = user_op(op, a, b))) return u;
     if (ta->kind == TY_STRING || tb->kind == TY_STRING || ta->kind == TY_VECTOR || tb->kind == TY_VECTOR || ta->kind == TY_PAIR) {
-        /* string + string, string + char*, string == ..., vectors and pairs compared */
         a = deref_ref(a); b = deref_ref(b);
         CNode *n = node(C_BUILTIN);
-        n->op = k; n->a = a; n->b = b; n->flag = 1;                         /* flag 1: an operator on objects */
+        n->op = k; n->a = a; n->b = b; n->flag = 1;
         n->ty = k == C_ADD ? ty_string : ty_bool;
         if (k == C_ADD && ta->kind != TY_STRING && tb->kind != TY_STRING) syntax("can't add those");
         if (k != C_ADD && k != C_EQ && k != C_NE && k != C_LT && k != C_LE && k != C_GT && k != C_GE) syntax("'%s' doesn't work on strings", op);
@@ -1178,7 +1130,6 @@ no_fold:
     return binop(k, a, b, a->ty);
 }
 
-/* x op= y, and x = y */
 static CNode *assignment(CNode *lhs, int op, const char *opname, CNode *rhs) {
     lhs = deref_ref(lhs);
     if (lhs->ty->kind == TY_STRUCT && !op) {
@@ -1198,9 +1149,8 @@ static CNode *assignment(CNode *lhs, int op, const char *opname, CNode *rhs) {
     CNode *n = node(C_ASSIGN);
     n->a = lhs; n->ty = lhs->ty; n->line = lhs->line;
     if (op) {
-        if (lhs->ty->kind == TY_STRING && op == C_ADD) { n->op = C_ADD; n->b = deref_ref(rhs); return n; }   /* s += x */
-        /* a op= b is a = a op b, with a worked out once (the evaluator keeps its address) */
-        CNode *v = node(C_DEREF); v->ty = lhs->ty; v->flag = 1;   /* flag 1: the address the assignment found */
+        if (lhs->ty->kind == TY_STRING && op == C_ADD) { n->op = C_ADD; n->b = deref_ref(rhs); return n; }
+        CNode *v = node(C_DEREF); v->ty = lhs->ty; v->flag = 1;
         CNode *r = arith(op, opname, v, rhs);
         n->b = convert(r, lhs->ty, "assignment");
         n->op = op;
@@ -1228,7 +1178,6 @@ static CNode *primary(void) {
     if (t->k == K_NUM) { next(); return num(t->ival, t->ty); }
     if (t->k == K_FNUM) { next(); CNode *n = node(C_FNUM); n->fval = t->fval; n->ty = t->ty; return n; }
     if (t->k == K_STR) {
-        /* "a" "b" joined; kept in the data segment */
         char *buf = 0; int len = 0;
         while (cur()->k == K_STR) {
             buf = rt_realloc(buf, (size_t)len, (size_t)(len + cur()->len + 1));
@@ -1261,7 +1210,6 @@ static CNode *primary(void) {
             if (ct->kind == TY_REF) return e;
             return new_cast(e, ct);
         }
-        /* a type used as a function: int(x), string("a"), Point(1, 2), vector<int>(5) */
         if (is_type_name(t) && strcmp(s, "auto")) {
             int save = pos;
             CType *ct = declspec(0, 0, 0);
@@ -1276,7 +1224,6 @@ static CNode *primary(void) {
                 for (int i = 0; i < na; i++) add_kid(n, args[i]);
                 CNode *ti = typed_init(ct, n);
                 if (ti->k != C_INIT) {
-                    /* string("x") and the like: a value of the type, as a temporary */
                     CNode *c = node(C_COPY); c->a = ti; c->ty = ty_ptr(ct); c->flag = 1;
                     CNode *d = node(C_DEREF); d->a = c; d->ty = ct;
                     return d;
@@ -1286,7 +1233,6 @@ static CNode *primary(void) {
             pos = save;
         }
         if (at_k(1, "::") && find_var(s) && find_var(s)->is_typedef) {
-            /* Class::static_member or Class::method */
             CType *ct = find_var(s)->ty;
             next(); next();
             char *mn = ident();
@@ -1326,7 +1272,6 @@ static CNode *primary(void) {
         if (!strcmp(s, "cout") || !strcmp(s, "cerr") || !strcmp(s, "clog")) { next(); CNode *n = node(C_NUM); n->ty = ty_ostream; n->ival = s[1] == 'o' ? 1 : 2; return n; }
         if (!strcmp(s, "cin")) { next(); CNode *n = node(C_NUM); n->ty = ty_istream; return n; }
         if ((!strcmp(s, "ios") || !strcmp(s, "ios_base")) && at_k(1, "::")) {
-            /* ios::fixed and the like, for setf and unsetf */
             next(); next();
             char *f = ident();
             static const char *const flags[] = { "fixed", "scientific", "boolalpha", "left", "right", "showpoint", "floatfield", "adjustfield", 0 };
@@ -1334,7 +1279,6 @@ static CNode *primary(void) {
             return num(0, ty_int);
         }
         {
-            /* iostream manipulators: endl, fixed, setw(n), setprecision(n), ... */
             static const char *const manip[] = { "endl", "fixed", "scientific", "boolalpha", "noboolalpha", "left", "right",
                 "hex", "dec", "oct", "showpoint", "flush", "ws", "defaultfloat", "setw", "setprecision", "setfill", 0 };
             for (int i = 0; manip[i]; i++) if (!strcmp(s, manip[i]) && !find_var(s)) {
@@ -1347,7 +1291,6 @@ static CNode *primary(void) {
         next();
         Var *v = find_var(s);
         if (!v && cur_class) {
-            /* a member of this class, without this-> */
             CType *own;
             CMember *m = find_member(cur_class, s, &own);
             if (m) return member_of(self_obj(), s);
@@ -1388,14 +1331,12 @@ static CNode *primary(void) {
     }
     if (at("[") && is_cpp) return parse_lambda();
     if (at("{") && is_cpp) {
-        /* {1, 2}: the type comes from where it goes */
         return initializer_list(0);
     }
     if (t->k == K_EOF) syntax("the file ends in the middle of an expression");
     syntax("expected an expression before '%.*s'", t->len, t->s);
 }
 
-/* ---- members, methods and calls ------------------------------------------------------------------------ */
 static CNode *member_of(CNode *obj, const char *name) {
     obj = deref_ref(obj);
     CType *t = obj->ty;
@@ -1410,7 +1351,6 @@ static CNode *member_of(CNode *obj, const char *name) {
     return n;
 }
 
-/* how well an argument fits a parameter: higher is better, -1 not at all */
 static int fit(CNode *arg, CType *p) {
     CType *a = deref_ref(arg)->ty;
     if (p->kind == TY_REF) p = p->base;
@@ -1498,10 +1438,9 @@ static CNode *call_overloaded(CFunc *f, CNode *obj, int is_method) {
     return call_args(g, obj, is_method, args, n);
 }
 
-/* obj.name(...) on the library's types: string, vector, map, set */
 static CNode *lib_method(CNode *obj, const char *name) {
     CNode *n = node(C_BUILTIN);
-    n->a = obj; n->name = (char *)name; n->flag = 2;          /* flag 2: a container's method */
+    n->a = obj; n->name = (char *)name; n->flag = 2;
     CType *t = obj->ty;
     if (at("(")) {
         next();
@@ -1549,7 +1488,6 @@ static CNode *method_call(CNode *obj, const char *name) {
         return call_overloaded(f, obj, 1);
     }
     if (t->kind == TY_ISTREAM || t->kind == TY_OSTREAM) {
-        /* cin.ignore(), cin.get(), cout.precision(): taken as calls */
         CNode *n = node(C_BUILTIN); n->name = (char *)name; n->flag = 5; n->a = obj; n->ty = ty_int;
         if (at("(")) { next(); while (!at(")")) { add_kid(n, deref_ref(assign())); if (!accept(",")) break; } expect(")"); }
         return n;
@@ -1585,7 +1523,6 @@ static CNode *postfix(void) {
             continue;
         }
         if (at("(")) {
-            /* a call through a pointer or a lambda */
             CNode *f = deref_ref(e);
             if (f->ty->kind == TY_STRUCT) {
                 CFunc *op = cc_find_method(f->ty, "operator()", 0);
@@ -1708,7 +1645,7 @@ static CNode *cast_expr(void) {
             while (accept("*")) t = ty_ptr(t);
             if (accept("&")) t = ty_ref(t);
             if (accept(")")) {
-                if (at("{")) return initializer_list(t);       /* (struct P){1, 2} */
+                if (at("{")) return initializer_list(t);
                 CNode *e = cast_expr();
                 if (t->kind == TY_REF) return e;
                 if (t->kind == TY_VOID) { CNode *c = node(C_CAST); c->a = decay(e); c->ty = ty_void; return c; }
@@ -1739,7 +1676,6 @@ static CNode *add(void) {
     }
 }
 
-/* cout << x, cin >> x */
 static CNode *stream_op(CNode *s, CNode *v, int out) {
     CNode *vv = deref_ref(v);
     if (out && vv->ty->kind == TY_STRUCT) {
@@ -1843,12 +1779,10 @@ static int64_t const_expr(void) {
     e = decay(e);
     if (e->k == C_NUM) return e->ival;
     if (e->k == C_CAST && e->a->k == C_NUM) return e->a->ival;
-    /* small expressions of constants */
     CV v = cc_eval(e);
     return ty_is_flt(e->ty) ? (int64_t)v.d : v.i;
 }
 
-/* {1, 2, 3}: of type t when it's known */
 static CNode *initializer_list(CType *t) {
     expect("{");
     CNode *n = node(C_INIT);
@@ -1856,7 +1790,6 @@ static CNode *initializer_list(CType *t) {
     while (!at("}")) {
         CNode *el;
         if (at(".") && peekt(1)->k == K_ID) {
-            /* .field = value */
             next(); char *f = ident(); expect("=");
             el = at("{") ? initializer_list(0) : assign();
             CNode *d = node(C_NOP); d->name = f; d->a = el;
@@ -1874,13 +1807,12 @@ static CNode *initializer_list(CType *t) {
     return n;
 }
 
-/* ---- lambdas ------------------------------------------------------------------------------------------------ */
 static CType *lambda_ret;
 static CNode *function_body(CFunc *f, CType *ft, int is_lambda);
 
 static CNode *parse_lambda(void) {
     expect("[");
-    while (!at("]")) next();                           /* captures: everything is seen by reference */
+    while (!at("]")) next();
     expect("]");
     CFunc *f = zalloc(sizeof(CFunc));
     f->name = "lambda";
@@ -1903,7 +1835,6 @@ static CNode *parse_lambda(void) {
     return n;
 }
 
-/* ---- templates -------------------------------------------------------------------------------------------------- */
 static Templ *find_template(const char *name) { for (Templ *t = templates; t; t = t->next) if (!strcmp(t->name, name)) return t; return 0; }
 
 static Scope *global_scope;
@@ -1920,7 +1851,7 @@ static char *mangle(Templ *tp, CType **args) {
     return sdup(b, (int)strlen(b));
 }
 
-static char *inst_name;                          /* what the definition being instantiated is called */
+static char *inst_name;
 
 static void *instantiate(Templ *tp, CType **args) {
     for (int i = 0; i < tp->ninst; i++) {
@@ -1945,15 +1876,13 @@ static void *instantiate(Templ *tp, CType **args) {
     int me = tp->ninst++;
     void *made;
     if (tp->is_class) {
-        /* the class type exists before its body, for members that point to it */
         CType *t = newty(TY_STRUCT, 0, 1);
         t->name = inst_name;
         tp->inst[me].made = t;
         add_tag(inst_name, t);
         Var *v = add_var(inst_name, t, 0); v->is_typedef = 1;
-        /* class Name { ... };  -- read from after the name */
-        next();                                     /* class / struct */
-        next();                                     /* the template's own name */
+        next();
+        next();
         int saved_tb = ntmpl_bind;
         CType *saved_it = cur_inst_type; const char *saved_ib = cur_inst_base;
         cur_inst_type = t; cur_inst_base = tp->name;
@@ -1979,7 +1908,6 @@ static CType *instantiate_class(Templ *tp, CType **args, int nargs) {
     for (int i = 0; i < tp->nparams; i++) {
         if (i < nargs) { full[i] = args[i]; continue; }
         if (!tp->pdefault[i]) syntax("%s needs %d type%s", tp->name, tp->nparams, tp->nparams == 1 ? "" : "s");
-        /* a default: its tokens, read with the earlier parameters bound */
         PState st; save_state(&st);
         int saved = ntmpl_bind;
         for (int j = 0; j < i; j++) { tmpl_bind_name[ntmpl_bind] = tp->params[j]; tmpl_bind_ty[ntmpl_bind++] = full[j]; }
@@ -1991,7 +1919,6 @@ static CType *instantiate_class(Templ *tp, CType **args, int nargs) {
     return instantiate(tp, full);
 }
 
-/* Name<T, U> as a type */
 static CType *template_args_type(Templ *tp) {
     expect("<");
     CType *args[16]; int n = 0;
@@ -2004,7 +1931,6 @@ static CType *template_args_type(Templ *tp) {
     return instantiate_class(tp, args, n);
 }
 
-/* f<T>(args) or f(args) with T worked out from them */
 static CNode *primary_template_call(Templ *tp) {
     next();
     CType *args[16] = { 0 }; int nexp = 0;
@@ -2014,7 +1940,6 @@ static CNode *primary_template_call(Templ *tp) {
         expect_gt();
     }
     CNode *a[32]; int na = parse_args(a, 32);
-    /* deduce: the function's parameter list, as written, against the arguments' types */
     int p = 0, depth = 0;
     while (p < tp->nbody && !(tok_is(&tp->body[p], "(") && p > 0 && !strcmp(tp->body[p - 1].s, tp->name))) p++;
     p++;
@@ -2064,7 +1989,7 @@ static void template_decl(void) {
     tp->ndefault = zalloc(sizeof(int) * 16);
     while (!at(">")) {
         if (accept("typename") || accept("class")) { }
-        else { declspec(0, 0, 1); }                    /* int N: taken as a type parameter too */
+        else { declspec(0, 0, 1); }
         if (tp->nparams < 16) tp->params[tp->nparams] = ident();
         if (accept("=")) {
             int s = pos, d = 0;
@@ -2079,7 +2004,6 @@ static void template_decl(void) {
         if (!accept(",")) break;
     }
     expect(">");
-    /* the declaration, to its end */
     int s = pos;
     tp->is_class = at("class") || at("struct");
     if (tp->is_class) tp->name = peekt(1)->s;
@@ -2101,13 +2025,11 @@ static void template_decl(void) {
     tp->next = templates; templates = tp;
 }
 
-/* ---- initializers ------------------------------------------------------------------------------------------ */
 static CFunc *find_ctor(CType *t, CNode **args, int n) {
     CFunc *all = 0, *last = 0;
     for (int i = 0; i < t->nmeth; i++) {
         CFunc *f = t->meth[i];
         if (!f->is_ctor) continue;
-        /* chain them for choose() without disturbing the class's list */
         CFunc *c = zalloc(sizeof(CFunc)); *c = *f; c->next_overload = 0;
         if (!all) all = c; else last->next_overload = c;
         last = c;
@@ -2125,7 +2047,7 @@ static CNode *ctor_init(CType *t, CNode *src) {
     CFunc *c = find_ctor(t, src->kids, src->nk);
     if (!c) {
         if (src->nk == 0 && !t->has_ctor) return src;
-        if (src->nk == 1 && deref_ref(src->kids[0])->ty == t) { src->kids[0] = deref_ref(src->kids[0]); src->op = 1; return src; }   /* a copy */
+        if (src->nk == 1 && deref_ref(src->kids[0])->ty == t) { src->kids[0] = deref_ref(src->kids[0]); src->op = 1; return src; }
         syntax("no constructor of %s takes these %d argument%s", t->name, src->nk, src->nk == 1 ? "" : "s");
     }
     src->fn = c;
@@ -2141,7 +2063,6 @@ static CNode *typed_init(CType *t, CNode *src) {
         CNode *e = deref_ref(src);
         if (t->kind == TY_ARRAY && e->k == C_STR) return e;
         if (t->kind == TY_STRUCT && e->ty != t && t->has_ctor) {
-            /* Point p = 5: a converting constructor */
             CNode *one = node(C_INIT); one->ty = t; add_kid(one, src);
             int sub = 0;
             for (CType *s = e->ty; s && s->kind == TY_STRUCT; s = s->super) if (s == t) sub = 1;
@@ -2193,7 +2114,6 @@ static CNode *typed_init(CType *t, CNode *src) {
         return src;
     case TY_VECTOR: case TY_SET:
         if (src->flag) { for (int i = 0; i < src->nk; i++) src->kids[i] = typed_init(t->base, src->kids[i]); return src; }
-        /* vector<int> v(n) or v(n, value), or from another one */
         if (src->nk == 1 && deref_ref(src->kids[0])->ty == t) { src->op = 1; src->kids[0] = deref_ref(src->kids[0]); return src; }
         if (src->nk >= 1) src->kids[0] = new_cast(src->kids[0], ty_long);
         if (src->nk >= 2) src->kids[1] = typed_init(t->base, src->kids[1]);
@@ -2215,7 +2135,6 @@ static CNode *typed_init(CType *t, CNode *src) {
     }
 }
 
-/* ---- statements ------------------------------------------------------------------------------------------------- */
 static CNode *declaration(int is_static_ok);
 
 static void note_dtor(CNode *blk, int64_t off, CType *t) {
@@ -2250,7 +2169,6 @@ static int is_decl_start(void) {
         !strcmp(t->s, "enum") || !strcmp(t->s, "union") || !strcmp(t->s, "typedef") || !strcmp(t->s, "unsigned") ||
         !strcmp(t->s, "signed") || !strcmp(t->s, "constexpr") || !strcmp(t->s, "class")) return 1;
     if (!is_type_name(t)) return 0;
-    /* a type followed by ( is a cast or a constructed value: an expression */
     if (at_k(1, "(") && strcmp(t->s, "string") && !find_template(t->s) && !at_k(2, "*") && !at_k(2, "&")) return 0;
     if (at_k(1, "::") && strcmp(t->s, "std")) return 0;
     return 1;
@@ -2263,7 +2181,6 @@ static CNode *for_stmt(void) {
     CNode *saved = scope->block;
     CNode *blk = node(C_BLOCK);
     scope->block = blk;
-    /* for (decl : range) */
     if (is_decl_start()) {
         int save = pos;
         CType *bt = declspec(0, 0, 0);
@@ -2276,7 +2193,6 @@ static CNode *for_stmt(void) {
             break;
         }
         if (at("[")) {
-            /* for (auto& [k, v] : m) */
             next(); char *k1 = ident(); expect(","); char *k2 = ident(); expect("]");
             if (accept(":")) {
                 CNode *range = deref_ref(expr());
@@ -2288,7 +2204,6 @@ static CNode *for_stmt(void) {
                 CNode *pn = deref_ref(var_node(pv));
                 Var *a = add_var(k1, ty_ref(et->base), 1); a->off = alloc_local(a->ty);
                 Var *b2 = add_var(k2, ty_ref(et->base2), 1); b2->off = alloc_local(b2->ty);
-                /* the bindings point into the pair at each turn */
                 CNode *ba = node(C_ASSIGN); ba->a = var_node(a); ba->a->ty = ty_ptr(et->base); ba->b = binop(C_ADDR, member_of(pn, "first"), 0, ty_ptr(et->base)); ba->ty = ba->a->ty; ba->b->k = C_ADDR; ba->b->a = member_of(pn, "first");
                 CNode *bb = node(C_ASSIGN); bb->a = var_node(b2); bb->a->ty = ty_ptr(et->base2); bb->b = node(C_ADDR); bb->b->a = member_of(pn, "second"); bb->b->ty = ty_ptr(et->base2); bb->ty = bb->a->ty;
                 loop_depth++;
@@ -2312,7 +2227,6 @@ static CNode *for_stmt(void) {
                 CNode *range = at("{") ? initializer_list(0) : deref_ref(expr());
                 expect(")");
                 if (range->k == C_INIT) {
-                    /* for (int x : {1, 2, 3}) */
                     CType *et = bt ? bt : decay(range->kids[0])->ty;
                     range = typed_init(ty_vector(unconst(et)), range);
                     CNode *tmp = node(C_COPY); tmp->a = range; tmp->ty = range->ty; tmp->flag = 2;
@@ -2469,7 +2383,6 @@ static CNode *stmt(void) {
     return n;
 }
 
-/* ---- declarations ----------------------------------------------------------------------------------------------- */
 static CType *enum_decl(void) {
     char *tag = 0;
     if (cur()->k == K_ID && strcmp(cur()->s, "class") && strcmp(cur()->s, "struct")) tag = ident();
@@ -2489,7 +2402,6 @@ static CType *enum_decl(void) {
         if (accept("=")) val = const_expr();
         Var *v = add_var(nm, ty_int, 0); v->is_enum = 1; v->ival = val;
         if (tag) {
-            /* Color::Red for enum class */
             char full[160]; snprintf(full, sizeof full, "%s::%s", tag, nm);
             Var *w = add_var(sdup(full, (int)strlen(full)), ty_int, 0); w->is_enum = 1; w->ival = val;
         }
@@ -2517,7 +2429,6 @@ static CNode *function_body(CFunc *f, CType *ft, int is_lambda) {
         if (f->pnames && f->pnames[i]) { Var *v = add_var(f->pnames[i], pt, 1); v->off = f->poff[i]; }
     }
     if (f->is_ctor && accept(":")) {
-        /* member initializers: name(args), Base(args) */
         CNode **inits = 0; int ni = 0;
         do {
             char *mn = ident();
@@ -2548,7 +2459,6 @@ static CNode *function_body(CFunc *f, CType *ft, int is_lambda) {
 }
 
 static int skip_balanced(void) {
-    /* from a '{' to just past its '}' (or a ( ... ) group); where it started */
     int s = pos;
     const char *open = cur()->s;
     const char *close = !strcmp(open, "{") ? "}" : ")";
@@ -2566,7 +2476,6 @@ static void add_method(CType *t, CFunc *f) {
     if (!strcmp(f->name, "operator<")) t->op_lt = f;
     t->meth = rt_realloc(t->meth, sizeof(CFunc *) * (size_t)t->nmeth, sizeof(CFunc *) * (size_t)(t->nmeth + 1));
     t->meth[t->nmeth++] = f;
-    /* overloads of a name, chained from its first */
     for (int i = 0; i < t->nmeth - 1; i++)
         if (!strcmp(t->meth[i]->name, f->name)) { CFunc *g = t->meth[i]; while (g->next_overload) g = g->next_overload; g->next_overload = f; break; }
 }
@@ -2582,7 +2491,6 @@ static void parse_class_body(CType *t) {
         } while (accept(","));
     }
     expect("{");
-    /* does it have virtual methods? (it needs to say which class it is, then) */
     int d = 0;
     for (int i = pos; i < ntk; i++) {
         if (tok_is(&tk[i], "{")) d++;
@@ -2594,7 +2502,7 @@ static void parse_class_body(CType *t) {
     if (t->polymorphic && !t->super) { off = 8; al = 8; }
     if (t->super) { t->owns = t->super->owns; }
     CMember mem[200]; int nm = 0;
-    if (t->super) { /* the base's members are found through super */ }
+    if (t->super) {   }
     Deferred defer[200]; int nd = 0;
     struct { int idx; int tokpos; } minit[100]; int nmi = 0;
     CType *saved_class = cur_class;
@@ -2616,7 +2524,6 @@ static void parse_class_body(CType *t) {
             else break;
         }
         if (is_friend && (at("class") || at("struct"))) { while (!at(";")) next(); next(); continue; }
-        /* a constructor or the destructor */
         int is_ctor = cur()->k == K_ID && (!strcmp(cur()->s, t->name) || (cur_inst_type == t && !strcmp(cur()->s, cur_inst_base))) && at_k(1, "(");
         int is_dtor = at("~");
         CType *rt = 0;
@@ -2637,7 +2544,6 @@ static void parse_class_body(CType *t) {
             }
         }
         if (!name && rt && (at("*") || at("&") || at("&&"))) {
-            /* the pointer/reference may belong to an operator's return type */
             int save = pos;
             while (accept("*") || accept("&") || accept("&&")) { }
             if (cur()->k == K_ID && !strcmp(cur()->s, "operator")) {
@@ -2652,7 +2558,6 @@ static void parse_class_body(CType *t) {
             } else pos = save;
         }
         if (!name && rt && cur()->k == K_ID && !strcmp(cur()->s, "operator")) {
-            /* operator bool() */
             next(); CType *ct = abstract_type(); (void)ct; name = "operator bool"; rt = ty_bool;
         }
         int la = 0;
@@ -2660,7 +2565,6 @@ static void parse_class_body(CType *t) {
         if (name || at_k(la + 1, "(") || at("(")) {
             CType *ret = rt;
             if (!name) {
-                /* a method: Type name(params) */
                 for (;;) { if (accept("*")) ret = ty_ptr(ret); else if (accept("&") || accept("&&")) ret = ty_ref(ret); else break; }
                 name = ident();
             }
@@ -2675,7 +2579,6 @@ static void parse_class_body(CType *t) {
                     if (!strcmp(cur()->s, "override")) f->is_virtual = 1;
                     next();
                 }
-                /* a method overriding a virtual one is virtual too */
                 if (t->super && !is_friend) { CFunc *b = cc_find_method(t->super, name, 0); if (b && b->is_virtual) f->is_virtual = 1; }
                 if (accept("=")) {
                     if (at("default") || at("delete")) { next(); expect(";"); if (is_ctor) t->has_ctor = 1; continue; }
@@ -2684,7 +2587,6 @@ static void parse_class_body(CType *t) {
                     continue;
                 }
                 if (is_friend) {
-                    /* an operator<< defined in the class: a free function, read after it */
                     f->owner = 0;
                     Var *v = find_var(name);
                     if (v && v->fn) { CFunc *g = v->fn; while (g->next_overload) g = g->next_overload; g->next_overload = f; }
@@ -2705,10 +2607,9 @@ static void parse_class_body(CType *t) {
                 } else expect(";");
                 continue;
             }
-            pos--;                                             /* a field after all */
+            pos--;
             if (is_dtor || is_ctor) syntax("expected '('");
         }
-        /* fields: int x, y = 0, *p; */
         for (;;) {
             char *fname = 0;
             CType *ft = declarator(rt, &fname);
@@ -2755,7 +2656,6 @@ static void parse_class_body(CType *t) {
     classes[nclasses++] = t;
     t->class_id = nclasses;
     pop_scope();
-    /* now the bodies, which may use anything in the class */
     int end = pos;
     if (nmi) {
         CFunc *init_fn = zalloc(sizeof(CFunc)); init_fn->name = "member initializers"; init_fn->ty = func_type(ty_void); init_fn->owner = t;
@@ -2807,7 +2707,6 @@ static CType *struct_decl(int is_union, int is_class_kw) {
     return t;
 }
 
-/* One declaration statement: int a = 1, *b; typedefs; using; local or global. */
 static CNode *declaration(int is_static_ok) {
     (void)is_static_ok;
     if (cur()->k == K_ID && !strcmp(cur()->s, "using")) {
@@ -2822,14 +2721,13 @@ static CNode *declaration(int is_static_ok) {
     int is_typedef, is_static;
     CType *base = declspec(&is_typedef, &is_static, 0);
     int is_auto = !base;
-    if (accept(";")) return 0;                         /* struct X { ... }; */
+    if (accept(";")) return 0;
     CNode *list = node(C_BLOCK);
-    list->flag = 1;                                    /* declarations: not a scope of their own */
+    list->flag = 1;
     for (;;) {
         char *nm = 0;
         CType *t = declarator(is_auto ? ty_int : base, &nm);
         if (is_auto) {
-            /* auto x = e: x's type is e's */
             if (!at("=") && !at("{") && !at("(")) syntax("auto needs an initializer");
             int ref = t->kind == TY_REF;
             next();
@@ -2855,7 +2753,6 @@ static CNode *declaration(int is_static_ok) {
         if (!nm) syntax("a declaration needs a name");
         if (is_typedef) { Var *v = add_var(nm, t, 0); v->is_typedef = 1; if (!accept(",")) break; continue; }
         if (at("(") && (!cur_fn || is_type_name(peekt(1)) || at_k(1, ")"))) {
-            /* a function's prototype (or definition, at the top) */
             CFunc *f = zalloc(sizeof(CFunc));
             f->name = nm; f->line = cur()->line;
             f->ty = func_params(t, f);
@@ -2888,7 +2785,6 @@ static CNode *declaration(int is_static_ok) {
             continue;
         }
         if (strchr(nm, ':')) {
-            /* Class::method(...) { } defined outside the class, or a static member's definition */
             char cls[100]; snprintf(cls, sizeof cls, "%.*s", (int)(strchr(nm, ':') - nm), nm);
             const char *mn = strrchr(nm, ':') + 1;
             Var *cv = find_var(cls);
@@ -2927,12 +2823,10 @@ static CNode *declaration(int is_static_ok) {
         if (t->kind == TY_STRUCT && !t->complete) syntax("'%s' has an incomplete type", nm);
         CNode *init = 0;
         int static_local = is_static && cur_fn;
-        /* the name is known from here on: int *p = malloc(sizeof *p) */
         Var *v = add_var(nm, t, cur_fn && !static_local);
         if (accept("=")) init = at("{") ? initializer_list(0) : assign();
         else if (at("{") && is_cpp) init = initializer_list(0);
         else if (at("(") && cur_fn) {
-            /* Point p(1, 2); vector<int> v(10); */
             next();
             CNode *ci = node(C_INIT);
             while (!at(")")) { add_kid(ci, assign()); if (!accept(",")) break; }
@@ -2941,7 +2835,6 @@ static CNode *declaration(int is_static_ok) {
             if (ty_is_num(t) || t->kind == TY_PTR) init = ci->nk ? ci->kids[0] : 0;
         } else if (t->kind == TY_STRUCT && t->has_ctor) { init = node(C_INIT); }
         if (t->kind == TY_ARRAY && t->len < 0) {
-            /* int a[] = {...}, char s[] = "..." */
             if (!init) syntax("'%s' needs a size", nm);
             int n = init->k == C_INIT ? init->nk : init->k == C_STR ? (int)init->ival + 1 : 0;
             if (init->k == C_INIT) for (int i = 0; i < init->nk; i++) if (init->kids[i]->k == C_NOP && init->kids[i]->flag == 1 && init->kids[i]->ival + 1 > n) n = (int)init->kids[i]->ival + 1;
@@ -2955,7 +2848,7 @@ static CNode *declaration(int is_static_ok) {
         else { v->off = (int64_t)alloc_global(t->size, t->align); d->off = v->off; d->global = 1; }
         if (t->kind == TY_REF && !init) syntax("the reference %s needs something to refer to", nm);
         d->init = init ? typed_init(t, init) : 0;
-        if (static_local) d->flag = 1;                 /* initialized once */
+        if (static_local) d->flag = 1;
         if (cur_fn) { note_dtor(scope->block, d->off, t); add_kid(list, d); }
         else { global_init = rt_realloc(global_init, sizeof(CNode *) * (size_t)nginit, sizeof(CNode *) * (size_t)(nginit + 1)); global_init[nginit++] = d; }
         if (!accept(",")) break;
@@ -2984,21 +2877,18 @@ static void parse_toplevel(void) {
     if (cur()->k == K_ID && !strcmp(cur()->s, "using")) { declaration(1); return; }
     if (!is_decl_start() && !(cur()->k == K_ID && at_k(1, "("))) syntax("expected a declaration before '%.*s'", cur()->len, cur()->s);
     if (cur()->k == K_ID && at_k(1, "(") && !is_type_name(cur())) {
-        /* main() with no return type, as old C allows */
         if (!strcmp(cur()->s, "main")) { Tok *t = cur(); (void)t; }
         syntax("'%s' needs a return type (int %s?)", cur()->s, cur()->s);
     }
     declaration(1);
 }
 
-/* ---- files -------------------------------------------------------------------------------------------------------- */
 static int read_include(const char *name, char **src) {
     char path[300];
     const char *dir = rt_cwd();
     snprintf(path, sizeof path, "%s/%s", strcmp(dir, "/") ? dir : "", name);
     uint32_t len; const char *why;
     if (rt_file_read(path, src, &len, &why) == 0) return 0;
-    /* <bits/stdc++.h> and the like, quoted: built in */
     static const char *const known[] = { "stdio.h", "stdlib.h", "string.h", "math.h", "ctype.h", "time.h", "stdbool.h",
         "limits.h", "assert.h", "stdint.h", "iostream", "vector", "string", "algorithm", "map", "set", 0 };
     for (int i = 0; known[i]; i++) if (!strcmp(name, known[i])) return -1;
@@ -3058,7 +2948,6 @@ int cc_main(const char *src, const char *path, int cpp) {
     cur_file = strrchr(path, '/') ? strrchr(path, '/') + 1 : path;
     nmacros = macro_cap = 0; macros = 0; nfuncs = func_cap = 0; funcs = 0; templates = 0; classes = 0; nclasses = 0;
     global_init = 0; nginit = ginit_cap = 0; ntmpl_bind = 0; inst_name = 0; lambda_depth = 0; cur_fn = 0; cur_class = 0;
-    /* the parser's own pointers into the collected heap */
     rt_root((void **)&funcs); rt_root((void **)&templates); rt_root((void **)&classes); rt_root((void **)&global_init);
     rt_root((void **)&macros); rt_root((void **)&tk); rt_root((void **)&global_scope); rt_root((void **)&scope);
     rt_root((void **)&cur_fn); rt_root((void **)&cur_class); rt_root((void **)&lambda_ret); rt_root((void **)&inst_name); rt_root((void **)&cur_inst_type);
@@ -3067,7 +2956,6 @@ int cc_main(const char *src, const char *path, int cpp) {
     tmpl_bind_ty = rt_alloc(sizeof(CType *) * 64); tmpl_bind_name = rt_alloc(sizeof(char *) * 64);
     scope = 0;
     cc_types_reset();
-    /* the program's memory */
     uint64_t want = rt_heap_size() / 3;
     if (want > (64u << 20)) want = 64u << 20;
     if (want < (8u << 20)) want = 8u << 20;
@@ -3097,6 +2985,5 @@ int cc_main(const char *src, const char *path, int cpp) {
     parse_source(src, cur_file);
     Var *m = find_var("main");
     if (!m || !m->fn || !m->fn->body) { cc_line = 0; cc_error("there's no main() function"); }
-    /* globals' initializers run first, then main */
     return cc_run_program(m->fn, global_init, nginit);
 }

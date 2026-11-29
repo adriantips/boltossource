@@ -22,7 +22,6 @@ run("cc", "-O2", "-DAAC_SELFTEST", "-I", os.path.join(ROOT, "test", "host", "shi
     os.path.join(ROOT, "tv", "aactab.c"), os.path.join(ROOT, "mini", "mp4.c"), "-lm")
 
 SRC = os.path.join(tmp, "src.wav")
-# Ten seconds: a chord, a sweep, a noise burst, clicks, a mono-ish passage.
 expr = ("0.25*sin(2*PI*220*t)+0.15*sin(2*PI*277*t+1)+0.1*sin(2*PI*330*t)"
         "+0.2*sin(2*PI*(200+900*t)*t)*between(t,2,4)"
         "+0.3*(random(0)-0.5)*between(t,4,5.5)"
@@ -52,14 +51,12 @@ for f in files:
     print("%s: %s" % (os.path.basename(f), r.stdout.strip().splitlines()[-1] if r.stdout else r.returncode))
     if r.returncode:
         print(r.stdout)
-    # a mono stream on both channels at full level, as tv/aac.c puts it (-ac 2 would mix it 3 dB down)
     mono = "mono" in subprocess.run([FFMPEG, "-hide_banner", "-i", f], capture_output=True, text=True).stderr
     run(FFMPEG, "-y", "-v", "error", "-i", f, "-f", "s16le", *(["-af", "pan=stereo|c0=c0|c1=c0"] if mono else ["-ac", "2"]),
         "-c:a", "pcm_s16le", ref)
     A, B = open(ours, "rb").read(), open(ref, "rb").read()
     n = min(len(A), len(B)) // 2
     a, b = struct.unpack("<%dh" % n, A[:n * 2]), struct.unpack("<%dh" % n, B[:n * 2])
-    # ffmpeg drops the encoder's priming samples (an edit list); find the shift.
     best = None
     for shift in (0, 1024, 2048, 2112, 1024 + 1088):
         s = shift * 2

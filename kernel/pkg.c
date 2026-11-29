@@ -11,28 +11,14 @@
 #include "netif.h"
 #include <stdio.h>
 
-/* The package manager (formats in include/pkg.h).
- *
- *     pkg build DIR      pack a directory and its pkg.txt
- *     pkg publish FILE   add it to a repository and reindex
- *     pkg update         fetch the index
- *     pkg install NAME   dependencies first, hash checked, files recorded
- *     pkg remove NAME    take back exactly what was installed
- *
- * A repository is a path or an http:// URL; nothing after fetch() cares which. */
-
 #define LINE_MAX 512
 
-/* ------------------------------------------------------------- utilities --- */
 static void sset(char *dst, uint32_t cap, const char *src) {
     uint32_t i = 0;
     for (; src[i] && i < cap - 1; i++) dst[i] = src[i];
     dst[i] = 0;
 }
 
-/* FNV-1a over the package bytes, 16 hex digits: enough to notice a truncated
- * download or a repository that changed under us. It is not a signature and is
- * not presented as one. */
 static void hash_hex(const void *data, uint32_t len, char *out17) {
     const uint8_t *p = (const uint8_t *)data;
     uint64_t h = 0xcbf29ce484222325ull;
@@ -50,7 +36,6 @@ static void ensure_dirs(void) {
     if (!fs_lookup(PKG_DB))     fs_create(PKG_DB, 1);
 }
 
-/* Create the directories a path needs, then write it. */
 static int write_file(const char *path, const void *data, uint32_t len) {
     char tmp[256];
     sset(tmp, sizeof tmp, path);
@@ -78,21 +63,17 @@ static char *slurp(const char *path, uint32_t *len_out) {
     return b;
 }
 
-/* One line out of a text blob, NUL-terminated in place of its newline. `*p`
- * ends up on the next line. Returns 0 at the end. */
 static char *next_line(char **p) {
     char *s = *p;
     if (!*s) return 0;
     char *e = s;
     while (*e && *e != '\n') e++;
     if (*e) { *e = 0; *p = e + 1; } else { *p = e; }
-    /* tolerate CRLF, since an index may have been written anywhere */
     uint32_t n = (uint32_t)strlen(s);
     if (n && s[n - 1] == '\r') s[n - 1] = 0;
     return s;
 }
 
-/* "key rest-of-line": returns the value if the line starts with `key`. */
 static const char *field(const char *line, const char *key) {
     uint32_t n = (uint32_t)strlen(key);
     if (strncmp(line, key, n) || (line[n] != ' ' && line[n] != 0)) return 0;
@@ -101,7 +82,6 @@ static const char *field(const char *line, const char *key) {
     return v;
 }
 
-/* ------------------------------------------------------- the repository --- */
 static void repo_get(char *out, uint32_t cap) {
     uint32_t n = 0;
     char *b = slurp(PKG_CONF, &n);
@@ -114,8 +94,6 @@ static void repo_get(char *out, uint32_t cap) {
 
 static int is_url(const char *s) { return !strncmp(s, "http://", 7) || !strncmp(s, "https://", 8); }
 
-/* Read one file out of the repository, wherever it is. Everything downstream
- * of this is the same for a disk repository and a network one. */
 static char *fetch(const char *repo, const char *name, uint32_t *len_out) {
     char url[320];
     uint32_t rl = (uint32_t)strlen(repo);
@@ -139,14 +117,12 @@ static char *fetch(const char *repo, const char *name, uint32_t *len_out) {
     return buf;
 }
 
-/* --------------------------------------------------------- the installed -- */
 static int installed(const char *name) {
     char p[128];
     snprintf(p, sizeof p, PKG_DB "/%s", name);
     return fs_lookup(p) != 0;
 }
 
-/* Does any installed package require `name`? */
 static int required_by(const char *name, char *who, uint32_t cap) {
     fs_node *d = fs_lookup(PKG_DB);
     if (!d || !d->is_dir) return 0;
@@ -177,8 +153,6 @@ static int required_by(const char *name, char *who, uint32_t cap) {
     return 0;
 }
 
-/* ------------------------------------------------ packing and unpacking ---- */
-/* A growable byte buffer, because a package is built up a file at a time. */
 typedef struct { char *b; uint32_t len, cap; } buf_t;
 
 static int buf_need(buf_t *B, uint32_t extra) {
@@ -202,7 +176,6 @@ static int buf_add(buf_t *B, const void *d, uint32_t n) {
 }
 static int buf_str(buf_t *B, const char *s) { return buf_add(B, s, (uint32_t)strlen(s)); }
 
-/* Write the header stanza shared by a package and its index entry. */
 static void stanza(buf_t *B, const char *name, const char *version, const char *kind,
                    const char *summary, const char *requires, const char *run) {
     char l[LINE_MAX];
@@ -214,7 +187,6 @@ static void stanza(buf_t *B, const char *name, const char *version, const char *
     if (run && run[0])           { snprintf(l, sizeof l, "run %s\n", run);           buf_str(B, l); }
 }
 
-/* Build a .pkg image in memory from a header and a list of (path, bytes). */
 static char *pack(const char *name, const char *version, const char *kind,
                   const char *summary, const char *requires, const char *run,
                   const char **paths, const char **bodies, const uint32_t *sizes,
@@ -236,14 +208,11 @@ static char *pack(const char *name, const char *version, const char *kind,
     return B.b;
 }
 
-/* Header fields of a package or an index stanza. */
 typedef struct {
     char name[40], version[16], kind[12], summary[96];
     char requires[128], run[96], file[80], sha[17];
 } meta_t;
 
-/* Parse header lines out of `text` (which is modified). Stops at a blank line
- * or at the next `package` line, and reports where it stopped. */
 static char *parse_meta(char *text, meta_t *m, int stop_at_next) {
     memset(m, 0, sizeof *m);
     char *p = text, *l;
@@ -266,16 +235,12 @@ static char *parse_meta(char *text, meta_t *m, int stop_at_next) {
         else if ((v = field(l, "file")))     sset(m->file,     sizeof m->file,     v);
         else if ((v = field(l, "sha")))      sset(m->sha,      sizeof m->sha,      v);
         else if (!strncmp(l, "BOLTPKG", 7))  continue;
-        else { /* an unknown key is ignored: a newer repository must not be fatal */ }
+        else {   }
     }
     return p;
 }
 
-/* Unpack a package image, writing its files and returning the list of paths
- * written (newline separated, kmalloc'd) so the install record can own them. */
 static char *unpack(char *img, uint32_t len, meta_t *m, int *nfile_out) {
-    /* The header ends at the first blank line; the body is byte-exact after it,
-     * so it must be found without disturbing anything past it. */
     uint32_t h = 0;
     while (h + 1 < len && !(img[h] == '\n' && img[h + 1] == '\n')) h++;
     if (h + 1 >= len) return 0;
@@ -287,7 +252,6 @@ static char *unpack(char *img, uint32_t len, meta_t *m, int *nfile_out) {
     buf_t list = { 0, 0, 0 };
     int nf = 0;
     while (o < len) {
-        /* "file <size> <path>\n" */
         uint32_t e = o;
         while (e < len && img[e] != '\n') e++;
         if (e >= len) break;
@@ -313,7 +277,7 @@ static char *unpack(char *img, uint32_t len, meta_t *m, int *nfile_out) {
         buf_str(&list, "\n");
         nf++;
         o += size;
-        if (o < len && img[o] == '\n') o++;      /* the separator */
+        if (o < len && img[o] == '\n') o++;
     }
     if (nfile_out) *nfile_out = nf;
     if (!list.b) { list.b = (char *)kmalloc(1); if (list.b) list.b[0] = 0; return list.b; }
@@ -321,8 +285,6 @@ static char *unpack(char *img, uint32_t len, meta_t *m, int *nfile_out) {
     return list.b;
 }
 
-/* --------------------------------------------------------- the catalogue -- */
-/* Write the built-in packages out as a real repository. */
 static int seed_repo(void) {
     int n = 0;
     const pkgdef_t *cat = pkg_builtin(&n);
@@ -363,10 +325,8 @@ static int seed_repo(void) {
     return 0;
 }
 
-/* The index in use, loaded from /var/lib/pkg/index. */
 static char *load_index(uint32_t *len_out) { return slurp(PKG_INDEX, len_out); }
 
-/* Find a package's stanza in the index. Returns 0 when it is not there. */
 static int index_find(const char *name, meta_t *m) {
     uint32_t n = 0;
     char *idx = load_index(&n);
@@ -383,7 +343,6 @@ static int index_find(const char *name, meta_t *m) {
     return found;
 }
 
-/* -------------------------------------------------------------- commands -- */
 static int pkg_update(void) {
     ensure_dirs();
     char repo[256];
@@ -404,8 +363,6 @@ static int pkg_update(void) {
     return 0;
 }
 
-/* Make sure there is an index to work from; a first-run user should not have to
- * know that `update` exists. */
 static void ensure_index(void) {
     if (fs_lookup(PKG_INDEX)) return;
     pkg_update();
@@ -426,8 +383,6 @@ static int pkg_list(void) {
             memset(&m, 0, sizeof m);
             int files = 0;
             if (b) {
-                /* parse_meta chews up the buffer, so count the file lines off a
-                 * second copy rather than reading the record twice. */
                 char *copy = (char *)kmalloc(sz + 1);
                 if (copy) {
                     memcpy(copy, b, sz); copy[sz] = 0;
@@ -510,7 +465,6 @@ static int install_one(const char *name, int depth) {
         return 1;
     }
 
-    /* Dependencies first, so a package is never on disk before what it needs. */
     if (m.requires[0]) {
         char tok[64]; int t = 0;
         for (const char *q = m.requires; ; q++) {
@@ -548,7 +502,6 @@ static int install_one(const char *name, int depth) {
     kfree(img);
     if (!files) { kprintf("pkg: %s is not a valid package\n", m.file); return 1; }
 
-    /* The install record: what to remove later, and what depends on what. */
     buf_t rec = { 0, 0, 0 };
     char l[LINE_MAX];
     snprintf(l, sizeof l, "version %s\nkind %s\n", m.version, m.kind); buf_str(&rec, l);
@@ -620,17 +573,6 @@ static int pkg_run(const char *name) {
     return rc;
 }
 
-/* ------------------------------------------------------------ authoring --- */
-/* `pkg build DIR`: a directory with a pkg.txt becomes a package.
- *
- *      package thing
- *      version 1.0
- *      kind    script
- *      summary what it is
- *      requires a b
- *      run     /apps/thing.py
- *      install thing.py /apps/thing.py     <- source, then where it goes
- */
 static int pkg_build(const char *dir, const char *out) {
     char manifest[224];
     snprintf(manifest, sizeof manifest, "%s/pkg.txt", dir);
@@ -638,7 +580,6 @@ static int pkg_build(const char *dir, const char *out) {
     char *text = slurp(manifest, &n);
     if (!text) { kprintf("pkg: no %s\n", manifest); return 1; }
 
-    /* The manifest's header, and then its install lines. */
     char *copy = (char *)kmalloc(n + 1);
     if (!copy) { kfree(text); kprintf("pkg: out of memory\n"); return 1; }
     memcpy(copy, text, n + 1);
@@ -700,7 +641,6 @@ static int pkg_build(const char *dir, const char *out) {
     return 0;
 }
 
-/* `pkg publish FILE [REPO]`: put a package into a repository and index it. */
 static int pkg_publish(const char *file, const char *repo_in) {
     char repo[256];
     if (repo_in) sset(repo, sizeof repo, repo_in);
@@ -726,7 +666,6 @@ static int pkg_publish(const char *file, const char *repo_in) {
     hash_hex(img, n, sha);
     kfree(img);
 
-    /* Rewrite the index without this package, then append its new stanza. */
     char ipath[256];
     snprintf(ipath, sizeof ipath, "%s/index", repo);
     buf_t out = { 0, 0, 0 };
@@ -739,7 +678,7 @@ static int pkg_publish(const char *file, const char *repo_in) {
             meta_t cur;
             p = parse_meta(p, &cur, 1);
             if (!cur.name[0]) break;
-            if (!strcmp(cur.name, m.name)) continue;      /* replaced below */
+            if (!strcmp(cur.name, m.name)) continue;
             buf_add(&out, start, (uint32_t)(p - start));
         }
         kfree(idx);
@@ -771,7 +710,7 @@ static int pkg_repo(const char *set) {
         kprintf("pkg: cannot write " PKG_CONF "\n");
         return 1;
     }
-    fs_remove(PKG_INDEX);                  /* the old index belongs to the old repo */
+    fs_remove(PKG_INDEX);
     fs_sync();
     kprintf("pkg: repository set to %s (run `pkg update`)\n", set);
     return 0;
@@ -794,8 +733,6 @@ static void usage(void) {
             "fetching works the same either way. Default: " PKG_REPO "\n");
 }
 
-/* The same package operations, callable from the Software app, so it shares the index
- * parser and install path with pkg. */
 static void entry_from_meta(pkg_entry *e, const meta_t *m) {
     memset(e, 0, sizeof *e);
     sset(e->name,     sizeof e->name,     m->name);
@@ -839,7 +776,7 @@ int pkg_installed_list(pkg_entry *out, int max) {
         meta_t m;
         memset(&m, 0, sizeof m);
         if (b) { parse_meta(b, &m, 0); kfree(b); }
-        sset(m.name, sizeof m.name, ch->name);   /* the file name is the truth */
+        sset(m.name, sizeof m.name, ch->name);
         entry_from_meta(&out[c++], &m);
         out[c - 1].installed = 1;
     }

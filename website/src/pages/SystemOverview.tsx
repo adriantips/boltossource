@@ -5,7 +5,6 @@ import { Reveal } from '@/components/site/Reveal'
 import { systems } from '@/data/systems'
 import { hasShot, thumbSrc } from '@/data/shots'
 
-// The stack, top to bottom. Each chip links to the page that explains it.
 const stack: { layer: string; ring: string; chips: [string, string][] }[] = [
   { layer: 'Applications', ring: 'ring 3 / desktop', chips: [['43 desktop apps', 'desktop'], ['Browser + BoltJS', 'web'], ['Code IDE', 'toolchain'], ['DOOM · BoltStrike · boltcraft', 'games'], ['Packages', 'software']] },
   { layer: 'Desktop', ring: 'compositor', chips: [['Windows, tiling, 4 desktops', 'desktop'], ['Start menu search', 'desktop'], ['TrueType', 'desktop'], ['Screenshots + recording', 'desktop']] },

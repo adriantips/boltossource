@@ -1,12 +1,10 @@
-/* Text, URL and JSON helpers for the browser and the player. */
 #include <stdint.h>
 #include "web.h"
 #include "kheap.h"
 #include "string.h"
 #include "stdio.h"
 
-/* ---- text ----------------------------------------------------------------------- */
-static const uint16_t cp1252_hi[32] = {          /* 0x80..0x9F                       */
+static const uint16_t cp1252_hi[32] = {
     0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0x017D, 0,
     0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178,
 };
@@ -23,7 +21,7 @@ int uni_to_cp1252(uint32_t cp) {
     case 0x2032: return '\'';
     case 0x2033: return '"';
     case 0x00A0: case 0x2002: case 0x2003: case 0x2009: case 0x202F: return ' ';
-    case 0x2192: return 0x81;                       /* the font's borrowed arrows */
+    case 0x2192: return 0x81;
     case 0x2190: return 0x8D;
     case 0x2191: return 0x8F;
     case 0x2193: return 0x90;
@@ -31,11 +29,10 @@ int uni_to_cp1252(uint32_t cp) {
     case 0x25B6: case 0x25BA: return '>';
     case 0x00B7: case 0x2027: case 0x30FB: return 0xB7;
     }
-    /* Joiners, variation selectors, emoji and pictographs: nothing to draw. */
     if (cp == 0x200B || cp == 0x200C || cp == 0x200D || cp == 0x200E || cp == 0x200F || cp == 0xFEFF) return 0;
     if ((cp >= 0xFE00 && cp <= 0xFE0F) || cp >= 0x1F000 || (cp >= 0x2600 && cp <= 0x27BF) ||
         (cp >= 0x2B00 && cp <= 0x2BFF) || (cp >= 0xE0000)) return 0;
-    if (cp >= 0x0300 && cp <= 0x036F) return 0;     /* combining marks           */
+    if (cp >= 0x0300 && cp <= 0x036F) return 0;
     return -1;
 }
 
@@ -51,7 +48,7 @@ int utf8_to_cp1252(const char *in, int len, char *out, int cap) {
             cp = (uint32_t)(b & 0x0F) << 12 | (uint32_t)(p[1] & 0x3F) << 6 | (p[2] & 0x3F); n = 3;
         } else if ((b & 0xF8) == 0xF0 && p + 3 < e && (p[1] & 0xC0) == 0x80) {
             cp = (uint32_t)(b & 0x07) << 18 | (uint32_t)(p[1] & 0x3F) << 12 | (uint32_t)(p[2] & 0x3F) << 6 | (p[3] & 0x3F); n = 4;
-        } else { cp = b; n = 1; }                   /* not UTF-8: take it as cp1252 */
+        } else { cp = b; n = 1; }
         p += n;
         if (n == 1 && b >= 0x80) { out[o++] = (char)b; continue; }
         int c = uni_to_cp1252(cp);
@@ -110,7 +107,6 @@ void entities_decode(char *s) {
     *w = 0;
 }
 
-/* ---- URLs --------------------------------------------------------------------------- */
 static int is_scheme(const char *u) { return !strncmp(u, "http://", 7) || !strncmp(u, "https://", 8); }
 
 void url_host(const char *url, char *out, int cap) {
@@ -129,7 +125,6 @@ void url_resolve(const char *base, const char *href, char *out, int cap) {
     char host[200];
     url_host(base, host, sizeof host);
     if (href[0] == '/') { snprintf(out, (size_t)cap, "%s//%s%s", sch, host, href); return; }
-    /* relative: the base's directory (or the base itself for ?query and #frag) */
     const char *path = strstr(base, "://");
     path = path ? strchr(path + 3, '/') : 0;
     char dir[512] = "/";
@@ -146,7 +141,6 @@ void url_resolve(const char *base, const char *href, char *out, int cap) {
     if (href[0] == '#') { snprintf(out, (size_t)cap, "%s//%s%s", sch, host, dir); return; }
     char joined[1024];
     snprintf(joined, sizeof joined, "%s%s", dir, href);
-    /* fold "./" and "../" */
     char *segs[64]; int ns = 0;
     char tmp[1024]; snprintf(tmp, sizeof tmp, "%s", joined);
     char *q = strchr(tmp, '?');
@@ -176,7 +170,7 @@ void url_encode(const char *in, char *out, int cap) {
         if ((*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') ||
             *p == '-' || *p == '_' || *p == '.' || *p == '~') out[o++] = (char)*p;
         else if (*p == ' ') out[o++] = '+';
-        else if (*p >= 0x80) {                       /* cp1252 back to UTF-8 */
+        else if (*p >= 0x80) {
             uint32_t cp = *p >= 0xA0 ? *p : cp1252_hi[*p - 0x80];
             uint8_t u[3]; int n;
             if (cp < 0x800) { u[0] = (uint8_t)(0xC0 | cp >> 6); u[1] = (uint8_t)(0x80 | (cp & 63)); n = 2; }
@@ -219,7 +213,6 @@ int url_param(const char *url, const char *name, char *out, int cap) {
     return 0;
 }
 
-/* ---- JSON ------------------------------------------------------------------------------ */
 struct jarena { struct jarena *next; uint32_t used, cap; uint8_t mem[]; };
 
 static void *ja_alloc(jarena **a, uint32_t n) {
@@ -252,7 +245,7 @@ static void put_utf8(char *o, int *k, uint32_t cp) {
            o[(*k)++] = (char)(0x80 | ((cp >> 6) & 63)); o[(*k)++] = (char)(0x80 | (cp & 63)); }
 }
 
-static const char *jstr(jp_t *j) {                  /* at the opening quote */
+static const char *jstr(jp_t *j) {
     const char *s = ++j->p, *q = s;
     int esc = 0;
     while (q < j->e && *q != '"') { if (*q == '\\') { esc = 1; q++; } q++; }

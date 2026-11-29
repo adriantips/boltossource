@@ -7,7 +7,6 @@ Parses the .ini the way Unisoc's rf_marlin3.c does, once, at build time.
 """
 import struct, sys
 
-# name -> (offset in struct wifi_conf_t, element size)
 T = {
     "Major": (0, 2), "Minor": (2, 2),
     "Calib_Bypass": (4, 2), "TxChain_Mask": (6, 1), "RxChain_Mask": (7, 1),
@@ -64,7 +63,7 @@ def number(tok, last):
         else:
             v = int(s, 10)
     except ValueError:
-        return last                       # kstrtol failed: rf_marlin3.c keeps the old value
+        return last
     return -v if neg else v
 
 

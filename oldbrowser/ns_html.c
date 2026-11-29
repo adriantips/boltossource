@@ -1,4 +1,3 @@
-/* HTML through libdom and libcss, then into BoltOS's layout engine. */
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -7,12 +6,11 @@
 #include <libcss/libcss.h>
 #include <dom/dom.h>
 
-#include "parser.h"          /* libdom hubbub binding (bindings/hubbub) */
+#include "parser.h"
 #include "ns_select.h"
 #include "ns_html.h"
-#include "image.h"           /* image_t, image_decode, image_free (standalone) */
+#include "image.h"
 
-/* --- kernel services (forward-declared to avoid including boltos <dom.h>) --- */
 void *kmalloc(uint64_t size);
 void  kfree(void *p);
 int   g_text_pn(int x, int y, const char *s, int len, uint32_t color, int scale, int italic);
@@ -22,7 +20,6 @@ void  g_rect(int x, int y, int w, int h, uint32_t color);
 void  g_hline(int x, int y, int w, uint32_t color);
 void  g_blit(int dx, int dy, int dw, int dh, const uint32_t *src, int sw, int sh);
 int   layout_line_height(int scale);
-/* URL + fetch (oldbrowser nsurl/llcache) */
 typedef struct nsurl nsurl;
 nsurl      *nsurl_create(const char *s);
 nsurl      *nsurl_join(nsurl *base, const char *rel);
@@ -34,38 +31,36 @@ int         llcache_fetch(nsurl *url, char **out, int *status, nsurl **final);
 #define NS_MAXITEMS     40000
 #define NS_MAXDEPTH     80
 
-/* ----------------------------- display list ----------------------------- */
 enum { IT_TEXT = 1, IT_RECT, IT_IMG };
 typedef struct {
     uint8_t  kind;
     int      x, y, w, h;
-    uint32_t color;          /* text colour / rect fill (0x1RRGGBB or 0) */
-    uint32_t border;         /* rect border colour (0 = none) */
+    uint32_t color;
+    uint32_t border;
     uint8_t  scale, bold, italic, underline;
-    char    *text;           /* IT_TEXT (heap) */
-    char    *href;           /* IT_TEXT/IT_IMG: link target (borrowed) */
-    image_t *img;            /* IT_IMG */
+    char    *text;
+    char    *href;
+    image_t *img;
 } ns_item;
 
 struct ns_page {
     ns_item *items;
     int      n, cap;
     int      doc_h;
-    char   **strings;        /* owned heap strings (hrefs) to free */
+    char   **strings;
     int      nstr, capstr;
     image_t **imgs; int nimg, capimg;
     nsurl   *base;
 };
 
-/* ----------------------------- style tree ------------------------------- */
 typedef struct snode {
     int      is_text;
-    char    *text;                       /* text node content (heap) */
+    char    *text;
     char     tag[16];
-    char    *href;                       /* link target (borrowed from strings) */
-    char    *src, *alt;                  /* <img> (heap via page strings) */
-    int      display;                    /* 0 inline, 1 block, 2 none, 4 list */
-    uint32_t color, bg;                  /* 0x1RRGGBB / 0 */
+    char    *href;
+    char    *src, *alt;
+    int      display;
+    uint32_t color, bg;
     int      fscale, bold, italic, talign;
     int      mt, mr, mb, ml, pt, pr, pb, pl, bw;
     uint32_t bcolor;
@@ -73,7 +68,6 @@ typedef struct snode {
     struct snode *kids, *last, *next, *parent;
 } snode;
 
-/* ------------------------------- helpers -------------------------------- */
 static char *page_strdup(ns_page *p, const char *s, int len) {
     if (!s) return 0;
     if (len < 0) len = (int)strlen(s);
@@ -107,17 +101,15 @@ static ns_item *page_add(ns_page *p) {
     return it;
 }
 
-/* libcss colour (0xAARRGGBB) -> boltos 0x1RRGGBB (bit24 = "set"). */
 static uint32_t cv_color(uint8_t type, css_color c, uint32_t fallback, int allow_none) {
     if (type == CSS_COLOR_COLOR) {
         uint8_t a = (c >> 24) & 0xff;
-        if (a == 0 && allow_none) return 0;        /* transparent */
+        if (a == 0 && allow_none) return 0;
         return 0x1000000u | (c & 0xFFFFFF);
     }
     return fallback;
 }
 
-/* (css_fixed,unit) -> integer device px for a given style. */
 static int cv_px(const css_computed_style *st, css_fixed len, css_unit unit) {
     css_fixed dp = css_unit_len2device_px(st, &ns_css_unit_ctx, len, unit);
     return (int)FIXTOINT(dp);
@@ -128,11 +120,10 @@ static int map_display(uint8_t d) {
     case CSS_DISPLAY_NONE:      return 2;
     case CSS_DISPLAY_INLINE:    return 0;
     case CSS_DISPLAY_LIST_ITEM: return 4;
-    default:                    return 1;   /* block / inline-block / table / flex / grid */
+    default:                    return 1;
     }
 }
 
-/* lowercase an element name into buf */
 static void tag_of(dom_node *n, char *buf, int cap) {
     dom_string *nm = 0;
     buf[0] = 0;
@@ -148,7 +139,6 @@ static void tag_of(dom_node *n, char *buf, int cap) {
     }
 }
 
-/* fetch an attribute value into a page string (or NULL) */
 static char *attr_dup(ns_page *p, dom_node *n, const char *name) {
     dom_string *dn = 0, *val = 0;
     char *out = 0;
@@ -164,7 +154,6 @@ static char *attr_dup(ns_page *p, dom_node *n, const char *name) {
     return out;
 }
 
-/* ------------------------- build the style tree ------------------------- */
 static snode *snew(void) {
     snode *s = (snode *)kmalloc(sizeof(snode));
     if (s) memset(s, 0, sizeof(*s));
@@ -206,7 +195,6 @@ static void fill_style(snode *s, const css_computed_style *cs) {
     EDGE(css_computed_padding_top,   pt); EDGE(css_computed_padding_right, pr);
     EDGE(css_computed_padding_bottom,pb); EDGE(css_computed_padding_left,  pl);
 #undef EDGE
-    /* border: use the top width as a uniform approximation if a colour is set */
     if (css_computed_border_top_width(cs, &len, &unit) == CSS_BORDER_WIDTH_WIDTH) {
         int bw = cv_px(cs, len, unit);
         if (bw > 0) { s->bw = bw; s->bcolor = cv_color(
@@ -217,7 +205,6 @@ static void fill_style(snode *s, const css_computed_style *cs) {
     if (wt == CSS_WIDTH_SET && unit == CSS_UNIT_PX) { s->has_w = 1; s->wpx = cv_px(cs, len, unit); }
 }
 
-/* whitespace-collapse src into a page string; returns NULL if all-whitespace */
 static char *collapse_text(ns_page *p, const char *src, int len) {
     char *buf = (char *)kmalloc((uint64_t)len + 1);
     if (!buf) return 0;
@@ -233,7 +220,6 @@ static char *collapse_text(ns_page *p, const char *src, int len) {
     }
     buf[o] = 0;
     if (!any) { kfree(buf); return 0; }
-    /* re-home into a tracked page string and free the temp */
     char *out = page_strdup(p, buf, o);
     kfree(buf);
     return out;
@@ -266,18 +252,17 @@ static void build_children(ns_page *pg, css_select_ctx *sctx, dom_node *el,
                 if (s) {
                     fill_style(s, cs);
                     { int i = 0; for (; tg[i] && i < 15; i++) s->tag[i] = tg[i]; s->tag[i] = 0; }
-                    /* link inheritance */
                     if (strcmp(tg, "a") == 0) {
                         s->href = attr_dup(pg, child, "href");
                         if (s->href) s->color = 0x1000000u | NS_LINK_COLOR;
                     } else {
-                        s->href = out->href;   /* inherit enclosing link */
+                        s->href = out->href;
                     }
                     if (strcmp(tg, "img") == 0) {
                         s->src = attr_dup(pg, child, "src");
                         s->alt = attr_dup(pg, child, "alt");
                     }
-                    if (s->display != 2) {     /* not display:none */
+                    if (s->display != 2) {
                         sappend(out, s);
                         build_children(pg, sctx, child, cs, s, depth + 1);
                     }
@@ -311,7 +296,6 @@ static void build_children(ns_page *pg, css_select_ctx *sctx, dom_node *el,
     }
 }
 
-/* ------------------------------- layout --------------------------------- */
 typedef struct { ns_page *pg; int pen_x, pen_y, line_h, line_top, cl, cr, talign; } flow_t;
 
 static void flow_newline(flow_t *f) {
@@ -321,7 +305,6 @@ static void flow_newline(flow_t *f) {
     f->line_h = 0;
 }
 
-/* place one word, wrapping at f->cr */
 static void flow_word(flow_t *f, const char *w, int wl, snode *st) {
     int scale = st->fscale ? st->fscale : 2;
     int lh = layout_line_height(scale);
@@ -337,7 +320,7 @@ static void flow_word(flow_t *f, const char *w, int wl, snode *st) {
         it->color = (st->color & 0x1000000) ? (st->color & 0xFFFFFF) : NS_TEXT_DEFAULT;
         it->scale = scale; it->bold = st->bold; it->italic = st->italic;
         it->href = st->href; it->underline = st->href ? 1 : 0;
-        it->text = page_strdup(f->pg, w, wl);   /* word as a tracked string */
+        it->text = page_strdup(f->pg, w, wl);
     }
     f->pen_x += ww;
 }
@@ -353,7 +336,6 @@ static void flow_text(flow_t *f, snode *st) {
     }
 }
 
-/* recursively flow an inline subtree */
 static void flow_inline(flow_t *f, snode *n) {
     if (n->is_text) { flow_text(f, n); return; }
     for (snode *k = n->kids; k; k = k->next) flow_inline(f, k);
@@ -365,7 +347,6 @@ static int has_block_child(snode *n) {
     return 0;
 }
 
-/* fetch + decode an <img>, cached on the page */
 static image_t *fetch_img(ns_page *pg, const char *src) {
     if (!src || !src[0] || !pg->base) return 0;
     nsurl *iu = nsurl_join(pg->base, src);
@@ -390,13 +371,11 @@ static image_t *fetch_img(ns_page *pg, const char *src) {
     return im;
 }
 
-/* lay out a block box; returns total vertical advance incl margins. */
 static int layout_block(ns_page *pg, snode *n, int x, int y, int avail_w) {
     int bx = x + n->ml, by = y + n->mt;
     int bw = avail_w - n->ml - n->mr; if (bw < 0) bw = 0;
     if (n->has_w && n->wpx > 0 && n->wpx < bw) bw = n->wpx;
 
-    /* reserve a background/border rect (filled once height is known) */
     int bg_idx = -1;
     if ((n->bg & 0x1000000) || n->bw) { ns_item *bgi = page_add(pg); bg_idx = bgi ? pg->n - 1 : -1; }
 
@@ -404,7 +383,6 @@ static int layout_block(ns_page *pg, snode *n, int x, int y, int avail_w) {
     int cy = by + n->bw + n->pt;
     int cw = bw - 2 * n->bw - n->pl - n->pr; if (cw < 1) cw = 1;
 
-    /* list bullet */
     if (n->display == 4) {
         ns_item *b = page_add(pg);
         if (b) { b->kind = IT_TEXT; b->x = cx; b->y = cy; b->w = 8; b->h = layout_line_height(2);
@@ -412,7 +390,6 @@ static int layout_block(ns_page *pg, snode *n, int x, int y, int avail_w) {
         cx += 14; cw -= 14; if (cw < 1) cw = 1;
     }
 
-    /* <img> block */
     if (n->tag[0] == 'i' && strcmp(n->tag, "img") == 0) {
         image_t *im = fetch_img(pg, n->src);
         int iw = im ? im->w : 0, ih = im ? im->h : 0;
@@ -431,7 +408,6 @@ static int layout_block(ns_page *pg, snode *n, int x, int y, int avail_w) {
     int childy = cy;
     if (n->kids) {
         if (has_block_child(n)) {
-            /* block formatting: flush runs of inline children between blocks */
             flow_t f; snode *k = n->kids;
             while (k) {
                 if (!k->is_text && (k->display == 1 || k->display == 4)) {
@@ -446,7 +422,6 @@ static int layout_block(ns_page *pg, snode *n, int x, int y, int avail_w) {
                 }
             }
         } else {
-            /* inline formatting context */
             flow_t f; memset(&f, 0, sizeof f);
             f.pg = pg; f.cl = cx; f.cr = cx + cw;
             f.pen_x = cx; f.pen_y = cy; f.line_top = cy; f.line_h = 0;
@@ -473,7 +448,6 @@ static void free_snode(snode *n) {
     kfree(n);
 }
 
-/* find an element by tag (depth-first) */
 static dom_node *find_tag(dom_node *node, const char *tag) {
     dom_node *child = 0, *found = 0;
     if (!node) return 0;
@@ -493,7 +467,6 @@ static dom_node *find_tag(dom_node *node, const char *tag) {
     return found;
 }
 
-/* gather <style> text + a minimal UA sheet into a select context */
 static const char *UA_CSS =
     "html,body,div,p,h1,h2,h3,h4,h5,h6,ul,ol,li,table,tr,form,header,footer,"
     "section,article,nav,aside,main,blockquote,pre,hr,figure{display:block}"
@@ -515,7 +488,6 @@ static css_stylesheet *make_sheet(const char *css, int len, const char *url, int
     sp.params_version = CSS_STYLESHEET_PARAMS_VERSION_1;
     sp.level = CSS_LEVEL_DEFAULT; sp.charset = "UTF-8"; sp.url = url ? url : "boltos://";
     sp.inline_style = inl;
-    /* resolve: treat rel as absolute (we don't follow @import here) */
     extern css_error ns_resolve_url_cb(void *, const char *, lwc_string *, lwc_string **);
     sp.resolve = ns_resolve_url_cb;
     css_stylesheet *sh = 0;
@@ -529,10 +501,8 @@ css_error ns_resolve_url_cb(void *pw, const char *base, lwc_string *rel, lwc_str
     (void)pw; (void)base; *abs = lwc_string_ref(rel); return CSS_OK;
 }
 
-/* concatenate all <style> element text under root */
 static void gather_style_text(dom_node *root, char *buf, int cap, int *len) {
     dom_node *stack_dummy = 0; (void)stack_dummy;
-    /* simple recursive walk */
     dom_node *child = 0;
     if (!root || dom_node_get_first_child(root, &child) != DOM_NO_ERR) return;
     while (child) {
@@ -541,7 +511,6 @@ static void gather_style_text(dom_node *root, char *buf, int cap, int *len) {
         if (type == DOM_ELEMENT_NODE) {
             char t[16]; tag_of(child, t, sizeof t);
             if (strcmp(t, "style") == 0) {
-                /* concatenate text children */
                 dom_node *tn = 0;
                 if (dom_node_get_first_child(child, &tn) == DOM_NO_ERR) {
                     while (tn) {
@@ -568,13 +537,11 @@ static void gather_style_text(dom_node *root, char *buf, int cap, int *len) {
 
 static void nst_msg(uint32_t sev, void *ctx, const char *msg, ...) { (void)sev; (void)ctx; (void)msg; }
 
-/* ------------------------------- public --------------------------------- */
 ns_page *ns_html_build(const char *html, uint32_t len, const char *base_url,
                        int width, char *title_out, int title_cap) {
     if (title_out && title_cap) title_out[0] = 0;
     if (ns_css_select_init() != 0) return 0;
 
-    /* 1. HTML -> real libdom document */
     dom_hubbub_parser_params pp; memset(&pp, 0, sizeof pp);
     pp.enc = "UTF-8"; pp.fix_enc = true; pp.msg = nst_msg;
     dom_hubbub_parser *parser = 0; dom_document *doc = 0;
@@ -592,7 +559,6 @@ ns_page *ns_html_build(const char *html, uint32_t len, const char *base_url,
     memset(pg, 0, sizeof(*pg));
     if (base_url) pg->base = nsurl_create(base_url);
 
-    /* title */
     if (title_out && title_cap && root) {
         dom_node *tn = find_tag((dom_node *)root, "title");
         if (tn) {
@@ -615,7 +581,6 @@ ns_page *ns_html_build(const char *html, uint32_t len, const char *base_url,
         }
     }
 
-    /* 2. CSS: UA sheet + author <style> blocks -> selection context */
     css_select_ctx *sctx = 0;
     css_select_ctx_create(&sctx);
     css_stylesheet *ua = make_sheet(UA_CSS, (int)strlen(UA_CSS), "boltos://ua", 0);
@@ -630,13 +595,11 @@ ns_page *ns_html_build(const char *html, uint32_t len, const char *base_url,
         }
     }
 
-    /* 3. style tree from <body> (fallback: document element) */
     dom_node *body = root ? find_tag((dom_node *)root, "body") : 0;
     dom_node *start = body ? body : (dom_node *)root;
     snode *sroot = snew();
     if (sroot && start) {
         sroot->display = 1; sroot->color = 0x1000000u | NS_TEXT_DEFAULT; sroot->fscale = 2;
-        /* select the start element's own style as the parent for its children */
         css_select_results *res = ns_css_select_style(sctx, start, 0);
         const css_computed_style *bcs = res ? res->styles[CSS_PSEUDO_ELEMENT_NONE] : 0;
         if (bcs) { fill_style(sroot, bcs); sroot->display = 1; }
@@ -644,12 +607,10 @@ ns_page *ns_html_build(const char *html, uint32_t len, const char *base_url,
         if (res) css_select_results_destroy(res);
     }
 
-    /* 4. layout into width */
     int doc_h = 0;
     if (sroot) doc_h = layout_block(pg, sroot, 0, 0, width);
     pg->doc_h = doc_h + 8;
 
-    /* cleanup parse-time resources (display list is self-contained) */
     if (sroot) free_snode(sroot);
     if (cssbuf) kfree(cssbuf);
     if (author) css_stylesheet_destroy(author);

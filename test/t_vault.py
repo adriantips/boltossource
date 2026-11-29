@@ -70,7 +70,6 @@ def main():
         vm.reach_shell(180, "2")
         shell(vm, "users su user bolt", "now acting as 'user'")
 
-        # --- a vault is made and filled -----------------------------------
         shell(vm, "vault create " + PASSWORD, "vault created")
         shell(vm, "write /home/user/vault/secret.txt " + SECRET, None)
         shell(vm, "mkdir /home/user/vault/inner")
@@ -83,7 +82,6 @@ def main():
             "an unlocked vault should be ordinary files, and they should be on the disk"
         print("  ok: a vault is created unlocked, and unlocked really does mean plain files")
 
-        # --- locking takes it off the disk --------------------------------
         shell(vm, "vault lock", "vault locked")
         o = out(vm, "vault status", "vault:")
         assert "locked" in o and "unlocked" not in o, o[-400:]
@@ -96,7 +94,6 @@ def main():
             "a file in a subdirectory of the vault survived the lock on disk"
         print("  ok: locking leaves nothing of either file anywhere on the disk")
 
-        # --- a wrong password is refused ----------------------------------
         o = out(vm, "vault unlock definitely-wrong", "vault:")
         assert "wrong password" in o, o[-400:]
         o = out(vm, "vault status", "vault:")
@@ -104,16 +101,11 @@ def main():
             "a failed unlock left the vault open:\n" + o[-400:]
         print("  ok: a wrong password is refused, and leaves it locked")
 
-        # --- the right one brings everything back -------------------------
         shell(vm, "vault unlock " + PASSWORD, "vault unlocked")
         shell(vm, "cat /home/user/vault/secret.txt", SECRET)
         shell(vm, "cat /home/user/vault/inner/more.txt", INNER)
         print("  ok: the right password restores the files, subdirectories included")
 
-        # --- shutting down seals it, without asking for the password again
-        # This is the one that decides whether the feature is worth having: a
-        # person who forgets to lock the vault and turns the machine off should
-        # not be handing their files to whoever finds it.
         vm.clear()
         shell(vm, "reboot", "sealed", timeout=90)
         vm.reach_shell(180, "2")
@@ -127,16 +119,6 @@ def main():
         o = out(vm, "ls /home/user", ".vault.bv")
         print("  ok: shutting down with the vault open seals it on the way out")
 
-        # The raw-disk scan is deliberately not repeated here, and it is worth
-        # being clear why. A clean shutdown writes out this account's shell
-        # history and the kernel log, and both of those recorded the secret the
-        # moment it was typed at a prompt and printed by `cat`. Neither is in
-        # the vault and neither ever was; no amount of sealing can reach a copy
-        # that something else wrote down. The scan above ran at the one point
-        # where nothing else had, which is what makes it a test of the vault
-        # rather than of the rest of the machine. See include/vault.h.
-
-        # --- and the sealed archive still opens ---------------------------
         shell(vm, "vault unlock " + PASSWORD, "vault unlocked")
         shell(vm, "cat /home/user/vault/secret.txt", SECRET)
         shell(vm, "cat /home/user/vault/inner/more.txt", INNER)

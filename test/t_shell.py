@@ -20,7 +20,6 @@ def main():
     with BoltVM(name="shell", extra=["-vga", "none"]) as vm:
         reach_shell(vm)
 
-        # --- history ---------------------------------------------------------
         vm.run("echo remember-me")
         vm.clear()
         press(vm, "up")
@@ -32,7 +31,6 @@ def main():
         assert "remember-me" in vm.serial(), "the recalled command did not run"
         print("  ok: Up recalls the last command, and it runs")
 
-        # Down from a recalled entry comes back to the empty line being typed.
         vm.clear()
         press(vm, "up")
         press(vm, "down")
@@ -43,7 +41,6 @@ def main():
         assert "remember-meecho" not in out, "Down left the recalled text behind:\n" + out[-500:]
         print("  ok: Down comes back to the line that was being typed")
 
-        # --- completion ------------------------------------------------------
         vm.clear()
         vm.type("upti")
         press(vm, "tab")
@@ -54,7 +51,6 @@ def main():
             "Tab did not complete `upti` into `uptime`:\n" + out[-600:]
         print("  ok: Tab completes a command name")
 
-        # A path, in a directory made for the purpose.
         vm.run("mkdir /completeme")
         vm.run("write /completeme/unique-name.txt hello")
         vm.clear()
@@ -66,13 +62,12 @@ def main():
         assert "hello" in out, "Tab did not complete the path:\n" + out[-600:]
         print("  ok: Tab completes a path")
 
-        # Several candidates: the shell lists them instead of guessing.
         vm.run("write /completeme/aaa-one.txt 1")
         vm.run("write /completeme/aaa-two.txt 2")
         vm.clear()
         vm.type("cat /completeme/aaa")
-        press(vm, "tab")          # extends to the common prefix, "aaa-"
-        press(vm, "tab")          # nothing further is shared: show the choices
+        press(vm, "tab")
+        press(vm, "tab")
         time.sleep(1.0)
         out = vm.serial()
         assert "aaa-one.txt" in out and "aaa-two.txt" in out, \
@@ -81,10 +76,9 @@ def main():
         time.sleep(0.5)
         print("  ok: an ambiguous Tab lists the candidates")
 
-        # --- the caret moves ---------------------------------------------------
         vm.clear()
         vm.type("echo XZ")
-        press(vm, "left")                 # between X and Z
+        press(vm, "left")
         vm.type("Y")
         vm.key("ret")
         time.sleep(1.2)
@@ -92,7 +86,6 @@ def main():
             "typing in the middle of the line did not insert there:\n" + vm.serial()[-400:]
         print("  ok: the caret moves, and text is inserted where it is")
 
-        # --- and the history outlives the session -----------------------------
         vm.run("echo survives-the-reboot")
         vm.clear()
         vm.type("reboot\n")
@@ -100,15 +93,14 @@ def main():
         vm.clear()
         reach_shell(vm)
         vm.clear()
-        press(vm, "up")           # `reboot` itself: the last thing typed
-        press(vm, "up")           # and the one before it
+        press(vm, "up")
+        press(vm, "up")
         time.sleep(0.8)
         out = vm.serial()
         assert "survives-the-reboot" in out, \
             "the history did not survive the reboot:\n" + out[-500:]
         print("  ok: the history is written on shutdown and read back on boot")
 
-        # History and variables belong to a session, not the next account.
         vm.key("c", ctrl=True)
         vm.run("users su user bolt")
         vm.run("SESSION=private-value")

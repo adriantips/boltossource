@@ -25,7 +25,6 @@ OUT = os.path.join(SITE, "public", "shots")
 THUMB = os.path.join(OUT, "thumb")
 os.makedirs(THUMB, exist_ok=True)
 
-# renames for the second capture pass, and files from the repo itself
 RENAME = {"login_1024": "login", "bootmenu_227": "bootmenu"}
 SKIP = {"login_check", "bootmenu_225", "doom_play2", "term_check", "keys_check", "ptr_check", "ptr_test", "ptr_test2"}
 KEEP = ("legacy_", "v1_", "bootmenu")
@@ -59,8 +58,6 @@ for f in sorted(os.listdir(OUT)):
         print(k, "(kept)")
 for k, p in sorted(src.items()):
     im = Image.open(p).convert("RGB")
-    # text-mode captures (the boot menu) are 720x400; double them with
-    # nearest-neighbour so the glyphs stay hard-edged instead of smeared
     if im.width < 1000 and k in ("bootmenu",):
         im = im.resize((im.width * 2, im.height * 2), Image.NEAREST)
     im.save(os.path.join(OUT, k + ".webp"), "WEBP", quality=86, method=6)
@@ -70,9 +67,6 @@ for k, p in sorted(src.items()):
     manifest[k] = [im.width, im.height]
     print(k, im.size)
 
-# <key>_win: each windowed capture cropped to its window, found by diffing it
-# against the empty desktop. Rows and columns need more than a handful of
-# changed pixels to count, which drops the cursor and the taskbar clock.
 from PIL import ImageChops
 if "desktop" in src:
     desk = Image.open(src["desktop"]).convert("RGB")
@@ -82,8 +76,6 @@ if "desktop" in src:
         im = Image.open(p).convert("RGB")
         if im.size != desk.size:
             continue
-        # leave the dock out of the search: it grows an icon for every open
-        # app, which would drag every crop down to the bottom of the screen
         H = im.height - 80
         diff = ImageChops.difference(im.crop((0, 0, im.width, H)), desk.crop((0, 0, im.width, H))).convert("L")
         mask = diff.point(lambda v: 255 if v > 24 else 0)
@@ -97,7 +89,6 @@ if "desktop" in src:
             continue
         pad = 56
         x0, y0, x1, y1 = x0 - pad, y0 - pad, x1 + pad, y1 + pad
-        # grow to 16:10 around the window, then slide back inside the frame
         w, h = x1 - x0, y1 - y0
         if w / h < 1.6:
             w = int(h * 1.6)

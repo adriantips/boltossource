@@ -1,4 +1,3 @@
-/* BoltStrike's renderer: one DDA per screen column. All the walls are the same height. */
 #include <stdint.h>
 #include "strike.h"
 #include "math.h"
@@ -7,10 +6,6 @@
 uint32_t st_frame[RW * RH];
 
 static float zbuf[RW];
-/* What the wall pass covered, per column, so the sky and the floor can stop
- * painting pixels a wall is about to sit on. wbot < wtop means no wall in that
- * column. It is one compare per pixel and it takes a third off the frame in a
- * bombsite, where the walls are close and used to cover the lot. */
 static int16_t wtop[RW], wbot[RW];
 
 #define PI_F 3.14159265f
@@ -25,9 +20,6 @@ static uint32_t shade(uint32_t c, int num, int den) {
     return 0xFF000000u | (r << 16) | (g << 8) | b;
 }
 
-/* Distance fog, in 1/256ths. Everything past about 22 cells is night-dark,
- * which is not realism: it is how you stop the far end of long being a
- * pixel-hunt and how the draw stays cheap. */
 static int fog_num(float dist) {
     int n = 256 - (int)(dist * 9.0f);
     if (n < 46) n = 46;
@@ -35,19 +27,17 @@ static int fog_num(float dist) {
 }
 
 static const uint32_t floor_col[F_COUNT] = {
-    0x8A7A5C,   /* dirt      */
-    0xB39B6A,   /* sand      */
-    0x6E6E70,   /* concrete  */
-    0x9A7A4A,   /* bombsite A: warmer, and you can tell at a glance */
-    0x4E7A78,   /* bombsite B: colder */
-    0x7A6A54,   /* T spawn   */
-    0x5A6474,   /* CT spawn  */
+    0x8A7A5C,
+    0xB39B6A,
+    0x6E6E70,
+    0x9A7A4A,
+    0x4E7A78,
+    0x7A6A54,
+    0x5A6474,
 };
 
-/* ---- sky ----------------------------------------------------------------- */
 static void draw_sky(int horizon) {
     for (int y = 0; y < horizon && y < RH; y++) {
-        /* A late-afternoon gradient: pale and hot at the horizon, deeper up top */
         int t = horizon > 0 ? (y * 255) / horizon : 0;
         int r = 92 + (t * 120) / 255;
         int g = 120 + (t * 96) / 255;
@@ -59,18 +49,11 @@ static void draw_sky(int horizon) {
     }
 }
 
-/* ---- floors -------------------------------------------------------------- */
 static void draw_floor(float px, float py, float dxl, float dyl, float dxr, float dyr,
                        int horizon) {
     for (int y = horizon + 1; y < RH; y++) {
-        /* Measured from the horizon, not from the middle of the frame. Getting
-         * that wrong is invisible until you look up or down, and then the floor
-         * slides out from under the walls: the wall pass puts its bottom edge
-         * at the horizon and this used to put the matching floor row somewhere
-         * else entirely. */
         int p = y - horizon;
         if (p <= 0) continue;
-        /* Distance to the row: the camera is half a wall high, hence 0.5. */
         float rowdist = (0.5f * (float)RH) / (float)p;
         if (rowdist > 40.0f) rowdist = 40.0f;
 
@@ -87,8 +70,6 @@ static void draw_floor(float px, float py, float dxl, float dyl, float dxr, floa
             uint32_t base;
             if ((unsigned)cx < (unsigned)ST_W && (unsigned)cy < (unsigned)ST_H) {
                 base = floor_col[st_floor[cy][cx]];
-                /* One darker pixel each side of a cell edge. Cheap, and without
-                 * it a big floor is a flat wash with no sense of speed. */
                 float ex = fx - (float)cx, ey = fy - (float)cy;
                 if (ex < 0.03f || ex > 0.97f || ey < 0.03f || ey > 0.97f)
                     base = (base >> 1) & 0x7F7F7F;
@@ -103,7 +84,6 @@ static void draw_floor(float px, float py, float dxl, float dyl, float dxr, floa
     }
 }
 
-/* ---- walls --------------------------------------------------------------- */
 static void draw_walls(float px, float py, float dirx, float diry,
                        float planex, float planey, int horizon) {
     for (int x = 0; x < RW; x++) {
@@ -121,7 +101,7 @@ static void draw_walls(float px, float py, float dirx, float diry,
         if (ry < 0) { stepy = -1; sdy = (py - (float)mapy) * ddy; }
         else        { stepy =  1; sdy = ((float)mapy + 1.0f - py) * ddy; }
 
-        wtop[x] = RH; wbot[x] = -1;                 /* nothing covered yet     */
+        wtop[x] = RH; wbot[x] = -1;
 
         int side = 0, hit = 0, guard = 0;
         while (!hit && guard++ < 128) {
@@ -153,13 +133,9 @@ static void draw_walls(float px, float py, float dirx, float diry,
         if (texx < 0) texx = 0;
         if (texx >= TEXW) texx = TEXW - 1;
 
-        /* A face you see edge-on is darker. One multiply, and it is most of
-         * what makes a grid of cubes look like architecture. */
         int num = fog_num(dist);
         if (side == 1) num = (num * 178) / 256;
 
-        /* 16.16 fixed point: the texture row advances by a constant, so the
-         * inner loop has no divide in it. */
         wtop[x] = (int16_t)cy0;
         wbot[x] = (int16_t)cy1;
 
@@ -175,24 +151,15 @@ static void draw_walls(float px, float py, float dirx, float diry,
     }
 }
 
-/* ---- sprites ------------------------------------------------------------- *
- *  A billboard. `img` is the pixels; when it is null the entry is an effect
- *  and `col`/`radius` describe a disc instead, which is all an effect has ever
- *  been. Both the mirror and the disc used to be built into one shared scratch
- *  buffer at gather time, and the whole list is gathered before any of it is
- *  drawn, so every mirrored soldier in the frame ended up wearing the last
- *  one's pose and every puff of blood came out the colour of whatever the last
- *  effect was. Nothing is baked now; the flag and the two numbers travel with
- *  the entry and the blit reads them. */
 typedef struct {
-    float    d;                      /* squared distance, for the sort        */
+    float    d;
     float    x, y;
-    const uint32_t *img;             /* null for an effect                    */
+    const uint32_t *img;
     int      w, h, lift, scale;
     int      mirror;
-    uint32_t col;                    /* effects: the colour of the disc       */
-    int      radius;                 /* effects: in the disc's own 16x16 box  */
-    int      fade;                   /* 0..256; 256 is fully opaque           */
+    uint32_t col;
+    int      radius;
+    int      fade;
 } vis_t;
 
 static void blit_sprite(const vis_t *v, float px, float py,
@@ -200,7 +167,7 @@ static void blit_sprite(const vis_t *v, float px, float py,
     float rx = v->x - px, ry = v->y - py;
     float inv = 1.0f / (planex * diry - dirx * planey);
     float tx = inv * (diry * rx - dirx * ry);
-    float ty = inv * (-planey * rx + planex * ry);      /* depth               */
+    float ty = inv * (-planey * rx + planex * ry);
     if (ty < 0.12f) return;
 
     int scr = (int)(((float)RW / 2.0f) * (1.0f + tx / ty));
@@ -208,7 +175,6 @@ static void blit_sprite(const vis_t *v, float px, float py,
     int w = h * v->w / v->h;
     if (h <= 0 || w <= 0) return;
 
-    /* lift is in hundredths of a wall, measured from the floor line */
     int base = horizon + (int)((float)RH / ty) / 2;
     int y1 = base - (int)(((float)RH / ty) * (float)v->lift / 100.0f);
     int y0 = y1 - h;
@@ -221,10 +187,6 @@ static void blit_sprite(const vis_t *v, float px, float py,
     int num = fog_num(ty);
     if (v->fade < 256) num = (num * v->fade) / 256;
 
-    /* The source column for each screen column, worked out once. The loop that
-     * follows walks rows on the outside so the stores run along the frame
-     * rather than down it; it was the other way round and every pixel of a
-     * soldier landed in a different cache line. */
     static int16_t colmap[RW];
     for (int x = cx0; x < cx1; x++) {
         int sx = ((x - x0) * v->w) / w;
@@ -238,13 +200,13 @@ static void blit_sprite(const vis_t *v, float px, float py,
         const uint32_t *src = v->img ? &v->img[sy * v->w] : 0;
         uint32_t *row = &st_frame[y * RW];
         for (int x = cx0; x < cx1; x++) {
-            if (ty >= zbuf[x]) continue;                /* behind a wall       */
+            if (ty >= zbuf[x]) continue;
             int sx = colmap[x];
             if (sx < 0) continue;
             uint32_t c;
             if (src) {
                 c = src[sx];
-                if (!(c & 0xFF000000u)) continue;       /* alpha 0 = not drawn */
+                if (!(c & 0xFF000000u)) continue;
             } else {
                 int dx = sx - v->w / 2, dy = sy - v->h / 2;
                 if (dx * dx + dy * dy > v->radius * v->radius) continue;
@@ -255,7 +217,6 @@ static void blit_sprite(const vis_t *v, float px, float py,
     }
 }
 
-/* Which of the five drawn views, and whether to mirror it. 0 is facing you. */
 static int pick_view(const st_ent *e, float px, float py, int *mirror) {
     float to_cam = atan2f(py - e->y, px - e->x);
     float rel = e->ang - to_cam;
@@ -276,7 +237,6 @@ static uint32_t fx_colour(int kind) {
     }
 }
 
-/* ---- the gun in your hands ---------------------------------------------- */
 static void draw_viewmodel(const st_ent *eye) {
     const uint32_t *img = st_view_spr[eye->wep];
     if (!img) return;
@@ -301,9 +261,6 @@ static void draw_viewmodel(const st_ent *eye) {
         }
     }
 
-    /* Muzzle flash: a blown-out blob at the end of the barrel for two frames.
-     * It also lights the wall in front of you, which is done by brightening
-     * the middle of the frame rather than by anything resembling lighting. */
     if (eye->flash_ms > 0) {
         int mx = dx0 + 12, my = dy0 + 52;
         for (int y = -10; y <= 10; y++) {
@@ -333,7 +290,6 @@ static void draw_crosshair(int zoomed) {
     }
 }
 
-/* The scope: black out everything outside a circle and draw the reticle. */
 static void draw_scope(void) {
     int cx = RW / 2, cy = RH / 2, r = RH / 2 - 4;
     for (int y = 0; y < RH; y++) {
@@ -346,7 +302,6 @@ static void draw_scope(void) {
     }
 }
 
-/* -------------------------------------------------------------------------- */
 void st_render(const st_ent *eye, float pitch, int zoomed) {
     float fov = zoomed ? 0.26f : 0.72f;
     float dirx = cosf(eye->ang), diry = sinf(eye->ang);
@@ -361,21 +316,12 @@ void st_render(const st_ent *eye, float pitch, int zoomed) {
     draw_floor(px, py, dirx - planex, diry - planey, dirx + planex, diry + planey, horizon);
     draw_walls(px, py, dirx, diry, planex, planey, horizon);
 
-    /* Gather what is worth drawing, then sort far-to-near. A dozen entities and
-     * four dozen effects is a small enough list that an insertion sort is the
-     * right sort, and it is stable, which keeps two things at the same distance
-     * from swapping places between frames. */
     static vis_t vis[ST_MAX_ENT + ST_MAX_FX + 2];
     int nv = 0;
 
     for (int i = 0; i < st_w.nent; i++) {
         const st_ent *e = &st_w.ent[i];
         if (!e->used || e == eye) continue;
-        /* A body lies there for CORPSE_MS and then is not there. Leaving them
-         * for the whole round was not a decision, it was an `if` with an empty
-         * body, and by the time the bomb went down there were nine of them in
-         * the draw list, all of them facing the wrong way because the mirror
-         * was skipped for the dead. */
         if (!e->alive && e->corpse_ms <= 0) continue;
         int mirror = 0;
         int view = pick_view(e, px, py, &mirror);
@@ -390,8 +336,6 @@ void st_render(const st_ent *eye, float pitch, int zoomed) {
         vis[nv].mirror = mirror;
         vis[nv].scale = e->alive ? 74 : 40;
         vis[nv].fade = 256;
-        /* The last second of a corpse is spent going dark, so bodies leave
-         * rather than blink out from under you. */
         if (!e->alive && e->corpse_ms < 1000) vis[nv].fade = e->corpse_ms / 4 + 6;
         nv++;
     }
@@ -436,13 +380,6 @@ void st_render(const st_ent *eye, float pitch, int zoomed) {
     else if (eye->alive) draw_viewmodel(eye);
     if (eye->alive) draw_crosshair(zoomed);
 
-    /* Taking a hit washes the frame red, briefly and not subtly.
-     *
-     * "Briefly" is the fix: this keyed off hp alone, so one graze at the start
-     * of a round left the screen tinted and re-tinted: 64,000 read-modify-
-     * writes a frame, until you died. It is a flash now, driven by the timer
-     * st_hurt sets, and the tint is worth something again because it means you
-     * are being shot at right now. */
     if (eye->hurt_ms > 0 && eye->hp > 0) {
         int hurt = (100 - eye->hp) / 3;
         if (hurt > 26) hurt = 26;

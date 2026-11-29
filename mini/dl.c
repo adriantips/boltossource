@@ -1,4 +1,3 @@
-/* Big downloads (packages, language models): one HTTPS file, handed over a piece at a time. */
 #include <stdint.h>
 #include "mini.h"
 #include "dl.h"
@@ -16,17 +15,17 @@ void inet_wait_clock(uint32_t ms);
 enum { ST_IDLE, ST_HEAD, ST_BODY, ST_DONE, ST_FAIL };
 
 struct dl {
-    char     url0[1024];                  /* what was asked for                    */
-    char     url[2048];                   /* where it is now (after redirects)     */
+    char     url0[1024];
+    char     url[2048];
     char     host[256], path[2048];
     dl_sink  sink;
     void    *ctx;
     struct tls_conn *tc;
     int      st;
     char     hdr[8192]; int hdr_len;
-    uint64_t at;                          /* the next byte of the file to arrive   */
-    uint64_t total;                       /* the file's length, 0 until known      */
-    int      chunked;                     /* body in chunks: the state below        */
+    uint64_t at;
+    uint64_t total;
+    int      chunked;
     uint64_t chunk_left; int chunk_st; char chunk_line[24]; int chunk_ll;
     int      redirects, failures;
     uint64_t retry_at, last_byte_ms;
@@ -55,7 +54,6 @@ static void fail(dl_t *d, const char *why) {
     kprintf("[dl] %s: %s\n", d->url0, why);
 }
 
-/* Something went wrong mid-way: try again in a while, a few times. */
 static void retry(dl_t *d, const char *why) {
     drop(d);
     if (++d->failures > 8) { fail(d, why); return; }
@@ -63,7 +61,7 @@ static void retry(dl_t *d, const char *why) {
     d->retry_at = now_ms() + wait;
     snprintf(d->err, sizeof d->err, "%s; trying again", why);
     kprintf("[dl] %s (try %d, in %lu s)\n", why, d->failures, (unsigned long)(wait / 1000));
-    if (d->failures >= 3 && strcmp(d->url, d->url0)) set_url(d, d->url0);   /* a stale CDN link */
+    if (d->failures >= 3 && strcmp(d->url, d->url0)) set_url(d, d->url0);
 }
 
 dl_t *dl_start(const char *url, uint64_t from, dl_sink sink, void *ctx) {
@@ -121,7 +119,7 @@ static int got_head(dl_t *d) {
         while (loc && loc[k] && loc[k] != '\r' && k < (int)sizeof u - 1) { u[k] = loc[k]; k++; }
         u[k] = 0;
         if (!k || ++d->redirects > 8) { fail(d, "The server sent it somewhere that can't be followed"); return -1; }
-        if (u[0] == '/') {                             /* the same server, another path */
+        if (u[0] == '/') {
             char full[2048 + 300];
             snprintf(full, sizeof full, "https://%s%s", d->host, u);
             set_url(d, full);
@@ -144,7 +142,7 @@ static int got_head(dl_t *d) {
     const char *cr = header(d->hdr, "Content-Range"), *cl = header(d->hdr, "Content-Length");
     if (status == 206 && cr) {
         const char *sl = strchr(cr, '/');
-        uint64_t start = (uint64_t)strtoull(cr + 6, 0, 10);  /* "bytes N-M/T" */
+        uint64_t start = (uint64_t)strtoull(cr + 6, 0, 10);
         if (start != d->at) { fail(d, "The server sent the wrong part of the file"); return -1; }
         if (sl && sl[1] != '*') d->total = (uint64_t)strtoull(sl + 1, 0, 10);
     } else {
@@ -155,7 +153,6 @@ static int got_head(dl_t *d) {
     return 0;
 }
 
-/* Body bytes, after any chunk framing. */
 static int deliver(dl_t *d, const uint8_t *p, uint32_t n) {
     if (!n) return 0;
     if (d->sink && d->sink(d->ctx, d->at, p, n) < 0) { fail(d, "Stopped"); return -1; }
@@ -167,7 +164,7 @@ static int deliver(dl_t *d, const uint8_t *p, uint32_t n) {
 static int body(dl_t *d, const uint8_t *p, uint32_t n) {
     if (!d->chunked) return deliver(d, p, n);
     while (n) {
-        if (d->chunk_st == 0) {                        /* the size line            */
+        if (d->chunk_st == 0) {
             char c = (char)*p++; n--;
             if (c == '\n') {
                 d->chunk_line[d->chunk_ll] = 0;
@@ -176,12 +173,12 @@ static int body(dl_t *d, const uint8_t *p, uint32_t n) {
                 if (!d->chunk_left) { d->st = ST_DONE; return 0; }
                 d->chunk_st = 1;
             } else if (c != '\r' && d->chunk_ll < (int)sizeof d->chunk_line - 1) d->chunk_line[d->chunk_ll++] = c;
-        } else if (d->chunk_st == 1) {                 /* the data                 */
+        } else if (d->chunk_st == 1) {
             uint32_t k = n < d->chunk_left ? n : (uint32_t)d->chunk_left;
             if (deliver(d, p, k) < 0) return -1;
             p += k; n -= k; d->chunk_left -= k;
             if (!d->chunk_left) d->chunk_st = 2;
-        } else {                                       /* the CRLF after it        */
+        } else {
             char c = (char)*p++; n--;
             if (c == '\n') d->chunk_st = 0;
         }
@@ -201,7 +198,7 @@ int dl_poll(dl_t *d, int ms) {
             continue;
         }
         int n = tls_recv(d->tc, buf, sizeof buf, 1);
-        if (n == 0) {                                  /* the server closed        */
+        if (n == 0) {
             if (d->st == ST_BODY && ((d->total && d->at >= d->total) || (!d->total && !d->chunked))) {
                 drop(d); d->st = ST_DONE; break;
             }

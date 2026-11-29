@@ -1,8 +1,7 @@
-/* Tic-Tac-Toe against a full minimax search. The best you can get is a draw. */
 #include <stdint.h>
 #include "gui.h"
 #include "string.h"
-#include "commands.h"     /* sh_utoa */
+#include "commands.h"
 
 #define EMPTY 0
 #define X 1
@@ -10,22 +9,21 @@
 
 typedef struct {
     int b[9];
-    int turn;            /* whose move: X (player) or O (AI) */
-    int over, winner;    /* winner: 0 none/draw */
-    int win_line;        /* index 0..7 of the winning line, or -1 */
+    int turn;
+    int over, winner;
+    int win_line;
     int wins, losses, draws;
 } ttt_t;
 static ttt_t T;
 
-static int nb_x, nb_y, nb_w, nb_h;   /* New Game button (client-local) */
+static int nb_x, nb_y, nb_w, nb_h;
 
 static const int LINES[8][3] = {
-    {0,1,2},{3,4,5},{6,7,8},        /* rows */
-    {0,3,6},{1,4,7},{2,5,8},        /* cols */
-    {0,4,8},{2,4,6}                 /* diagonals */
+    {0,1,2},{3,4,5},{6,7,8},
+    {0,3,6},{1,4,7},{2,5,8},
+    {0,4,8},{2,4,6}
 };
 
-/* returns X or O if that player has a line, else 0; sets *line to its index */
 static int check_winner(const int *b, int *line) {
     for (int i = 0; i < 8; i++) {
         int a = b[LINES[i][0]];
@@ -40,7 +38,6 @@ static int board_full(const int *b) {
     return 1;
 }
 
-/* minimax from O's perspective; `turn` is whose move it is now */
 static int minimax(int *b, int turn, int depth) {
     int w = check_winner(b, 0);
     if (w == O) return 10 - depth;
@@ -89,7 +86,6 @@ static void ttt_click(window_t *w, int lx, int ly) {
     if (lx >= nb_x && lx < nb_x + nb_w && ly >= nb_y && ly < nb_y + nb_h) { new_game(); return; }
     if (T.over || T.turn != X) return;
 
-    /* grid hit-test (must match draw geometry) */
     int gx = 16, gy = 56, gsz = w->w - 32;
     if (gsz > w->h - 56 - 56) gsz = w->h - 56 - 56;
     int cell = gsz / 3;
@@ -103,7 +99,6 @@ static void ttt_click(window_t *w, int lx, int ly) {
     if (!T.over) { ai_move(); settle(); }
 }
 
-/* X drawn as two diagonals from small squares */
 static void draw_x(int x, int y, int s, uint32_t col) {
     int steps = s;
     for (int i = 0; i <= steps; i++) {
@@ -116,13 +111,11 @@ static void ttt_draw(window_t *w, int cx, int cy, int cw, int ch) {
     (void)w;
     g_fill(cx, cy, cw, ch, COL_PANEL);
 
-    /* status line */
     const char *msg = T.over ? (T.winner == X ? "You win!" : T.winner == O ? "AI wins" : "Draw")
                              : (T.turn == X ? "Your move (X)" : "AI thinking...");
     uint32_t mc = T.over ? (T.winner == X ? COL_GOOD : T.winner == O ? COL_BAD : COL_TEXT) : COL_TEXT;
     g_text(cx + 16, cy + 18, msg, mc, 2);
 
-    /* board geometry */
     int gx = cx + 16, gy = cy + 56, gsz = cw - 32;
     if (gsz > ch - 56 - 56) gsz = ch - 56 - 56;
     int cell = gsz / 3;
@@ -132,7 +125,6 @@ static void ttt_draw(window_t *w, int cx, int cy, int cw, int ch) {
         g_fill(gx + 8, gy + i * cell, cell * 3 - 16, 2, COL_PANEL_3);
     }
 
-    /* winning line highlight */
     if (T.winner && T.win_line >= 0) {
         for (int k = 0; k < 3; k++) {
             int idx = LINES[T.win_line][k];
@@ -142,7 +134,6 @@ static void ttt_draw(window_t *w, int cx, int cy, int cw, int ch) {
         }
     }
 
-    /* marks */
     for (int i = 0; i < 9; i++) {
         int r = i / 3, c = i % 3;
         int x = gx + c * cell, y = gy + r * cell;
@@ -155,7 +146,6 @@ static void ttt_draw(window_t *w, int cx, int cy, int cw, int ch) {
         }
     }
 
-    /* score + new game */
     char sc[40], t[8];
     sc[0] = 0;
     kstrlcat(sc, "W ", sizeof(sc)); sh_utoa((uint64_t)T.wins, t); kstrlcat(sc, t, sizeof(sc));

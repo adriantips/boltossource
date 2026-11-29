@@ -1,4 +1,3 @@
-/* Files and folders on the SD card's FAT32 partition, the same one a Mac sees in its reader. */
 #include <stdint.h>
 #include "mini.h"
 #include "fs.h"
@@ -23,12 +22,12 @@ int      sd_write(uint64_t lba, const void *buf, uint32_t n);
 #define A_LFN      0x0F
 
 static struct {
-    int      state;                        /* 0 not tried, 1 mounted, -1 failed  */
-    uint64_t base;                         /* the partition's first sector       */
+    int      state;
+    uint64_t base;
     uint32_t spc, fat_start, fat_size, nfats, data_start, root, nclus, cbytes;
-    uint32_t hint;                         /* where to look for a free cluster   */
-    uint32_t fsinfo;                       /* its sector, 0 if none              */
-    int64_t  nfree;                        /* -1 until counted                   */
+    uint32_t hint;
+    uint32_t fsinfo;
+    int64_t  nfree;
     char     label[12];
     char     why[96];
     uint32_t reads, writes;
@@ -47,7 +46,6 @@ static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] 
 static void put16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 static void put32(uint8_t *p, uint32_t v) { put16(p, v); put16(p + 2, v >> 16); }
 
-/* Sector I/O must be 4-byte aligned on the Pi: files go through this. */
 #define BOUNCE (64 * 1024)
 static uint8_t *bounce;
 static uint8_t *bounce_buf(void) {
@@ -55,7 +53,6 @@ static uint8_t *bounce_buf(void) {
     return bounce;
 }
 
-/* ---- the FAT, through a small write-back cache -------------------------------------------- */
 #define FC 8
 static struct { uint32_t sec; int dirty; uint32_t used; uint8_t b[SEC] __attribute__((aligned(8))); } fc[FC];
 static uint32_t fc_clock;
@@ -114,8 +111,7 @@ static void count_free(void);
 
 static int fat_flush(void) {
     int err = flush_cache();
-    if (V.nfree < 0) count_free();               /* FSInfo should say, as fsck expects */
-    /* FSInfo: the next-free hint, and the free count once it's known. */
+    if (V.nfree < 0) count_free();
     if (V.fsinfo) {
         static uint8_t s[SEC] __attribute__((aligned(8)));
         if (rd(V.fsinfo, s, 1) == 0 && le32(s) == 0x41615252u && le32(s + 484) == 0x61417272u) {
@@ -129,7 +125,6 @@ static int fat_flush(void) {
     return err;
 }
 
-/* A free cluster, marked as the end of a chain and linked after `prev`. */
 static uint32_t alloc_after(uint32_t prev) {
     uint32_t last = V.nclus + 2, start = V.hint >= 2 && V.hint < last ? V.hint : 2;
     for (int pass = 0; pass < 2; pass++) {
@@ -157,7 +152,6 @@ static void free_chain(uint32_t c) {
     }
 }
 
-/* ---- mounting ------------------------------------------------------------------------------ */
 int fs_ready(void) { return V.state == 1; }
 const char *fs_why(void) { return V.why; }
 
@@ -203,7 +197,6 @@ int fs_mount(void) {
     return 0;
 }
 
-/* ---- names ---------------------------------------------------------------------------------- */
 static int lower(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
 static int name_eq(const char *a, const char *b) {
     while (*a && *b) if (lower((unsigned char)*a++) != lower((unsigned char)*b++)) return 0;
@@ -220,7 +213,7 @@ static int name_ok(const char *n) {
 
 static void short_to_str(const uint8_t *e, char *out) {
     int o = 0;
-    int lb = e[12] & 0x08, le = e[12] & 0x10;           /* Windows' all-lowercase flags */
+    int lb = e[12] & 0x08, le = e[12] & 0x10;
     for (int i = 0; i < 8 && e[i] != ' '; i++) out[o++] = (char)(lb ? lower(e[i]) : e[i]);
     if (e[8] != ' ') {
         out[o++] = '.';
@@ -236,7 +229,6 @@ static int short_char(int c) {
     return c >= 128 ? c : '_';
 }
 
-/* Is the name its own 8.3 alias (upper case, 8 and 3)? Then it needs no long entries. */
 static int is_short(const char *n, uint8_t out[11]) {
     memset(out, ' ', 11);
     const char *dot = strrchr(n, '.');
@@ -255,11 +247,10 @@ static uint8_t lfn_sum(const uint8_t *s) {
 
 static const int lfn_off[13] = { 1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30 };
 
-/* ---- directories, read whole ------------------------------------------------------------------ */
 typedef struct {
     uint32_t first;
     uint32_t *clus; int nclus;
-    uint8_t *buf; uint32_t bytes;           /* every entry, in order          */
+    uint8_t *buf; uint32_t bytes;
 } dir_t;
 
 static void dir_free(dir_t *d) { kfree(d->clus); kfree(d->buf); memset(d, 0, sizeof *d); }
@@ -288,7 +279,6 @@ static int dir_load(uint32_t first, dir_t *d) {
     return 0;
 }
 
-/* Write back the sectors holding entries [from, from + n). */
 static int dir_put(dir_t *d, int from, int n) {
     uint32_t a = (uint32_t)from * 32 / SEC, b = ((uint32_t)(from + n) * 32 + SEC - 1) / SEC;
     for (uint32_t s = a; s < b; s++) {
@@ -299,7 +289,6 @@ static int dir_put(dir_t *d, int from, int n) {
     return 0;
 }
 
-/* One more cluster, zeroed, on the end. */
 static int dir_grow(dir_t *d) {
     uint32_t c = alloc_after(d->nclus ? d->clus[d->nclus - 1] : 0);
     if (!c) return fail("The card is full", 0);
@@ -315,11 +304,8 @@ static int dir_grow(dir_t *d) {
     return 0;
 }
 
-/* An entry found in a directory: its short entry's index, and the first of
- * its long-name entries (== idx when it has none). */
 typedef struct { int idx, lfn; char name[FS_NAME]; } found_t;
 
-/* Walk a loaded directory. cb returns nonzero to stop; that value is returned. */
 typedef int (*walk_cb)(dir_t *d, const found_t *f, void *ctx);
 static int dir_walk(dir_t *d, walk_cb cb, void *ctx) {
     int n = (int)(d->bytes / 32);
@@ -380,7 +366,7 @@ static uint32_t ent_clus(const uint8_t *e) { return (uint32_t)le16(e + 20) << 16
 static void set_clus(uint8_t *e, uint32_t c) { put16(e + 20, c >> 16); put16(e + 26, c); }
 
 static void stamp(uint8_t *e, int created) {
-    uint16_t date = (1 << 5) | 1, time = 0;                /* 1980-01-01, the clock unknown */
+    uint16_t date = (1 << 5) | 1, time = 0;
     if (clock_known()) {
         int y, mo, d, h, mi, s, wd;
         clock_local(&y, &mo, &d, &h, &mi, &s, &wd);
@@ -390,9 +376,6 @@ static void stamp(uint8_t *e, int created) {
     if (created) { e[13] = 0; put16(e + 14, time); put16(e + 16, date); }
 }
 
-/* ---- paths ------------------------------------------------------------------------------------ */
-/* Split "/a/b/c" into the folder holding c (loaded into d) and "c". The root
- * itself has no parent: -1. */
 static int walk_to(const char *path, dir_t *d, char *leaf) {
     if (fs_mount()) return -1;
     if (path[0] != '/') return fail("Paths start with /", 0);
@@ -430,7 +413,6 @@ static int protected_path(const char *path) {
     return name_eq(path, "BOLTOS.BIN");
 }
 
-/* Free slots for `n` entries in a row, growing the folder if it has none. */
 static int dir_slots(dir_t *d, int n) {
     for (;;) {
         int total = (int)(d->bytes / 32), run = 0;
@@ -450,13 +432,10 @@ static int alias_cb(dir_t *d, const found_t *f, void *ctx) {
     return 0;
 }
 
-/* Write a new entry for `name` into d: long-name entries if it needs them,
- * then the short one, a copy of `tmpl` with the alias in front. Its index. */
 static int dir_add(dir_t *d, const char *name, const uint8_t *tmpl) {
     uint8_t sn[11];
     int need_lfn = !is_short(name, sn);
     if (need_lfn) {
-        /* BASE~N.EXT, the lowest N not taken. */
         char base[9] = { 0 }, ext[4] = { 0 };
         const char *dot = strrchr(name, '.');
         int bl = 0, el = 0;
@@ -478,7 +457,7 @@ static int dir_add(dir_t *d, const char *name, const uint8_t *tmpl) {
     if (at < 0) return -1;
     uint8_t ck = lfn_sum(sn);
     for (int k = 0; k < nl; k++) {
-        int seq = nl - k;                                  /* last part first */
+        int seq = nl - k;
         uint8_t *e = d->buf + (at + k) * 32;
         memset(e, 0, 32);
         e[0] = (uint8_t)(seq | (k == 0 ? 0x40 : 0));
@@ -502,7 +481,6 @@ static int dir_del(dir_t *d, const found_t *f) {
     return dir_put(d, f->lfn, f->idx - f->lfn + 1);
 }
 
-/* ---- the calls -------------------------------------------------------------------------------- */
 static void fill_ent(const found_t *f, const uint8_t *e, fs_ent_t *o) {
     snprintf(o->name, sizeof o->name, "%s", f->name);
     o->dir = (e[11] & A_DIR) != 0;
@@ -510,7 +488,6 @@ static void fill_ent(const found_t *f, const uint8_t *e, fs_ent_t *o) {
     o->date = le16(e + 24); o->time = le16(e + 22);
 }
 
-/* The folder at `path` (the root too), loaded. */
 static int open_dir(const char *path, dir_t *d) {
     if (fs_mount()) return -1;
     if (is_root(path)) return dir_load(V.root, d);
@@ -549,7 +526,7 @@ int fs_list(const char *path, fs_ent_t *out, int max) {
     list_ctx c = { out, max, 0 };
     dir_walk(&d, list_cb, &c);
     dir_free(&d);
-    for (int i = 1; i < c.n; i++)                          /* a few dozen: insertion sort */
+    for (int i = 1; i < c.n; i++)
         for (int k = i; k > 0 && ent_cmp(&out[k - 1], &out[k]) > 0; k--) {
             fs_ent_t t = out[k]; out[k] = out[k - 1]; out[k - 1] = t;
         }
@@ -585,7 +562,6 @@ int fs_read(const char *path, char **out, uint32_t *len) {
     uint32_t got = 0;
     while (got < size) {
         if (c < 2 || c >= EOC) { kfree(buf); return fail("%s is shorter than it says", leaf); }
-        /* A run of clusters that follow each other, read in one go. */
         uint32_t run = 1, next, last = c;
         for (;;) {
             if (fat_get(last, &next)) { kfree(buf); return fail("The card can't be read", 0); }
@@ -605,14 +581,12 @@ int fs_read(const char *path, char **out, uint32_t *len) {
     return 0;
 }
 
-/* The data into a new chain of clusters: its first, or 0 for an empty file (-1 on failure). */
 static int64_t write_chain(const uint8_t *data, uint32_t len) {
     if (!len) return 0;
     uint8_t *bb = bounce_buf();
     if (!bb) return fail("Out of memory", 0);
     uint32_t first = 0, prev = 0, done = 0;
     while (done < len) {
-        /* Allocate a run, then write it at once. */
         uint32_t run_first = 0, run = 0, want = (len - done + V.cbytes - 1) / V.cbytes, maxrun = BOUNCE / V.cbytes;
         while (run < want && run < maxrun) {
             uint32_t c = alloc_after(prev);
@@ -631,7 +605,6 @@ static int64_t write_chain(const uint8_t *data, uint32_t len) {
     return first;
 }
 
-/* What a new chain holds, read back from the card: 0 if it's `data`. */
 static int verify_chain(uint32_t c, const uint8_t *data, uint32_t len) {
     uint8_t *bb = bounce_buf();
     if (!bb) return fail("Out of memory", 0);
@@ -660,10 +633,6 @@ int fs_write(const char *path, const void *data, uint32_t len) {
     return put_file(path, data, len, 0);
 }
 
-/* The updater's way in (update.c): the same as any save: new clusters,
- * then the one directory sector that points at them, then the old ones
- * freed, so a power cut leaves the old kernel or the new one, whole.
- * Before that sector is written, the new clusters are read back. */
 int fs_install_kernel(const void *data, uint32_t len) {
     if (len < 4096) return fail("That's too small to be a kernel", 0);
     return put_file("/BOLTOS.BIN", data, len, 1);
@@ -702,7 +671,6 @@ static int put_file(const char *path, const void *data, uint32_t len, int verify
 int fs_mkdir(const char *path) {
     if (fs_mount()) return -1;
     if (is_root(path)) return 0;
-    /* The folders above it first. */
     char up[FS_PATH];
     snprintf(up, sizeof up, "%s", path);
     char *slash = strrchr(up, '/');
@@ -735,7 +703,6 @@ int fs_mkdir(const char *path) {
     return fat_flush();
 }
 
-/* Everything in the folder whose first cluster is c, then the folder's own clusters. */
 static int remove_tree(uint32_t c, int depth) {
     if (depth > 32) return fail("Folders are nested too deep", 0);
     dir_t d;
@@ -775,7 +742,6 @@ int fs_remove(const char *path) {
 int fs_rename(const char *from, const char *to) {
     if (protected_path(from) || protected_path(to)) return fail("BOLTOS.BIN is the system itself: it stays as it is", 0);
     if (is_root(from) || is_root(to)) return fail("The top folder can't be moved", 0);
-    /* A folder can't go inside itself. */
     int fl = (int)strlen(from);
     if (!strncasecmp(to, from, (size_t)fl) && to[fl] == '/') return fail("A folder can't go inside itself", 0);
     dir_t a, b; char la[FS_NAME], lb[FS_NAME];
@@ -794,14 +760,12 @@ int fs_rename(const char *from, const char *to) {
     memcpy(e, a.buf + f.idx * 32, 32);
     int err;
     if (same_dir) {
-        /* One folder: take the old entries out, then add the new ones to the same copy. */
         dir_free(&b);
         err = dir_del(&a, &f) || dir_add(&a, lb, e) < 0;
         dir_free(&a);
     } else {
         err = dir_add(&b, lb, e) < 0;
         if (!err) err = dir_del(&a, &f);
-        /* A folder that moved has a new parent: its ".." says so. */
         if (!err && (e[11] & A_DIR) && ent_clus(e)) {
             dir_t m;
             if (dir_load(ent_clus(e), &m) == 0) {
@@ -819,7 +783,6 @@ int fs_rename(const char *from, const char *to) {
 }
 
 
-/* Counted once, from the first FAT read in big pieces; kept up after (fat_set). */
 static void count_free(void) {
     uint8_t *bb = bounce_buf();
     if (!bb || flush_cache()) return;
@@ -845,12 +808,10 @@ int fs_space(uint64_t *free, uint64_t *total) {
     return 0;
 }
 
-/* ---- path text ----------------------------------------------------------------------------------- */
 int fs_join(const char *cwd, const char *rel, char *out, int cap) {
     char tmp[FS_PATH * 2];
     if (rel[0] == '/') snprintf(tmp, sizeof tmp, "%s", rel);
     else snprintf(tmp, sizeof tmp, "%s/%s", cwd && cwd[0] ? cwd : "/", rel);
-    /* Walk the parts, dropping "." and stepping back for "..". */
     int n = 0;
     out[0] = 0;
     for (char *p = tmp; *p; ) {
@@ -888,11 +849,6 @@ int fs_debug(char *out, int cap) {
                     (long)V.nfree, V.reads, V.writes);
 }
 
-/* ---- the keep records, on the card ------------------------------------------------------------- *
- *  klog.c keeps a few small records (the Wi-Fi network, Bluetooth pairings, the
- *  theme) in a corner of RAM a restart doesn't clear. A power cut does, so a
- *  copy goes to /System/keep.bin a second after each change, and comes back
- *  from there at boot when RAM has nothing.                                      */
 int  keep_blob(uint8_t *out, int cap);
 int  keep_restore_blob(const uint8_t *blob, int len);
 static uint64_t keep_due;

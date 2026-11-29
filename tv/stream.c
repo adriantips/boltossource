@@ -1,4 +1,3 @@
-/* Netflix, Prime Video, Disney+ and HBO Max, streamed from Firefox on another computer. */
 #include <stdint.h>
 #include "tv.h"
 #include "engine.h"
@@ -16,7 +15,7 @@ static const struct { const char *name, *url, *line; int tile; } SVC[SVC_COUNT] 
 };
 
 static int svc;
-static int px = PAGE_W / 2, py = PAGE_H / 2;        /* the pointer, page pixels   */
+static int px = PAGE_W / 2, py = PAGE_H / 2;
 static int keys_mode, typing;
 static uint64_t last_arrow, hint_t0, last_draw;
 static int speed;
@@ -47,12 +46,11 @@ static void stream_leave(void) {
     engine_stop();
 }
 
-/* ---- keys ---------------------------------------------------------------- */
 static uint32_t ch_keysym(int c) { return (unsigned)c < 0x100 ? (uint32_t)(unsigned char)c : 0; }
 
 static void move(int dx, int dy) {
     uint64_t now = tv_now_ms();
-    speed = now - last_arrow < 160 ? (speed < 64 ? speed + 6 : 64) : 14;   /* held: it gathers pace */
+    speed = now - last_arrow < 160 ? (speed < 64 ? speed + 6 : 64) : 14;
     last_arrow = now;
     px += dx * speed; py += dy * speed;
     if (px < 0) px = 0;
@@ -65,7 +63,7 @@ static void move(int dx, int dy) {
 static void click(void) { engine_mouse(px, py, 1); engine_mouse(px, py, 0); }
 
 static void stream_key(tvkey_t k) {
-    if (kb.active) {                                 /* the engine's address */
+    if (kb.active) {
         int r = osk_key(&kb, k);
         if (r == 1) { engine_set_address(kb.text); connect(); }
         tv_redraw();
@@ -83,7 +81,7 @@ static void stream_key(tvkey_t k) {
         }
         return;
     }
-    if (typing) {                                    /* the keyboard is the page's */
+    if (typing) {
         switch (k.k) {
         case K_BACK:  typing = 0; tv_text_mode(0); hint(); break;
         case K_CHAR:  engine_keysym(ch_keysym(k.ch), 0); break;
@@ -133,11 +131,10 @@ static void stream_pointer(int x, int y, int clk, int wheel) {
 
 static void stream_tick(uint64_t now) {
     if (engine_tick()) tv_redraw();
-    if (engine_state() != ENG_LIVE && now - last_draw > 40) tv_redraw();     /* the spinner */
+    if (engine_state() != ENG_LIVE && now - last_draw > 40) tv_redraw();
     if (now - hint_t0 > 5000 && now - hint_t0 < 5600) tv_redraw();
 }
 
-/* ---- drawing ------------------------------------------------------------- */
 static void draw_page(const surface_t *p) {
     static int colmap[4096];
     for (int i = 0; i < tv_w && i < 4096; i++) colmap[i] = i * p->w / tv_w;
@@ -190,7 +187,7 @@ static void draw_pointer(void) {
     int cw, ch, hx, hy;
     const uint32_t *c = engine_cursor(&cw, &ch, &hx, &hy);
     int x = px * tv_w / PAGE_W, y = py * tv_h / PAGE_H;
-    int k = tv_w * 100 / PAGE_W;                          /* the page's scale, percent */
+    int k = tv_w * 100 / PAGE_W;
     if (c) gfx_image(x - hx * k / 100, y - hy * k / 100, cw * k / 100, ch * k / 100, c, cw, ch, 255);
     else { gfx_circle((float)x, (float)y, (float)S(12), 0xFFFFFF, 235); gfx_ring((float)x, (float)y, (float)S(12), 2.0f, 0, 70); }
 }

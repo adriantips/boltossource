@@ -1,9 +1,7 @@
-/* Floats to text and back, exactly. 0.1 prints as 0.1, like it should. */
 #include <stdint.h>
 #include "rt.h"
 #include "string.h"
 
-/* ---- big integers: little-endian 32-bit words, fixed size ------------------------------------- */
 #define BW 80
 typedef struct { int n; uint32_t w[BW]; } big;
 
@@ -38,7 +36,7 @@ static int b_cmp(const big *a, const big *b) {
     for (int i = a->n - 1; i >= 0; i--) if (a->w[i] != b->w[i]) return a->w[i] < b->w[i] ? -1 : 1;
     return 0;
 }
-static void b_add(big *a, const big *b) {                    /* a += b */
+static void b_add(big *a, const big *b) {
     uint64_t c = 0;
     int n = a->n > b->n ? a->n : b->n;
     for (int i = 0; i < n; i++) {
@@ -48,7 +46,7 @@ static void b_add(big *a, const big *b) {                    /* a += b */
     a->n = n;
     if (c && a->n < BW) a->w[a->n++] = (uint32_t)c;
 }
-static void b_sub(big *a, const big *b) {                    /* a -= b, a >= b */
+static void b_sub(big *a, const big *b) {
     int64_t c = 0;
     for (int i = 0; i < a->n; i++) {
         c += (int64_t)a->w[i] - (i < b->n ? b->w[i] : 0);
@@ -56,22 +54,17 @@ static void b_sub(big *a, const big *b) {                    /* a -= b, a >= b *
     }
     while (a->n && !a->w[a->n - 1]) a->n--;
 }
-/* r + m vs s */
 static int b_cmp_sum(const big *r, const big *m, const big *s) { big t = *r; b_add(&t, m); return b_cmp(&t, s); }
 
-/* ---- the digits ------------------------------------------------------------------------------- */
 typedef union { double d; uint64_t u; } dbits;
 
-/* Digits of x > 0 (finite) into d[], as 0.d1d2... x 10^decpt, rounded half-even:
- * mode 0 the shortest that reads back, 1 `count` digits, 2 the digits down to
- * 10^-count. Returns the number of digits (0: it rounds to zero). */
 static int digits(double x, int mode, int count, char *d, int *decpt) {
     dbits b; b.d = x;
     int be = (int)((b.u >> 52) & 0x7FF);
     uint64_t f = b.u & ((1ull << 52) - 1);
     int e;
     if (be) { f |= 1ull << 52; e = be - 1075; } else e = -1074;
-    int even = !(f & 1), unequal = be > 1 && f == (1ull << 52);   /* the gap below is half the one above */
+    int even = !(f & 1), unequal = be > 1 && f == (1ull << 52);
     big r, s, mp, mm;
     b_set(&r, f); b_set(&s, 1); b_set(&mp, 1); b_set(&mm, 1);
     if (e >= 0) {
@@ -90,7 +83,7 @@ static int digits(double x, int mode, int count, char *d, int *decpt) {
     *decpt = k;
     int n = 0;
     if (mode == 2) {
-        count += k;                                          /* digits down to 10^-count */
+        count += k;
         if (count < 0) { *decpt = 0; return 0; }
         if (count == 0) {
             big t = r; b_shl(&t, 1);
@@ -107,7 +100,7 @@ static int digits(double x, int mode, int count, char *d, int *decpt) {
             int h = b_cmp_sum(&r, &mp, &s);
             int c2 = even ? h >= 0 : h > 0;
             if (!c1 && !c2 && n < 30) { d[n++] = (char)('0' + dg); continue; }
-            if (c1 && c2) {                                  /* both read back: the nearer */
+            if (c1 && c2) {
                 big t = r; b_shl(&t, 1);
                 int c = b_cmp(&t, &s);
                 if (c > 0 || (c == 0 && (dg & 1))) dg++;
@@ -123,7 +116,6 @@ static int digits(double x, int mode, int count, char *d, int *decpt) {
         while (b_cmp(&r, &s) >= 0) { b_sub(&r, &s); dg++; }
         d[n] = (char)('0' + dg);
     }
-    /* round half-even on what's left */
     big t = r; b_shl(&t, 1);
     int c = b_cmp(&t, &s);
     if (c > 0 || (c == 0 && n && ((d[n - 1] - '0') & 1))) {
@@ -164,7 +156,6 @@ static void put_exp(sb_t *b, int e, int upper, int mindig) {
     while (n) put(b, t[--n]);
 }
 
-/* Python's repr(float). */
 int num_repr(double x, char *out, int cap) {
     int sp = special(x, out, cap, 0, 1);
     if (sp >= 0) return sp;
@@ -196,13 +187,12 @@ int num_fixed(double x, int prec, char *out, int cap) {
     if (__builtin_signbit(x)) { put(&b, '-'); x = -x; }
     static char d[420];
     int dp = 0, n = x != 0 ? digits(x, 2, prec, d, &dp) : 0;
-    /* d[0..n) x 10^(dp - n) */
     if (dp <= 0) put(&b, '0');
     else for (int i = 0; i < dp; i++) put(&b, i < n ? d[i] : '0');
     if (prec) {
         put(&b, '.');
         for (int i = 0; i < prec; i++) {
-            int pos = dp + i;                                /* digit index */
+            int pos = dp + i;
             put(&b, pos >= 0 && pos < n ? d[pos] : '0');
         }
     }
@@ -237,7 +227,6 @@ int num_general(double x, int prec, char *out, int cap, int upper, int alt) {
     if (ex < -4 || ex >= prec) n = num_exp(x, prec - 1, out, cap, upper);
     else n = num_fixed(x, prec - 1 - ex, out, cap);
     if (!alt && strchr(out, '.')) {
-        /* no trailing zeros, nor a bare point */
         char *e = strchr(out, upper ? 'E' : 'e');
         char tail[16] = "";
         if (e) { strlcpy_(tail, e, sizeof tail); *e = 0; }
@@ -249,11 +238,9 @@ int num_general(double x, int prec, char *out, int cap, int upper, int alt) {
     return n;
 }
 
-/* ---- from text ----------------------------------------------------------------------------------- */
 static double next_up(double x) { dbits b; b.d = x; if (x >= 0) b.u++; else b.u--; return b.d; }
 static double next_down(double x) { dbits b; b.d = x; if (x > 0) b.u--; else b.u++; return b.d; }
 
-/* M x 10^E against the midpoint (2f+1) x 2^(e-1) above z = f x 2^e. */
 static int cmp_mid(const big *M, int E, double z) {
     dbits bz; bz.d = z;
     int be = (int)((bz.u >> 52) & 0x7FF);
@@ -309,7 +296,6 @@ double num_parse(const char *s, const char **end) {
     if (!nd) return neg ? -0.0 : 0.0;
     if (nd + dexp > 310) return neg ? -__builtin_inf() : __builtin_inf();
     if (nd + dexp < -330) return neg ? -0.0 : 0.0;
-    /* exact for small cases */
     static const double p10[23] = { 1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14,
                                     1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22 };
     uint64_t m = 0;
@@ -320,7 +306,6 @@ double num_parse(const char *s, const char **end) {
         z = dexp >= 0 ? z * p10[dexp] : z / p10[-dexp];
         return neg ? -z : z;
     }
-    /* a guess, then exact comparisons */
     double z = (double)m;
     int e = dexp + (nd - take);
     while (e > 22) { z *= 1e22; e -= 22; }

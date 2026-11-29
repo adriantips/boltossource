@@ -1,4 +1,3 @@
-/* Monitor: CPU load, memory, the link to the Mac and what's on USB. */
 #include <stdint.h>
 #include "ui.h"
 #include "kheap.h"
@@ -6,7 +5,7 @@
 #include "stdio.h"
 
 static uint64_t last_rx, last_tx, last_t;
-static uint32_t rx_rate, tx_rate;             /* bytes per second              */
+static uint32_t rx_rate, tx_rate;
 
 static void rates(void) {
     uint64_t t = now_ms();
@@ -38,14 +37,12 @@ static void m_draw(int x, int y, int w, int h) {
     int x0 = x + pad, x1 = x0 + cw + gap, y0 = y + pad, y1 = y0 + ch + gap;
     char b[96];
 
-    /* processor */
     block(x0, y0, cw, ch, "Processor");
     snprintf(b, sizeof b, "%d%%", shell_cpu_load());
     font_draw(FONT_DISPLAY, S(44), x0 + S(16), y0 + S(40) + font_ascent(FONT_DISPLAY, S(44)), b, -1, th.text, 255);
     if (board_cpu_mhz()) snprintf(b, sizeof b, "4 cores, %u MHz", board_cpu_mhz());
     else snprintf(b, sizeof b, "emulated by QEMU");
     text_r(x0 + cw - S(16), y0 + S(20), b, FONT_REGULAR, S(12), th.faint);
-    /* The CPU's temperature: Linux starts slowing an H618 down at 60-70 C and 110 C is its limit. */
     int tmc = board_temp_mc();
     if (tmc > -1000000) {
         int t = (tmc + 500) / 1000;
@@ -67,7 +64,6 @@ static void m_draw(int x, int y, int w, int h) {
         }
     }
 
-    /* memory */
     block(x1, y0, cw, ch, "Memory");
     uint64_t used, total; kheap_usage(&used, &total);
     snprintf(b, sizeof b, "%lu MiB", (unsigned long)(g_ram_size >> 20));
@@ -83,7 +79,6 @@ static void m_draw(int x, int y, int w, int h) {
     snprintf(b, sizeof b, "Up %s " TXT_BULLET " boot #%u", up, klog_boot_count());
     text_l(x1 + S(16), by + S(48), b, FONT_REGULAR, S(13), th.sub);
 
-    /* the link */
     block(x0, y1, cw, ch, "Connection");
     netif_t *ni = net_if(0);
     int yy = y1 + S(52);
@@ -99,7 +94,6 @@ static void m_draw(int x, int y, int w, int h) {
         text_l(x0 + S(16), yy, b, FONT_REGULAR, S(13), th.sub);
     } else text_l(x0 + S(16), yy, "No network interface", FONT_MEDIUM, S(15), th.sub);
 
-    /* USB */
     block(x1, y1, cw, ch, "USB");
     char *list = kmalloc(2048);
     if (list) {

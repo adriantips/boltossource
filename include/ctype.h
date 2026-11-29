@@ -1,5 +1,4 @@
 #pragma once
-/* <ctype.h>: C locale classification, branch-free inline (no table needed). */
 static inline int isascii(int c){ return (unsigned)c < 128; }
 static inline int isdigit(int c){ return c>='0'&&c<='9'; }
 static inline int isxdigit(int c){ return (c>='0'&&c<='9')||(c>='a'&&c<='f')||(c>='A'&&c<='F'); }
@@ -16,4 +15,3 @@ static inline int ispunct(int c){ return isgraph(c)&&!isalnum(c); }
 static inline int tolower(int c){ return isupper(c)?c+32:c; }
 static inline int toupper(int c){ return islower(c)?c-32:c; }
 static inline int toascii(int c){ return c&0x7f; }
-/* _ctype_ classification flags some code (libcss/libdom helpers) probes by name */

@@ -1,9 +1,3 @@
-// Put the BoltOS TV and Mini images on boltos.dev itself, so they download
-// from the site rather than from GitHub. Workers static assets refuse any file over
-// 25 MiB and the TV images are ~37 MiB (the films do not compress), so each
-// one is cut into parts here and worker.js stitches them back into a single
-// response. Runs after `vite build`; an image that has not been built is
-// skipped, and its download link then answers 404 rather than half a file.
 import fs from 'node:fs'
 import path from 'node:path'
 

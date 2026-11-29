@@ -1,22 +1,3 @@
-// boltos.dev is a static site; this script exists for three things.
-//
-// /dl/<name>: Workers static assets cap a file at 25 MiB, so the BoltOS TV
-// and Mini images are stored in parts (scripts/downloads.mjs) and served
-// here as one stream, with the length up front so a browser shows real
-// progress.
-//
-// /pkg/<name>: BoltOS Mini's packages, from the R2 bucket bound as PKG --
-// index.json (what the Packages app lists) and the .bpk files it installs.
-// The Pi asks with a Range so a download can carry on where it stopped.
-//
-// /update/<name>: new versions of the systems themselves, from the same
-// bucket under update/. release.sh puts there, for each edition, a kernel
-// (<edition>-<version>.bin) and <edition>.json, which says which version
-// is the newest and how to check it. BoltOS asks for the .json at start
-// and every few hours; the website's Updates section reads them too.
-//
-// Everything else never reaches this script: wrangler.jsonc runs it first
-// only for /dl/*, /pkg/* and /update/*.
 async function r2file(request, env, key) {
   if (!key || key.includes('..')) return new Response('Not found', { status: 404 })
   const type = key.endsWith('.json') ? 'application/json; charset=utf-8' : 'application/octet-stream'

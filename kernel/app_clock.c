@@ -1,4 +1,3 @@
-/* Clock: an analog face, big digits and the date. Time comes from the RTC. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"
@@ -20,14 +19,13 @@ static const char *MONTH[13] = { "", "January", "February", "March", "April", "M
                                  "July", "August", "September", "October", "November", "December" };
 static const char *WDAY[7] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
 
-static int weekday(int y, int m, int d) {          /* Zeller, 0 = Sunday */
+static int weekday(int y, int m, int d) {
     if (m < 3) { m += 12; y--; }
     int K = y % 100, J = y / 100;
     int h = (d + (13 * (m + 1)) / 5 + K + K / 4 + J / 4 + 5 * J) % 7;
     return (h + 6) % 7;
 }
 
-/* a hand: from a little behind the centre out to len, at angle a (0 = 12) */
 static void hand(float cx, float cy, float a, float len, float tail, float width, uint32_t c) {
     float s = (float)sin((double)a), k = (float)cos((double)a);
     gfx_line(cx - s * tail, cy + k * tail, cx + s * len, cy - k * len, width, c, 255);
@@ -38,7 +36,6 @@ static void clk_draw(window_t *w, int cx, int cy, int cw, int ch) {
     struct rtc_time t; rtc_now(&t);
     int dark = THEME_DARK;
 
-    /* the face takes what is left above the readout */
     int below = 92;
     int d = (cw < ch - below ? cw : ch - below) - 36;
     if (d < 100) d = 100;
@@ -74,7 +71,6 @@ static void clk_draw(window_t *w, int cx, int cy, int cw, int ch) {
     gfx_circle(fx, fy, 3.0f, 0xFF9F0A, 255);
     gfx_circle(fx, fy, 1.2f, dark ? 0x1C1C1E : 0xFFFFFF, 255);
 
-    /* the readout */
     char dig[12], date[48];
     snprintf(dig, sizeof dig, "%02d:%02d:%02d", t.hour % 24, t.min % 60, t.sec % 60);
     int mo = t.mon >= 1 && t.mon <= 12 ? t.mon : 1;
@@ -93,7 +89,7 @@ void clock_app_init(void) {
     if (!win) return;
     win->draw = clk_draw;
     win->tick = clk_tick;
-    win->lazy_tick = 1;          /* clk_tick asks once a second */
+    win->lazy_tick = 1;
     win->min_w = 240; win->min_h = 320;
     win->x = 660; win->y = 120;
 }

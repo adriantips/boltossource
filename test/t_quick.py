@@ -8,16 +8,10 @@ LOGIN_USER, LOGIN_PASS = "user", "bolt"
 
 SCREEN_W, SCREEN_H = 1024, 768
 
-# Quick Settings, from kernel/gui_shell.c. The panel hangs off the tray's
-# right edge (SW - 12) and sits 10px above it, so where it lands does not
-# depend on how wide the clock's text happens to be today, but where the
-# tray's status icons are does, by a few pixels, so the click that opens it
-# aims at a spot inside that group for any plausible clock width.
 QS_W, QS_H = 352, 16 + 2 * 74 + 8 + 2 * 46 + 8 + 48
 QS_X = SCREEN_W - 12 - QS_W
 QS_Y = SCREEN_H - 6 - 56 - QS_H - 10
 TRAY_STATUS = (SCREEN_W - 150, SCREEN_H - 34)
-# brightness: the first slider row, 52px in, 24px short of the right edge
 BRIGHT_X0, BRIGHT_W = QS_X + 52, QS_W - 52 - 24
 BRIGHT_Y = QS_Y + 16 + 2 * 74 + 8 + 23
 
@@ -82,7 +76,6 @@ def main():
         print("  ok: 40%% really is about 40%% of the light (measured %.0f%%)"
               % (ratio * 100))
 
-        # A screenshot taken while dimmed, to look at later.
         gui_run(vm, "screenshot /home/user/dimshot.png", "screenshot: /")
 
         gui_run(vm, "display brightness 100", "bright")
@@ -99,13 +92,11 @@ def main():
         assert "software dimmer" in out, "power status should name the dimmer:\n" + out[-500:]
         print("  ok: `power status` says where the power is coming from")
 
-        # The undim: that dimmed screenshot, viewed now that the screen is not
-        # dim. If fb_capture had kept the dim, this picture would be dark.
         vm.key("esc"); time.sleep(0.3)
         vm.key("meta_l"); time.sleep(0.9)
         vm.type("dimshot"); time.sleep(0.9)
         vm.key("ret"); time.sleep(2.5)
-        vm.key("up", meta=True); time.sleep(1.0)      # maximise Photos
+        vm.key("up", meta=True); time.sleep(1.0)
         shown = settle(vm, "bright-undim.ppm")
         assert shown > full * 0.75, \
             ("a screenshot taken at 40%% came back dark (%.1f vs a %.1f screen): "
@@ -114,9 +105,6 @@ def main():
 
         vm.open_app("Terminal")
 
-        # The panel itself. The tray's network/volume group opens it; the first
-        # slider row is brightness, and clicking halfway along it has to mean
-        # 50%.
         vm.click(*TRAY_STATUS)
         time.sleep(0.8)
         shot = vm.screenshot("quick-open.ppm")
@@ -124,7 +112,7 @@ def main():
 
         vm.click(BRIGHT_X0 + BRIGHT_W // 2, BRIGHT_Y)
         time.sleep(0.5)
-        vm.click(*TRAY_STATUS)                        # close it
+        vm.click(*TRAY_STATUS)
         time.sleep(0.6)
 
         out = gui_run(vm, "display", "bright")

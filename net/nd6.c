@@ -6,21 +6,13 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* Neighbour Discovery: ARP for IPv6 (via solicited-node multicast), plus router discovery
- * and SLAAC. */
-
 #define ND_CACHE 16
 struct nd_entry { ip6_addr addr; uint8_t mac[6]; int valid; };
 static struct nd_entry cache[ND_CACHE];
 
-/* Set while DAD is waiting: an advertisement for this address means somebody
- * else has it. */
 static ip6_addr dad_target;
 static volatile int dad_seen, dad_active;
 
-/* An address a router advertisement suggested. It is only a candidate here:
- * claiming it means Duplicate Address Detection, and DAD polls for frames,
- * which cannot happen inside the handler that is processing one. */
 static ip6_addr slaac_candidate;
 static volatile int slaac_pending;
 
@@ -46,7 +38,7 @@ void nd6_cache_put(const ip6_addr *a, const uint8_t mac[6]) {
             memcpy(cache[i].mac, mac, 6);
             return;
         }
-    ip6_copy(&cache[0].addr, a);                       /* evict slot 0 */
+    ip6_copy(&cache[0].addr, a);
     memcpy(cache[0].mac, mac, 6);
 }
 
@@ -57,12 +49,6 @@ int nd6_cache_dump(int i, ip6_addr *addr, uint8_t mac_out[6]) {
     return 1;
 }
 
-/* ---- sending ------------------------------------------------------------- */
-/* A Neighbour Solicitation for `target`, from `src`. DAD sends one from the
- * unspecified address, which is the difference between "who has this?" and
- * "does anyone already have this?", and it is why the source link-layer
- * option must be left out of the second: an unspecified source has no address
- * the answer could be sent back to. */
 static void solicit_from(struct netif *nif, const ip6_addr *src, const ip6_addr *target) {
     uint8_t buf[24 + 8];
     memset(buf, 0, sizeof buf);
@@ -71,7 +57,7 @@ static void solicit_from(struct netif *nif, const ip6_addr *src, const ip6_addr 
     uint16_t len = 24;
     if (!ip6_is_zero(src)) {
         buf[24] = ND_OPT_SOURCE_LLADDR;
-        buf[25] = 1;                                   /* one 8-byte unit */
+        buf[25] = 1;
         memcpy(buf + 26, nif->mac, 6);
         len = 32;
     }
@@ -91,7 +77,7 @@ static void advertise(struct netif *nif, const ip6_addr *target, const ip6_addr 
     uint8_t buf[24 + 8];
     memset(buf, 0, sizeof buf);
     buf[0] = ICMP6_NEIGH_ADVERT;
-    buf[4] = 0x60;                    /* Solicited | Override, not a router */
+    buf[4] = 0x60;
     memcpy(buf + 8, target->b, 16);
     buf[24] = ND_OPT_TARGET_LLADDR;
     buf[25] = 1;
@@ -116,10 +102,6 @@ int nd6_resolve(struct netif *nif, const ip6_addr *a, uint8_t mac_out[6],
     return 0;
 }
 
-/* ---- receiving ----------------------------------------------------------- */
-/* Walk the options that follow a Neighbour Discovery message. Each is a type,
- * a length in 8-byte units, and that many bytes including the two. A length of
- * zero is malformed and would loop forever, so it ends the walk. */
 static const uint8_t *nd_option(const uint8_t *opts, uint16_t len, uint8_t want,
                                 uint16_t *opt_len) {
     uint16_t i = 0;
@@ -132,19 +114,17 @@ static const uint8_t *nd_option(const uint8_t *opts, uint16_t len, uint8_t want,
     return 0;
 }
 
-/* An advertisement's prefix names an address we could have. Whether we may
- * have it is a question for the network, asked once we are off this stack. */
 static void slaac_from_prefix(const uint8_t *opt) {
     uint8_t prefix_len = opt[2];
     uint8_t flags = opt[3];
-    if (prefix_len != 64 || !(flags & 0x40)) return;   /* the A bit, /64 only */
+    if (prefix_len != 64 || !(flags & 0x40)) return;
 
     ip6_addr candidate;
     memset(candidate.b, 0, 16);
-    memcpy(candidate.b, opt + 16, 8);                  /* the prefix */
-    memcpy(candidate.b + 8, net6_link.b + 8, 8);       /* our interface id */
+    memcpy(candidate.b, opt + 16, 8);
+    memcpy(candidate.b + 8, net6_link.b + 8, 8);
 
-    if (net6_have_addr && ip6_equal(&candidate, &net6_addr)) return;   /* already */
+    if (net6_have_addr && ip6_equal(&candidate, &net6_addr)) return;
     ip6_copy(&slaac_candidate, &candidate);
     slaac_pending = 1;
 }
@@ -159,16 +139,12 @@ void nd6_input(struct netif *nif, const ip6_addr *src, const ip6_addr *dst,
         ip6_addr target;
         memcpy(target.b, pkt + 8, 16);
 
-        /* Somebody running DAD for an address we hold: answering is what tells
-         * them to pick another one. */
         if (!ip6_is_ours(&target)) return;
         uint16_t olen = 0;
         const uint8_t *sl = nd_option(pkt + 24, (uint16_t)(len - 24),
                                       ND_OPT_SOURCE_LLADDR, &olen);
         if (sl && olen >= 8 && !ip6_is_zero(src)) nd6_cache_put(src, sl + 2);
 
-        /* A solicitation from :: is DAD, and has nowhere to reply to but the
-         * all-nodes group. */
         static const uint8_t all_nodes[16] = { 0xFF,0x02,0,0,0,0,0,0,0,0,0,0,0,0,0,1 };
         ip6_addr to;
         if (ip6_is_zero(src)) memcpy(to.b, all_nodes, 16); else ip6_copy(&to, src);
@@ -198,8 +174,6 @@ void nd6_input(struct netif *nif, const ip6_addr *src, const ip6_addr *dst,
 
         if (lifetime) { ip6_copy(&net6_gw, src); net6_have_gw = 1; }
 
-        /* Every prefix option, not just the first: a router may advertise more
-         * than one, and only the ones marked autonomous are ours to use. */
         uint16_t i = 16;
         while (i + 2 <= len) {
             uint16_t o = (uint16_t)(pkt[i + 1] * 8);
@@ -216,7 +190,6 @@ void nd6_input(struct netif *nif, const ip6_addr *src, const ip6_addr *dst,
     }
 }
 
-/* ---- duplicate address detection ----------------------------------------- */
 int nd6_dad(struct netif *nif, const ip6_addr *a, uint32_t timeout_ms) {
     ip6_addr unspecified;
     ip6_zero(&unspecified);
@@ -233,16 +206,13 @@ int nd6_dad(struct netif *nif, const ip6_addr *a, uint32_t timeout_ms) {
         __asm__ volatile("hlt");
     }
     dad_active = 0;
-    return 1;                      /* silence means nobody else claims it */
+    return 1;
 }
 
-/* ---- stateless address autoconfiguration --------------------------------- */
 int nd6_autoconfigure(struct netif *nif, uint32_t timeout_ms) {
     if (!nif) return 0;
     ip6_init(nif);
 
-    /* The link-local address is ours too, and has to be checked before it is
-     * used: including by the solicitations below. */
     if (!nd6_dad(nif, &net6_link, 600)) {
         kprintf("[ipv6] the link-local address is already in use\n");
         ip6_zero(&net6_link);
@@ -252,8 +222,6 @@ int nd6_autoconfigure(struct netif *nif, uint32_t timeout_ms) {
     ip6_format(&net6_link, txt);
     kprintf("[ok] IPv6 link-local %s\n", txt);
 
-    /* Solicit, and keep soliciting: the first Router Solicitation can easily
-     * be sent before the link is really carrying frames. */
     static const uint8_t all_routers[16] = { 0xFF,0x02,0,0,0,0,0,0,0,0,0,0,0,0,0,2 };
     ip6_addr rtr;
     memcpy(rtr.b, all_routers, 16);
@@ -278,8 +246,6 @@ int nd6_autoconfigure(struct netif *nif, uint32_t timeout_ms) {
         __asm__ volatile("hlt");
     }
 
-    /* Now, on this stack rather than inside a handler, the candidate can be
-     * put to the network. */
     if (slaac_pending) {
         slaac_pending = 0;
         if (nd6_dad(nif, &slaac_candidate, 1000)) {

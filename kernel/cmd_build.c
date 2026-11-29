@@ -7,8 +7,6 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* build: build a project (a folder with a build.txt) instead of a list of files. */
-
 static void usage(void) {
     kprintf("usage: build [options] [DIR]\n"
             "  -t NAME     build this target (default: the first one)\n"
@@ -62,8 +60,6 @@ int cmd_build(int argc, char **argv) {
         char err[192];
         ccb_target_t t;
         if (n == 0) {
-            /* No build file, or one with only a preamble: whatever ccb_load
-             * resolves is the answer, and saying so is more use than "none". */
             if (ccb_load(dir, 0, &t, err, sizeof err) != 0) {
                 kprintf("build: %s\n", err);
                 return 1;

@@ -1,4 +1,3 @@
-/* Web search through Exa's hosted MCP server (JSON-RPC over HTTPS). */
 #include "ai.h"
 #include "web.h"
 #include "kheap.h"
@@ -22,7 +21,6 @@ static int quote(const char *s, char *out, int cap) {
     return n;
 }
 
-/* The value after "Name: " on its line. */
 static void field(const char *blk, const char *end, const char *name, char *out, int cap) {
     out[0] = 0;
     size_t nl = strlen(name);
@@ -37,8 +35,6 @@ static void field(const char *blk, const char *end, const char *name, char *out,
     }
 }
 
-/* The highlights, tidied: markdown furniture and runs of blank lines out,
- * cut at a word near MAX_TEXT. */
 static void highlights(const char *blk, const char *end, char *out, int cap) {
     out[0] = 0;
     const char *h = strstr(blk, "Highlights:");
@@ -80,7 +76,6 @@ int web_search(const char *query, hit_t *hits, int max, char *why, int cap) {
         return -1;
     }
     resp[n] = 0;
-    /* An event stream: the JSON is on the data: line. */
     char *js = resp;
     char *d = strstr(resp, "data:");
     if (*resp != '{' && d) {

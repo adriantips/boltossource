@@ -1,5 +1,3 @@
-/* The installer: writes a bootable BoltOS to another disk from inside a running one.
- * The layout is in include/install.h. */
 #include <stdint.h>
 #include "install.h"
 #include "blk.h"
@@ -10,9 +8,8 @@
 #include "kheap.h"
 #include "kprintf.h"
 #include "string.h"
-#include "commands.h"    /* sh_utoa */
+#include "commands.h"
 
-/* Boot-chain blobs, embedded by build.sh (see [1/6] in build.sh). */
 extern const uint8_t _binary_stage1_bin_start[];
 extern const uint8_t _binary_stage1_bin_end[];
 extern const uint8_t _binary_stage2_bin_start[];
@@ -20,11 +17,11 @@ extern const uint8_t _binary_stage2_bin_end[];
 extern const uint8_t _binary_BOOTX64_EFI_start[];
 extern const uint8_t _binary_BOOTX64_EFI_end[];
 
-#define MIB_SECTORS      2048u             /* 1 MiB at 512 B/sector          */
+#define MIB_SECTORS      2048u
 #define DEFAULT_ESP_MB   64u
-#define MIN_TARGET_MB    192u              /* boot chain + ESP + a usable FS  */
+#define MIN_TARGET_MB    192u
 
-#define PART_TYPE_ESP    0x0C              /* FAT32 LBA (what firmware wants) */
+#define PART_TYPE_ESP    0x0C
 
 static void step(install_req *r, int pct, const char *what) {
     if (!r) return;
@@ -44,14 +41,6 @@ static int fail(install_req *r, const char *why) {
     return -1;
 }
 
-/* --------------------------------------------------------------- targets ---*/
-/* Any writable disk except the one we booted from. The disk this system is
- * persisting to IS allowed: installing from live media with a single disk
- * attached is the normal case, and BoltFS auto-mounts that disk. install_run
- * detaches persistence from it first (fs_persist_detach), so the tree stays
- * live in RAM while the disk is repartitioned underneath. Erasing the boot
- * medium, by contrast, would pull the floor out from under the running
- * install, so it stays excluded. */
 static int is_target(blkdev_t *d) {
     return d && !d->is_boot && d->write;
 }
@@ -79,9 +68,6 @@ static blkdev_t *find_disk(const char *name) {
     return 0;
 }
 
-/* ------------------------------------------------- locating kernel.bin -----*/
-/* Source 1: a BoltOS boot header at LBA 33 of any block device. Covers booting
- * from a BoltOS image (os.img) and from an already-installed BoltOS disk. */
 static int header_on(blkdev_t *d, struct boot_header *out) {
     uint8_t sec[BLK_SECTOR];
     if (!d || d->sectors <= BOOT_HDR_LBA) return 0;
@@ -95,8 +81,6 @@ static int header_on(blkdev_t *d, struct boot_header *out) {
     return 1;
 }
 
-/* Source 2: kernel.bin on a FAT32 volume: the EFI system partition we booted
- * from under UEFI, where there is no boot header anywhere on the disk. */
 static uint8_t *kernel_from_fat(uint64_t *len_out) {
     static const char *paths[] = { "/kernel.bin", "/EFI/BOLTOS/kernel.bin",
                                    "/EFI/BOOT/kernel.bin" };
@@ -106,9 +90,6 @@ static uint8_t *kernel_from_fat(uint64_t *len_out) {
         blkdev_t *d = blk_get(i);
         if (!d) continue;
 
-        /* Try the whole device, then each partition that looks like an ESP.
-         * QEMU's virtual-FAT drive presents a partition table; a real ESP is
-         * always a partition; a plain formatted stick may be neither. */
         uint64_t bases[5]; uint64_t spans[5]; int nb = 0;
         bases[nb] = 0; spans[nb] = d->sectors; nb++;
         blk_part parts[4];
@@ -137,7 +118,6 @@ static uint8_t *kernel_from_fat(uint64_t *len_out) {
     return img;
 }
 
-/* Read the kernel image this machine booted. Caller frees. */
 static uint8_t *find_kernel_image(uint64_t *len_out) {
     *len_out = 0;
 
@@ -157,17 +137,6 @@ static uint8_t *find_kernel_image(uint64_t *len_out) {
     return kernel_from_fat(len_out);
 }
 
-/* How big is the kernel we could install: without reading it.
- *
- * This used to call find_kernel_image() and immediately free the result: 7.5 MB
- * of PIO to learn a number the boot header carries in its own field, done once
- * for the summary line and then again by install_describe() for every disk in
- * the list. `install` sat silent for twenty-odd seconds before printing
- * anything, which under load was long enough for the test suite to give up on
- * it, and long enough for a person to assume it had hung.
- *
- * The header answers it in one sector. Under UEFI there is no header, so the
- * ESP's directory entry answers it without reading the file. */
 static uint64_t kernel_size_from_fat(void) {
     static const char *paths[] = { "/kernel.bin", "/EFI/BOLTOS/kernel.bin",
                                    "/EFI/BOOT/kernel.bin" };
@@ -204,7 +173,6 @@ uint64_t install_kernel_available(void) {
     return kernel_size_from_fat();
 }
 
-/* ------------------------------------------------------ partition table ----*/
 static void wr_le32(uint8_t *p, uint32_t v) {
     p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8);
     p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
@@ -213,21 +181,18 @@ static void wr_le32(uint8_t *p, uint32_t v) {
 static void part_entry(uint8_t *e, uint8_t boot, uint8_t type,
                        uint64_t start, uint64_t count) {
     e[0] = boot;
-    e[1] = 0xFE; e[2] = 0xFF; e[3] = 0xFF;      /* CHS start: unused/max */
+    e[1] = 0xFE; e[2] = 0xFF; e[3] = 0xFF;
     e[4] = type;
-    e[5] = 0xFE; e[6] = 0xFF; e[7] = 0xFF;      /* CHS end:   unused/max */
+    e[5] = 0xFE; e[6] = 0xFF; e[7] = 0xFF;
     if (count > 0xFFFFFFFFull) count = 0xFFFFFFFFull;
     wr_le32(e + 8,  (uint32_t)start);
     wr_le32(e + 12, (uint32_t)count);
 }
 
-/* Round up to the next 1 MiB boundary; partitions that start there keep SSDs
- * and 4Kn drives from doing read-modify-write on every single access. */
 static uint64_t align_mib(uint64_t lba) {
     return ((lba + MIB_SECTORS - 1) / MIB_SECTORS) * MIB_SECTORS;
 }
 
-/* --------------------------------------------------------------- layout ----*/
 struct layout {
     uint64_t kernel_lba, kernel_sectors, kernel_bytes;
     uint64_t esp_lba, esp_sectors;
@@ -239,15 +204,11 @@ static int plan(blkdev_t *d, uint64_t kbytes, uint32_t esp_mb, struct layout *L)
     L->kernel_sectors = (kbytes + BLK_SECTOR - 1) / BLK_SECTOR;
     L->kernel_lba     = BOOT_KERNEL_LBA;
 
-    /* The boot chain lives in the gap before the first partition, the way a
-     * classic MBR loader embeds its core image there. It is a big gap: the
-     * kernel is several MiB, but this is our own partition table, so the
-     * first partition simply starts after it. */
     L->esp_lba     = align_mib(L->kernel_lba + L->kernel_sectors);
     L->esp_sectors = (uint64_t)(esp_mb ? esp_mb : DEFAULT_ESP_MB) * MIB_SECTORS;
 
     L->fs_lba = align_mib(L->esp_lba + L->esp_sectors);
-    if (L->fs_lba + MIB_SECTORS * 16 > d->sectors) return -1;   /* need >=16 MiB */
+    if (L->fs_lba + MIB_SECTORS * 16 > d->sectors) return -1;
     L->fs_sectors = d->sectors - L->fs_lba;
     return 0;
 }
@@ -265,7 +226,6 @@ int install_describe(const char *disk, char *out, int cap) {
         out[cap - 1] = 0;
         return (int)strlen(out);
     }
-    /* Sizes in MiB; the shell/GUI just print this back to the user. */
     char n1[16], n2[16], n3[16];
     sh_utoa((L.kernel_bytes + 1048575) / 1048576, n1);
     sh_utoa((L.esp_sectors * BLK_SECTOR) / 1048576, n2);
@@ -278,7 +238,6 @@ int install_describe(const char *disk, char *out, int cap) {
     return (int)strlen(out);
 }
 
-/* ------------------------------------------------------------- the work ----*/
 int install_run(install_req *r) {
     if (!r) return -1;
     r->done = r->failed = 0; r->error[0] = 0;
@@ -290,9 +249,6 @@ int install_run(install_req *r) {
         return fail(r, "target disk is too small (need 192 MiB)");
     if (!r->username[0]) return fail(r, "a username is required");
 
-    /* If we are about to erase the disk this system persists to, let go of it
-     * first. The in-RAM tree is untouched, and it is what gets exported to the
-     * target below, so nothing is lost. */
     if (d == fs_persist_disk()) {
         kprintf("[install] %s currently backs this system's filesystem;\n"
                 "[install] detaching it (the live tree stays in RAM and is what\n"
@@ -308,16 +264,12 @@ int install_run(install_req *r) {
     struct layout L;
     if (plan(d, kbytes, r->esp_mb, &L) != 0) { kfree(kimg); return fail(r, "disk too small"); }
 
-    /* --- 1. boot chain ----------------------------------------------------- */
     step(r, 10, "writing stage1 and the partition table");
     uint8_t mbr[BLK_SECTOR];
     memset(mbr, 0, sizeof mbr);
     uint64_t s1len = (uint64_t)(_binary_stage1_bin_end - _binary_stage1_bin_start);
     if (s1len > BLK_SECTOR) s1len = BLK_SECTOR;
     memcpy(mbr, _binary_stage1_bin_start, s1len);
-    /* Overlay the partition table on top of stage1's code+data. stage1 is well
-     * under 446 bytes, so the table and the 0x55AA signature sit in space it
-     * does not use: the same arrangement every MBR bootloader relies on. */
     part_entry(mbr + BLK_MBR_PART_OFF +  0, 0x80, PART_TYPE_ESP,  L.esp_lba, L.esp_sectors);
     part_entry(mbr + BLK_MBR_PART_OFF + 16, 0x00, BLK_PART_BOLTFS, L.fs_lba,  L.fs_sectors);
     mbr[BLK_MBR_SIG_OFF] = 0x55; mbr[BLK_MBR_SIG_OFF + 1] = 0xAA;
@@ -336,12 +288,9 @@ int install_run(install_req *r) {
         }
     }
 
-    /* Computed while the padded image still exists, and carried into the boot
-     * header below: it is what stage2 checks the loaded kernel against. */
     uint32_t ksum = 0;
     step(r, 20, "writing the kernel");
     {
-        /* Pad the tail to a whole sector so the last partial sector is written. */
         uint64_t bytes = L.kernel_sectors * BLK_SECTOR;
         uint8_t *padded = (uint8_t *)kmalloc(bytes);
         if (!padded) { kfree(kimg); return fail(r, "out of memory"); }
@@ -357,7 +306,6 @@ int install_run(install_req *r) {
 
     step(r, 40, "writing the boot header");
     {
-        /* Must match struct boot_header and stage2.asm's read_bhdr byte for byte. */
         uint8_t sec[BLK_SECTOR];
         memset(sec, 0, sizeof sec);
         struct boot_header *h = (struct boot_header *)sec;
@@ -376,9 +324,7 @@ int install_run(install_req *r) {
     }
     blk_flush(d);
 
-    /* --- 2. EFI system partition ------------------------------------------- */
     step(r, 50, "formatting the EFI system partition");
-    /* Remember what was mounted so the running system keeps its FAT volume. */
     int had_fat = fat32_mounted();
     if (fat32_format_at(d, L.esp_lba, L.esp_sectors, "BOLTESP") != 0)
         return fail(r, "could not format the EFI system partition");
@@ -392,8 +338,6 @@ int install_run(install_req *r) {
 
     step(r, 70, "copying the kernel to the ESP");
     {
-        /* The UEFI loader reads kernel.bin from the ESP root, so it needs its
-         * own copy: firmware cannot see the raw sectors in the MBR gap. */
         uint64_t klen = 0;
         uint8_t *k2 = find_kernel_image(&klen);
         if (!k2) return fail(r, "kernel image vanished mid-install");
@@ -403,11 +347,8 @@ int install_run(install_req *r) {
     }
     fat32_flush();
 
-    /* --- 3. the filesystem, with the new account --------------------------- */
     step(r, 85, "creating the user account");
     {
-        /* The account has to exist in the tree that gets exported, so it is
-         * added here and the export below carries it to the target. */
         int uid = 1000;
         for (int i = 0; i < users_count(); i++) {
             const user_t *u = users_get(i);
@@ -424,7 +365,6 @@ int install_run(install_req *r) {
         return fail(r, "could not write the filesystem image");
     blk_flush(d);
 
-    /* Restore the running system's FAT mount, which formatting the ESP stole. */
     if (had_fat) {
         fat32_unmount();
         for (int i = 0; i < blk_count(); i++) {

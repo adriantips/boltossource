@@ -9,9 +9,6 @@
 #define PG_DN(x) ((x) & ~(PAGE_SIZE - 1))
 #define PG_UP(x) (((x) + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1))
 
-/* Ensure user virtual page `va` is mapped in `cr3` with at least `flags`;
- * allocate+zero a fresh frame if absent (segments can share a boundary page).
- * Returns the frame physical base, or 0 on OOM. */
 static uint64_t ensure_page(uint64_t cr3, uint64_t va, uint64_t flags) {
     uint64_t ph = vmm_get_phys(cr3, va);
     if (ph) return PG_DN(ph);
@@ -37,12 +34,10 @@ int elf_load(uint64_t cr3, const uint8_t *image, uint64_t size,
     if (eh->e_ehsize != sizeof *eh || eh->e_phentsize != sizeof(Elf64_Phdr)) return -1;
     if (eh->e_phoff > size || (uint64_t)eh->e_phnum * eh->e_phentsize > size - eh->e_phoff) return -1;
 
-    /* Validate every segment before mapping or copying anything. In particular
-     * an ELF must never name one of the shared kernel mappings as a destination. */
     int entry_ok = 0;
     for (uint16_t i = 0; i < eh->e_phnum; i++) {
         const Elf64_Phdr *ph = (const Elf64_Phdr *)(image + eh->e_phoff + (uint64_t)i * eh->e_phentsize);
-        if (ph->p_type == 3 || ph->p_type == 2) return -1; /* interpreter / dynamic */
+        if (ph->p_type == 3 || ph->p_type == 2) return -1;
         if (ph->p_type != PT_LOAD) continue;
         if (ph->p_filesz > ph->p_memsz || ph->p_offset > size || ph->p_filesz > size - ph->p_offset) return -1;
         if (!ph->p_memsz) continue;
@@ -68,8 +63,6 @@ int elf_load(uint64_t cr3, const uint8_t *image, uint64_t size,
         for (uint64_t va = va_s; va < va_e; va += PAGE_SIZE)
             if (!ensure_page(cr3, va, flags)) return -1;
 
-        /* copy file-backed bytes through the per-page translation; .bss tail is
-         * already zero from ensure_page(). */
         for (uint64_t j = 0; j < ph->p_filesz; j++) {
             uint64_t uva = ph->p_vaddr + j;
             uint64_t dst = vmm_get_phys(cr3, uva);
@@ -78,18 +71,13 @@ int elf_load(uint64_t cr3, const uint8_t *image, uint64_t size,
         }
         if (va_e > hi) hi = va_e;
     }
-    if (!hi) return -1;             /* no loadable segment */
+    if (!hi) return -1;
 
     *entry   = eh->e_entry;
     *brk_end = hi;
     return 0;
 }
 
-/* --------------------------------------------------------- symbolication --- */
-/* Find the function containing `addr` in the image's .symtab and format it as
- * "name+0x1f". A post-mortem backtrace of bare addresses is a puzzle; the same
- * backtrace with names is a bug report, and the symbols are already sitting in
- * the file the program was loaded from. */
 int elf_symbolize(const uint8_t *image, uint64_t size, uint64_t addr,
                   char *out, uint32_t cap) {
     if (!image || size < sizeof(Elf64_Ehdr) || cap < 8) return 0;
@@ -121,8 +109,6 @@ int elf_symbolize(const uint8_t *image, uint64_t size, uint64_t addr,
     }
     if (!syms || !strs) return 0;
 
-    /* The best match is the function with the highest start at or below addr,
-     * so a symbol with no size still names the address after it. */
     const Elf64_Sym *best = 0;
     for (uint64_t i = 0; i < nsym; i++) {
         const Elf64_Sym *s = &syms[i];

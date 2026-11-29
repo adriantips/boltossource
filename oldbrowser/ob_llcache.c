@@ -1,4 +1,3 @@
-/* Fetches a URL's source over the kernel's HTTP stack, following redirects. */
 #include "oldbrowser.h"
 #include "string.h"
 #include "kheap.h"
@@ -10,7 +9,6 @@
 #define OB_MAX_REDIR   6
 
 void ob_log(const char *fmt, ...) {
-    /* minimal logger: %s and %d, prefixed: utils/log.h analogue */
     char buf[256]; uint32_t o = 0;
     va_list ap; va_start(ap, fmt);
     for (const char *f = fmt; *f && o < sizeof(buf) - 1; f++) {
@@ -29,7 +27,6 @@ void ob_log(const char *fmt, ...) {
     kprintf("[oldbrowser] %s\n", buf);
 }
 
-/* ------------------------- about: scheme pages -------------------------- */
 static const char *about_page(const char *which) {
     if (strcmp(which, "blank") == 0) return "<html><body></body></html>";
     if (strcmp(which, "credits") == 0)
@@ -45,7 +42,6 @@ static const char *about_page(const char *which) {
                "libwapcaplet, libparserutils, libhubbub, libcss and libdom are "
                "vendored and built unmodified (bar tiny freestanding shims).</p>"
                "</body></html>";
-    /* welcome / home */
     return "<html><head><title>OldBrowser</title></head><body>"
            "<h1>OldBrowser</h1>"
            "<p><b>NetSurf</b>, ported to BoltOS.</p>"
@@ -122,6 +118,6 @@ int llcache_fetch(nsurl *url, char **out, int *status, nsurl **final) {
         return n;
     }
     nsurl_unref(cur);
-    if (status) *status = -6;     /* too many redirects */
+    if (status) *status = -6;
     return -1;
 }

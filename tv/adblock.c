@@ -1,4 +1,3 @@
-/* The Ad Blocker, built into the TV itself: DNS names, URLs and ad slots. */
 #include <stdint.h>
 #include "tv.h"
 #include "io.h"
@@ -8,7 +7,6 @@
 #include "kheap.h"
 
 static const char *const LIST[] = {
-    /* ---- advertising -------------------------------------------------- */
     "doubleclick.net", "googlesyndication.com", "googleadservices.com",
     "googletagservices.com", "adservice.google.com", "pagead2.googlesyndication.com",
     "ad.doubleclick.net", "adsense.google.com", "partner.googleadservices.com",
@@ -46,7 +44,6 @@ static const char *const LIST[] = {
     "tremorhub.com", "tremormedia.com", "unrulymedia.com", "verve.com", "vidazoo.com",
     "vungle.com", "yieldlove.com", "yieldone.com", "zemanta.com", "adsco.re", "adcolony.com",
     "applovin.com", "unityads.unity3d.com", "chartboost.com", "startappservice.com",
-    /* ---- analytics and tracking ---------------------------------------- */
     "google-analytics.com", "ssl.google-analytics.com", "analytics.google.com",
     "googletagmanager.com", "app-measurement.com", "scorecardresearch.com", "quantserve.com",
     "moatads.com", "hotjar.com", "hotjar.io", "mixpanel.com", "api.segment.io",
@@ -71,7 +68,6 @@ static const char *const LIST[] = {
     "clarity.ms", "c.clarity.ms", "visualwebsiteoptimizer.com", 
     "doubleverify.com", "iasds01.com", "adlightning.com", "confiant-integrations.net",
     
-    /* ---- smart-TV telemetry ------------------------------------------- */
     "samsungads.com", "ads.samsung.com", "samsungacr.com", "log-config.samsungacr.com",
     "lgads.tv", "lgsmartad.com", "ad.lgappstv.com", "info.lgsmartad.com", 
     "ads.roku.com", "logs.roku.com", "cooper.logs.roku.com", "giga.logs.roku.com",
@@ -81,8 +77,7 @@ static const char *const LIST[] = {
 };
 #define NLIST ((int)(sizeof LIST / sizeof LIST[0]))
 
-/* ---- the set: open addressing over FNV-1a ------------------------------- */
-#define HSIZE 1024                     /* > 2x the list, power of two */
+#define HSIZE 1024
 static const char *htab[HSIZE];
 static int hbuilt;
 
@@ -123,10 +118,9 @@ static int in_list(const char *s, int n) {
     return 0;
 }
 
-/* The name itself, then every parent above it that still has a dot. */
 static int match(const char *host, int n) {
     if (!hbuilt) build();
-    while (n > 0 && host[n - 1] == '.') n--;          /* trailing root dot */
+    while (n > 0 && host[n - 1] == '.') n--;
     const char *p = host;
     for (;;) {
         if (in_list(p, n)) return 1;
@@ -134,11 +128,10 @@ static int match(const char *host, int n) {
         if (!dot) return 0;
         n -= (int)(dot + 1 - p);
         p = dot + 1;
-        if (!memchr(p, '.', (size_t)n)) return 0;    /* never test a bare TLD */
+        if (!memchr(p, '.', (size_t)n)) return 0;
     }
 }
 
-/* ---- statistics --------------------------------------------------------- */
 static volatile uint32_t n_dns, n_web, n_hidden;
 
 #define RECENT 12
@@ -192,7 +185,6 @@ int adblock_url_blocked(const char *url) {
     return 0;
 }
 
-/* ---- element hiding ------------------------------------------------------ */
 static const char *const EXACT[] = {
     "ad", "ads", "advert", "adverts", "advertisement", "advertising", "adsbygoogle",
     "adbox", "adunit", "adslot", "adspace", "adzone", "adwrap", "sponsored", "sponsor",
@@ -246,10 +238,7 @@ int adblock_recent(int i, const char **host, uint32_t *count) {
     return 1;
 }
 
-/* ===========================================================================
- *  The Ad Blocker screen: is it on, what has it stopped, and how.
- * ===========================================================================*/
-static int ab_focus;                       /* 0 the switch, 1 run a test */
+static int ab_focus;
 static glasscache_t gc_main, gc_side;
 static fetch_t *tests[4];
 static uint64_t test_t0;
@@ -302,7 +291,7 @@ static void ab_pointer(int x, int y, int click, int wheel) {
 static void ab_tick(uint64_t now) {
     static uint64_t last;
     if (now - last > 500 || tv_view_t() < 1.0f) { last = now; tv_redraw(); }
-    if (test_t0) {                         /* the test: report once all four are back */
+    if (test_t0) {
         int done = 0, blocked = 0, n = 0;
         for (int i = 0; i < 4; i++) {
             if (!tests[i]) continue;
@@ -354,7 +343,6 @@ static void ab_draw(uint64_t now) {
     ui_text(FONT_MEDIUM, S(30), rx + S(10), ry1 + S(50), "Run a test", i1, a, 0);
     ui_text(FONT_REGULAR, S(22), rx + rw - S(10), ry1 + S(50), "Ask for four known trackers", ab_focus == 1 ? 0x3A404C : 0xAEB5C2, a, 2);
 
-    /* the counters */
     char n0[24], n1[24], n2[24];
     fmt_int(n0, sizeof n0, (long)adblock_blocked_dns());
     fmt_int(n1, sizeof n1, (long)adblock_blocked_web());
@@ -373,7 +361,6 @@ static void ab_draw(uint64_t now) {
              adblock_list_size());
     ui_wrap(FONT_REGULAR, S(24), rx, y + S(668), rw, S(36), 7, how, 0xC9CED8, a);
 
-    /* recently blocked */
     int sx = S(56) + S(960) + S(32) + slide, sw = tv_w - sx - S(56);
     ui_glass(&gc_side, sx, y, sw, h, S(40), 160, a);
     ui_text(FONT_SEMIBOLD, S(34), sx + S(40), y + S(62), "Recently blocked", 0xFFFFFF, a, 0);

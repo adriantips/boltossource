@@ -3,27 +3,25 @@
 #include "firewall.h"
 #include "string.h"
 
-/* The packet filter. ip_input()/ip_output() ask fw_check() about every datagram.
- * Matches on direction, protocol, address (with CIDR) and port. */
 #define FW_MAX 32
 #define FW_TEXT 56
 
 struct fw_rule {
-    uint8_t  dir;        /* FW_IN / FW_OUT / FW_ANY            */
-    uint8_t  action;     /* 1 = allow, 0 = block              */
-    uint8_t  proto;      /* 0 = any, else IPPROTO_*            */
+    uint8_t  dir;
+    uint8_t  action;
+    uint8_t  proto;
     uint8_t  has_addr;
     uint8_t  has_port;
-    uint32_t addr;       /* host order                        */
-    uint32_t mask;       /* host order, CIDR                  */
-    uint16_t port;       /* host order                        */
+    uint32_t addr;
+    uint32_t mask;
+    uint16_t port;
     char     text[FW_TEXT];
 };
 
 static struct fw_rule rules[FW_MAX];
 static int      rule_count;
 static int      enabled;
-static int      default_allow = 1;        /* fail-open until a policy is set */
+static int      default_allow = 1;
 static uint32_t stat_passed, stat_blocked;
 
 int  fw_enabled(void)        { return enabled; }
@@ -56,9 +54,6 @@ int fw_check(int dir, uint8_t proto, uint32_t peer, uint16_t port) {
     return default_allow;
 }
 
-/* Rules that name an address cannot be judged against a v6 peer, so they are
- * skipped rather than matched against a zero. Everything else: direction,
- * protocol, port, and the default policy: applies to both families. */
 int fw_check6(int dir, uint8_t proto, uint16_t port) {
     if (!enabled) return 1;
     for (int i = 0; i < rule_count; i++) {
@@ -81,7 +76,6 @@ static int parse_port(const char *s, uint16_t *out) {
     return 1;
 }
 
-/* "a.b.c.d" or "a.b.c.d/prefix" -> addr + CIDR mask (host order) */
 static int parse_addr(const char *s, uint32_t *addr, uint32_t *mask) {
     char buf[24]; int i = 0;
     for (; s[i] && s[i] != '/' && i < 23; i++) buf[i] = s[i];
@@ -128,7 +122,7 @@ int fw_add(int ntok, char **tok, const char *raw) {
             if (!parse_port(tok[++i], &r.port)) return -1;
             r.has_port = 1;
         }
-        else return -1;        /* unknown token */
+        else return -1;
     }
     if (!action_set) return -1;
 

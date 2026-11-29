@@ -1,4 +1,3 @@
-/* Screenshots: read the panel back, encode a PNG, drop it in ~/Pictures. */
 #include <stdint.h>
 #include <stdio.h>
 #include "screenshot.h"
@@ -27,9 +26,6 @@ void shot_dir(char *out, uint32_t cap) {
     snprintf(out, cap, "%s/Pictures", home);
 }
 
-/* ~/Pictures/screenshot-N.png for the lowest N that is free. Numbered rather
- * than timestamped because the clock can be wrong, before NTP has run, every
- * screenshot in a session would collide on the same minute. */
 static void next_path(char *out, uint32_t cap) {
     char dir[FS_PATH_MAX];
     shot_dir(dir, sizeof dir);
@@ -37,22 +33,18 @@ static void next_path(char *out, uint32_t cap) {
         snprintf(out, cap, "%s/screenshot-%d.png", dir, n);
         if (!fs_lookup(out)) return;
     }
-    snprintf(out, cap, "%s/screenshot.png", dir);      /* overwrite as a last resort */
+    snprintf(out, cap, "%s/screenshot.png", dir);
 }
 
-/* Create the directory chain for `path`'s parent if it is missing: a fresh
- * account has a Pictures folder, but a screenshot into an arbitrary -o path
- * should not fail because one directory does not exist yet. */
 int shot_ensure_parent(const char *path) {
     char dir[FS_PATH_MAX];
     uint32_t n = 0;
     for (const char *p = path; *p && n < sizeof dir - 1; p++) dir[n++] = *p;
     dir[n] = 0;
     while (n && dir[n - 1] != '/') n--;
-    if (n <= 1) return 0;                              /* the root always exists */
+    if (n <= 1) return 0;
     dir[n - 1] = 0;
     if (fs_lookup(dir)) return 0;
-    /* walk it, making each missing component */
     for (uint32_t i = 1; i <= n - 1; i++) {
         if (dir[i] && dir[i] != '/') continue;
         char save = dir[i];

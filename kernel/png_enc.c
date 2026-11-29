@@ -1,9 +1,7 @@
-/* PNG writer: row filters, LZ77, fixed-Huffman deflate. Also does APNG for recordings. */
 #include "png_enc.h"
 #include "kheap.h"
 #include "string.h"
 
-/* ------------------------------------------------------------ checksums --- */
 static uint32_t crc_table[256];
 static int      crc_ready;
 
@@ -25,7 +23,6 @@ uint32_t png_crc32(uint32_t crc, const uint8_t *d, uint32_t n) {
 
 uint32_t png_adler32(const uint8_t *d, uint32_t n) {
     uint32_t a = 1, b = 0;
-    /* 5552 is the most bytes that can be summed before b can overflow 32 bits */
     while (n) {
         uint32_t k = n < 5552 ? n : 5552;
         n -= k;
@@ -35,15 +32,10 @@ uint32_t png_adler32(const uint8_t *d, uint32_t n) {
     return (b << 16) | a;
 }
 
-/* ---------------------------------------------------------- bit output ---- */
-/* Deflate packs its bit stream LSB-first within each byte, except that Huffman
- * codes are written starting from their most significant bit. Getting those
- * two conventions the wrong way round produces a file that looks plausible and
- * decodes to nothing, so they are separate functions here. */
 typedef struct {
     uint8_t *buf;
     uint32_t cap, len;
-    uint32_t bit;         /* bit accumulator                     */
+    uint32_t bit;
     int      nbits;
     int      oom;
 } bitout;
@@ -64,7 +56,7 @@ static void bo_byte(bitout *b, uint8_t v) {
     b->buf[b->len++] = v;
 }
 
-static void bo_bits(bitout *b, uint32_t value, int n) {      /* LSB-first */
+static void bo_bits(bitout *b, uint32_t value, int n) {
     b->bit |= (value & ((1u << n) - 1)) << b->nbits;
     b->nbits += n;
     while (b->nbits >= 8) {
@@ -74,7 +66,7 @@ static void bo_bits(bitout *b, uint32_t value, int n) {      /* LSB-first */
     }
 }
 
-static void bo_code(bitout *b, uint32_t code, int n) {       /* MSB-first */
+static void bo_code(bitout *b, uint32_t code, int n) {
     for (int i = n - 1; i >= 0; i--) bo_bits(b, (code >> i) & 1, 1);
 }
 
@@ -82,10 +74,6 @@ static void bo_flush(bitout *b) {
     if (b->nbits) { bo_byte(b, (uint8_t)(b->bit & 0xFF)); b->bit = 0; b->nbits = 0; }
 }
 
-/* --------------------------------------------------- fixed Huffman codes -- */
-/* RFC 1951 3.2.6. Literals 0-143 are 8 bits from 0x30, 144-255 are 9 from
- * 0x190, end-of-block and the short lengths are 7 bits from 0, and 280-287 are
- * 8 bits from 0xC0. */
 static void emit_litlen(bitout *b, int sym) {
     if (sym < 144)      bo_code(b, 0x30 + sym, 8);
     else if (sym < 256) bo_code(b, 0x190 + sym - 144, 9);
@@ -111,19 +99,18 @@ static void emit_match(bitout *b, int len, int dist) {
 
     int dc = 29;
     while (dc > 0 && dist < DIST_BASE[dc]) dc--;
-    bo_code(b, (uint32_t)dc, 5);                       /* fixed 5-bit distance */
+    bo_code(b, (uint32_t)dc, 5);
     if (DIST_EXTRA[dc]) bo_bits(b, (uint32_t)(dist - DIST_BASE[dc]), DIST_EXTRA[dc]);
 }
 
-/* ----------------------------------------------------------------- LZ77 --- */
 #define WBITS      15
-#define WSIZE      (1 << WBITS)          /* 32 KiB, the deflate maximum       */
+#define WSIZE      (1 << WBITS)
 #define HBITS      15
 #define HSIZE      (1 << HBITS)
 #define MIN_MATCH  3
 #define MAX_MATCH  258
-#define MAX_CHAIN  32                    /* how hard to look before settling  */
-#define GOOD_MATCH 96                    /* long enough; stop looking          */
+#define MAX_CHAIN  32
+#define GOOD_MATCH 96
 
 typedef struct { int32_t *head, *prev; } lz_t;
 
@@ -132,8 +119,6 @@ static uint32_t hash3(const uint8_t *p) {
            & (HSIZE - 1);
 }
 
-/* Longest match for `src[at..]` within the window. Returns its length (>=
- * MIN_MATCH) and sets *dist, or 0 if there is nothing worth encoding. */
 static int lz_match(lz_t *z, const uint8_t *src, uint32_t at, uint32_t n, int *dist) {
     if (at + MIN_MATCH > n) return 0;
     uint32_t limit = at > WSIZE ? at - WSIZE : 0;
@@ -147,9 +132,6 @@ static int lz_match(lz_t *z, const uint8_t *src, uint32_t at, uint32_t n, int *d
         while (l < maxlen && a[l] == b[l]) l++;
         if ((int)l > best) {
             best = (int)l; bestd = (int)(at - (uint32_t)cur);
-            /* A screenshot is mostly long flat runs. Searching the rest of the
-             * chain for a slightly better one costs more than it saves, and
-             * this loop runs once per byte of a 2 MB image. */
             if (l >= maxlen || best >= GOOD_MATCH) break;
         }
         cur = z->prev[(uint32_t)cur & (WSIZE - 1)];
@@ -165,7 +147,6 @@ static void lz_insert(lz_t *z, const uint8_t *src, uint32_t at) {
     z->head[h] = (int32_t)at;
 }
 
-/* One fixed-Huffman block over the whole input. */
 static int deflate_fixed(bitout *b, const uint8_t *src, uint32_t n) {
     lz_t z;
     z.head = (int32_t *)kmalloc(sizeof(int32_t) * HSIZE);
@@ -174,8 +155,8 @@ static int deflate_fixed(bitout *b, const uint8_t *src, uint32_t n) {
     for (int i = 0; i < HSIZE; i++) z.head[i] = -1;
     for (int i = 0; i < WSIZE; i++) z.prev[i] = -1;
 
-    bo_bits(b, 1, 1);          /* BFINAL: one block for the whole image */
-    bo_bits(b, 1, 2);          /* BTYPE 01: fixed Huffman               */
+    bo_bits(b, 1, 1);
+    bo_bits(b, 1, 2);
 
     uint32_t at = 0;
     while (at < n) {
@@ -183,8 +164,6 @@ static int deflate_fixed(bitout *b, const uint8_t *src, uint32_t n) {
         int len = lz_match(&z, src, at, n, &dist);
         if (len >= MIN_MATCH) {
             emit_match(b, len, dist);
-            /* Every position inside the match still has to enter the hash, or
-             * later matches cannot reach back past it. */
             for (int i = 0; i < len; i++) {
                 if (at + MIN_MATCH <= n) lz_insert(&z, src, at);
                 at++;
@@ -196,17 +175,13 @@ static int deflate_fixed(bitout *b, const uint8_t *src, uint32_t n) {
         }
         if (b->oom) break;
     }
-    emit_litlen(b, 256);       /* end of block */
+    emit_litlen(b, 256);
     bo_flush(b);
 
     kfree(z.head); kfree(z.prev);
     return b->oom ? -1 : 0;
 }
 
-/* ------------------------------------------------------------ PNG rows ---- */
-/* Filter 0 (None) or 1 (Sub), chosen per row by the minimum-sum-of-absolute-
- * differences heuristic every real encoder uses. Sub wins on gradients and
- * loses on flat runs, and a screenshot has both. */
 static void filter_rows(const uint32_t *px, int span, int x0, int y0,
                         int w, int h, uint8_t *raw) {
     uint32_t stride = (uint32_t)w * 3;
@@ -214,7 +189,6 @@ static void filter_rows(const uint32_t *px, int span, int x0, int y0,
         uint8_t *dst = raw + (uint64_t)y * (stride + 1);
         const uint32_t *s = px + (uint64_t)(y0 + y) * span + x0;
 
-        /* the unfiltered row, written past its own filter byte */
         uint8_t *cur = dst + 1;
         for (int x = 0; x < w; x++) {
             uint32_t p = s[x];
@@ -231,7 +205,6 @@ static void filter_rows(const uint32_t *px, int span, int x0, int y0,
             sum_sub += (uint32_t)(d < 0 ? -d : d);
         }
         if (sum_sub < sum_none) {
-            /* backwards, so each byte is subtracted from the original left */
             for (uint32_t i = stride; i-- > 3; ) cur[i] = (uint8_t)(cur[i] - cur[i - 3]);
             dst[0] = 1;
         } else {
@@ -240,10 +213,6 @@ static void filter_rows(const uint32_t *px, int span, int x0, int y0,
     }
 }
 
-/* ------------------------------------------------------------- chunks ----- */
-/* The filtered rows of one rectangle, deflated, wrapped in a zlib stream.
- * png_encode() is this plus a header and two chunks; an APNG frame is this
- * plus a different pair of chunks. */
 static int zlib_rect(const uint32_t *px, int span, int x0, int y0, int w, int h,
                      bitout *z) {
     uint64_t need = ((uint64_t)w * 3 + 1) * (uint64_t)h;
@@ -253,11 +222,9 @@ static int zlib_rect(const uint32_t *px, int span, int x0, int y0, int w, int h,
     if (!raw) return -1;
     filter_rows(px, span, x0, y0, w, h, raw);
 
-    bo_byte(z, 0x78);                        /* CM=8, CINFO=7 (32 KiB window) */
-    bo_byte(z, 0x01);                        /* 0x7801 % 31 == 0, no dictionary */
+    bo_byte(z, 0x78);
+    bo_byte(z, 0x01);
     if (deflate_fixed(z, raw, rawlen) != 0) { kfree(raw); return -1; }
-    /* The adler covers what deflate compressed, which for PNG is the filtered
-     * rows rather than the pixels. */
     uint32_t a32 = png_adler32(raw, rawlen);
     for (int i = 24; i >= 0; i -= 8) bo_byte(z, (uint8_t)(a32 >> i));
     kfree(raw);
@@ -269,10 +236,6 @@ static void put_be32(uint8_t *p, uint32_t v) {
     p[2] = (uint8_t)(v >> 8);  p[3] = (uint8_t)v;
 }
 
-/* One chunk from two pieces, because an fdAT is a sequence number glued to the
- * front of a zlib stream and copying a megabyte to join them would be silly.
- * Returns the offset its data starts at, which is what lets a chunk already in
- * the buffer be patched afterwards. */
 static uint32_t chunk2(bitout *o, const char *type,
                        const uint8_t *a, uint32_t na,
                        const uint8_t *b, uint32_t nb) {
@@ -297,8 +260,6 @@ static uint32_t chunk(bitout *o, const char *type, const uint8_t *data, uint32_t
     return chunk2(o, type, data, n, 0, 0);
 }
 
-/* Recompute a chunk's CRC after its data has been edited in place. `at` is
- * what chunk() returned, so the four bytes before it are the type. */
 static void chunk_recrc(bitout *o, uint32_t at, uint32_t n) {
     if (o->oom || at < 4 || at + n + 4 > o->len) return;
     uint32_t crc = png_crc32(0, o->buf + at - 4, 4);
@@ -309,21 +270,17 @@ static void chunk_recrc(bitout *o, uint32_t at, uint32_t n) {
 static void ihdr_bytes(uint8_t *ihdr, int w, int h) {
     put_be32(ihdr + 0, (uint32_t)w);
     put_be32(ihdr + 4, (uint32_t)h);
-    ihdr[8]  = 8;      /* bit depth                 */
-    ihdr[9]  = 2;      /* colour type 2: truecolour */
-    ihdr[10] = 0;      /* deflate                   */
-    ihdr[11] = 0;      /* adaptive filtering        */
-    ihdr[12] = 0;      /* no interlace              */
+    ihdr[8]  = 8;
+    ihdr[9]  = 2;
+    ihdr[10] = 0;
+    ihdr[11] = 0;
+    ihdr[12] = 0;
 }
 
 static const uint8_t PNG_SIG[8] = { 137, 'P', 'N', 'G', 13, 10, 26, 10 };
 
 int png_encode(const uint32_t *px, int w, int h, uint8_t **out, uint32_t *outlen) {
     if (!px || !out || !outlen || w <= 0 || h <= 0) return -1;
-    /* The only real limit is that the filtered stream is addressed with 32-bit
-     * lengths. Compute it in 64 and refuse what will not fit, rather than
-     * picking a round number and rejecting legitimate images: a panoramic
-     * screenshot is wider than any dimension cap worth writing down. */
     if (w > 65535 || h > 65535) return -1;
     uint64_t need = ((uint64_t)w * 3 + 1) * (uint64_t)h;
     if (need > 512u * 1024 * 1024) return -1;
@@ -346,16 +303,13 @@ int png_encode(const uint32_t *px, int w, int h, uint8_t **out, uint32_t *outlen
     return 0;
 }
 
-/* ===========================================================================
- *  Animated PNG
- * ========================================================================= */
 struct png_anim {
     bitout   o;
     int      w, h;
     int      frames;
-    uint32_t seq;          /* APNG sequence number; fcTL and fdAT share it  */
-    uint32_t actl;         /* offset of the acTL data, patched at the end   */
-    uint32_t fctl;         /* offset of the newest fcTL data                */
+    uint32_t seq;
+    uint32_t actl;
+    uint32_t fctl;
     int      err;
 };
 
@@ -370,13 +324,9 @@ png_anim *png_anim_begin(int w, int h) {
     uint8_t ihdr[13]; ihdr_bytes(ihdr, w, h);
     chunk(&a->o, "IHDR", ihdr, sizeof ihdr);
 
-    /* acTL has to come before the image data and carries the frame count,
-     * which is not known until the last frame is in. Write it now with zeros
-     * and patch it at the end: the alternative is buffering every frame
-     * somewhere else and assembling the file twice. */
     uint8_t actl[8];
-    put_be32(actl + 0, 0);                  /* num_frames, filled in later */
-    put_be32(actl + 4, 0);                  /* num_plays: 0 = forever      */
+    put_be32(actl + 0, 0);
+    put_be32(actl + 4, 0);
     a->actl = chunk(&a->o, "acTL", actl, sizeof actl);
 
     if (a->o.oom) { png_anim_abort(a); return 0; }
@@ -387,7 +337,6 @@ int png_anim_add(png_anim *a, const uint32_t *px, int stride,
                  int x, int y, int w, int h) {
     if (!a || a->err || !px) return -1;
     if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > a->w || y + h > a->h) return -1;
-    /* The first frame is the PNG's own image, so it is the whole thing. */
     if (a->frames == 0 && (x || y || w != a->w || h != a->h)) return -1;
 
     bitout z = { 0, 0, 0, 0, 0, 0 };
@@ -399,10 +348,10 @@ int png_anim_add(png_anim *a, const uint32_t *px, int stride,
     put_be32(f + 8,  (uint32_t)h);
     put_be32(f + 12, (uint32_t)x);
     put_be32(f + 16, (uint32_t)y);
-    f[20] = 0; f[21] = 0;                   /* delay_num: png_anim_hold fills it */
-    f[22] = 0; f[23] = 250;                 /* delay_den 250: ticks of 4 ms      */
-    f[24] = 0;                              /* dispose APNG_DISPOSE_OP_NONE      */
-    f[25] = 0;                              /* blend   APNG_BLEND_OP_SOURCE      */
+    f[20] = 0; f[21] = 0;
+    f[22] = 0; f[23] = 250;
+    f[24] = 0;
+    f[25] = 0;
     a->fctl = chunk(&a->o, "fcTL", f, sizeof f);
 
     if (a->frames == 0) {
@@ -419,8 +368,6 @@ int png_anim_add(png_anim *a, const uint32_t *px, int stride,
 
 void png_anim_hold(png_anim *a, uint32_t ms) {
     if (!a || a->err || !a->frames) return;
-    /* delay_den is 250, so the unit is 4 ms and 65535 units is over four
-     * minutes: long enough that a paused recording does not wrap. */
     uint32_t units = (ms + 2) / 4;
     if (units < 1)     units = 1;
     if (units > 65535) units = 65535;
@@ -437,7 +384,7 @@ int png_anim_finish(png_anim *a, uint8_t **out, uint32_t *outlen) {
     chunk_recrc(&a->o, a->actl, 8);
     if (a->o.oom) { png_anim_abort(a); return -1; }
     *out = a->o.buf; *outlen = a->o.len;
-    kfree(a);                                /* the buffer belongs to the caller */
+    kfree(a);
     return 0;
 }
 

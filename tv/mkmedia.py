@@ -13,9 +13,6 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# name, original, start (s), window (s), quantiser, Pexels id, creator.
-# The quantiser is per film because the cost of a frame is: a sunset over
-# water is nearly free and an autumn forest seen from above is all edges.
 FILMS = [
     ("lofoten", "lofoten.mp4",  1.0, 10.5, 8,  40303327, "Clément Proust"),
     ("lagoon",  "lagoon.mp4",   2.0, 10.5, 11, 29525837, "Kenan Turguç"),
@@ -46,7 +43,7 @@ def cut(src, out_dir, name, path, start, window, q):
     ff = tool("ffmpeg")
     m1v = os.path.join(out_dir, name + ".m1v")
     jpg = os.path.join(out_dir, name + ".jpg")
-    body = window - LOOP_FADE              # how long the loop runs for
+    body = window - LOOP_FADE
     graph = (
         f"[0:v]fps={FPS},scale=1920:1080:flags=lanczos,split[a][b];"
         f"[a]trim=start={LOOP_FADE},setpts=PTS-STARTPTS[main];"

@@ -1,4 +1,3 @@
-/* The time, nice and big, with a stopwatch under it. */
 #include <stdint.h>
 #include "ui.h"
 #include "stdio.h"
@@ -36,7 +35,6 @@ static void c_draw(int x, int y, int w, int h) {
         text_c(cx, y + h * 30 / 100 + S(40), "Open http://10.77.0.1 on your Mac and press \"Set it from this Mac\",", FONT_REGULAR, S(14), th.sub);
         text_c(cx, y + h * 30 / 100 + S(62), "or type  time HH:MM  in the Terminal.", FONT_REGULAR, S(14), th.sub);
     }
-    /* stopwatch */
     uint64_t ms = sw_ms();
     snprintf(b, sizeof b, "%02lu:%02lu.%01lu", (unsigned long)(ms / 60000), (unsigned long)(ms / 1000 % 60),
              (unsigned long)(ms / 100 % 10));

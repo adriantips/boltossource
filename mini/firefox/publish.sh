@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Uploads the Firefox machine to boltos.dev. The "current version" list goes up
-# last, so no Mini ever sees a half-uploaded release.
-#
-#     bash mini/firefox/publish.sh [--dry-run]
-#
-# No Microsoft fonts in the image (their licence says no); each Mini fetches them itself.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/build/mini/firefox"

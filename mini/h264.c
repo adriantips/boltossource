@@ -1,4 +1,3 @@
-/* H.264, the outer layer: NAL units, parameter sets, slice headers, picture order. */
 #include <stdint.h>
 #include "h264int.h"
 #include "kheap.h"
@@ -10,8 +9,6 @@ void h264_fail(h264 *d, const char *what) {
 }
 const char *h264_error(h264 *d) { return d->err; }
 
-/* The RBSP: emulation-prevention bytes out, eight zero bytes after (bs_peek32
- * reads ahead). */
 static int unescape(h264 *d, const uint8_t *s, int n) {
     if (n + 16 > d->nal_cap) {
         if (d->nal) kfree(d->nal);
@@ -27,7 +24,6 @@ static int unescape(h264 *d, const uint8_t *s, int n) {
         zeros = c ? 0 : zeros + 1;
     }
     memset(d->nal + o, 0, 16);
-    /* the bits that count: up to the stop bit */
     int last = o - 1;
     while (last >= 0 && !d->nal[last]) last--;
     int bits = 0;
@@ -36,7 +32,6 @@ static int unescape(h264 *d, const uint8_t *s, int n) {
     return o;
 }
 
-/* ---- parameter sets ------------------------------------------------------------------- */
 static void skip_hrd(bs_t *b) {
     int n = (int)bs_ue(b) + 1;
     bs_u(b, 8);
@@ -87,7 +82,7 @@ static int parse_sps(h264 *d) {
         t.crop_t = (int)bs_ue(b) * 2; t.crop_b = (int)bs_ue(b) * 2;
     }
     t.reorder = t.profile == 66 ? 0 : (t.max_num_ref_frames > 0 ? t.max_num_ref_frames : 1);
-    if (bs_u1(b)) {                                             /* VUI          */
+    if (bs_u1(b)) {
         if (bs_u1(b)) { if (bs_u(b, 8) == 255) bs_u(b, 32); }
         if (bs_u1(b)) bs_u1(b);
         if (bs_u1(b)) { bs_u(b, 4); if (bs_u1(b)) bs_u(b, 24); }
@@ -143,7 +138,6 @@ static int parse_pps(h264 *d) {
     return 0;
 }
 
-/* ---- pictures ------------------------------------------------------------------------- */
 static int alloc_pic(h264 *d, picture *p) {
     if (p->mem) return 0;
     int ys = d->w, cs = d->w / 2;
@@ -166,7 +160,6 @@ static void free_pics(h264 *d) {
     }
 }
 
-/* Display order: the waiting picture with the lowest POC. */
 static int lowest_waiting(h264 *d) {
     int best = -1;
     for (int i = 0; i < DPB_N; i++)
@@ -179,7 +172,6 @@ static int count_waiting(h264 *d) {
     return n;
 }
 
-/* The output queue: slots in display order, taken by h264_output. */
 static int outq[DPB_N], outq_n;
 static void bump(h264 *d) {
     int i = lowest_waiting(d);
@@ -202,7 +194,6 @@ static int free_slot(h264 *d) {
     }
 }
 
-/* 8.2.5: what the picture just decoded does to the set of references. */
 static void mark_refs(h264 *d) {
     picture *c = d->cur;
     slice_t *s = &d->sl;
@@ -219,7 +210,7 @@ static void mark_refs(h264 *d) {
         for (int k = 0; k < s->mmco_count; k++) {
             int op = s->mmco[k][0], a = s->mmco[k][1], b = s->mmco[k][2];
             if (op == 1 || op == 3) {
-                int pn = c->frame_num - (a + 1);                 /* picNumX */
+                int pn = c->frame_num - (a + 1);
                 for (int i = 0; i < DPB_N; i++) {
                     picture *p = &d->dpb[i];
                     if (p == c || p->ref != 1) continue;
@@ -248,7 +239,6 @@ static void mark_refs(h264 *d) {
             }
         }
     } else {
-        /* sliding window */
         int nshort = 0, nlong = 0, oldest = -1;
         for (int i = 0; i < DPB_N; i++) {
             picture *p = &d->dpb[i];
@@ -266,7 +256,6 @@ static void mark_refs(h264 *d) {
     if (!marked_long) c->ref = 1;
 }
 
-/* The picture is decoded: filter it, keep it if it is a reference, queue it for display. */
 static void finish_picture(h264 *d) {
     picture *c = d->cur;
     if (!c) return;
@@ -285,7 +274,6 @@ static void finish_picture(h264 *d) {
     d->frames++;
 }
 
-/* 8.2.1 */
 static int compute_poc(h264 *d) {
     const sps_t *s = d->s;
     slice_t *sl = &d->sl;
@@ -326,7 +314,7 @@ static int compute_poc(h264 *d) {
 static int start_picture(h264 *d) {
     slice_t *sl = &d->sl;
     const sps_t *s = d->s;
-    if (d->mb_w != s->mb_w || d->mb_h != s->mb_h) {               /* a new size */
+    if (d->mb_w != s->mb_w || d->mb_h != s->mb_h) {
         h264_flush(d);
         free_pics(d);
         d->mb_w = s->mb_w; d->mb_h = s->mb_h;
@@ -352,8 +340,7 @@ static int start_picture(h264 *d) {
     return 0;
 }
 
-/* ---- reference lists (8.2.4) ----------------------------------------------------------------- */
-static void sort_by(picture **a, int n, int key, int desc) {      /* key 0 pic_num, 1 poc, 2 long_idx */
+static void sort_by(picture **a, int n, int key, int desc) {
     for (int i = 1; i < n; i++) {
         picture *x = a[i];
         int kx = key == 0 ? x->pic_num : key == 1 ? x->poc : x->long_idx;
@@ -411,7 +398,6 @@ static int build_lists(h264 *d) {
     return 0;
 }
 
-/* The modifications were parsed into these, then applied once the lists exist. */
 static int mod_n[2], mod_op[2][33][2];
 
 static void apply_mods(h264 *d) {
@@ -462,14 +448,13 @@ static void implicit_weights(h264 *d) {
         }
 }
 
-/* ---- the slice header (7.3.3) ------------------------------------------------------------------- */
 static int slice(h264 *d, int nal_type, int nal_ref_idc) {
     bs_t *b = &d->bs;
     slice_t *sl = &d->sl;
     int first_mb = (int)bs_ue(b);
     int type = (int)bs_ue(b) % 5;
     if (type > 2) { h264_fail(d, "SP/SI slices"); return -1; }
-    static const int map[3] = { 0, 1, 2 };          /* P, B, I as coded: 0, 1, 2 */
+    static const int map[3] = { 0, 1, 2 };
     type = map[type];
     int pps_id = (int)bs_ue(b);
     if (pps_id > 15 || !d->pps[pps_id].valid || !d->sps[d->pps[pps_id].sps_id].valid) { h264_fail(d, "missing parameter set"); return -1; }
@@ -479,7 +464,7 @@ static int slice(h264 *d, int nal_type, int nal_ref_idc) {
     const pps_t *pp = d->pp;
     int frame_num = (int)bs_u(b, s->log2_max_frame_num);
     int idr = nal_type == 5;
-    if (first_mb == 0 && d->cur) finish_picture(d);              /* a new picture */
+    if (first_mb == 0 && d->cur) finish_picture(d);
     if (!d->cur && first_mb != 0) { h264_fail(d, "slice without its picture's start"); return -1; }
     if (first_mb == 0) {
         memset(sl, 0, sizeof *sl);
@@ -493,7 +478,7 @@ static int slice(h264 *d, int nal_type, int nal_ref_idc) {
         sl->delta_poc[0] = bs_se(b);
         if (pp->bottom_field_poc) sl->delta_poc[1] = bs_se(b);
     }
-    if (pp->redundant_pic_cnt && bs_ue(b)) return 0;           /* a redundant copy: skip */
+    if (pp->redundant_pic_cnt && bs_ue(b)) return 0;
     if (type == 1) sl->direct_spatial = bs_u1(b);
     sl->num_ref_idx[0] = pp->num_ref_idx[0];
     sl->num_ref_idx[1] = type == 1 ? pp->num_ref_idx[1] : 0;
@@ -566,7 +551,6 @@ static int slice(h264 *d, int nal_type, int nal_ref_idc) {
     return h264_slice_data(d);
 }
 
-/* ---- the API ---------------------------------------------------------------------------------- */
 h264 *h264_open(const uint8_t *avcc, int len) {
     if (len < 7 || avcc[0] != 1) return 0;
     h264 *d = kmalloc(sizeof *d);
@@ -591,10 +575,6 @@ h264 *h264_open(const uint8_t *avcc, int len) {
     return d;
 }
 
-/* What decoding would allocate as it went, allocated now: a NAL buffer for
- * nal_bytes and the first `pics` pictures, sized by the stream's SPS. The
- * heap is the boot core's alone, so a decoder handed to another core
- * (mini/engine.c) must not grow there. */
 int h264_prealloc(h264 *d, int nal_bytes, int pics) {
     const sps_t *s = 0;
     for (int i = 0; i < 4 && !s; i++) if (d->sps[i].valid) s = &d->sps[i];
@@ -638,11 +618,10 @@ int h264_decode(h264 *d, const uint8_t *au, int len, int64_t pts) {
         case 1: case 5: r = slice(d, type, ref); break;
         case 7: r = parse_sps(d); break;
         case 8: r = parse_pps(d); break;
-        default: break;                                  /* SEI, AUD, filler: nothing to do */
+        default: break;
         }
         if (r < 0) return -1;
     }
-    /* An access unit is a picture: finish it now, so its output needn't wait for the next one. */
     if (d->cur) finish_picture(d);
     return 0;
 }

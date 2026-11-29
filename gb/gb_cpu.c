@@ -1,4 +1,3 @@
-/* The SM83 core. Looks a lot like a Z80, isn't one. */
 #include <stdint.h>
 #include "gb.h"
 
@@ -7,7 +6,6 @@
 #define FH 0x20
 #define FC 0x10
 
-/* Not-taken timings; a taken branch adds its own extra below. */
 static const uint8_t cyc[256] = {
      4,12, 8, 8, 4, 4, 8, 4,20, 8, 8, 8, 4, 4, 8, 4,
      4,12, 8, 8, 4, 4, 8, 4,12, 8, 8, 8, 4, 4, 8, 4,
@@ -27,7 +25,6 @@ static const uint8_t cyc[256] = {
     12,12, 8, 4, 0,16, 8,16,12, 8,16, 4, 0, 0, 8,16
 };
 
-/* ---- register plumbing --------------------------------------------------- */
 static uint16_t bc(gb_t *g) { return (uint16_t)((g->b << 8) | g->c); }
 static uint16_t de(gb_t *g) { return (uint16_t)((g->d << 8) | g->e); }
 static uint16_t hl(gb_t *g) { return (uint16_t)((g->h << 8) | g->l); }
@@ -49,8 +46,6 @@ static uint16_t pop(gb_t *g) {
     return (uint16_t)(lo | (hi << 8));
 }
 
-/* r index: 0=B 1=C 2=D 3=E 4=H 5=L 6=(HL) 7=A. Slot 6 costs a bus cycle, which
- * the timing table has already accounted for. */
 static uint8_t getr(gb_t *g, int i) {
     switch (i) {
     case 0: return g->b; case 1: return g->c; case 2: return g->d; case 3: return g->e;
@@ -72,7 +67,6 @@ static void flags(gb_t *g, int z, int n, int h, int c) {
     g->f = (uint8_t)((z ? FZ : 0) | (n ? FN : 0) | (h ? FH : 0) | (c ? FC : 0));
 }
 
-/* ---- ALU ----------------------------------------------------------------- */
 static void alu(gb_t *g, int op, uint8_t v) {
     int a = g->a, r, cf = (g->f & FC) ? 1 : 0;
     switch (op) {
@@ -83,7 +77,7 @@ static void alu(gb_t *g, int op, uint8_t v) {
     case 4: g->a = (uint8_t)(a & v); flags(g, !g->a, 0, 1, 0); break;
     case 5: g->a = (uint8_t)(a ^ v); flags(g, !g->a, 0, 0, 0); break;
     case 6: g->a = (uint8_t)(a | v); flags(g, !g->a, 0, 0, 0); break;
-    default: r = a - v;          flags(g, !(r & 0xFF), 1, (a & 15) < (v & 15), r < 0); break;  /* CP */
+    default: r = a - v;          flags(g, !(r & 0xFF), 1, (a & 15) < (v & 15), r < 0); break;
     }
 }
 
@@ -104,8 +98,6 @@ static void add16(gb_t *g, uint16_t v) {
          | (r > 0xFFFF ? FC : 0));
     set_hl(g, (uint16_t)r);
 }
-/* ADD SP,n and LD HL,SP+n set the carry flags from the LOW BYTE, always, and
- * Z and N are cleared even though the result is sixteen bits wide. */
 static uint16_t addsp(gb_t *g, int8_t n) {
     uint16_t sp = g->sp;
     uint16_t r = (uint16_t)(sp + n);
@@ -114,19 +106,18 @@ static uint16_t addsp(gb_t *g, int8_t n) {
     return r;
 }
 
-/* ---- CB block ------------------------------------------------------------ */
 static uint8_t cb_shift(gb_t *g, int op, uint8_t v) {
     int c = (g->f & FC) ? 1 : 0, out;
     uint8_t r;
     switch (op) {
-    case 0: out = v >> 7; r = (uint8_t)((v << 1) | out); break;                 /* RLC  */
-    case 1: out = v & 1;  r = (uint8_t)((v >> 1) | (out << 7)); break;          /* RRC  */
-    case 2: out = v >> 7; r = (uint8_t)((v << 1) | c); break;                   /* RL   */
-    case 3: out = v & 1;  r = (uint8_t)((v >> 1) | (c << 7)); break;            /* RR   */
-    case 4: out = v >> 7; r = (uint8_t)(v << 1); break;                         /* SLA  */
-    case 5: out = v & 1;  r = (uint8_t)((v >> 1) | (v & 0x80)); break;          /* SRA  */
-    case 6: out = 0;      r = (uint8_t)((v << 4) | (v >> 4)); break;            /* SWAP */
-    default: out = v & 1; r = (uint8_t)(v >> 1); break;                         /* SRL  */
+    case 0: out = v >> 7; r = (uint8_t)((v << 1) | out); break;
+    case 1: out = v & 1;  r = (uint8_t)((v >> 1) | (out << 7)); break;
+    case 2: out = v >> 7; r = (uint8_t)((v << 1) | c); break;
+    case 3: out = v & 1;  r = (uint8_t)((v >> 1) | (c << 7)); break;
+    case 4: out = v >> 7; r = (uint8_t)(v << 1); break;
+    case 5: out = v & 1;  r = (uint8_t)((v >> 1) | (v & 0x80)); break;
+    case 6: out = 0;      r = (uint8_t)((v << 4) | (v >> 4)); break;
+    default: out = v & 1; r = (uint8_t)(v >> 1); break;
     }
     flags(g, !r, 0, 0, out);
     return r;
@@ -139,22 +130,19 @@ static int do_cb(gb_t *g) {
     int t = (idx == 6) ? 16 : 8;
 
     if (grp == 0) { setr(g, idx, cb_shift(g, bit, v)); return t; }
-    if (grp == 1) {                                        /* BIT: no write-back */
+    if (grp == 1) {
         g->f = (uint8_t)((g->f & FC) | FH | ((v & (1 << bit)) ? 0 : FZ));
         return idx == 6 ? 12 : 8;
     }
-    if (grp == 2) setr(g, idx, (uint8_t)(v & ~(1 << bit)));   /* RES */
-    else          setr(g, idx, (uint8_t)(v | (1 << bit)));    /* SET */
+    if (grp == 2) setr(g, idx, (uint8_t)(v & ~(1 << bit)));
+    else          setr(g, idx, (uint8_t)(v | (1 << bit)));
     return t;
 }
 
-/* ---- interrupts ---------------------------------------------------------- */
 static int service_irq(gb_t *g) {
     uint8_t pending = (uint8_t)(g->ie & g->io[R_IF] & 0x1F);
     if (!pending) return 0;
 
-    /* Any pending interrupt wakes the CPU whether or not IME is set; that is
-     * the whole point of HALT as a power-saving instruction. */
     g->halted = 0;
     if (!g->ime) return 0;
 
@@ -169,10 +157,7 @@ static int service_irq(gb_t *g) {
     return 0;
 }
 
-/* -------------------------------------------------------------------------- */
 int gb_step(gb_t *gb) {
-    /* EI takes effect after the instruction that follows it, which is what
-     * makes "EI; HALT" safe and "DI; EI" a no-op. */
     int enable_now = gb->ime_pending;
     if (enable_now) gb->ime_pending = 0;
 
@@ -185,13 +170,8 @@ int gb_step(gb_t *gb) {
     uint8_t op = fetch(gb);
     t = cyc[op];
 
-    /* The regular block: LD r,r' and ALU A,r, with HALT punched out of it. */
     if (op >= 0x40 && op <= 0xBF) {
         if (op == 0x76) {
-            /* HALT with interrupts disabled and something already pending does
-             * not halt: it fails to advance PC once, so the next byte runs
-             * twice. Games do hit this; it is cheaper to be right than to
-             * explain the symptom later. */
             if (!gb->ime && (gb->ie & gb->io[R_IF] & 0x1F)) gb->pc--;
             else gb->halted = 1;
         } else if (op < 0x80) {
@@ -204,12 +184,11 @@ int gb_step(gb_t *gb) {
     }
 
     switch (op) {
-    case 0x00: break;                                        /* NOP            */
-    case 0x10: gb->pc++; gb->stopped = 1; break;             /* STOP (eats a byte) */
-    case 0x76: break;                                        /* unreachable    */
+    case 0x00: break;
+    case 0x10: gb->pc++; gb->stopped = 1; break;
+    case 0x76: break;
     case 0xCB: t = do_cb(gb); break;
 
-    /* --- 16-bit loads --- */
     case 0x01: set_bc(gb, fetch16(gb)); break;
     case 0x11: set_de(gb, fetch16(gb)); break;
     case 0x21: set_hl(gb, fetch16(gb)); break;
@@ -221,7 +200,6 @@ int gb_step(gb_t *gb) {
     case 0xF8: set_hl(gb, addsp(gb, (int8_t)fetch(gb))); break;
     case 0xE8: gb->sp = addsp(gb, (int8_t)fetch(gb)); break;
 
-    /* --- 8-bit loads --- */
     case 0x02: gb_wr(gb, bc(gb), gb->a); break;
     case 0x12: gb_wr(gb, de(gb), gb->a); break;
     case 0x0A: gb->a = gb_rd(gb, bc(gb)); break;
@@ -245,7 +223,6 @@ int gb_step(gb_t *gb) {
     case 0xEA: gb_wr(gb, fetch16(gb), gb->a); break;
     case 0xFA: gb->a = gb_rd(gb, fetch16(gb)); break;
 
-    /* --- inc/dec --- */
     case 0x04: gb->b = inc8(gb, gb->b); break;
     case 0x0C: gb->c = inc8(gb, gb->c); break;
     case 0x14: gb->d = inc8(gb, gb->d); break;
@@ -277,7 +254,6 @@ int gb_step(gb_t *gb) {
     case 0x29: add16(gb, hl(gb)); break;
     case 0x39: add16(gb, gb->sp); break;
 
-    /* --- rotates on A: these always clear Z, unlike their CB twins --- */
     case 0x07: { int c = gb->a >> 7; gb->a = (uint8_t)((gb->a << 1) | c); flags(gb, 0, 0, 0, c); break; }
     case 0x0F: { int c = gb->a & 1;  gb->a = (uint8_t)((gb->a >> 1) | (c << 7)); flags(gb, 0, 0, 0, c); break; }
     case 0x17: { int c = gb->a >> 7, o = (gb->f & FC) ? 1 : 0;
@@ -285,8 +261,7 @@ int gb_step(gb_t *gb) {
     case 0x1F: { int c = gb->a & 1, o = (gb->f & FC) ? 1 : 0;
                  gb->a = (uint8_t)((gb->a >> 1) | (o << 7)); flags(gb, 0, 0, 0, c); break; }
 
-    /* --- misc --- */
-    case 0x27: {                                          /* DAA               */
+    case 0x27: {
         int a = gb->a, adj = 0, c = 0;
         if ((gb->f & FH) || (!(gb->f & FN) && (a & 15) > 9)) adj |= 0x06;
         if ((gb->f & FC) || (!(gb->f & FN) && a > 0x99))     { adj |= 0x60; c = 1; }
@@ -301,7 +276,6 @@ int gb_step(gb_t *gb) {
     case 0xF3: gb->ime = 0; gb->ime_pending = 0; break;
     case 0xFB: gb->ime_pending = 1; break;
 
-    /* --- jumps --- */
     case 0xC3: gb->pc = fetch16(gb); break;
     case 0xE9: gb->pc = hl(gb); break;
     case 0x18: { int8_t r = (int8_t)fetch(gb); gb->pc = (uint16_t)(gb->pc + r); break; }
@@ -328,7 +302,7 @@ int gb_step(gb_t *gb) {
         break;
     }
     case 0xC9: gb->pc = pop(gb); break;
-    case 0xD9: gb->pc = pop(gb); gb->ime = 1; break;        /* RETI            */
+    case 0xD9: gb->pc = pop(gb); gb->ime = 1; break;
     case 0xC0: case 0xC8: case 0xD0: case 0xD8: {
         int cond = (op == 0xC0) ? !(gb->f & FZ) : (op == 0xC8) ? !!(gb->f & FZ)
                  : (op == 0xD0) ? !(gb->f & FC) : !!(gb->f & FC);
@@ -341,19 +315,17 @@ int gb_step(gb_t *gb) {
         gb->pc = (uint16_t)(op & 0x38);
         break;
 
-    /* --- stack --- */
     case 0xC1: set_bc(gb, pop(gb)); break;
     case 0xD1: set_de(gb, pop(gb)); break;
     case 0xE1: set_hl(gb, pop(gb)); break;
     case 0xF1: { uint16_t v = pop(gb);
                  gb->a = (uint8_t)(v >> 8);
-                 gb->f = (uint8_t)(v & 0xF0); break; }   /* low nibble of F is wired to 0 */
+                 gb->f = (uint8_t)(v & 0xF0); break; }
     case 0xC5: push(gb, bc(gb)); break;
     case 0xD5: push(gb, de(gb)); break;
     case 0xE5: push(gb, hl(gb)); break;
     case 0xF5: push(gb, (uint16_t)((gb->a << 8) | (gb->f & 0xF0))); break;
 
-    /* --- ALU with an immediate --- */
     case 0xC6: alu(gb, 0, fetch(gb)); break;
     case 0xCE: alu(gb, 1, fetch(gb)); break;
     case 0xD6: alu(gb, 2, fetch(gb)); break;
@@ -364,11 +336,6 @@ int gb_step(gb_t *gb) {
     case 0xFE: alu(gb, 7, fetch(gb)); break;
 
     default:
-        /* D3, DB, DD, E3, E4, EB, EC, ED, F4, FC, FD are not instructions. On
-         * real hardware they lock the CPU until a reset. Treating them as a
-         * NOP means a ROM that jumps into its own data limps on instead of
-         * freezing, which is more useful and no less accurate than pretending
-         * to know what the chip does. */
         t = 4;
         break;
     }

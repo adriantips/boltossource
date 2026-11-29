@@ -1,4 +1,3 @@
-/* Just enough device tree reading to tell the machines apart and size the RAM. */
 #include <stdint.h>
 #include "mini.h"
 #include "string.h"
@@ -19,7 +18,6 @@ int fdt_valid(const void *fdt) {
     return fdt && ((uintptr_t)fdt & 3) == 0 && be32(fdt) == FDT_MAGIC;
 }
 
-/* Does path component `want` (no slashes) name node `name`? */
 static int comp_match(const char *name, const char *want, int wlen) {
     if (strncmp(name, want, (size_t)wlen) != 0) return 0;
     return name[wlen] == 0 || (name[wlen] == '@' && !memchr(want, '@', (size_t)wlen));
@@ -31,7 +29,6 @@ static const void *find_prop(const void *fdt, const char *path, const char *prop
     const uint8_t *p = base + be32(base + 8);
     const char *strs = (const char *)base + be32(base + 12);
 
-    /* Split the path into components once. */
     const char *comps[8]; int clen[8]; int ncomp = 0;
     for (const char *s = path; *s && ncomp < 8; ) {
         while (*s == '/') s++;
@@ -41,8 +38,8 @@ static const void *find_prop(const void *fdt, const char *path, const char *prop
         s = e;
     }
 
-    int depth = -1;          /* depth of the current node; root is 0       */
-    int matched = 0;         /* how many leading components match the path */
+    int depth = -1;
+    int matched = 0;
     for (int guard = 0; guard < 200000; guard++) {
         uint32_t tok = be32(p); p += 4;
         if (tok == FDT_BEGIN_NODE) {

@@ -67,7 +67,6 @@ def main():
             print("SKIP persist: the guest found no persistent disk")
             return 0
 
-        # --- 1. write + sync + a clean reboot ---------------------------------
         vm.run("write /home/dur1.txt " + MARK1)
         shell(vm, "sync", "sync: committed FS")
 
@@ -75,19 +74,12 @@ def main():
         shell(vm, "reboot", "BoltFS committed and marked clean")
         reach_shell(vm)
         vm.expect("fs: loaded image", timeout=40)
-        # A clean shutdown must not cost the next boot a filesystem check.
         vm.expect_absent("last shutdown was unclean")
         cat(vm, "/home/dur1.txt", MARK1)
         print("  ok: file survived a clean reboot, and the image stayed clean")
 
-        # --- 2. write, then yank the power ------------------------------------
-        # vm.run waits for the prompt, so autosave has really committed the
-        # write before the plug is pulled. Typing it and killing QEMU in the
-        # same breath measures how fast the host is, not whether BoltFS is safe.
         vm.run("write /home/dur2.txt " + MARK2)
         cat(vm, "/home/dur2.txt", MARK2)
-        # No sync and no shutdown: autosave has committed it, and the machine now
-        # dies with no chance to flush anything.
         vm.power_cycle()
         reach_shell(vm)
 

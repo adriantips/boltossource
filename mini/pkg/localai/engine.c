@@ -1,4 +1,3 @@
-/* The model in RAM and the Pi's other cores running it. */
 #include "ai.h"
 #include "kheap.h"
 #include "kprintf.h"
@@ -16,16 +15,15 @@ uint64_t llm_now_ns(void) { return now_us() * 1000ull; }
 static struct {
     int state, model;
     char err[160];
-    uint8_t *lo, *hi;                          /* the two windows                     */
-    uint64_t size, lgot, hgot;                 /* the file; read into each so far     */
-    int split; uint64_t x, x0, lo_len;         /* in two parts: llm_open_split's terms */
+    uint8_t *lo, *hi;
+    uint64_t size, lgot, hgot;
+    int split; uint64_t x, x0, lo_len;
     const store_entry_t *e;
     arena_t arena;
     llm_t *m;
     int have_high, have_low;
 } E;
 
-/* ---- the request, shared with the leader --------------------------------------------- */
 static struct {
     int toks[4096]; int n, max_new;
     sampler_t s;
@@ -34,21 +32,18 @@ static struct {
     volatile int fed, nout;
     int out[2048];
     uint64_t t0, t_first, t_end, t_fed;
-    int solo;                                  /* no pool: run here, a step at a time */
+    int solo;
     int solo_gen;
 } R;
 
-/* Before anything: no model, no request (set here, not by initializers, so
- * these stay out of .data, which a package carries whole in its file). */
 void engine_init(void) { E.model = -1; R.done = 1; }
 
-/* ---- the helpers ----------------------------------------------------------------------- */
 typedef struct { volatile uint32_t seq; volatile int quit, leave_ok; } __attribute__((aligned(64))) hpost_t;
 typedef struct { volatile uint32_t done; volatile int leaving, running; } __attribute__((aligned(64))) hack_t;
 static hpost_t HP[4];
 static hack_t  HA[4];
 static par_fn T_fn; static void *T_arg; static int T_n; static int T_part[4];
-static int active[4], nactive;                /* the leader's: helpers it has        */
+static int active[4], nactive;
 
 static inline void sev(void) { __asm__ volatile("dsb ish\nsev" ::: "memory"); }
 static inline void wfe(void) { __asm__ volatile("wfe" ::: "memory"); }
@@ -79,7 +74,7 @@ static void par(par_fn fn, void *arg) {
     int n = 1, cores[4];
     for (int i = 0; i < nactive; i++) {
         int c = active[i];
-        if (__atomic_load_n(&HA[c].leaving, __ATOMIC_ACQUIRE)) {   /* the video wants it */
+        if (__atomic_load_n(&HA[c].leaving, __ATOMIC_ACQUIRE)) {
             HP[c].leave_ok = 1; sev();
             for (int k = i; k + 1 < nactive; k++) active[k] = active[k + 1];
             nactive--; i--;
@@ -109,7 +104,7 @@ static void helpers_start(int leader) {
         uint64_t end = now_us() + 5000;
         while (!__atomic_load_n(&HA[c].running, __ATOMIC_ACQUIRE) && now_us() < end) __asm__ volatile("yield");
         if (HA[c].running) active[nactive++] = c;
-        else HP[c].quit = 1;                       /* it'll leave whenever it starts */
+        else HP[c].quit = 1;
     }
 }
 
@@ -124,13 +119,11 @@ static void helpers_stop(void) {
     nactive = 0;
 }
 
-/* ---- one request ---------------------------------------------------------------------------- */
 static int is_stop(int t) {
     const llm_info_t *I = llm_info(E.m);
     return t == I->eos || t == I->im_end || t == I->eot || t == I->tool_call_end;
 }
 
-/* One token of the reply; 0 when it's over. */
 static int gen_step(void) {
     if (R.stop || R.nout >= R.max_new || R.nout >= (int)(sizeof R.out / sizeof R.out[0]) ||
         llm_pos(E.m) >= llm_info(E.m)->ctx) return 0;
@@ -141,7 +134,7 @@ static int gen_step(void) {
     __atomic_store_n(&R.nout, R.nout + 1, __ATOMIC_RELEASE);
     if (R.nout == 1) R.t_first = now_us();
     if (is_stop(t)) {
-        if (t == llm_info(E.m)->tool_call_end || t == llm_info(E.m)->im_end) llm_feed(E.m, &t, 1, 0);   /* the template has it */
+        if (t == llm_info(E.m)->tool_call_end || t == llm_info(E.m)->im_end) llm_feed(E.m, &t, 1, 0);
         return 0;
     }
     llm_feed(E.m, &t, 1, &R.stop);
@@ -182,7 +175,6 @@ int engine_run(const int *toks, int n, int max_new, const sampler_t *s) {
     return 0;
 }
 
-/* With no core to give it to (QEMU with one CPU): a little each turn, here. */
 static void solo_step(void) {
     uint64_t end = now_us() + 30000;
     while (now_us() < end && !R.done) {
@@ -216,9 +208,6 @@ float engine_prompt_rate(void) {
     return (float)R.n * 1e6f / (float)(R.t_fed - R.t0);
 }
 
-/* ---- measuring (dev: /app?localai&bench) ------------------------------------------------------- *
- *  Each format's biggest matrix times a vector, on one core and on the
- *  leader with its helpers, and plain reading speed over the file. */
 static struct { char *out; int cap, n; volatile int done; } B;
 
 typedef struct { const uint8_t *p; uint64_t n; volatile uint64_t sum[4]; } rd_t;
@@ -306,7 +295,6 @@ int engine_bench(char *out, int cap) {
     return B.n;
 }
 
-/* ---- loading -------------------------------------------------------------------------------- */
 static void fail(const char *why) {
     snprintf(E.err, sizeof E.err, "%s", why);
     kprintf("[ai] %s\n", why);
@@ -318,7 +306,7 @@ static void release_high(void);
 
 int engine_load(int i) {
     if (E.state == EN_LOADING || E.state == EN_BUSY) return -1;
-    if (model_state(i, 0, 0, 0) != MS_READY) {                 /* keep what's loaded */
+    if (model_state(i, 0, 0, 0) != MS_READY) {
         snprintf(E.err, sizeof E.err, "That model isn't on the SD card yet");
         return -1;
     }
@@ -338,8 +326,6 @@ int engine_load(int i) {
     E.lo = bigmem_claim(0, "Local AI", 0);
     if (!E.lo) { fail("The working memory it needs is in use"); return -1; }
     E.have_low = 1;
-    /* Bigger than the high window: the start of the file goes low, ahead of
-     * the working memory; where to cut is known once the header is in. */
     E.split = E.size > MINI_HIGH_SIZE;
     E.x = E.x0 = 0;
     E.lo_len = E.split ? (16u << 20) : 0;
@@ -380,7 +366,7 @@ static void load_step(void) {
         uint32_t n = E.lo_len - E.lgot < CHUNK ? (uint32_t)(E.lo_len - E.lgot) : CHUNK;
         if (store_read(E.e, E.lgot, E.lo + E.lgot, n) != 0) { fail("The SD card wouldn't read the model"); return; }
         E.lgot += n;
-        if (E.lgot == E.lo_len && !E.x) {                          /* the header is in: where to cut */
+        if (E.lgot == E.lo_len && !E.x) {
             E.x = llm_split_point(E.lo, E.lgot, E.size, MINI_HIGH_SIZE);
             if (!E.x) { fail("That model can't be laid out in this Pi's memory"); return; }
             E.x0 = E.x & ~511ull;
@@ -400,8 +386,6 @@ static void load_step(void) {
     load_read_ms = now_ms() - load_t0;
     uint64_t lo_used = E.split ? (E.lo_len + 63) & ~63ull : 0;
     E.arena.base = E.lo + lo_used; E.arena.size = MINI_LOW_SIZE - lo_used; E.arena.used = 0;
-    /* Open it and rearrange its weights on the other cores (a second or so
-     * of work); here if there are none. */
     O.done = 0;
     if (core_run(LEADER, open_job, 0) != 0) open_job(0);
 }
@@ -417,7 +401,7 @@ static void opened(void) {
 }
 
 void engine_unload(void) {
-    if (E.state == EN_LOADING && all_read()) {                     /* the open job may be running */
+    if (E.state == EN_LOADING && all_read()) {
         uint64_t end = now_ms() + 10000;
         while (!__atomic_load_n(&O.done, __ATOMIC_ACQUIRE) && now_ms() < end) mini_pump();
     }
@@ -434,10 +418,9 @@ void engine_unload(void) {
     E.state = EN_NONE;
 }
 
-/* A video wants the high window back. */
 static void release_high(void) {
     int was = E.model;
-    E.have_high = 0;                               /* bigmem.c takes it back itself */
+    E.have_high = 0;
     engine_unload();
     if (was >= 0) { snprintf(E.err, sizeof E.err, "The model was put away to play a video; it loads again when you come back here."); E.state = EN_FAILED; E.model = was; }
 }

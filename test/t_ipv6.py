@@ -39,10 +39,6 @@ def reach_shell(vm, timeout=180):
     return vm.reach_shell(timeout, "1")
 
 
-# 52:54:00:12:34:56, the address QEMU gives the first NIC, as a Modified
-# EUI-64: the universal/local bit in the first octet is flipped and ff:fe goes
-# in the middle. Getting this wrong is the classic IPv6 bug, so the test knows
-# the answer rather than reading it back out of the machine.
 EUI64 = "5054:ff:fe12:3456"
 
 
@@ -66,7 +62,6 @@ def main():
     with BoltVM(name="ipv6", net=True, ipv6=True, extra=HEADLESS) as vm:
         boot = reach_shell(vm)
 
-        # --- the interface configured itself ------------------------------
         o = out(vm, "ifconfig", "inet6")
         assert "fe80::" + EUI64 in o, \
             "no link-local address from the MAC:\n" + o[-800:]
@@ -79,37 +74,28 @@ def main():
         assert "via fe80::" in o, "no router was recorded:\n" + o[-800:]
         print("  ok: a global address from the advertised prefix, and a default router")
 
-        # The neighbour cache learned the router's MAC from the advertisement,
-        # which is the whole point of the source link-layer option.
         assert "neigh   fe80::" in o, "the router is not in the neighbour cache:\n" + o[-800:]
         print("  ok: the router is in the neighbour cache")
 
-        # --- and it can talk to it ----------------------------------------
         o = out(vm, "ping6 fec0::2", "statistics", timeout=90)
         assert "4 sent, 4 received, 0% loss" in o, \
             "the gateway did not answer four echo requests:\n" + o[-800:]
         print("  ok: four ICMPv6 echoes to the gateway, four replies")
 
-        # No argument means the router it found for itself.
         o = out(vm, "ping6", "statistics", timeout=90)
         assert "0% loss" in o, "pinging the discovered router failed:\n" + o[-800:]
         print("  ok: `ping6` with no argument reaches the router it discovered")
 
-        # --- addresses parse and print back the same ----------------------
         out(vm, "ping6 not-an-address", "not an IPv6 address")
         out(vm, "ping6 fe80:::1", "not an IPv6 address")
         out(vm, "ping6 1:2:3:4:5:6:7", "not an IPv6 address")
         print("  ok: malformed addresses are refused rather than guessed at")
 
-        # The all-zero address is both the degenerate case for the shortening
-        # rule: two colons, not three, where the run and the separator each
-        # want to write one, and not somewhere a packet can go.
         o = out(vm, "ping6 ::", "unspecified address")
         assert ":: is the unspecified" in o and ":::" not in o, \
             "the all-zero address did not print as ::\n" + o[-400:]
         print("  ok: :: prints as two colons, and is refused as a destination")
 
-        # --- the boot said so too -----------------------------------------
         assert "IPv6 link-local" in boot and "SLAAC address" in boot, \
             "the boot log does not report the IPv6 configuration"
         print("  ok: the boot log reports what it configured")

@@ -1,11 +1,10 @@
-/* An on-screen keyboard you drive with the remote. */
 #include <stdint.h>
 #include "tv.h"
 #include "string.h"
 #include "stdio.h"
 
 static const char *const ROWS[4] = { "1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm./:" };
-#define SPECIAL 4                          /* row 4: Clear, Space, Delete, Done */
+#define SPECIAL 4
 static glasscache_t gc_keys, gc_field;
 
 void osk_begin(osk_t *k, const char *initial, const char *title, const char *done) {
@@ -33,7 +32,6 @@ int osk_key(osk_t *k, tvkey_t key) {
     case K_ERASE: erase(k); break;
     case K_BACK: sfx_back(); return finish(k, -1);
     case K_OK:
-        /* Enter after typing is the end of the line; OK from a remote types the key lit */
         if (k->last_typed) { sfx_select(); return finish(k, 1); }
         sfx_select();
         if (k->r < SPECIAL) { char s[2] = { ROWS[k->r][k->c], 0 }; put(k, s); }
@@ -65,7 +63,6 @@ void osk_draw(const osk_t *k, uint64_t now, int a) {
     int w = 10 * kw + 9 * gap + S(48), h = 5 * kh + 4 * gap + S(48);
     int x = (tv_w - w) / 2, y = tv_h - h - S(40);
 
-    /* the line, above the keys */
     int fh = S(96), fy = y - fh - S(24);
     ui_glass(&gc_field, x, fy, w, fh, fh / 2, 190, a);
     int tx = x + S(40), cy = fy + fh / 2;
@@ -73,7 +70,7 @@ void osk_draw(const osk_t *k, uint64_t now, int a) {
     else {
         int tw = font_width(FONT_MEDIUM, S(32), k->text, -1), room = w - S(80);
         const char *s = k->text;
-        while (tw > room && *s) { s++; tw = font_width(FONT_MEDIUM, S(32), s, -1); }   /* keep the end in view */
+        while (tw > room && *s) { s++; tw = font_width(FONT_MEDIUM, S(32), s, -1); }
         ui_text(FONT_MEDIUM, S(32), tx, cy, s, 0xFFFFFF, a, 0);
         if ((now / 530) & 1) gfx_fill_a(tx + tw + S(3), cy - S(20), S(3), S(40), 0xFFFFFF, a);
     }

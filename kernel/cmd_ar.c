@@ -6,15 +6,6 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* `ar`: a static library, which is a pile of object files and a wrapper.
- *
- * The key letter comes first and without a dash, the way it has since 1971,
- * because every Makefile in the world is written that way and one that spells
- * it `--replace` would be a library nobody could build. Modifiers after the
- * key (c, s, u, v) are accepted and ignored: there is no symbol index to build
- * or skip here: see include/ar.h for why.
- */
-
 #define AR_MAX_MEMBERS 32
 
 static void usage(void) {
@@ -94,10 +85,6 @@ static int do_replace(const char *path, int argc, char **argv, int first) {
     ar_input_t in[AR_MAX_MEMBERS];
     int n = 0, nkept = 0;
 
-    /* The existing members come first and keep their order; a name given on
-     * the command line replaces the one already in there rather than joining
-     * it, which is the r in `ar r` and the reason a rebuilt object does not
-     * leave its old self behind to be linked instead. */
     fs_node *old = fs_lookup(path);
     if (old && !old->is_dir && ar_is_archive(old->data, old->size)) {
         const char *ln = 0;
@@ -111,8 +98,6 @@ static int do_replace(const char *path, int argc, char **argv, int first) {
                 if (!strcmp(base_of(argv[i]), m.name)) { replaced = 1; break; }
             if (replaced) continue;
             if (n >= AR_MAX_MEMBERS) { kprintf("ar: too many members (max %d)\n", AR_MAX_MEMBERS); return 1; }
-            /* m.name points into the archive we are about to overwrite, so the
-             * name has to be copied out; the bytes are read before the write. */
             char *keep = (char *)kmalloc((uint32_t)strlen(m.name) + 1);
             if (!keep) { kprintf("ar: out of memory\n"); return 1; }
             strlcpy(keep, m.name, (uint32_t)strlen(m.name) + 1);
@@ -138,9 +123,6 @@ static int do_replace(const char *path, int argc, char **argv, int first) {
     char err[AR_MAX_ERR] = "";
     uint32_t len = 0;
     uint8_t *img = ar_create(in, n, &len, err, sizeof err);
-    /* TODO: the early returns above walk out on these; only the success path
-     * gives them back. A handful of bytes on a path that already printed an
-     * error, so it has never been worth the goto. */
     for (int i = 0; i < nkept; i++) kfree((void *)in[i].name);
     if (!img) { kprintf("ar: %s\n", err[0] ? err : "could not build the archive"); return 1; }
 
@@ -160,7 +142,7 @@ int cmd_ar(int argc, char **argv) {
     if (argc < 3) { usage(); return argc < 2 ? 1 : 0; }
 
     const char *key = argv[1];
-    if (key[0] == '-') key++;              /* `ar -rcs` is tolerated too */
+    if (key[0] == '-') key++;
     char op = key[0];
     const char *path = argv[2];
 

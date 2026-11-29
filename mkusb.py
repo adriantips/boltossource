@@ -21,18 +21,17 @@ MIB         = 1024 * 1024
 MIB_SECTORS = MIB // SECTOR
 
 STAGE2_LBA  = 1
-STAGE2_MAX  = 32                 # sectors reserved for stage2, must match stage1
+STAGE2_MAX  = 32
 KERNEL_LBA  = 34
 
-PART_ESP    = 0x0C               # FAT32 with LBA addressing
-PART_BOLTFS = 0xBF               # matches BLK_PART_BOLTFS in include/blk.h
+PART_ESP    = 0x0C
+PART_BOLTFS = 0xBF
 
 
 def align_mib(lba):
     return ((lba + MIB_SECTORS - 1) // MIB_SECTORS) * MIB_SECTORS
 
 
-# ------------------------------------------------------------------- MBR -----
 def part_entry(active, ptype, start, count):
     """One 16-byte MBR partition entry.
 
@@ -65,8 +64,6 @@ def build_mbr(stage1, parts, disk_id):
             "stage1 has content at offset 440..509, where the disk signature "
             "and partition table go. It has outgrown the MBR; move code into "
             "stage2.")
-    # Disk signature at 440. Windows in particular wants a non-zero one, and
-    # will offer to write one itself if it finds zeros here.
     mbr[440:444] = struct.pack("<I", disk_id)
     for i, p in enumerate(parts):
         mbr[446 + i * 16:446 + (i + 1) * 16] = p
@@ -74,7 +71,6 @@ def build_mbr(stage1, parts, disk_id):
     return bytes(mbr)
 
 
-# ----------------------------------------------------------------- FAT32 -----
 def fat32_geometry(total_sectors, spc=1, reserved=32, nfats=2):
     """Pick a FAT size that is consistent with the space left after it.
 
@@ -137,13 +133,10 @@ def build_esp(total_sectors, part_lba, label, files, volume_id, placed=None):
     spc, reserved, nfats, fat_size, clusters = fat32_geometry(total_sectors)
     cluster_bytes = spc * SECTOR
 
-    # --- allocate clusters -------------------------------------------------
-    # The FAT is built as a list of chains; cluster 0 and 1 are the reserved
-    # media-descriptor entries, so real allocation starts at 2 with the root.
     fat = [0] * (clusters + 2)
     fat[0], fat[1] = 0x0FFFFFF8, 0x0FFFFFFF
     next_free = [2]
-    content = {}                       # cluster -> bytes (one cluster's worth)
+    content = {}
 
     def alloc_chain(data):
         """Copy `data` into a fresh cluster chain; return its first cluster."""
@@ -160,13 +153,11 @@ def build_esp(total_sectors, part_lba, label, files, volume_id, placed=None):
         next_free[0] += n
         return first
 
-    # Build the directory tree depth-first, but the root must be cluster 2, so
-    # reserve it before anything else is allocated.
     root_cluster = next_free[0]
     next_free[0] += 1
     fat[root_cluster] = 0x0FFFFFFF
 
-    tree = {}                          # dir path -> {name: (attr, cluster, size)}
+    tree = {}
     tree[""] = {}
     for path, data in files.items():
         parts = path.split("/")
@@ -185,7 +176,6 @@ def build_esp(total_sectors, part_lba, label, files, volume_id, placed=None):
         if placed is not None:
             placed[path] = reserved + nfats * fat_size + (cl - 2) * spc
 
-    # --- render each directory into its (single) cluster --------------------
     dir_cluster = {"": root_cluster}
     for path in tree:
         if path:
@@ -196,11 +186,10 @@ def build_esp(total_sectors, part_lba, label, files, volume_id, placed=None):
         buf = bytearray()
         if path == "":
             buf += raw_entry(label.upper().ljust(11).encode("ascii")[:11],
-                             0x08, 0, 0)          # volume label
+                             0x08, 0, 0)
         else:
             parent = path.rsplit("/", 1)[0] if "/" in path else ""
             buf += raw_entry(b".          ", 0x10, dir_cluster[path], 0)
-            # A '..' pointing at the root is written as cluster 0 by convention.
             up = dir_cluster[parent]
             buf += raw_entry(b"..         ", 0x10, 0 if up == root_cluster else up, 0)
         for name, (attr, cl, size) in entries.items():
@@ -210,46 +199,43 @@ def build_esp(total_sectors, part_lba, label, files, volume_id, placed=None):
                              "this builder does not chain" % (path or "/"))
         content[dir_cluster[path]] = bytes(buf).ljust(cluster_bytes, b"\0")
 
-    # --- boot sector --------------------------------------------------------
     bs = bytearray(SECTOR)
-    bs[0:3] = b"\xEB\x58\x90"                      # jmp short 0x5A; nop
+    bs[0:3] = b"\xEB\x58\x90"
     bs[3:11] = b"BOLTOS  "
     struct.pack_into("<HBHBHHBHHHII", bs, 11,
-                     SECTOR,          # bytes per sector
-                     spc,             # sectors per cluster
-                     reserved,        # reserved sectors
-                     nfats,           # number of FATs
-                     0,               # root entries (0 on FAT32)
-                     0,               # total sectors 16 (0 -> use the 32-bit one)
-                     0xF8,            # media descriptor: fixed disk
-                     0,               # FAT size 16 (0 on FAT32)
-                     63,              # sectors per track
-                     255,             # heads
-                     part_lba,        # hidden sectors: where this partition starts
-                     total_sectors)   # total sectors 32
+                     SECTOR,
+                     spc,
+                     reserved,
+                     nfats,
+                     0,
+                     0,
+                     0xF8,
+                     0,
+                     63,
+                     255,
+                     part_lba,
+                     total_sectors)
     struct.pack_into("<IHHI", bs, 36, fat_size, 0, 0, root_cluster)
-    struct.pack_into("<HH", bs, 48, 1, 6)          # FSInfo sector, backup boot sector
-    bs[64] = 0x80                                  # drive number
-    bs[66] = 0x29                                  # extended boot signature
+    struct.pack_into("<HH", bs, 48, 1, 6)
+    bs[64] = 0x80
+    bs[66] = 0x29
     struct.pack_into("<I", bs, 67, volume_id)
     bs[71:82] = label.upper().ljust(11).encode("ascii")[:11]
     bs[82:90] = b"FAT32   "
     bs[510:512] = b"\x55\xAA"
 
-    # --- FSInfo -------------------------------------------------------------
     fsi = bytearray(SECTOR)
     struct.pack_into("<I", fsi, 0, 0x41615252)
     struct.pack_into("<I", fsi, 484, 0x61417272)
     struct.pack_into("<II", fsi, 488,
-                     clusters + 2 - next_free[0],  # free clusters
-                     next_free[0])                 # next free hint
+                     clusters + 2 - next_free[0],
+                     next_free[0])
     fsi[508:512] = b"\x00\x00\x55\xAA"
 
-    # --- assemble -----------------------------------------------------------
     out = bytearray(total_sectors * SECTOR)
     out[0:SECTOR] = bs
     out[SECTOR:2 * SECTOR] = fsi
-    out[6 * SECTOR:7 * SECTOR] = bs                # backup boot sector
+    out[6 * SECTOR:7 * SECTOR] = bs
     out[7 * SECTOR:8 * SECTOR] = fsi
 
     fat_bytes = b"".join(struct.pack("<I", e) for e in fat)
@@ -265,7 +251,6 @@ def build_esp(total_sectors, part_lba, label, files, volume_id, placed=None):
     return bytes(out)
 
 
-# ------------------------------------------------------------------ main -----
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -276,12 +261,6 @@ def main(argv):
     ap.add_argument("bootx64")
     ap.add_argument("--esp-mb", type=int, default=64)
     ap.add_argument("--data-mb", type=int, default=32)
-    # BoltOS TV: no raw copy of the kernel in the gap. The boot header points
-    # stage2 at the clusters of the ESP's own kernel.bin instead, which
-    # build_esp lays down contiguously, so both firmware paths load the same
-    # bytes and the image carries one kernel rather than two. The cost is that
-    # the stick stops booting legacy BIOS if something rewrites kernel.bin in
-    # place and the file moves: acceptable for an image you flash and leave.
     ap.add_argument("--shared-kernel", action="store_true")
     a = ap.parse_args(argv[1:])
 
@@ -302,8 +281,6 @@ def main(argv):
     fs_sect  = a.data_mb * MIB_SECTORS
     total    = fs_lba + fs_sect
 
-    # Derived from the kernel so a rebuild of the same tree gives the same
-    # image; firmware only cares that it is not zero.
     disk_id = (0xB01D0000 ^ len(kernel)) & 0xFFFFFFFF
 
     placed = {}
@@ -323,7 +300,6 @@ def main(argv):
             fh.seek(KERNEL_LBA * SECTOR); fh.write(kernel)
         fh.seek(esp_lba * SECTOR);    fh.write(esp)
 
-    # The header goes in last, because it checksums the kernel as written.
     ksum = mkboothdr.kernel_sum32(a.out, kernel_lba, ksectors)
     with open(a.out, "r+b") as fh:
         fh.seek(mkboothdr.HDR_LBA * SECTOR)

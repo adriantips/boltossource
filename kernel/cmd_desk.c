@@ -5,8 +5,6 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* desk: virtual desktops from a prompt, for SSH sessions and tests. */
-
 int cmd_desk(int argc, char **argv) {
     if (boot_is_safe()) {
         kprintf("desk: the desktop is not running (safe mode)\n");

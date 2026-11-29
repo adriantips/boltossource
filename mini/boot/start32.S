@@ -1,5 +1,3 @@
-/* The first 4 KiB of boot0. The boot ROM runs it in AArch32; its one job is getting us
- * into AArch64. */
 #include "boot.h"
 
     .syntax unified
@@ -7,16 +5,16 @@
     .text
     .globl _head
 _head:
-    b       start32                 /* the ROM jumps to the first word        */
+    b       start32
     .ascii  "eGON.BT0"
-    .long   0x5F0A6C39              /* check_sum (mkboot.py)                  */
-    .long   0                       /* length    (mkboot.py)                  */
-    .ascii  "BOLT"                  /* 0x14: ours                             */
-    .long   0                       /* 0x18: flags (pi.py fel)                */
-    .long   0                       /* 0x1C                                   */
-    .long   0                       /* 0x20                                   */
-    .long   0                       /* 0x24: dram size in MiB (boot0 fills)   */
-    .long   0                       /* 0x28: boot media (the ROM fills)       */
+    .long   0x5F0A6C39
+    .long   0
+    .ascii  "BOLT"
+    .long   0
+    .long   0
+    .long   0
+    .long   0
+    .long   0
 
     .org    OFF_START32
 start32:
@@ -25,14 +23,14 @@ start32:
     str     lr, [r0, #4]
     mrs     r1, cpsr
     str     r1, [r0, #8]
-    mrc     p15, 0, r1, c1, c0, 0   /* SCTLR                                  */
+    mrc     p15, 0, r1, c1, c0, 0
     str     r1, [r0, #12]
-    mrc     p15, 0, r1, c12, c0, 0  /* VBAR                                   */
+    mrc     p15, 0, r1, c12, c0, 0
     str     r1, [r0, #16]
     mrs     r1, SP_irq
     str     r1, [r0, #20]
 
-    ldr     r1, =RVBAR_A            /* which die: RVBAR is at one of two places */
+    ldr     r1, =RVBAR_A
     ldr     r0, =SRAM_VER_REG
     ldr     r0, [r0]
     ands    r0, r0, #0xFF
@@ -41,8 +39,8 @@ start32:
     str     r0, [r1]
     dsb     sy
     isb     sy
-    mrc     p15, 0, r0, c12, c0, 2  /* RMR                                    */
-    orr     r0, r0, #3              /* AA64 + RR: warm reset into AArch64     */
+    mrc     p15, 0, r0, c12, c0, 2
+    orr     r0, r0, #3
     mcr     p15, 0, r0, c12, c0, 2
     isb     sy
 1:  wfi
@@ -51,7 +49,7 @@ start32:
 
     .org    OFF_BACK_IN_32
 back_in_32:
-    ldr     r2, =HOTPLUG_FLAG       /* the mailbox has done its job           */
+    ldr     r2, =HOTPLUG_FLAG
     mov     r1, #0
     str     r1, [r2]
     ldr     r0, =SRAM_BASE + OFF_FEL_STASH
@@ -63,11 +61,11 @@ back_in_32:
     ldr     r1, [r0, #20]
     msr     SP_irq, r1
     ldr     r1, [r0, #16]
-    mcr     p15, 0, r1, c12, c0, 0  /* VBAR                                   */
+    mcr     p15, 0, r1, c12, c0, 0
     ldr     r1, [r0, #12]
-    mcr     p15, 0, r1, c1, c0, 0   /* SCTLR                                  */
+    mcr     p15, 0, r1, c1, c0, 0
     isb     sy
-    bx      lr                      /* back into the ROM's FEL loop           */
+    bx      lr
     .ltorg
 
     .org    OFF_FEL_STASH

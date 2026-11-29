@@ -7,30 +7,23 @@
 #include "kprintf.h"
 #include "timeout.h"
 
-/* ===========================================================================
- *  ATA / IDE PIO block driver.  See include/ata.h for the model.
- * ===========================================================================*/
-
-/* command-block register offsets from io_base */
 #define R_DATA     0
-#define R_ERR      1     /* read: error           */
-#define R_FEAT     1     /* write: features       */
+#define R_ERR      1
+#define R_FEAT     1
 #define R_SECCNT   2
 #define R_LBA0     3
 #define R_LBA1     4
 #define R_LBA2     5
 #define R_DRIVE    6
-#define R_STATUS   7     /* read: status          */
-#define R_CMD      7     /* write: command        */
+#define R_STATUS   7
+#define R_CMD      7
 
-/* status register bits */
 #define ST_ERR   0x01
 #define ST_DRQ   0x08
 #define ST_DF    0x20
 #define ST_DRDY  0x40
 #define ST_BSY   0x80
 
-/* commands */
 #define CMD_READ_PIO      0x20
 #define CMD_READ_PIO_EXT  0x24
 #define CMD_WRITE_PIO     0x30
@@ -40,18 +33,16 @@
 #define CMD_IDENTIFY      0xEC
 
 #define ATA_MAX 4
-static ata_dev g_devs[ATA_MAX];     /* probe-order table of present disks */
+static ata_dev g_devs[ATA_MAX];
 static int     g_count;
 static int     g_inited;
 
-/* Channel layout: (io_base, ctrl_base) per ATA channel. */
 struct chan { uint16_t io, ctrl; };
 static const struct chan CHANNELS[2] = {
-    { 0x1F0, 0x3F6 },   /* primary   */
-    { 0x170, 0x376 },   /* secondary */
+    { 0x1F0, 0x3F6 },
+    { 0x170, 0x376 },
 };
 
-/* 400 ns settle: four alternate-status reads. */
 static void ata_delay(uint16_t ctrl) {
     inb(ctrl); inb(ctrl); inb(ctrl); inb(ctrl);
 }
@@ -61,24 +52,15 @@ static void ata_select(uint16_t io, uint16_t ctrl, uint8_t slave, uint8_t lba_hi
     ata_delay(ctrl);
 }
 
-/* How long a drive is given to answer. The ATA spec allows 31 seconds for a
- * spin-up, but nothing here is waiting on a sleeping 1998 disk: these are a
- * live command on a drive that has already identified itself. Five seconds is
- * generous for that and short enough that four dead slots cost twenty seconds
- * instead of the minutes the old spin counts cost: 4,000,000 port reads is
- * about four seconds of real machine, and this ran on every probe of every
- * channel whether or not anything was plugged into it. */
 #define ATA_WAIT_US 5000000ull
 
-/* Clock first, status second: see wait_until() in include/timeout.h for why
- * the order decides whether a stalled poller can fail a working disk. */
 static int wait_clear_bsy(uint16_t io) {
     uint64_t deadline = now_us() + ATA_WAIT_US;
     for (;;) {
         int expired = now_us() >= deadline;
         uint8_t s = inb(io + R_STATUS);
         if (!(s & ST_BSY)) return (s & (ST_ERR | ST_DF)) ? -1 : 0;
-        if (s == 0xFF) return -1;          /* floating bus: nothing drives it */
+        if (s == 0xFF) return -1;
         if (expired) return -1;
     }
 }
@@ -95,11 +77,7 @@ static int wait_drq(uint16_t io) {
     }
 }
 
-/* ---------------------------------------------------------------------------
- *  IDENTIFY-based probe of one slot.
- * ---------------------------------------------------------------------------*/
 static int probe_one(uint16_t io, uint16_t ctrl, uint8_t slave, ata_dev *out) {
-    /* disable device IRQs (nIEN) - we poll */
     outb(ctrl, 0x02);
 
     ata_select(io, ctrl, slave, 0);
@@ -110,18 +88,11 @@ static int probe_one(uint16_t io, uint16_t ctrl, uint8_t slave, ata_dev *out) {
     outb(io + R_CMD, CMD_IDENTIFY);
 
     uint8_t status = inb(io + R_STATUS);
-    if (status == 0) return 0;                 /* nothing on this slot */
-    /* 0xFF is not a status, it is an undriven ISA bus, which is what every
-     * port in this range reads as on a machine that has no IDE controller at
-     * all, i.e. every machine built in the last fifteen years. Without this the
-     * probe reads BSY (0x80 is set in 0xFF), waits out the full timeout, and
-     * does it again for all four slots. */
+    if (status == 0) return 0;
     if (status == 0xFF) return 0;
 
     if (wait_clear_bsy(io) != 0) return 0;
 
-    /* ATAPI / SATA devices answer IDENTIFY with a signature in LBA1/LBA2
-     * (CD-ROM: 0x14/0xEB). Those are not plain ATA fixed disks - skip them. */
     if (inb(io + R_LBA1) != 0 || inb(io + R_LBA2) != 0) return 0;
 
     if (wait_drq(io) != 0) return 0;
@@ -141,17 +112,15 @@ static int probe_one(uint16_t io, uint16_t ctrl, uint8_t slave, ata_dev *out) {
                    ((uint64_t)id[102] << 32) | ((uint64_t)id[103] << 48);
     out->sectors = (out->lba48 && s48) ? s48 : s28;
 
-    /* word 217: nominal media rotation rate. 1 == non-rotating (SSD). */
     out->is_ssd = (id[217] == 1) ? 1 : 0;
 
-    /* model: words 27..46, ASCII, byte-swapped within each word */
     for (int i = 0; i < 20; i++) {
         out->model[i * 2]     = (char)(id[27 + i] >> 8);
         out->model[i * 2 + 1] = (char)(id[27 + i] & 0xFF);
     }
     out->model[40] = 0;
     for (int i = 39; i >= 0 && (out->model[i] == ' ' || out->model[i] == 0); i--)
-        out->model[i] = 0;                     /* trim trailing pad */
+        out->model[i] = 0;
 
     return 1;
 }
@@ -181,16 +150,12 @@ void ata_init(void) {
     }
 }
 
-/* --- block-layer integration --------------------------------------------- */
 static int ata_blk_read(blkdev_t *b, uint64_t lba, uint32_t count, void *buf) {
     return ata_read((ata_dev *)b->drv, lba, count, buf);
 }
 static int ata_blk_write(blkdev_t *b, uint64_t lba, uint32_t count, const void *buf) {
     return ata_write((ata_dev *)b->drv, lba, count, buf);
 }
-/* rw_sector already issues FLUSH CACHE after every sector, so by the time a
- * write returns the data is on media. This still sends one explicit flush so
- * the barrier is real even if that per-sector flush is ever relaxed. */
 static int ata_blk_flush(blkdev_t *b) {
     return ata_flush((ata_dev *)b->drv);
 }
@@ -200,7 +165,6 @@ static void ata_blk_register(ata_dev *d, int idx) {
     b.sectors     = d->sectors;
     b.sector_size = ATA_SECTOR;
     b.is_ssd      = d->is_ssd;
-    /* primary master (0x1F0, master) is the boot image disk */
     b.is_boot     = (d->io_base == 0x1F0 && d->slave == 0);
     b.drv         = d;
     b.read        = ata_blk_read;
@@ -217,7 +181,6 @@ ata_dev *ata_get(int i)         { return (i >= 0 && i < g_count) ? &g_devs[i] : 
 const char *ata_media(const ata_dev *d) { return d && d->is_ssd ? "SSD" : "HDD"; }
 
 ata_dev *ata_fs_disk(void) {
-    /* first present disk that is not the boot disk (primary master) */
     for (int i = 0; i < g_count; i++) {
         ata_dev *d = &g_devs[i];
         if (d->io_base == 0x1F0 && d->slave == 0) continue;
@@ -226,10 +189,6 @@ ata_dev *ata_fs_disk(void) {
     return 0;
 }
 
-/* ---------------------------------------------------------------------------
- *  Single-sector PIO transfer. One command per sector keeps the state machine
- *  trivial and bulletproof for the small images this FS uses.
- * ---------------------------------------------------------------------------*/
 static int rw_sector(ata_dev *d, uint64_t lba, void *buf, int write) {
     uint16_t io = d->io_base, ctrl = d->ctrl_base;
 
@@ -240,11 +199,11 @@ static int rw_sector(ata_dev *d, uint64_t lba, void *buf, int write) {
     if (use48) {
         outb(io + R_DRIVE, (uint8_t)(0x40 | (d->slave << 4)));
         ata_delay(ctrl);
-        outb(io + R_SECCNT, 0);                          /* count high = 0 */
+        outb(io + R_SECCNT, 0);
         outb(io + R_LBA0, (uint8_t)(lba >> 24));
         outb(io + R_LBA1, (uint8_t)(lba >> 32));
         outb(io + R_LBA2, (uint8_t)(lba >> 40));
-        outb(io + R_SECCNT, 1);                          /* count low = 1  */
+        outb(io + R_SECCNT, 1);
         outb(io + R_LBA0, (uint8_t)(lba));
         outb(io + R_LBA1, (uint8_t)(lba >> 8));
         outb(io + R_LBA2, (uint8_t)(lba >> 16));
@@ -281,8 +240,6 @@ static int rw(ata_dev *d, uint64_t lba, uint32_t count, uint8_t *buf, int write)
     return 0;
 }
 
-/* FLUSH CACHE (0xE7) / FLUSH CACHE EXT (0xEA): the drive returns only once its
- * write cache has reached the platter/NAND. */
 int ata_flush(ata_dev *d) {
     if (!d || !d->present) return -1;
     uint16_t io = d->io_base, ctrl = d->ctrl_base;
@@ -299,10 +256,6 @@ int ata_write(ata_dev *d, uint64_t lba, uint32_t count, const void *buf) {
     return rw(d, lba, count, (uint8_t *)(uintptr_t)buf, 1);
 }
 
-/* ---------------------------------------------------------------------------
- *  MBR partition table.  Entries are little-endian; lba_start/sectors are the
- *  32-bit LBA fields at offsets 8 and 12 of each 16-byte entry.
- * ---------------------------------------------------------------------------*/
 static uint32_t rd_le32(const uint8_t *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
@@ -341,13 +294,13 @@ int ata_write_mbr_single(ata_dev *d, uint8_t type, uint64_t start) {
     memset(sec, 0, sizeof sec);
 
     uint64_t count = d->sectors - start;
-    if (count > 0xFFFFFFFFull) count = 0xFFFFFFFFull;   /* 32-bit LBA field cap */
+    if (count > 0xFFFFFFFFull) count = 0xFFFFFFFFull;
 
-    uint8_t *e = sec + MBR_PART_OFF;        /* first partition entry */
-    e[0] = 0x00;                            /* not bootable          */
-    e[1] = 0xFE; e[2] = 0xFF; e[3] = 0xFF;  /* CHS start: unused/max */
+    uint8_t *e = sec + MBR_PART_OFF;
+    e[0] = 0x00;
+    e[1] = 0xFE; e[2] = 0xFF; e[3] = 0xFF;
     e[4] = type;
-    e[5] = 0xFE; e[6] = 0xFF; e[7] = 0xFF;  /* CHS end:   unused/max */
+    e[5] = 0xFE; e[6] = 0xFF; e[7] = 0xFF;
     wr_le32(e + 8,  (uint32_t)start);
     wr_le32(e + 12, (uint32_t)count);
 

@@ -1,6 +1,3 @@
-/* BoltOS user program: static ET_EXEC, loaded at 0x400000. Sections are
-   page-aligned so the ELF loader maps code (RX) and data (RW) on distinct
-   pages. */
 ENTRY(_start)
 
 SECTIONS {

@@ -51,7 +51,6 @@ def find_ovmf():
     return None, None
 
 
-# Characters that need a named qcode, or a shift, for type().
 _QC = {".": "dot", "/": "slash", "-": "minus", " ": "spc", "\t": "tab",
        "=": "equal", ",": "comma", ";": "semicolon", "'": "apostrophe",
        "[": "bracket_left", "]": "bracket_right", "\\": "backslash",
@@ -95,19 +94,16 @@ class BoltVM:
         os.makedirs(self.workdir, exist_ok=True)
         self.serial_path = os.path.join(self.workdir, name + "-serial.log")
         self.port = port or _free_port()
-        self._read = 0          # bytes of the serial log already consumed
-        self._buf = ""          # everything seen so far, for expect()
+        self._read = 0
+        self._buf = ""
         self.proc = None
         self.qmp = None
-        self.pos = [512, 384]   # the PS/2 cursor starts centred
+        self.pos = [512, 384]
 
         img = boot_img or os.path.join(ROOT, "iso", "os.img")
         if not os.path.exists(img):
             raise SystemExit("%s missing -- run build.sh first" % img)
 
-        # `boot_bus` says how the boot image is presented. "usb" puts it behind
-        # an xHCI controller with a bootindex, so SeaBIOS (or OVMF) enumerates
-        # it and boots it as mass storage: the path a physical stick takes.
         xhci = ["-device", "qemu-xhci,id=xhci"] if boot_bus == "usb" else []
 
         def boot_drive():
@@ -122,20 +118,14 @@ class BoltVM:
             code, varsf = find_ovmf()
             if not code:
                 raise SystemExit("OVMF firmware not found; cannot run a UEFI test")
-            # A writable copy of the vars store, so each run starts clean.
             a += ["-drive", "if=pflash,format=raw,unit=0,readonly=on,file=" + code]
             if varsf:
                 myvars = os.path.join(self.workdir, name + "-OVMF_VARS.fd")
                 shutil.copyfile(varsf, myvars)
                 a += ["-drive", "if=pflash,format=raw,unit=1,file=" + myvars]
             if boot_img:
-                # A named image under UEFI carries its own EFI system partition;
-                # attach the disk and let the firmware go looking, the way it
-                # would on a real stick. That tests the partition table and the
-                # FAT32 volume, which serving esp/ as a virtual FAT never does.
                 a += boot_drive()
             else:
-                # The ESP is served straight out of esp/ as a virtual FAT volume.
                 a += ["-drive", "id=esp,file=fat:rw:" + os.path.join(ROOT, "esp") +
                       ",format=raw,if=none",
                       "-device", "ide-hd,drive=esp,bus=ide.0,unit=0"]
@@ -151,11 +141,6 @@ class BoltVM:
             if os.path.exists(p):
                 a += ["-drive", _drive(tag, p, snapshot), "-device", dev]
 
-        # `usb` attaches an xHCI controller and whatever should hang off it.
-        # Nothing here had one before, so the USB stack shipped untested against
-        # an emulator that can model it perfectly well. Pass a list of device
-        # strings; "disk:PATH" is expanded into a drive plus a usb-storage, and
-        # anything else is handed to -device as written (usb-kbd, usb-mouse).
         if usb:
             if not xhci:
                 a += ["-device", "qemu-xhci,id=xhci"]
@@ -168,16 +153,9 @@ class BoltVM:
                 else:
                     a += ["-device", "%s,bus=xhci.0" % spec]
 
-        # `wav` points QEMU's audio backend at a file instead of a null sink, so
-        # a test can assert on the samples that actually left the guest rather
-        # than on how long the guest thought it took to send them. The header's
-        # length field is only fixed up when QEMU exits, so read it after stop().
         self.wav_path = None
         if wav:
             self.wav_path = wav if os.path.isabs(wav) else os.path.join(self.workdir, wav)
-            # Pin the backend to the guest's own format, so what lands in the
-            # file is the samples the codec emitted rather than a resampled
-            # rendering of them (QEMU's wav backend defaults to 44.1 kHz).
             audiodev = ("wav,id=snd0,path=%s,out.frequency=48000,out.channels=2"
                         ",out.format=s16" % self.wav_path)
         else:
@@ -186,10 +164,6 @@ class BoltVM:
         a += ["-m", memory, "-smp", str(smp), "-cpu", "max", "-rtc", "base=utc",
               "-vga", "std", "-global", "VGA.vgamem_mb=64",
               "-audiodev", audiodev]
-        # `audio` picks the emulated codec, so the same test body can be run
-        # against either driver BoltOS ships. "hda" also attaches a codec: an
-        # HDA controller with nothing on its link is a controller with nothing
-        # to play through, and the driver is right to decline it.
         if audio in ("ac97", "both"):
             a += ["-device", "AC97,audiodev=snd0"]
         if audio in ("hda", "both"):
@@ -198,50 +172,26 @@ class BoltVM:
         elif audio == "hda-nocodec":
             a += ["-device", "intel-hda,id=hda"]
         if net:
-            # `nic` picks the emulated adapter, so the same test body can be run
-            # against every driver BoltOS ships: "e1000" or "virtio-net-pci".
-            # `hostfwd` is a list of (host_port, guest_port) pairs, which is how
-            # a test reaches a server running INSIDE the guest: slirp gives the
-            # guest no address the host can dial otherwise.
-            # `netdev` replaces slirp outright, which is how two guests are
-            # put on the same wire: one QEMU listens on a host socket and the
-            # other connects to it, and the two machines then see each other's
-            # frames with nothing in between. slirp cannot do that: each
-            # guest gets its own private network and no route to the other.
             if netdev:
                 nd = netdev
             else:
                 nd = "user,id=net0"
-                # slirp does IPv6 too, but only when asked: fec0::/64 with the
-                # gateway at fec0::2, advertised over NDP. That is a real router
-                # advertisement from a real implementation, which is what makes
-                # it worth testing SLAAC against rather than a fixture.
-                # ipv4 has to be asked for as well: naming ipv6 alone turns the
-                # v4 side of slirp off, and the machine then has no DHCP either.
                 if ipv6:
                     nd += ",ipv4=on,ipv6=on"
                 for hp, gp in (hostfwd or []):
                     nd += ",hostfwd=tcp::%d-:%d" % (hp, gp)
             dev = nic + ",netdev=net0"
-            # Two machines on one wire need two MAC addresses; QEMU hands every
-            # guest the same one, and two of those on a shared segment makes
-            # ARP answer for the wrong machine.
             if mac:
                 dev += ",mac=" + mac
             a += ["-netdev", nd, "-device", dev]
         a += ["-display", "none",
               "-serial", "file:" + self.serial_path,
               "-qmp", "tcp:127.0.0.1:%d,server,nowait" % self.port]
-        # -no-reboot makes QEMU *exit* on any reset request, QMP system_reset
-        # included, so it is off by default: reset() and the guest's own `reboot`
-        # both need the machine to come back. Tests that want a reboot loop to
-        # show up as an exit ask for it explicitly.
         if no_reboot:
             a += ["-no-reboot"]
         a += extra or []
         self.args = a
 
-    # ---- lifecycle -------------------------------------------------------
     def __enter__(self):
         self.start()
         return self
@@ -253,12 +203,6 @@ class BoltVM:
     def start(self):
         if os.path.exists(self.serial_path):
             os.remove(self.serial_path)
-        # QEMU's stderr goes to a file, not a pipe. A pipe nobody reads holds
-        # 64 KiB and then blocks the writer, and a blocked QEMU is a guest that
-        # has stopped dead: no serial output, no input, no clue why. That is
-        # this really happened: a chatty QEMU froze guests mid-test and the only
-        # symptom was a machine that had printed its shell prompt and would
-        # never answer again.
         self._errf = open(self.serial_path + ".stderr", "wb")
         self.proc = subprocess.Popen(self.args, stdout=subprocess.DEVNULL,
                                      stderr=self._errf)
@@ -279,7 +223,7 @@ class BoltVM:
             try:
                 s = socket.create_connection(("127.0.0.1", self.port), timeout=2)
                 self.qmp = s.makefile("rwb", buffering=0)
-                self._rd()                              # greeting
+                self._rd()
                 self._cmd({"execute": "qmp_capabilities"})
                 return
             except OSError:
@@ -301,14 +245,13 @@ class BoltVM:
     def alive(self):
         return self.proc is not None and self.proc.poll() is None
 
-    # ---- QMP -------------------------------------------------------------
     def _rd(self):
         while True:
             line = self.qmp.readline()
             if not line:
                 return None
             d = json.loads(line)
-            if "event" in d:                            # ignore async events
+            if "event" in d:
                 continue
             return d
 
@@ -316,7 +259,6 @@ class BoltVM:
         self.qmp.write((json.dumps(d) + "\n").encode())
         return self._rd() if want_reply else None
 
-    # ---- serial ----------------------------------------------------------
     def serial(self):
         """Everything the guest has written to COM1 so far."""
         try:
@@ -345,7 +287,7 @@ class BoltVM:
             if needle in self.serial():
                 return True
             if self.proc.poll() is not None:
-                return needle in self.serial()          # died: one last look
+                return needle in self.serial()
             time.sleep(poll)
         return needle in self.serial()
 
@@ -376,22 +318,11 @@ class BoltVM:
         desktop or network), "1" for a normal boot. Returns the boot log,
         which probing would otherwise clear and which callers assert on.
         """
-        # Keep offering the menu key until the kernel says which mode it chose.
-        # Not a fixed number of presses: if a slow host outlasted them we would
-        # start probing while stage2 was still counting down, and the probe's
-        # Enter would pick the *default* entry: a normal boot with a desktop,
-        # where a test expecting a text shell then waits for a prompt that is
-        # never coming.
         deadline = time.time() + timeout
         while time.time() < deadline and "boot mode" not in self.serial():
             self.key(entry)
             time.sleep(0.4)
 
-        # Let the boot output stop before typing anything. Silence is the one
-        # signal about boot progress that cannot arrive cut in half, and typing
-        # into a machine that is still bringing its drivers up is both pointless
-        # and the worst case for the PS/2 controller. Bounded, so a machine that
-        # never goes quiet still gets probed.
         quiet_since = time.time()
         last = len(self.serial())
         while time.time() < deadline:
@@ -403,28 +334,15 @@ class BoltVM:
             elif time.time() - quiet_since > 1.5:
                 break
 
-        # The marker is deliberately all lowercase letters. Every other
-        # character on this keyboard needs Shift, and a probe that depends on a
-        # modifier is a probe that a stray modifier state can defeat, which
-        # is a silly way to spend a three-minute timeout.
         boot_log = ""
         while time.time() < deadline:
             boot_log += self.serial()
-            self._buf = ""                     # probe against a clean buffer
-            self.key("ret")                    # flush any half-typed line
-            # The leading space is the shell's own opt-out from history.
-            # Without it the probe becomes the most recent thing the user
-            # typed, and a test that presses Up to check what it typed before a
-            # reboot finds this instead of its own command.
+            self._buf = ""
+            self.key("ret")
             self.type(" echo boltvmshellup\n")
             time.sleep(1.2)
             if "boltvmshellup" in self.serial():
                 time.sleep(0.4)
-                # Put the boot log back. Probing consumed it, and it is the only
-                # place the driver bind, the DHCP lease and the filesystem mount
-                # are reported: callers assert on those straight afterwards,
-                # so losing them here would break them in a way that looks like
-                # the kernel stopped printing.
                 self._buf = boot_log + self.serial()
                 return self._buf
         raise AssertionError("never reached a shell prompt\n--- serial tail ---\n"
@@ -452,19 +370,19 @@ class BoltVM:
         the open is all that can be checked without a screenshot.
         """
         for attempt in range(3):
-            self.key("esc")                    # any menu left over from a retry
+            self.key("esc")
             time.sleep(0.3)
             self.key("meta_l")
-            time.sleep(0.8)                    # the menu has to be up to type into
+            time.sleep(0.8)
             self.type(name)
-            time.sleep(0.5)                    # and the filter has to catch up
+            time.sleep(0.5)
             self.key("ret")
             time.sleep(1.8)
             if not probe:
                 return True
             marker = "boltvmapp%d" % attempt
             self._buf = ""
-            self.type(" echo %s\n" % marker)  # leading space: not in history
+            self.type(" echo %s\n" % marker)
             end = time.time() + 4
             while time.time() < end:
                 if marker in self.serial():
@@ -498,7 +416,7 @@ class BoltVM:
         self.expect("BoltOS is up. Launching desktop.", timeout=timeout)
         for attempt in range(4):
             time.sleep(4.0 if attempt == 0 else 2.0)
-            for _ in range(2):                 # clear both fields, whichever has focus
+            for _ in range(2):
                 for _ in range(48):
                     self.key("backspace")
                 self.key("tab")
@@ -509,7 +427,7 @@ class BoltVM:
             end = time.time() + 8
             while time.time() < end:
                 if ("[gui] %s signed in" % user) in self.serial():
-                    time.sleep(1.5)          # let the desktop paint
+                    time.sleep(1.5)
                     return
                 if "failed sign-in" in self.serial():
                     raise AssertionError("the desktop refused %r" % user)
@@ -529,13 +447,8 @@ class BoltVM:
         end = time.time() + timeout
         reprompted = False
         while time.time() < end:
-            # The boot-time ring-3 demo can print between the prompt's `>`
-            # and its space. The delimiter itself proves the shell is ready.
             if re.search(r"(?:^|\n)bolt:[^\r\n>]*>", self.serial()):
                 return True
-            # It may also interrupt the middle of "bolt:". After that demo
-            # exits, submit one empty line to get an uninterrupted prompt.
-            # Do not type the actual test command until that prompt arrives.
             if (not reprompted and "BoltShell ready." in self.serial() and
                     "[exit] pid=1 code=0" in self.serial()):
                 self.key("ret")
@@ -543,7 +456,6 @@ class BoltVM:
             time.sleep(0.25)
         raise AssertionError("shell prompt did not arrive:\n" + self.serial()[-3000:])
 
-    # ---- input -----------------------------------------------------------
     def _keyev(self, qcode, down):
         return {"type": "key", "data": {"down": down,
                                         "key": {"type": "qcode", "data": qcode}}}
@@ -615,10 +527,6 @@ class BoltVM:
             if tail.endswith("bolt:/>") or tail.endswith(">"):
                 return self.serial()
             time.sleep(0.25)
-        # No prompt came back. Returning what we have keeps callers that expect
-        # a command not to return (reboot, poweroff) working, but a silent empty
-        # string turns "the guest never answered" into "the output was wrong",
-        # and those two are investigated in completely different places.
         return self.serial() + (
             "\n[boltvm: no prompt %ds after %r -- the guest did not respond]\n"
             % (timeout, line))

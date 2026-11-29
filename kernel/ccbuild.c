@@ -8,17 +8,12 @@
 #include "string.h"
 #include <stdio.h>
 
-/* Resolving a build target into one translation unit. cc, build and the Code app's Run
- * button all go through here, so they can't disagree. */
-
-/* ------------------------------------------------------------- utilities --- */
 static void sset(char *dst, uint32_t cap, const char *src) {
     uint32_t i = 0;
     for (; src[i] && i < cap - 1; i++) dst[i] = src[i];
     dst[i] = 0;
 }
 
-/* dir + "/" + name, tolerating a trailing slash and an absolute `name`. */
 static void pjoin(char *out, uint32_t cap, const char *dir, const char *name) {
     if (!dir || !dir[0] || name[0] == '/') { sset(out, cap, name); return; }
     uint32_t o = 0;
@@ -35,7 +30,6 @@ static const char *ext_of(const char *name) {
     return dot ? dot : "";
 }
 
-/* Source files group by dialect: a translation unit is one language. */
 static int dialect_of(const char *name) {
     const char *e = ext_of(name);
     if (!strcmp(e, ".c"))   return BCC_C;
@@ -68,7 +62,6 @@ static char *slurp(const char *path) {
     return b;
 }
 
-/* The last path component, which is what an unnamed target is called. */
 static void basename_of(const char *path, char *out, uint32_t cap) {
     const char *b = path;
     for (const char *p = path; *p; p++) if (*p == '/' && p[1]) b = p + 1;
@@ -79,14 +72,11 @@ static void basename_of(const char *path, char *out, uint32_t cap) {
     if (!out[0]) sset(out, cap, "project");
 }
 
-/* ------------------------------------------------------- build file parse --- */
-/* One whitespace-separated token; a '#' begins a comment that runs to the end
- * of the line. Returns 0 at the end of the line. */
 static int next_tok(const char **p, char *out, uint32_t cap) {
     const char *s = *p;
     while (*s == ' ' || *s == '\t' || *s == '\r') s++;
     if (!*s || *s == '\n' || *s == '#') {
-        while (*s && *s != '\n') s++;              /* eat the comment */
+        while (*s && *s != '\n') s++;
         *p = s;
         return 0;
     }
@@ -115,8 +105,6 @@ void ccb_add_define(ccb_target_t *t, const char *nv) {
 
 static void reset_lists(ccb_target_t *t) { t->nsrc = t->ninc = t->ndef = 0; }
 
-/* Every source file in a directory, in the dialect of the first one found.
- * Mixing dialects in one unit is meaningless, so the rest are left out. */
 static void scan_dir(const char *dir, ccb_target_t *t) {
     fs_node *d = fs_lookup(dir);
     if (!d || !d->is_dir) return;
@@ -169,7 +157,6 @@ int ccb_load(const char *dir, const char *want, ccb_target_t *t,
     pjoin(path, sizeof path, t->dir, CCB_FILE);
     char *text = slurp(path);
     if (!text) {
-        /* No build file: the directory itself is the target. */
         basename_of(t->dir, t->name, CCB_NAME_MAX);
         if (want && want[0] && strcmp(want, t->name)) {
             if (err) snprintf(err, errcap, "no %s in %s, so no target '%s'",
@@ -184,7 +171,6 @@ int ccb_load(const char *dir, const char *want, ccb_target_t *t,
         return 0;
     }
 
-    /* Lines before the first `target` are a target named after the directory. */
     basename_of(t->dir, t->name, CCB_NAME_MAX);
     int matched = (!want || !want[0] || !strcmp(want, t->name));
     int got = 0;
@@ -195,7 +181,7 @@ int ccb_load(const char *dir, const char *want, ccb_target_t *t,
         char kw[CCB_NAME_MAX];
         if (next_tok(&p, kw, sizeof kw)) {
             if (!strcmp(kw, "target")) {
-                if (matched && got) break;         /* the wanted target is complete */
+                if (matched && got) break;
                 char nm[CCB_NAME_MAX];
                 if (!next_tok(&p, nm, sizeof nm)) {
                     if (err) snprintf(err, errcap, "%s: 'target' needs a name", CCB_FILE);
@@ -244,11 +230,6 @@ void ccb_from_list(ccb_target_t *t, const char *const *files, int nfile) {
         sset(t->src[t->nsrc++], CCB_SRC_MAX, files[i]);
 }
 
-/* ------------------------------------------------------- the unity build --- */
-/* Preprocess each source, then concatenate. BoltCC has no separate compilation
- * or linking step, so "linking" here is textual: one unit, compiled once. A
- * banner comment marks each boundary, which is what a compile error in the
- * combined unit is traced back through. */
 char *ccb_unit(const ccb_target_t *t, char *err, uint32_t errcap) {
     if (err && errcap) err[0] = 0;
     if (!t->nsrc) {
@@ -301,8 +282,6 @@ char *ccb_unit(const ccb_target_t *t, char *err, uint32_t errcap) {
         for (int i = 0; i < t->nsrc; i++) {
             char path[CCB_PATH_MAX];
             ccb_src_path(t, i, path, sizeof path);
-            /* snprintf reports what it *would* have written, so a truncated
-             * banner must not be allowed to walk `o` past the buffer. */
             int n = snprintf(unit + o, total - o, "/* --- %s --- */\n", path);
             if (n > 0) { o += (uint32_t)n; if (o > total) o = total; }
             for (const char *s = parts[i]; *s && o < total; s++) unit[o++] = *s;

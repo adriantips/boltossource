@@ -1,4 +1,3 @@
-/* Lets the desktop's blocking HTTP and TLS code run on Mini's polled network stack. */
 #include <stdint.h>
 #include "mini.h"
 #include "netaddr.h"
@@ -22,7 +21,6 @@ netaddr netaddr_v4(uint32_t ip) {
 
 void rtc_now(struct rtc_time *t) {
     int y, mo, d, h, mi, s, wd;
-    /* x509.c compares UTC dates: undo the local offset clock_local adds. */
     int tz = clock_tz_minutes();
     clock_set_tz_minutes(0);
     clock_local(&y, &mo, &d, &h, &mi, &s, &wd);
@@ -94,7 +92,6 @@ int bt_dns_resolve_addr(const char *host, netaddr *out, uint32_t timeout_ms) {
     return 1;
 }
 
-/* /fetch?<url> and the Terminal's `fetch`: one GET through the whole stack. */
 int web_fetch(const char *url, char *out, int cap, int *status, char *loc, int loc_cap) {
     return http_get(url, out, (uint32_t)cap, status, loc, (uint32_t)loc_cap);
 }

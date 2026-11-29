@@ -1,4 +1,3 @@
-/* PE32+ loader and the kernel32 shim (see include/pe.h). */
 #include <stdint.h>
 #include "pe.h"
 #include "string.h"
@@ -6,24 +5,20 @@
 #include "kprintf.h"
 #include "pit.h"
 
-/* unaligned reads from the raw image */
 static uint16_t rd16(const uint8_t *p) { uint16_t v; memcpy(&v, p, 2); return v; }
 static uint32_t rd32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
 static uint64_t rd64(const uint8_t *p) { uint64_t v; memcpy(&v, p, 8); return v; }
 
-/* ----------------------------------------------------------- kernel32 shim - */
-/* All exports use the Microsoft x64 ABI so PE code can call them directly. */
 #define WINAPI __attribute__((ms_abi))
 
-static void  *g_pejmp_set;       /* non-zero once setjmp armed   */
+static void  *g_pejmp_set;
 static void  *g_pejmp[5];
 static int    g_exitcode;
 
 static void   pe_emit(const char *buf, uint32_t n) { for (uint32_t i = 0; i < n; i++) kputc(buf[i]); }
 
-static void *resolve_import(const char *name);   /* fwd: used by GetProcAddress */
+static void *resolve_import(const char *name);
 
-/* STD_INPUT(-10)->1, STD_OUTPUT(-11)->2, STD_ERROR(-12)->3, anything else->2 */
 static uint64_t WINAPI sh_GetStdHandle(uint32_t which) {
     if (which == (uint32_t)-10) return 1;
     if (which == (uint32_t)-12) return 3;
@@ -47,7 +42,6 @@ static void     WINAPI sh_Sleep(uint32_t ms) { (void)ms; }
 static uint32_t WINAPI sh_GetTickCount(void)   { return (uint32_t)pit_ticks(); }
 static uint64_t WINAPI sh_GetTickCount64(void) { return pit_ticks(); }
 
-/* memory: VirtualAlloc/Free map onto the kernel heap */
 static void    *WINAPI sh_VirtualAlloc(void *addr, uint64_t n, uint32_t type, uint32_t prot) {
     (void)addr; (void)type; (void)prot; void *p = kmalloc(n ? n : 1); if (p) memset(p, 0, n ? n : 1); return p;
 }
@@ -55,22 +49,18 @@ static int      WINAPI sh_VirtualFree(void *addr, uint64_t n, uint32_t type) {
     (void)n; (void)type; if (addr) kfree(addr); return 1;
 }
 
-/* time / counters */
 static void     WINAPI sh_GetSystemTimeAsFileTime(uint64_t *ft) {
-    /* 100ns units since 1601; offset to the unix epoch + ms uptime, good enough */
     if (ft) *ft = 116444736000000000ull + pit_ticks() * 10000ull;
 }
 static int      WINAPI sh_QueryPerformanceCounter(uint64_t *c)   { if (c) *c = pit_ticks(); return 1; }
 static int      WINAPI sh_QueryPerformanceFrequency(uint64_t *f) { if (f) *f = 1000; return 1; }
 
-/* process / module identity */
 static uint32_t WINAPI sh_GetCurrentProcessId(void) { return 1; }
 static uint32_t WINAPI sh_GetCurrentThreadId(void)  { return 1; }
 static uint64_t WINAPI sh_GetCurrentProcess(void)   { return (uint64_t)-1; }
 static int      WINAPI sh_IsProcessorFeaturePresent(uint32_t f) { (void)f; return 1; }
 static int      WINAPI sh_IsDebuggerPresent(void)   { return 0; }
 
-/* console code pages / modes (stubbed permissive) */
 static uint32_t WINAPI sh_GetConsoleOutputCP(void) { return 65001; }
 static uint32_t WINAPI sh_GetACP(void)             { return 1252; }
 static int      WINAPI sh_GetConsoleMode(uint64_t h, uint32_t *mode) { (void)h; if (mode) *mode = 3; return 1; }
@@ -79,12 +69,10 @@ static int      WINAPI sh_CloseHandle(uint64_t h)        { (void)h; return 1; }
 static int      WINAPI sh_FlushFileBuffers(uint64_t h)   { (void)h; return 1; }
 static int      WINAPI sh_SetStdHandle(uint32_t i, uint64_t h) { (void)i; (void)h; return 1; }
 
-/* dynamic loading: hand back our own shims so GetProcAddress-style code works */
 static uint64_t WINAPI sh_LoadLibraryA(const char *m)  { (void)m; return 0x20000; }
 static int      WINAPI sh_FreeLibrary(uint64_t h)      { (void)h; return 1; }
 static void    *WINAPI sh_GetProcAddress(uint64_t mod, const char *name) { (void)mod; return resolve_import(name); }
 
-/* fallback for any unresolved import: print a note and return 0 */
 static uint64_t WINAPI sh_missing(void) { return 0; }
 
 typedef struct { const char *name; void *fn; } shim_t;
@@ -136,7 +124,6 @@ static void *resolve_import(const char *name) {
     return (void *)sh_missing;
 }
 
-/* --------------------------------------------------------------- loader ---- */
 typedef __attribute__((ms_abi)) void (*pe_entry_t)(void);
 
 int pe_run(const uint8_t *image, uint32_t size) {
@@ -158,11 +145,11 @@ int pe_run(const uint8_t *image, uint32_t size) {
     uint32_t sizeimg   = rd32(opt + 56);
     uint32_t sizehdr   = rd32(opt + 60);
     uint32_t numrva    = rd32(opt + 108);
-    uint64_t image_base = rd64(opt + 24);                 /* PE32+ ImageBase */
+    uint64_t image_base = rd64(opt + 24);
     uint32_t imp_rva = 0, imp_sz = 0;
     if (numrva > 1) { imp_rva = rd32(opt + 112 + 8 * 1); imp_sz = rd32(opt + 112 + 8 * 1 + 4); }
     (void)imp_sz;
-    uint32_t rel_rva = 0, rel_sz = 0;                     /* data dir 5 = base relocs */
+    uint32_t rel_rva = 0, rel_sz = 0;
     if (numrva > 5) { rel_rva = rd32(opt + 112 + 8 * 5); rel_sz = rd32(opt + 112 + 8 * 5 + 4); }
     if (!sizeimg || sizeimg > 64u * 1024 * 1024) { kprintf("[pe] bad SizeOfImage\n"); return -1; }
 
@@ -172,7 +159,6 @@ int pe_run(const uint8_t *image, uint32_t size) {
     if (sizehdr > size) sizehdr = size;
     memcpy(img, image, sizehdr);
 
-    /* copy each section to its RVA */
     const uint8_t *sec = opt + optsz;
     for (int i = 0; i < nsec; i++) {
         const uint8_t *s = sec + i * 40;
@@ -183,12 +169,6 @@ int pe_run(const uint8_t *image, uint32_t size) {
         if (rawsz) memcpy(img + vaddr, image + rawpt, rawsz);
     }
 
-    /* apply base relocations: the image is loaded at `img`, not its preferred
-     * ImageBase, so every absolute address baked into the code/data (jump tables,
-     * pointer tables like `static const char *t[]`) must be shifted by the delta.
-     * Without this, such pointers fault when dereferenced (they point at the old
-     * ImageBase). RIP-relative code needs no fixups, which is why a tiny program
-     * runs even when this is skipped, but the compilers baked into boltrt do. */
     int64_t delta = (int64_t)((uint64_t)(uintptr_t)img - image_base);
     if (rel_rva && rel_sz && delta) {
         uint32_t p = rel_rva, end = rel_rva + rel_sz;
@@ -200,21 +180,19 @@ int pe_run(const uint8_t *image, uint32_t size) {
             for (uint32_t i = 0; i < nent; i++) {
                 uint16_t e = rd16(img + p + 8 + i * 2);
                 uint32_t type = e >> 12, off = e & 0xFFF;
-                if (type == 0) continue;                  /* ABSOLUTE: padding   */
+                if (type == 0) continue;
                 uint32_t target = page + off;
-                if (type == 10) {                         /* DIR64               */
+                if (type == 10) {
                     if (target + 8 > sizeimg) continue;
                     uint64_t v = rd64(img + target);
                     v += (uint64_t)delta;
                     memcpy(img + target, &v, 8);
                 }
-                /* PE32+ from this toolchain emits only DIR64/ABSOLUTE */
             }
             p += blk;
         }
     }
 
-    /* bind imports: write resolved shim pointers into the IAT (FirstThunk) */
     if (imp_rva) {
         for (uint32_t d = 0; ; d += 20) {
             const uint8_t *desc = img + imp_rva + d;
@@ -230,9 +208,9 @@ int pe_run(const uint8_t *image, uint32_t size) {
                 uint64_t thunk = rd64(img + to);
                 if (!thunk) break;
                 void *fn;
-                if (thunk & 0x8000000000000000ull) fn = (void *)sh_missing;   /* by ordinal */
+                if (thunk & 0x8000000000000000ull) fn = (void *)sh_missing;
                 else {
-                    const char *fname = (const char *)(img + (uint32_t)(thunk & 0x7FFFFFFF) + 2); /* skip hint */
+                    const char *fname = (const char *)(img + (uint32_t)(thunk & 0x7FFFFFFF) + 2);
                     fn = resolve_import(fname);
                 }
                 memcpy(img + io, &fn, 8);
@@ -244,12 +222,12 @@ int pe_run(const uint8_t *image, uint32_t size) {
     pe_entry_t entry = (pe_entry_t)(void *)(img + entry_rva);
 
     g_exitcode = 0;
-    if (__builtin_setjmp(g_pejmp)) {        /* ExitProcess longjmps back here */
+    if (__builtin_setjmp(g_pejmp)) {
         kfree(img);
         return g_exitcode;
     }
     g_pejmp_set = (void *)1;
-    entry();                                /* MS x64 ABI call into the program */
+    entry();
     g_pejmp_set = 0;
     kfree(img);
     return g_exitcode;

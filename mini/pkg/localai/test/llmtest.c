@@ -1,10 +1,3 @@
-/* Local AI's engine on a Mac (or any AArch64 box with a libc), on the same GGUF files.
- *
- *   cc -O2 -o llmtest test/llmtest.c llm.c tok.c kern.c -lpthread
- *   ./llmtest MODEL.gguf kern                 fast kernels vs the plain C ones
- *   ./llmtest MODEL.gguf tok "some text"      token ids, one per line
- *   ./llmtest MODEL.gguf logits "text"        top 10 logits after the text
- *   ./llmtest MODEL.gguf chat "question" [N]  a greedy reply, N tokens max */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,7 +15,6 @@ uint64_t llm_now_ns(void) {
     return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec;
 }
 
-/* ---- a few threads, the way the Pi's cores are used: spin on a counter ---- */
 #define NT 4
 static pthread_t th[NT];
 static par_fn job_fn; static void *job_arg;
@@ -59,7 +51,7 @@ static int chat_prompt(llm_t *m, const char *q, int *t) {
     n += llm_encode(m, "\n", -1, t + n, 4096 - n);
     t[n++] = I->im_start;
     n += llm_encode(m, "assistant\n", -1, t + n, 4096 - n);
-    if (I->arch == ARCH_QWEN3) {                                  /* thinking off */
+    if (I->arch == ARCH_QWEN3) {
         t[n++] = I->think;
         n += llm_encode(m, "\n\n", -1, t + n, 4096 - n);
         t[n++] = I->think_end;
@@ -78,7 +70,7 @@ int main(int argc, char **argv) {
     uint64_t t0 = llm_now_ns();
     llm_t *m;
     llm_keys_f16 = getenv("LLM_K16") != 0;
-    if (getenv("LLM_SPLIT")) {                     /* as the Pi lays out a big file: two places */
+    if (getenv("LLM_SPLIT")) {
         uint64_t len = (uint64_t)st.st_size, hi_max = 512ull << 20;
         uint64_t x = llm_split_point(f, 16 << 20, len, hi_max), x0 = x & ~511ull, lo_len = (x + 511) & ~511ull;
         uint8_t *lo = malloc(lo_len), *hi = malloc(len - x0);
@@ -114,7 +106,6 @@ int main(int argc, char **argv) {
                 if (e > worst) worst = e;
                 if (e4 > worst) worst = e4;
             }
-            /* the same rows, rearranged, four at a time, for one to four vectors */
             if (x4_able(t->type, 64)) {
                 uint64_t rb = row_bytes(t->type, n);
                 uint8_t *cp = malloc(64 * rb), *tmp = malloc(4 * rb);
@@ -172,7 +163,7 @@ int main(int argc, char **argv) {
         }
         return 0;
     }
-    if (!strcmp(argv[2], "raw")) {                                /* special tokens written as text */
+    if (!strcmp(argv[2], "raw")) {
         static const char *const sp[] = { "<|im_start|>", "<|im_end|>", "<think>", "</think>", "<tool_call>",
                                           "</tool_call>", "<tool_response>", "</tool_response>" };
         int t[8192], n = 0;
@@ -203,7 +194,7 @@ int main(int argc, char **argv) {
         printf("\n");
         return 0;
     }
-    if (!strcmp(argv[2], "nll")) {                             /* how well it predicts a text: lower is better */
+    if (!strcmp(argv[2], "nll")) {
         static int t[8192];
         FILE *tf = fopen(argv[3], "rb"); static char txt[65536]; size_t tl = fread(txt, 1, sizeof txt - 1, tf); txt[tl] = 0; fclose(tf);
         int n = llm_encode(m, txt, -1, t, 8192);

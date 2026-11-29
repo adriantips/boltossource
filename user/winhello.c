@@ -1,4 +1,3 @@
-/* A tiny Windows x86-64 console program, for testing the PE loader. */
 #include <stdint.h>
 
 typedef uint64_t HANDLE;
@@ -14,11 +13,10 @@ static DWORD slen(const char *s) { DWORD n = 0; while (s[n]) n++; return n; }
 static void say(HANDLE h, const char *s) { DWORD w; WriteConsoleA(h, s, slen(s), &w, 0); }
 
 void entry(void) {
-    HANDLE out = GetStdHandle((DWORD)-11);          /* STD_OUTPUT_HANDLE */
+    HANDLE out = GetStdHandle((DWORD)-11);
     say(out, "Hello from a real Windows PE32+ executable!\r\n");
     say(out, "Running natively under BoltOS via its PE loader + kernel32 shim.\r\n");
 
-    /* prove it is really executing code: print 5 squares */
     char line[32];
     for (int i = 1; i <= 5; i++) {
         int v = i * i, p = 0;

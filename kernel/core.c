@@ -8,16 +8,11 @@
 #include "string.h"
 #include <stdio.h>
 
-/* Writing a core dump from inside the fault handler, while the dead process's address
- * space is still loaded. Check every page before touching it, and never make things worse. */
-
 static void ensure_dir(void) {
     if (!fs_lookup("/var"))   fs_create("/var", 1);
     if (!fs_lookup(CORE_DIR)) fs_create(CORE_DIR, 1);
 }
 
-/* Keep only the newest CORE_KEEP dumps: a program crashing in a loop should
- * not be able to fill the disk with the same report. */
 static void prune(void) {
     fs_node *d = fs_lookup(CORE_DIR);
     if (!d || !d->is_dir) return;
@@ -34,7 +29,6 @@ static void prune(void) {
     }
 }
 
-/* The last path component, without its directories. */
 static const char *base_of(const char *p) {
     const char *b = p;
     for (const char *q = p; *q; q++) if (*q == '/' && q[1]) b = q + 1;
@@ -45,14 +39,11 @@ void core_write(int pid, const char *exe, struct registers *r) {
     proc_t *p = proc_current();
     if (!p || !r) return;
 
-    /* Capture from the faulting stack pointer upwards: everything below RSP is
-     * dead, and everything above is the frames that led here. */
     uint64_t base = r->rsp & ~15ull;
-    if (base >= USER_STACK_TOP) return;              /* nonsense RSP */
+    if (base >= USER_STACK_TOP) return;
     uint64_t want = USER_STACK_TOP - base;
     if (want > CORE_STACK_MAX) want = CORE_STACK_MAX;
 
-    /* Stop at the first unmapped page rather than trusting the register. */
     uint64_t len = 0;
     while (len < want) {
         uint64_t page = (base + len) & ~0xFFFull;
@@ -61,7 +52,7 @@ void core_write(int pid, const char *exe, struct registers *r) {
         if (len + step > want) step = want - len;
         len += step;
     }
-    if (len < 64) len = 0;                           /* not worth a file */
+    if (len < 64) len = 0;
 
     core_hdr_t h;
     memset(&h, 0, sizeof h);

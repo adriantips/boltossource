@@ -1,9 +1,6 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/* the handful of primitives the kernel shipped with from day one: everything
- * added later for a real libc lives in string_ext.c instead, so this file is
- * just what a freestanding build needs the compiler to be able to call. */
 void *memset(void *d, int c, size_t n) {
     uint8_t *p = d;
     while (n--) *p++ = (uint8_t)c;
@@ -15,9 +12,6 @@ void *memcpy(void *d, const void *s, size_t n) {
     return d;
 }
 #if defined(__aarch64__)
-/* BoltOS Mini: an A53 with the MMU on takes unaligned 8-byte loads, so these
- * go a word at a time. The VNC server and the screen compare whole frames
- * with them; byte loops made that a few milliseconds per frame. */
 typedef uint64_t u64u __attribute__((aligned(1), may_alias));
 void *memmove(void *d, const void *s, size_t n) {
     uint8_t *a = d; const uint8_t *b = s;
@@ -79,7 +73,6 @@ char *strcat(char *d, const char *s) {
     while ((*d++ = *s++)) {}
     return r;
 }
-/* strlcat-style: append s to d without exceeding cap bytes total (incl NUL). */
 char *kstrlcat(char *d, const char *s, size_t cap) {
     size_t dl = 0;
     while (dl < cap && d[dl]) dl++;
@@ -99,11 +92,6 @@ char *strrchr(const char *s, int c) {
     return (char *)last;
 }
 int atoi(const char *s) {
-    /* Saturating, the way strtol is specified to be. It used to be a plain
-     * v = v*10 + d, which is signed overflow the moment the digits run past
-     * ten of them: undefined behaviour, and reachable from anywhere a number
-     * arrives from outside: <img width=4888888888888888888> is where the
-     * fuzzer found it. */
     int sign = 1;
     long long v = 0;
     while (*s == ' ' || *s == '\t') s++;

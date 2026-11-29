@@ -39,8 +39,6 @@ def capture(vm, secs):
 def one_codec(device, expect_route):
     with BoltVM(name="mic-" + device, net=False, audio=device) as vm:
         sign_in(vm)
-        # Before opening the Terminal: open_app() clears the serial buffer, and
-        # the driver's probe line is in the boot log, not after it.
         log = vm.serial()
         vm.open_app("Terminal")
 
@@ -55,8 +53,6 @@ def one_codec(device, expect_route):
             "%s reports no input to record from:\n%s" % (device, out[-600:])
         print("  ok: %s names the jack it is listening on" % device)
 
-        # Three seconds, because the ring is 0.68 s long: anything shorter
-        # would not prove the reader survives a wrap, let alone four of them.
         frames, want, peak, wall = capture(vm, 3)
         assert frames > 0, \
             ("the capture engine produced no frames at all on %s -- it is not "
@@ -65,12 +61,6 @@ def one_codec(device, expect_route):
             "%s stopped after %d of %d frames. A cyclic buffer that is not "
             "cyclic looks exactly like this: it fills once and halts, with the "
             "run bit still set and no error bit anywhere." % (device, frames, want))
-        # The overhead here is a constant, measured at 0.83-1.08 s: typing the
-        # command, and the 0.25 s serial poll. The marginal cost is exactly one
-        # second of wall time per second of audio, so the window only has to be
-        # wide enough for that constant, and it is narrow enough that a stream
-        # running at double rate (3 s of frames in 1.5) or half (in 6) falls out
-        # of it.
         assert 2.8 < wall < 5.5, (
             "%s produced 3 seconds of frames in %.2f s of real time -- the "
             "stream is not running at 48 kHz" % (device, wall))
@@ -82,7 +72,6 @@ def one_codec(device, expect_route):
             "reading." % (device, peak))
         print("  ok: %s recorded silence, which is all QEMU can give it" % device)
 
-        # A recording, and the OS's own decoder reading it back.
         out = run(vm, "mic rec %s 2" % REC, "frames,", timeout=90)
         m = re.search(r"mic: \S+ -- (\d+) frames, (\d+) ms", out)
         assert m, "mic rec did not report what it wrote:\n" + out[-800:]
@@ -91,9 +80,6 @@ def one_codec(device, expect_route):
             "asked for 2 s and got %d ms of samples" % wrote_ms
         print("  ok: %s wrote %d ms to a WAV" % (device, wrote_ms))
 
-        # `ls -l` prints sizes in KiB, which is enough: a header that lied
-        # about its length by a chunk or a frame count off by a channel would
-        # both be visible at this resolution.
         out = run(vm, "ls -l /home/user", "cap.wav")
         m = re.search(r"cap\.wav", out) and re.search(r"([\d.]+)K\s+cap\.wav", out)
         assert m, "cap.wav is not in the listing, or has no size:\n" + out[-700:]
@@ -104,10 +90,6 @@ def one_codec(device, expect_route):
             % (kib, wrote_ms, expect)
         print("  ok: the file on disk is %.1fK, the size 48 kHz stereo implies" % kib)
 
-        # The decoder this machine plays with, reading the header it just
-        # wrote. `play` would hold the shell for two seconds; `media open`
-        # parses it and returns, and the duration it reports is the header
-        # being believed, not merely accepted.
         out = run(vm, "media open " + REC, "cap.wav")
         assert "cannot" not in out.lower() and "not a" not in out.lower(), \
             "the OS could not read back its own recording:\n" + out[-700:]

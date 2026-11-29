@@ -1,4 +1,3 @@
-/* The TV's kmain. Much less than the desktop's: no login, no boot log, straight to the film. */
 #include <stdint.h>
 #include "boot.h"
 #include "io.h"
@@ -35,8 +34,6 @@ _Static_assert(sizeof(struct bootinfo) == 40, "boot.asm copies BOOTINFO_SZ bytes
 void stackguard_seed(void);
 void tv_run(void);
 
-/* boot_flags() and friends are asked by shared code; the TV build has one
- * mode, but the loader's word is kept so a UEFI boot still reads as one. */
 static uint32_t g_boot_flags;
 uint32_t boot_flags(void)       { return g_boot_flags; }
 int      boot_is_safe(void)     { return 0; }
@@ -48,8 +45,8 @@ static void cpu_harden(void) {
     cpuidx(7, 0, &a, &b, &c, &d);
     uint64_t cr4;
     __asm__ volatile("mov %%cr4,%0" : "=r"(cr4));
-    if ((b >> 7) & 1) cr4 |= (1ull << 20);       /* SMEP */
-    if ((c >> 2) & 1) cr4 |= (1ull << 11);       /* UMIP */
+    if ((b >> 7) & 1) cr4 |= (1ull << 20);
+    if ((c >> 2) & 1) cr4 |= (1ull << 11);
     __asm__ volatile("mov %0,%%cr4" :: "r"(cr4) : "memory");
 }
 
@@ -59,8 +56,6 @@ void kmain(struct bootinfo *bi) {
 
     serial_init();
     fb_init(bi);
-    /* Whatever the loader left on the panel goes, now: a black screen while
-     * the hardware comes up reads as "switching on"; a text console does not. */
     if (fb_present()) fb_fill(0x000000);
 
     kprintf("==================================================\n");
@@ -91,8 +86,6 @@ void kmain(struct bootinfo *bi) {
     hpet_init();
     sti();
 
-    /* The disks, for updates only: the stick BoltOS TV started from is where
-     * a new kernel goes (kernel/sysupdate.c). Nothing else touches them. */
     ata_init();
     ahci_init();
     nvme_init();

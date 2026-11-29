@@ -1,25 +1,17 @@
 #pragma once
 #include <stdint.h>
 
-/* Global shortcuts as data: a table of named actions, each with a chord, loaded from
- * /etc/keys.conf. */
-
-/* Modifier bits. Left and right are not distinguished: nobody has ever wanted
- * a shortcut that fires on one Shift and not the other. */
 #define KMOD_CTRL   0x01
 #define KMOD_SHIFT  0x02
 #define KMOD_ALT     0x04
 #define KMOD_WIN    0x08
 
-/* Logical keys, on top of the KEY_* codes in keyboard.h. Function keys have no
- * ASCII, so they get their own range above anything the driver delivers. */
 #define KEYK_F1     0x90
 #define KEYK_F12    0x9B
 #define KEYK_TAB    0x09
 #define KEYK_ESC    0x1B
 #define KEYK_SPACE  0x20
 
-/* What a chord can do. Add to the end; the names are the on-disk format. */
 enum {
     ACT_NONE = -1,
     ACT_START_MENU = 0,
@@ -41,38 +33,25 @@ enum {
     ACT_COUNT
 };
 
-/* Actions get their own ring. They used to be bytes 0xC0 and up, which on a French
- * keyboard made typing É the same as pressing the screenshot shortcut. Oops. */
-
 typedef struct { uint8_t mods, key; } keybind_t;
 
-void keymap_init(void);                  /* defaults, then /etc/keys.conf     */
-int  keymap_load(void);                  /* re-read the file; 1 if it existed */
-int  keymap_save(void);                  /* write it; 0 on success            */
-void keymap_reset(void);                 /* back to the built-in defaults     */
+void keymap_init(void);
+int  keymap_load(void);
+int  keymap_save(void);
+void keymap_reset(void);
 
-/* The lookup the keyboard driver does on every keypress that carries a
- * modifier. ACT_NONE means "not a shortcut, deliver the key normally". */
 int  keymap_lookup(uint8_t mods, uint8_t key);
 
-/* A modifier tapped and released with no other key: the Super key's default.
- * ACT_NONE if nothing is bound to that modifier alone. */
 int  keymap_tap(uint8_t mods);
 
-/* Introspection, for `keys` and the Settings page. */
 int         keymap_count(void);
-const char *keymap_name(int action);         /* "show-desktop"          */
-const char *keymap_describe(int action);     /* "Minimise every window" */
-int         keymap_action_by_name(const char *name);   /* ACT_NONE if unknown */
+const char *keymap_name(int action);
+const char *keymap_describe(int action);
+int         keymap_action_by_name(const char *name);
 keybind_t   keymap_binding(int action);
 keybind_t   keymap_default(int action);
 
-/* Set a binding. Returns 0, -1 for a bad action, or -2 if that chord is
- * already taken (by `clash`, which is filled in when non-NULL). A binding with
- * key == 0 is "unbound", and is always allowed. */
 int  keymap_bind(int action, keybind_t b, int *clash);
 
-/* "Ctrl+Alt+L" <-> a binding. format() writes at least 24 bytes; parse()
- * returns 0 on success. "none" parses to an unbound chord. */
 void keymap_format(keybind_t b, char *out, uint32_t cap);
 int  keymap_parse(const char *text, keybind_t *out);

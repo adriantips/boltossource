@@ -4,9 +4,6 @@
 #include "netaddr.h"
 #include "string.h"
 
-/* Address handling common to both families. Small enough that it could have
- * lived in ip.c, but it belongs to neither half. */
-
 netaddr netaddr_v4(uint32_t ip) {
     netaddr a;
     memset(&a, 0, sizeof a);
@@ -36,8 +33,6 @@ int netaddr_is_unspecified(const netaddr *a) {
 int netaddr_parse(const char *s, netaddr *out) {
     if (!s || !out) return 0;
 
-    /* A colon settles it. No IPv4 literal has one, and every IPv6 address has
-     * at least two: including "::". */
     for (const char *p = s; *p; p++)
         if (*p == ':') {
             ip6_addr v6;

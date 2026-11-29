@@ -6,9 +6,6 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* logs: read the kernel log from earlier boots, and save the current one before things
- * go wrong. */
-
 static void usage(void) {
     kprintf("usage: logs [-n LINES]   the kernel log kept across reboots\n"
             "       logs -a           all of it, not just the tail\n"
@@ -18,8 +15,6 @@ static void usage(void) {
             "  ones. `crashlog` is the separate record of faults and panics.\n");
 }
 
-/* Print the last `lines` lines of a buffer. Walking back from the end rather
- * than counting forward: the interesting part of a log is always the bottom. */
 static void tail(const uint8_t *d, uint32_t n, int lines) {
     if (!n) return;
     uint32_t start = n;
@@ -74,7 +69,6 @@ int cmd_logs(int argc, char **argv) {
         return 0;
     }
 
-    /* How many boots are in there: the banner starts each one. */
     int boots = 0;
     for (uint32_t i = 0; i + 13 < f->size; i++)
         if (memcmp(f->data + i, "BoltOS kernel", 13) == 0) boots++;

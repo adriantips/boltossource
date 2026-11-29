@@ -1,5 +1,3 @@
-/* Execute the real block layer and BoltFS against a volatile disk cache.
- * Only hardware, the allocator and boot/account state are substituted. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
@@ -25,13 +23,8 @@ int users_current_gid(void) { return 0; }
 int boot_is_recovery(void) { return recovery; }
 uint32_t boot_flags(void) { return recovery ? BOOT_RECOVERY : 0; }
 void kprintf(const char *fmt, ...) { (void)fmt; }
-/* fs_init() panics if the root node cannot be allocated; a test that
- * reaches it has found something worth stopping for. */
 void panic(const char *msg) { fprintf(stderr, "PANIC: %s\n", msg); abort(); }
 
-/* Protecting a disk read-only is a decision the person using the machine has
- * to be told about, so it is part of what these tests check, not a stub that
- * merely satisfies the linker. */
 static int notifications;
 uint32_t notify_post(int level, const char *source, const char *text) {
     (void)level; (void)source; (void)text; return ++notifications;
@@ -57,7 +50,6 @@ static int disk_write(blkdev_t *d, uint64_t lba, uint32_t n, const void *buf) {
     assert(lba * BLK_SECTOR + n * BLK_SECTOR <= DISK_BYTES);
     writes++;
     if (++io_step == fail_step) {
-        /* A failed sector write can still have transferred some of its bytes. */
         if (uncertain) memcpy(cache + lba * BLK_SECTOR, buf, 29);
         return -1;
     }
@@ -131,11 +123,9 @@ static void allocation_failures(void) {
         assert(rc == -2 && root_ == original);
         failures++;
     }
-    assert(failures == 4); /* index, root, file node, payload */
+    assert(failures == 4);
     kfree(blob);
 
-    /* A transient OOM at any mount allocation must not select an older
-     * generation or autoformat. Even a seeded tree must remain untouched. */
     for (int point = 0; point < 5; point++) {
         reset(); attach();
         assert(fs_write(fs_lookup("/keep"), "unsaved seed", 12) == 0);
@@ -163,14 +153,14 @@ static void malformed_images(void) {
         switch (kind) {
         case 0: r[0].parent = 0; break;
         case 1: r[0].is_dir = 0; break;
-        case 2: r[1].is_dir = 0; break; /* a file cannot be a parent */
+        case 2: r[1].is_dir = 0; break;
         case 3: r[2].parent = 2; break;
         case 4: memset(r[2].name, 'x', FS_NAME_MAX); break;
         case 5: strcpy(r[2].name, ".."); break;
         case 6: strcpy(r[2].name, "a/b"); break;
         case 7: r[2].is_dir = 2; break;
         case 8: r[1].size = 1; break;
-        case 9: cnt = 2; break; /* trailing record not counted */
+        case 9: cnt = 2; break;
         case 10: r[2].parent = 0; strcpy(r[2].name, "dir"); break;
         }
         publish_blob((uint8_t *)r, bytes, cnt);
@@ -204,10 +194,9 @@ static void commit_failures(void) {
             assert(fs_write(fs_lookup("/keep"), "new contents", 12) == 0);
             io_step = 0; fail_step = point; uncertain = mode; notifications = 0;
             assert(fs_sync() < 0 && fs_persist_readonly());
-            assert(notifications == 1);   /* and the user is told, exactly once */
+            assert(notifications == 1);
             int steps = io_step;
             assert(fs_sync() < 0 && fs_shutdown() < 0 && io_step == steps);
-            /* Pull the plug: discard everything not made durable by a flush. */
             memcpy(cache, durable, sizeof cache);
             fail_step = 0; io_step = 0; g_readonly = 0; g_disk = 0;
             fs_persist_init();
@@ -232,10 +221,9 @@ static void selection(void) {
     assert(!blk_is_blank_scratch(blk_get(0)));
     read_fail_lba = UINT64_MAX;
     assert(blk_write_mbr_single(blk_get(0), 0x83, 2048) == 0);
-    memcpy(cache + BLK_SECTOR, "BOLTFS2", 8); /* stale raw header behind foreign MBR */
+    memcpy(cache + BLK_SECTOR, "BOLTFS2", 8);
     assert(!blk_fs_disk());
     attach();
-    /* A malformed or overlapping table cannot authorise use of the disk. */
     wr_le32(cache + BLK_MBR_PART_OFF + 12, 0xffffffffu);
     assert(!blk_boltfs_partition(blk_get(0), 0));
     assert(blk_write_mbr_single(blk_get(0), BLK_PART_BOLTFS, 2048) == 0);
@@ -277,7 +265,7 @@ static void mirror_and_limits(void) {
     assert(fs_write(fs_lookup("/keep"), "new contents", 12) == 0);
     assert(fs_sync() == 0 && sb_read(g_base, &newer) == 0);
     uint8_t *blob = cache + slot_lba(newer.slot) * BLK_SECTOR;
-    wr_le32(blob + sizeof(struct bfs_rec), 1); /* corrupt child's parent */
+    wr_le32(blob + sizeof(struct bfs_rec), 1);
     newer.blob_sum = fnv32(blob, newer.blob_bytes);
     newer.hdr_sum = fnv32((uint8_t *)&newer, sizeof newer - 8);
     memcpy(cache + g_base * BLK_SECTOR, &newer, sizeof newer);
@@ -308,8 +296,6 @@ static void mirror_and_limits(void) {
 static void read_and_save_failures(void) {
     reset(); attach();
     fs_node *seed = root_;
-    /* A successful signature read followed by a failed blob read must also
-     * protect the original disk. Both superblocks point at this same blob. */
     read_fail_lba = slot_lba(g_slot);
     writes = 0; g_disk = 0;
     fs_persist_init();
@@ -322,7 +308,7 @@ static void read_and_save_failures(void) {
     alloc_fail = 0; allocations = 0; writes = 0;
     assert(fs_sync() < 0 && !writes && !fs_persist_readonly());
     alloc_fail = -1;
-    assert(!fs_sync()); /* no I/O occurred, so retrying after OOM is safe */
+    assert(!fs_sync());
     puts("  ok: disk read errors protect the original; pre-I/O allocation failures can be retried");
 }
 

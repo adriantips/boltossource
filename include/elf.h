@@ -1,8 +1,6 @@
 #pragma once
 #include <stdint.h>
 
-/* Minimal ELF64 definitions + loader for static ET_EXEC x86-64 binaries. */
-
 typedef struct {
     unsigned char e_ident[16];
     uint16_t e_type, e_machine;
@@ -31,12 +29,9 @@ typedef struct {
     uint64_t st_value, st_size;
 } __attribute__((packed)) Elf64_Sym;
 
-/* RELA, not REL: the addend lives in the relocation rather than in the field
- * it patches, which is what x86-64 uses and what saves the linker from having
- * to read back a half-written displacement to find out what it meant. */
 typedef struct {
     uint64_t r_offset;
-    uint64_t r_info;        /* symbol index << 32 | type */
+    uint64_t r_info;
     int64_t  r_addend;
 } __attribute__((packed)) Elf64_Rela;
 
@@ -67,10 +62,6 @@ typedef struct {
 #define ELF64_R_TYPE(i)  ((uint32_t)((i) & 0xffffffffu))
 #define ELF64_R_INFO(s, t) (((uint64_t)(s) << 32) | (uint32_t)(t))
 
-/* The five relocation types this toolchain produces and consumes. PLT32 is
- * here because a call to a global is spelled that way by every assembler that
- * has ever met a shared library; with nothing dynamic on this machine it is
- * resolved exactly like PC32, which is what a static link does with it too. */
 #define R_X86_64_NONE   0
 #define R_X86_64_64     1
 #define R_X86_64_PC32   2
@@ -87,17 +78,8 @@ typedef struct {
 #define EM_X86_64   62
 #define ELFCLASS64  2
 
-/* Map every PT_LOAD segment of `image` (size bytes) into the address space
- * `cr3`. On success returns 0, writes the entry point to *entry and the first
- * page-aligned address past the highest segment (the initial program break) to
- * *brk_end. Returns -1 on a malformed/unsupported image. */
 int elf_load(uint64_t cr3, const uint8_t *image, uint64_t size,
              uint64_t *entry, uint64_t *brk_end);
 
-/* Name the function containing `addr`, from the image's .symtab, as
- * "name+0x1f". Returns 1 when a symbol covers the address, 0 otherwise (a
- * stripped binary, or an address outside every function). This is what turns a
- * post-mortem backtrace from a column of hex into something a person can read,
- * so it lives here with the rest of what the kernel knows about ELF. */
 int elf_symbolize(const uint8_t *image, uint64_t size, uint64_t addr,
                   char *out, uint32_t cap);

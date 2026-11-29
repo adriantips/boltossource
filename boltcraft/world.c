@@ -1,4 +1,3 @@
-/* Terrain: value-noise hills, worm caves, and trees wherever the grass survived. */
 #include "craft.h"
 
 uint8_t  *g_world;
@@ -10,10 +9,6 @@ void world_alloc(void) {
     g_world = (uint8_t *)malloc((unsigned long)WX * WZ * WY);
 }
 
-/* ----------------------------------------------------------------- noise -- */
-
-/* One lattice point. `step` is the spacing, so the lattice is WX/step wide and
- * the wrap is an AND, which is why step has to stay a power of two. */
 static float lattice(int xi, int zi, int step, uint32_t salt) {
     int m = (WX / step) - 1;
     uint32_t h = hash3(xi & m, 0, zi & m, salt);
@@ -45,16 +40,12 @@ static int height_at(int x, int z, uint32_t s) {
             +  3.0f * vnoise(fx, fz, 16, s + 3)
             +  1.5f * vnoise(fx, fz,  8, s + 4);
 
-    /* Mountains, gated so most of the map stays walkable. Without the gate the
-     * whole world is lumpy at the same scale and nothing reads as a landmark. */
     float ridge = vnoise(fx, fz, 64, s + 9);
     if (ridge > 0.15f) h += (ridge - 0.15f) * 44.0f;
 
     int ih = (int)h;
     return clampi(ih, 2, WY - 6);
 }
-
-/* ------------------------------------------------------------ generation -- */
 
 static void put(int x, int y, int z, uint8_t b) {
     if ((unsigned)y >= WY) return;
@@ -94,9 +85,6 @@ static void carve_caves(uint32_t s) {
                         int y = by + dy;
                         if (y < 1 || y >= WY) continue;
                         uint8_t o = g_world[WIDX(bx + dx, y, bz + dz)];
-                        /* Leave water where it is. A cave that eats the sea
-                         * floor drains the ocean into a hole you cannot see,
-                         * which looked like a generator bug for an hour. */
                         if (o == B_AIR || o == B_WATER || o == B_BEDROCK) continue;
                         put(bx + dx, y, bz + dz, B_AIR);
                     }
@@ -111,9 +99,6 @@ static void plant_tree(int x, int z, int y, uint32_t r) {
     for (int i = 0; i < trunk; i++) put(x, y + i, z, B_LOG);
 
     int top = y + trunk;
-    /* Two wide layers with the corners knocked off, a small cap, then a plus.
-     * Straight out of the shape everyone recognises; there is no cleverness
-     * here and it would look wrong if there were. */
     for (int ly = 0; ly < 2; ly++) {
         int cy = top - 2 + ly;
         for (int dz = -2; dz <= 2; dz++)
@@ -158,8 +143,6 @@ void world_generate(uint32_t seed) {
                 else if (y == top)     b = beach ? B_SAND : (top >= snow ? B_SNOW : B_GRASS);
                 else if (y > top - 4)  b = beach ? B_SAND : B_DIRT;
                 else {
-                    /* Ore in 2x2x2 clumps, and only down where you would have
-                     * to dig for it. A single speckled block reads as noise. */
                     b = B_STONE;
                     if (y < 34 && (hash3(x >> 1, y >> 1, z >> 1, seed + 7) & 255) < 5)
                         b = B_ORE;
@@ -195,11 +178,6 @@ void world_set(int x, int y, int z, uint8_t b) {
     world_retop(x, z);
 }
 
-/* Spiral out from the middle. Pass 0 insists on grass in the low country,
- * which is where the trees and the coastline are; pass 1 will take anything
- * that is not sea, for the seeds where the centre of the map is a glacier.
- * The first version had only pass 1 and dropped me on a snow peak at y=53,
- * staring at white in every direction. */
 int world_spawn(float *px, float *py, float *pz) {
     for (int pass = 0; pass < 2; pass++) {
         for (int r = 0; r < 128; r++) {
@@ -226,13 +204,7 @@ int world_spawn(float *px, float *py, float *pz) {
     return 0;
 }
 
-/* ------------------------------------------------------------ save/load --- */
-/* Run-length, because a voxel world is nothing but runs: 4 MiB of blocks comes
- * out somewhere around 80 KiB and writes in well under a second even on ramfs.
- * Header is magic, seed and the five camera floats, then (block, count) pairs
- * to the end of the file. */
-
-#define WLD_MAGIC 0x31574342u   /* "BCW1" */
+#define WLD_MAGIC 0x31574342u
 
 static int wr(int fd, const void *p, unsigned long n) {
     const uint8_t *b = (const uint8_t *)p;

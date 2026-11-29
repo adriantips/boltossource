@@ -19,7 +19,6 @@ def main():
     with BoltVM(name="fs", net=False) as vm:
         reach_shell(vm)
 
-        # --- ordinary file operations ---------------------------------------
         shell(vm, "mkdir /home/t_fs")
         shell(vm, "write /home/t_fs/a.txt hello-bolt-fs")
         shell(vm, "cat /home/t_fs/a.txt", "hello-bolt-fs")
@@ -30,12 +29,10 @@ def main():
         shell(vm, "rm /home/t_fs/c.txt")
         print("  ok: create / read / copy / move / remove")
 
-        # --- redirection and pipes still work -------------------------------
         shell(vm, "echo piped-output > /home/t_fs/d.txt")
         shell(vm, "cat /home/t_fs/d.txt", "piped-output")
         print("  ok: output redirection")
 
-        # --- fsck reports a healthy image -----------------------------------
         shell(vm, "fsck", "structure   : ok")
         log = vm.serial()
         assert "checksum    : ok" in log, "fsck checksum failed on a fresh image"
@@ -43,7 +40,6 @@ def main():
             "both superblock copies should be valid on a healthy image"
         print("  ok: fsck validates both superblocks and the checksum")
 
-        # --- FAT32 volume round-trips ---------------------------------------
         shell(vm, "fat ls", None)
         if "not mounted" not in vm.serial():
             shell(vm, "fat write /T_FS.TXT fat-round-trip")
@@ -52,7 +48,6 @@ def main():
         else:
             print("  skip: no FAT32 volume mounted in this configuration")
 
-        # --- diskinfo describes the persistent mount ------------------------
         shell(vm, "diskinfo", "block devices:")
         print("  ok: diskinfo lists the block devices")
 

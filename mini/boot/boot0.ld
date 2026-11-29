@@ -1,4 +1,3 @@
-/* BoltBoot boot0: linked where the boot ROM puts it, in SRAM (boot.h). */
 ENTRY(_start)
 
 SECTIONS

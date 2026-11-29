@@ -1,4 +1,3 @@
-/* BoltCC's front end and native backend on the host, printing the assembly it emits. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,8 +24,6 @@ size_t strlcat(char *d, const char *s, size_t cap) {
 void *kmalloc(unsigned long long n) { return malloc(n ? (size_t)n : 1); }
 void  kfree(void *p) { free(p); }
 
-/* BoltCC's diagnostics go to stderr here so stdout stays pure assembly and can
- * be redirected straight into the assembler. */
 void kprintf(const char *fmt, ...);
 void kprintf(const char *fmt, ...) {
     va_list ap;

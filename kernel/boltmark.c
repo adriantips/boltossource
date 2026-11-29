@@ -1,4 +1,3 @@
-/* The BoltOS logo, rasterised from the website's path data. Used by all three editions. */
 #include <stdint.h>
 #include "boltmark.h"
 #include "gfx.h"
@@ -11,10 +10,10 @@ static inline float bsq(float x) { float r; __asm__("sqrtss %1, %0" : "=x"(r) : 
 static inline float bsq(float x) { return __builtin_sqrtf(x); }
 #endif
 
-#define BOX0   12.0f                 /* the viewBox: 12..88 on both axes    */
+#define BOX0   12.0f
 #define BOXW   76.0f
 #define RING_R 23.8f
-#define BOLT_T 18.2f                 /* the bolt's top point, and its bottom */
+#define BOLT_T 18.2f
 #define BOLT_B 78.0f
 #define DEG    0.0174532925f
 
@@ -25,8 +24,8 @@ static const float BV[6][2] = {
 
 typedef struct { float cx, cy, a0, sweep; } arc_t;
 static const arc_t ARCS[2] = {
-    { 49.948f, 48.581f, -59.855f, 158.672f },   /* top right, round to the bottom */
-    { 49.906f, 48.557f, 118.361f, 159.838f },   /* bottom left, round to the top  */
+    { 49.948f, 48.581f, -59.855f, 158.672f },
+    { 49.906f, 48.557f, 118.361f, 159.838f },
 };
 
 float bm_clamp01(float t) { return t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t; }
@@ -34,8 +33,6 @@ float bm_ease_out(float t) { t = 1.0f - bm_clamp01(t); return 1.0f - t * t * t; 
 float bm_ease_in_out(float t) { t = bm_clamp01(t); return t * t * (3.0f - 2.0f * t); }
 float bm_span(float t, float a, float b) { return b <= a ? (t >= b ? 1.0f : 0.0f) : bm_clamp01((t - a) / (b - a)); }
 
-/* atan2 in degrees, to about a thousandth of one: plenty for an edge that is
- * anti-aliased over a pixel. */
 static float atan2deg(float y, float x) {
     float ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
     float mx = ax > ay ? ax : ay, mn = ax > ay ? ay : ax;
@@ -48,7 +45,6 @@ static float atan2deg(float y, float x) {
     return r * 57.2957795f;
 }
 
-/* Signed distance to the bolt: negative inside. */
 static float bolt_sd(float u, float v) {
     float d2 = 1e18f;
     int in = 0;
@@ -69,18 +65,16 @@ static float bolt_sd(float u, float v) {
 void boltmark_raster(const bm_pose_t *p, float size, int x0, int y0, int w, int h,
                      uint8_t *mark, uint8_t *sheen, uint8_t *glow, int stride) {
     if (size <= 0 || w <= 0 || h <= 0) return;
-    float k = BOXW / size;                       /* mark units per pixel */
+    float k = BOXW / size;
     float hw = (p->stroke > 0 ? p->stroke : 3.2f) * 0.5f;
     float ring = bm_clamp01(p->ring), bolt = bm_clamp01(p->bolt);
     float G = glow && p->glow > 0 ? p->glow : 0.0f;
-    float reach = G + k;                         /* past this, nothing to draw */
-    /* The bolt's lower edge, a pixel past the tips at either end so 0 and 1
-     * mean none and all of it. */
+    float reach = G + k;
     float vcut = BOLT_T - 1.0f + bolt * (BOLT_B - BOLT_T + 2.0f);
     float len[2], st[2];
     for (int a = 0; a < 2; a++) { len[a] = ARCS[a].sweep * ring; st[a] = ARCS[a].a0 - p->spin; }
     int band = sheen && p->sheen >= 0.0f;
-    float bc = -0.3f + 1.6f * p->sheen;          /* the band's centre, off the shape at 0 and 1 */
+    float bc = -0.3f + 1.6f * p->sheen;
     int hot = sheen && bolt > 0.0f && bolt < 1.0f;
 
     for (int j = 0; j < h; j++) {
@@ -94,7 +88,7 @@ void boltmark_raster(const bm_pose_t *p, float size, int x0, int y0, int w, int 
             float d = 1e9f, db = 1e9f;
             if (brow && u > 36.5f - reach && u < 63.6f + reach) {
                 db = bolt_sd(u, v);
-                if (v - vcut > db) db = v - vcut;       /* only down to the cut */
+                if (v - vcut > db) db = v - vcut;
                 d = db;
             }
             if (ring > 0.0f) {
@@ -109,7 +103,7 @@ void boltmark_raster(const bm_pose_t *p, float size, int x0, int y0, int w, int 
                     float m;
                     if (t <= len[a]) m = t < len[a] - t ? t : len[a] - t;
                     else { float o1 = t - len[a], o2 = 360.0f - t; m = -(o1 < o2 ? o1 : o2); }
-                    float da = -m * DEG * RING_R;             /* along the ring, past its ends */
+                    float da = -m * DEG * RING_R;
                     float dd = rad > da ? rad : da;
                     if (dd < d) d = dd;
                 }
@@ -125,7 +119,7 @@ void boltmark_raster(const bm_pose_t *p, float size, int x0, int y0, int w, int 
                     float b = 1.0f - bw / 0.11f;
                     if (b > 0) s = b * b;
                 }
-                if (cov > 0.0f && hot && db <= d + 0.001f) {    /* the strike's white-hot front */
+                if (cov > 0.0f && hot && db <= d + 0.001f) {
                     float e = 1.0f - (vcut - v) / 9.0f;
                     if (e > 0 && e * e > s) s = e * e > 1.0f ? 1.0f : e * e;
                 }
@@ -144,7 +138,6 @@ void boltmark_raster(const bm_pose_t *p, float size, int x0, int y0, int w, int 
 }
 
 void boltmark_center(int cx, int cy, int size, int *x, int *y) {
-    /* the ring's centre, (49.93, 48.57), from the box's corner at (12, 12) */
     *x = cx - (int)(37.93f * (float)size / BOXW + 0.5f);
     *y = cy - (int)(36.57f * (float)size / BOXW + 0.5f);
 }
@@ -154,7 +147,6 @@ float bm_stroke_for(int size) {
     return minw > 3.2f ? (minw > 7.0f ? 7.0f : minw) : 0.0f;
 }
 
-/* ---- the finished mark, cached per size --------------------------------- */
 #define NSLOT 6
 static struct { int size; uint8_t *m; uint32_t used; } slot[NSLOT];
 static uint32_t slot_clock;
@@ -173,14 +165,13 @@ void boltmark_draw(int x, int y, int size, uint32_t c, int alpha) {
         slot[s].size = size;
         if (!slot[s].m) return;
         bm_pose_t p = BM_STILL;
-        p.stroke = bm_stroke_for(size);      /* small marks get a heavier ring */
+        p.stroke = bm_stroke_for(size);
         boltmark_raster(&p, (float)size, 0, 0, size, size, slot[s].m, 0, 0, size);
     }
     slot[s].used = ++slot_clock;
     gfx_mask(x, y, slot[s].m, size, size, size, c, alpha);
 }
 
-/* ---- a pose, for the animations ----------------------------------------- */
 static struct {
     bm_pose_t p;
     int size, pad, dim, valid, has_s, has_g;

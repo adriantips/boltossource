@@ -1,4 +1,3 @@
-/* Contacts: a tiny address book, saved to the filesystem. */
 #include <stdint.h>
 #include "gui.h"
 #include "fs.h"
@@ -23,7 +22,6 @@ static char  input[NLEN + ILEN];
 static int   ilen;
 static int   saved_flash;
 
-/* ---- file I/O ----------------------------------------------------------- */
 static void contacts_save(void) {
     static char out[MAXC * (NLEN + ILEN + 2)];
     int n = 0;
@@ -67,8 +65,6 @@ static void contacts_load(void) {
     }
 }
 
-/* ---- editing ------------------------------------------------------------ */
-/* split the input on the first comma: "Name, info" */
 static void contacts_add(void) {
     if (ilen == 0 || nct >= MAXC) return;
     int comma = -1;
@@ -81,7 +77,7 @@ static void contacts_add(void) {
     int m = 0;
     if (comma >= 0) {
         int i = comma + 1;
-        while (input[i] == ' ') i++;             /* trim a leading space */
+        while (input[i] == ' ') i++;
         for (; input[i] && m < ILEN - 1; i++) c->info[m++] = input[i];
     }
     c->info[m] = 0;
@@ -97,7 +93,6 @@ static void contacts_remove(int idx) {
     contacts_save();
 }
 
-/* ---- input -------------------------------------------------------------- */
 static void contacts_key(window_t *w, char c) {
     (void)w;
     switch ((unsigned char)c) {
@@ -141,7 +136,6 @@ static void contacts_click(window_t *w, int lx, int ly) {
     if (row >= 0 && row < nct) sel = row;
 }
 
-/* ---- draw --------------------------------------------------------------- */
 static void contacts_draw(window_t *w, int cx, int cy, int cw, int ch) {
     nhot = 0;
 
@@ -181,7 +175,6 @@ static void contacts_draw(window_t *w, int cx, int cy, int cw, int ch) {
         int i = top + r;
         int ry = ly0 + r * ROWH;
         if (i == sel) g_fill(cx, ry, cw, ROWH, COL_PANEL_3);
-        /* avatar circle with the first initial */
         int ax = cx + PAD + 12, ay = ry + ROWH / 2;
         g_round(ax - 12, ay - 12, 24, 24, 12, avc[i % 6], 255);
         char init[2]; init[0] = cts[i].name[0]; init[1] = 0;

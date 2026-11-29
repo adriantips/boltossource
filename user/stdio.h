@@ -1,6 +1,5 @@
 #pragma once
 #include <stdarg.h>
-/* BoltOS userland <stdio.h>: a thin buffered FILE layer over fd syscalls. */
 
 typedef struct { int fd; int eof; int used; int _r; } FILE;
 extern FILE *stdin, *stdout, *stderr;
@@ -9,7 +8,7 @@ extern FILE *stdin, *stdout, *stderr;
 
 int   printf(const char *, ...);
 int   vprintf(const char *, va_list);
-int   fprintf(int fd, const char *, ...);       /* fd-based fast path */
+int   fprintf(int fd, const char *, ...);
 int   snprintf(char *, unsigned long, const char *, ...);
 int   vsnprintf(char *, unsigned long, const char *, va_list);
 int   sprintf(char *, const char *, ...);

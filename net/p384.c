@@ -1,10 +1,8 @@
-/* NIST P-384, verify only. Some certificate chains need it. */
 #include <stdint.h>
 #include "string.h"
 
 #define NL 12
 
-/* p = 2^384 - 2^128 - 2^96 + 2^32 - 1 (little-endian limbs) */
 static const uint32_t P[NL] = {
     0xFFFFFFFF,0x00000000,0x00000000,0xFFFFFFFF,0xFFFFFFFE,0xFFFFFFFF,
     0xFFFFFFFF,0xFFFFFFFF,0xFFFFFFFF,0xFFFFFFFF,0xFFFFFFFF,0xFFFFFFFF };
@@ -35,7 +33,6 @@ static uint32_t bn_sub(uint32_t *r, const uint32_t *a, const uint32_t *b) {
 }
 static int bn_is_zero(const uint32_t *a) { uint32_t x = 0; for (int i = 0; i < NL; i++) x |= a[i]; return x == 0; }
 
-/* reduce a 2*NL-limb product modulo the NL-limb modulus m (MSB->LSB) */
 static void reduce(uint32_t *r, const uint32_t *prod, const uint32_t *m) {
     uint32_t rem[NL]; for (int i = 0; i < NL; i++) rem[i] = 0;
     for (int bit = NL * 32 * 2 - 1; bit >= 0; bit--) {
@@ -61,7 +58,6 @@ static void f_sub(uint32_t *r, const uint32_t *a, const uint32_t *b) { if (bn_su
 static void f_cpy(uint32_t *r, const uint32_t *a) { for (int i = 0; i < NL; i++) r[i] = a[i]; }
 static void f_set(uint32_t *r, uint32_t v) { r[0] = v; for (int i = 1; i < NL; i++) r[i] = 0; }
 
-/* modular inverse via Fermat (exp = mod-2) */
 static void inv_mod(uint32_t *r, const uint32_t *a, const uint32_t *m) {
     uint32_t two[NL]; f_set(two, 2); uint32_t e[NL]; bn_sub(e, m, two);
     uint32_t res[NL]; f_set(res, 1); uint32_t base[NL]; f_cpy(base, a);
@@ -106,7 +102,6 @@ static void j_add_affine(jpt *r, const jpt *p, const uint32_t *qx, const uint32_
     f_mul(t1, p->Y, H3); f_sub(r->Y, t2, t1);
     f_mul(r->Z, p->Z, H);
 }
-/* k (big-endian, NL*4 bytes) * (gx,gy) -> affine; returns -1 if infinity */
 static int scalar_mul(uint32_t *rx, uint32_t *ry, const uint8_t *k,
                       const uint32_t *gx, const uint32_t *gy) {
     jpt acc; f_set(acc.X,1); f_set(acc.Y,1); f_set(acc.Z,0);
@@ -138,14 +133,6 @@ static void nmod(uint32_t r[NL], const uint32_t a[NL]) {
     reduce(r, prod, N);
 }
 
-/* ECDSA verify over P-384. pub = 0x04||X||Y (97 bytes), r/s 48-byte big-endian.
- * hash is the message digest (leftmost 48 bytes used). 0 = valid.
- *
- * TODO: unlike p256_ecdh, this never checks pub is actually on the curve:
- * a forged point would just make the arithmetic below produce garbage that
- * (astronomically likely) fails the final comparison, so it's probably fine,
- * but "probably fine" is not the same as "checked", and x509.c is the one
- * place a hostile input reaches this. */
 int p384_ecdsa_verify(const uint8_t *hash, uint32_t hlen,
                       const uint8_t pub[97], const uint8_t *r, const uint8_t *s) {
     if (pub[0] != 0x04) return -1;
@@ -181,5 +168,4 @@ int p384_ecdsa_verify(const uint8_t *hash, uint32_t hlen,
     return bn_cmp(Rx, rr) == 0 ? 0 : -1;
 }
 
-/* keep B referenced (point-on-curve check is skipped for verify) */
 const uint32_t *p384_b_unused(void) { return B; }

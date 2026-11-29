@@ -17,7 +17,6 @@ const sets: { name: string; keys: string[] }[] = [
 
 export default function Gallery() {
   const [tab, setTab] = useState(0)
-  // colour by default now: the glass desktop is not much of a picture in grey
   const [colour, setColour] = useState(true)
   const { open } = useLightbox()
   const keys = sets[tab].keys.filter(hasShot)

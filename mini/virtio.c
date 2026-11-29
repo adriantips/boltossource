@@ -1,4 +1,3 @@
-/* QEMU's virt board standing in for the Pi: virtio net, keyboard and tablet. */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"
@@ -34,8 +33,8 @@ struct vdesc { uint64_t addr; uint32_t len; uint16_t flags, next; };
 struct vq {
     uintptr_t base; int idx;
     struct vdesc *desc;
-    volatile uint16_t *avail;        /* flags, idx, ring[QSZ]                  */
-    volatile uint8_t  *used;         /* flags, idx, {id, len}[QSZ]             */
+    volatile uint16_t *avail;
+    volatile uint8_t  *used;
     uint16_t last_used, avail_idx;
     uint8_t *bufs; uint32_t bufsz;
 };
@@ -45,7 +44,6 @@ static int vq_setup(struct vq *q, uintptr_t base, int idx, int version, uint32_t
     w32(base + R_QSEL, (uint32_t)idx);
     uint32_t max = r32(base + R_QMAX);
     if (max < QSZ) return -1;
-    /* desc 16*QSZ, avail 6+2*QSZ, padded to 4 KiB, then used 6+8*QSZ */
     uint8_t *mem = dma_alloc(8192, 4096);
     q->desc  = (struct vdesc *)mem;
     q->avail = (volatile uint16_t *)(mem + 16 * QSZ);
@@ -94,7 +92,7 @@ static int vq_take(struct vq *q, uint32_t *len) {
 static int dev_start(uintptr_t base, uint32_t want_lo, uint32_t *version) {
     *version = r32(base + R_VERSION);
     w32(base + R_STATUS, 0);
-    w32(base + R_STATUS, 1 | 2);                       /* ACK | DRIVER          */
+    w32(base + R_STATUS, 1 | 2);
     w32(base + R_HFEATSEL, 0);
     uint32_t have = r32(base + R_HFEAT);
     w32(base + R_GFEATSEL, 0);
@@ -103,19 +101,17 @@ static int dev_start(uintptr_t base, uint32_t want_lo, uint32_t *version) {
         w32(base + R_PAGESIZE, 4096);
     } else {
         w32(base + R_GFEATSEL, 1);
-        w32(base + R_GFEAT, 1);                        /* VIRTIO_F_VERSION_1    */
-        w32(base + R_STATUS, 1 | 2 | 8);               /* FEATURES_OK           */
+        w32(base + R_GFEAT, 1);
+        w32(base + R_STATUS, 1 | 2 | 8);
         if (!(r32(base + R_STATUS) & 8)) return -1;
     }
     return 0;
 }
 
-/* ---- the network card ---------------------------------------------------------- */
 static struct { uintptr_t base; struct vq rx, tx; int hdr; int tx_next; netif_t nif; int live; } vnet;
 
 static int vnet_tx(netif_t *nif, const void *frame, int len) {
     (void)nif;
-    /* Reclaim what the device has finished with, then use the next slot. */
     uint32_t l;
     while (vq_take(&vnet.tx, &l) >= 0) { }
     if ((uint16_t)(vnet.tx.avail_idx - vnet.tx.last_used) >= QSZ) return -1;
@@ -130,12 +126,12 @@ static int vnet_tx(netif_t *nif, const void *frame, int len) {
 
 static void vnet_init(uintptr_t base) {
     uint32_t ver;
-    if (dev_start(base, 1u << 5, &ver) != 0) return;   /* VIRTIO_NET_F_MAC      */
+    if (dev_start(base, 1u << 5, &ver) != 0) return;
     vnet.base = base;
     vnet.hdr = (ver == 1) ? 10 : 12;
     if (vq_setup(&vnet.rx, base, 0, (int)ver, 2048) || vq_setup(&vnet.tx, base, 1, (int)ver, 2048)) return;
     for (int i = 0; i < QSZ; i++) vq_give(&vnet.rx, i, 2048, 1);
-    w32(base + R_STATUS, r32(base + R_STATUS) | 4);    /* DRIVER_OK             */
+    w32(base + R_STATUS, r32(base + R_STATUS) | 4);
     vq_kick(&vnet.rx);
     for (int i = 0; i < 6; i++) vnet.nif.mac[i] = r8(base + R_CONFIG + (uintptr_t)i);
     vnet.nif.name = "eth0";
@@ -145,9 +141,6 @@ static void vnet_init(uintptr_t base) {
     net_register(&vnet.nif);
 }
 
-/* ---- keyboard and tablet ---------------------------------------------------------
- *  Both deliver Linux input events. Key codes go through the HID table so
- *  every keyboard Mini has ends up in the same place.                       */
 static const uint8_t evdev_to_hid[128] = {
     [1] = 0x29, [2] = 0x1E, [3] = 0x1F, [4] = 0x20, [5] = 0x21, [6] = 0x22, [7] = 0x23,
     [8] = 0x24, [9] = 0x25, [10] = 0x26, [11] = 0x27, [12] = 0x2D, [13] = 0x2E, [14] = 0x2A,
@@ -167,14 +160,14 @@ static struct { uintptr_t base; struct vq evq; } vin[VIN_MAX];
 static int nvin, vmods, vbtn, vx, vy;
 
 static void vin_event(uint16_t type, uint16_t code, uint32_t value) {
-    if (type == 1 || type == 2) input_raw(type, code, (int32_t)value);   /* a Linux program's (lx_dev.c) */
-    if (type == 3 && input_raw_on()) {                 /* the tablet: how far, in pixels */
+    if (type == 1 || type == 2) input_raw(type, code, (int32_t)value);
+    if (type == 3 && input_raw_on()) {
         int nx = code == 0 ? (int)((uint64_t)value * (uint64_t)scr_w / 32768) : vx;
         int ny = code == 1 ? (int)((uint64_t)value * (uint64_t)scr_h / 32768) : vy;
         if (nx != vx) input_raw(2, 0, nx - vx);
         if (ny != vy) input_raw(2, 1, ny - vy);
     }
-    if (type == 1 && code < 0x100) {                   /* EV_KEY: a key          */
+    if (type == 1 && code < 0x100) {
         int bit = 0;
         if (code == 42 || code == 54) bit = MOD_SHIFT;
         else if (code == 29 || code == 97) bit = MOD_CTRL;
@@ -188,16 +181,16 @@ static void vin_event(uint16_t type, uint16_t code, uint32_t value) {
         if (!value || code >= 128 || !evdev_to_hid[code]) return;
         int ch, k = input_from_hid(evdev_to_hid[code], vmods & MOD_SHIFT, &ch);
         input_key(k, ch, vmods, SRC_QEMU);
-    } else if (type == 1) {                            /* EV_KEY: a button       */
+    } else if (type == 1) {
         int bit = code == 0x110 ? 1 : code == 0x111 ? 2 : code == 0x112 ? 4 : 0;
         if (value) vbtn |= bit; else vbtn &= ~bit;
         input_pointer(vx, vy, vbtn, 0, SRC_QEMU);
-    } else if (type == 3) {                            /* EV_ABS                 */
+    } else if (type == 3) {
         if (code == 0) vx = (int)((uint64_t)value * (uint64_t)scr_w / 32768);
         if (code == 1) vy = (int)((uint64_t)value * (uint64_t)scr_h / 32768);
-    } else if (type == 2 && code == 8) {               /* EV_REL wheel           */
+    } else if (type == 2 && code == 8) {
         input_pointer(vx, vy, vbtn, (int32_t)value > 0 ? 1 : -1, SRC_QEMU);
-    } else if (type == 0) {                            /* EV_SYN                 */
+    } else if (type == 0) {
         input_pointer(vx, vy, vbtn, 0, SRC_QEMU);
     }
 }
@@ -215,10 +208,6 @@ static void vin_init(uintptr_t base) {
     nvin++;
 }
 
-/* ---- a disk ------------------------------------------------------------------------
- *  QEMU's stand-in for the Pi's microSD card (sdcard.c sends us its sectors):
- *  one request at a time, three descriptors: the header, the data, the
- *  status byte, and wait for it.                                          */
 static struct { uintptr_t base; struct vq q; uint64_t sectors; int live; } vblk;
 
 static void vblk_init(uintptr_t base) {
@@ -236,7 +225,7 @@ uint64_t vblk_sectors(void) { return vblk.live ? vblk.sectors : 0; }
 int vblk_rw(int write, uint64_t lba, void *buf, uint32_t n) {
     if (!vblk.live || lba + n > vblk.sectors) return -1;
     struct vq *q = &vblk.q;
-    uint8_t *h = q->bufs;                                 /* slot 0: header and status */
+    uint8_t *h = q->bufs;
     uint32_t t = write ? 1 : 0;
     memcpy(h, &t, 4); memset(h + 4, 0, 4); memcpy(h + 8, &lba, 8);
     h[16] = 0xFF;
@@ -260,7 +249,7 @@ int virtio_init(void) {
     int found = 0;
     for (int i = 0; i < VIO_SLOTS; i++) {
         uintptr_t b = VIO_BASE + (uintptr_t)i * 0x200;
-        if (r32(b + R_MAGIC) != 0x74726976u) continue;            /* "virt"     */
+        if (r32(b + R_MAGIC) != 0x74726976u) continue;
         uint32_t id = r32(b + R_DEVID);
         if (id == 1 && !vnet.live) { vnet_init(b); found++; }
         else if (id == 18) { vin_init(b); found++; }

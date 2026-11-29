@@ -48,17 +48,10 @@ def qemu_tests():
         assert before > 1024, "a freshly booted heap should have megabytes in one piece"
         print("  ok: the heap is sound after boot, largest free block %d KiB" % before)
 
-        # Churn it the way using the machine does: files made, filled and
-        # removed, over and over. Created in order and removed in order is
-        # exactly the pattern the old allocator could not merge, when each
-        # block was released its successor was still in use, and its
-        # predecessor was behind it, where nothing looked.
         names = " ".join(str(i) for i in range(1, 41))
         body = "a" * 200
         for r in range(3):
             vm.type("for n in %s; do write /tmp/h$n %s; done\n" % (names, body))
-            # A marker, not the prompt: the prompt is already on screen and
-            # would match before the loop had run a single iteration.
             shell(vm, "echo churn-wrote-%d" % r, "churn-wrote-%d" % r, timeout=180)
             vm.type("for n in %s; do rm /tmp/h$n; done\n" % names)
             shell(vm, "echo churn-freed-%d" % r, "churn-freed-%d" % r, timeout=180)
@@ -68,8 +61,6 @@ def qemu_tests():
         after = largest_free_kib(vm.serial())
         log = vm.serial()
         assert "bad free" not in log, "the kernel freed something it never allocated"
-        # Not an equality: the shell keeps history, the log grew, and files were
-        # created. What must not happen is the big block breaking up.
         assert after > before * 3 // 4, (
             "largest free block fell from %d to %d KiB over 240 file operations"
             % (before, after))

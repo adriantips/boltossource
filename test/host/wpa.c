@@ -1,11 +1,10 @@
-/* net/wpa.c against the test vectors from its own specs (FIPS 180-4, RFC 2202, 3394, 4493...). */
 #include <stdio.h>
 #include <assert.h>
 #include <stdint.h>
 #include <stdlib.h>
 
 #include "wpa.h"
-#include "string.h"   /* the kernel's, as elsewhere under test/host */
+#include "string.h"
 
 static int fails;
 
@@ -26,7 +25,6 @@ static void check(const char *what, const uint8_t *got, const char *want_hex, in
     printf("\n    want %s\n", want_hex);
 }
 
-/* ------------------------------------------------------------ SHA-1 ----- */
 static void t_sha1(void) {
     uint8_t d[20];
     sha1("abc", 3, d);
@@ -36,8 +34,6 @@ static void t_sha1(void) {
     sha1("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", 56, d);
     check("sha1(56 bytes)", d, "84983e441c3bd26ebaae4aa1f95129e5e54670f1", 20);
 
-    /* A million 'a': the only case that exercises the length counter past a
-     * single block group, and the one a 32-bit total would get wrong. */
     sha1_ctx c;
     sha1_init(&c);
     for (int i = 0; i < 1000; i++) {
@@ -50,7 +46,6 @@ static void t_sha1(void) {
     printf("  sha1: FIPS 180-4 vectors\n");
 }
 
-/* -------------------------------------------------------- HMAC-SHA1 ----- */
 static void t_hmac(void) {
     uint8_t key[80], data[80], d[20];
     memset(key, 0x0b, 20);
@@ -66,7 +61,6 @@ static void t_hmac(void) {
     hmac_sha1(key, 20, data, 50, d);
     check("hmac-sha1 #3", d, "125d7342b9ac11cd91a39af48aa17b4f63f175d3", 20);
 
-    /* Key longer than the block, so the "hash it first" branch runs. */
     uint8_t bigkey[80];
     memset(bigkey, 0xaa, 80);
     hmac_sha1(bigkey, 80, (const uint8_t *)"Test Using Larger Than Block-Size Key - Hash Key First", 54, d);
@@ -74,7 +68,6 @@ static void t_hmac(void) {
     printf("  hmac-sha1: RFC 2202 vectors\n");
 }
 
-/* ------------------------------------------------------ PBKDF2-SHA1 ----- */
 static void t_pbkdf2(void) {
     uint8_t dk[32];
     pbkdf2_sha1("password", 8, (const uint8_t *)"salt", 4, 1, dk, 20);
@@ -83,7 +76,6 @@ static void t_pbkdf2(void) {
     check("pbkdf2 c=2", dk, "ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957", 20);
     pbkdf2_sha1("password", 8, (const uint8_t *)"salt", 4, 4096, dk, 20);
     check("pbkdf2 c=4096", dk, "4b007901b765489abead49d926f721d065a429c1", 20);
-    /* dkLen past one hash block, so the block counter is exercised. */
     pbkdf2_sha1("passwordPASSWORDpassword", 24,
                 (const uint8_t *)"saltSALTsaltSALTsaltSALTsaltSALTsalt", 36,
                 4096, dk, 25);
@@ -91,7 +83,6 @@ static void t_pbkdf2(void) {
     printf("  pbkdf2-sha1: RFC 6070 vectors\n");
 }
 
-/* -------------------------------------------------------------- PSK ----- */
 static void t_psk(void) {
     uint8_t pmk[32];
     wpa_pmk("password", "IEEE", pmk);
@@ -107,7 +98,6 @@ static void t_psk(void) {
     printf("  psk: IEEE 802.11i Annex H.4 vectors\n");
 }
 
-/* -------------------------------------------------------------- PRF ----- */
 static void t_prf(void) {
     uint8_t key[20], out[24];
     memset(key, 0x0b, 20);
@@ -116,7 +106,6 @@ static void t_prf(void) {
     printf("  prf: IEEE 802.11i Annex H.3 vector\n");
 }
 
-/* ------------------------------------------------------ AES key wrap ---- */
 static void t_keywrap(void) {
     uint8_t kek[16], pt[32], ct[40], back[32];
     hexbytes("000102030405060708090A0B0C0D0E0F", kek, 16);
@@ -126,9 +115,6 @@ static void t_keywrap(void) {
     assert(aes_key_unwrap(kek, ct, 24, back) == 0);
     assert(memcmp(back, pt, 16) == 0);
 
-    /* A wrong KEK must be caught by the integrity value, not returned as
-     * plaintext. This is the check that stops a wrong Wi-Fi password from
-     * silently installing a garbage group key. */
     kek[0] ^= 1;
     if (aes_key_unwrap(kek, ct, 24, back) == 0) {
         printf("  FAIL: key unwrap accepted a wrong KEK\n");
@@ -136,7 +122,6 @@ static void t_keywrap(void) {
     }
     kek[0] ^= 1;
 
-    /* 256 bits of key data, the size the GTK KDE in message 3 actually is. */
     hexbytes("00112233445566778899AABBCCDDEEFF000102030405060708090A0B0C0D0E0F", pt, 32);
     aes_key_wrap(kek, pt, 32, ct);
     assert(aes_key_unwrap(kek, ct, 40, back) == 0);
@@ -144,7 +129,6 @@ static void t_keywrap(void) {
     printf("  aes key wrap: RFC 3394 vector, and a wrong KEK is refused\n");
 }
 
-/* ---------------------------------------------------------- AES-CMAC ---- */
 static void t_cmac(void) {
     uint8_t key[16], msg[64], d[16];
     hexbytes("2b7e151628aed2a6abf7158809cf4f3c", key, 16);
@@ -163,7 +147,6 @@ static void t_cmac(void) {
     printf("  aes-cmac: RFC 4493 vectors\n");
 }
 
-/* ----------------------------------------------------------- AES-CCM ---- */
 static void t_ccm(void) {
     uint8_t key[16], nonce[13], aad[8], pt[23], ct[23], mic[8], back[23];
     hexbytes("C0C1C2C3C4C5C6C7C8C9CACBCCCDCECF", key, 16);
@@ -179,9 +162,6 @@ static void t_ccm(void) {
     assert(aes_ccm_decrypt(key, nonce, aad, 8, ct, 23, mic, back) == 0);
     assert(memcmp(back, pt, 23) == 0);
 
-    /* Flip one bit in the associated data: the ciphertext is untouched, so
-     * only the MIC can catch it. CCMP's whole defence of the MAC header is
-     * this property. */
     aad[0] ^= 0x01;
     if (aes_ccm_decrypt(key, nonce, aad, 8, ct, 23, mic, back) == 0) {
         printf("  FAIL: ccm accepted modified AAD\n");
@@ -191,7 +171,6 @@ static void t_ccm(void) {
     printf("  aes-ccm: RFC 3610 packet vector #1, and a modified AAD is refused\n");
 }
 
-/* ------------------------------------------------------- EAPOL + CCMP --- */
 static uint8_t ptk[WPA_PTK_LEN];
 
 static void t_ptk(void) {
@@ -203,18 +182,12 @@ static void t_ptk(void) {
 
     uint8_t a[WPA_PTK_LEN], b[WPA_PTK_LEN];
     wpa_ptk(pmk, aa, spa, anonce, snonce, a);
-    /* The two ends know the addresses and nonces in opposite roles; the sort
-     * inside wpa_ptk is what makes them agree. If it were dropped, this is the
-     * assertion that would notice, and on a real network the symptom would
-     * be a MIC failure with nothing to say which end was wrong. */
     wpa_ptk(pmk, aa, spa, anonce, snonce, b);
     assert(memcmp(a, b, WPA_PTK_LEN) == 0);
     memcpy(ptk, a, WPA_PTK_LEN);
     printf("  ptk: both ends derive the same 384 bits\n");
 }
 
-/* Assemble an EAPOL-Key message 2, MIC it, and require the verifier to accept
- * it and to reject every single-byte change to it. */
 static void t_eapol(void) {
     uint8_t frame[4 + EAPOL_KEY_FIXED + 24];
     uint32_t len = sizeof frame;
@@ -222,10 +195,10 @@ static void t_eapol(void) {
     struct eapol_hdr *eh = (struct eapol_hdr *)frame;
     eh->version = EAPOL_VERSION;
     eh->type    = EAPOL_TYPE_KEY;
-    eh->length  = (uint16_t)((EAPOL_KEY_FIXED + 24) << 8);      /* big-endian */
+    eh->length  = (uint16_t)((EAPOL_KEY_FIXED + 24) << 8);
     struct eapol_key *k = (struct eapol_key *)(frame + 4);
     k->desc_type = EAPOL_DESC_RSN;
-    k->key_info  = (uint16_t)0x0A01;         /* pairwise|mic, version 2, BE */
+    k->key_info  = (uint16_t)0x0A01;
     for (int i = 0; i < 32; i++) k->nonce[i] = (uint8_t)(i * 3 + 9);
     k->data_len  = (uint16_t)(24 << 8);
     for (int i = 0; i < 24; i++) k->data[i] = (uint8_t)i;
@@ -233,7 +206,6 @@ static void t_eapol(void) {
     wpa_eapol_mic(ptk, KI_VER_HMAC_SHA1, frame, len, k->mic);
     assert(wpa_eapol_mic_ok(ptk, KI_VER_HMAC_SHA1, frame, len));
 
-    /* A different KCK must not verify. */
     uint8_t other[16];
     memcpy(other, ptk, 16);
     other[3] ^= 0x40;
@@ -244,7 +216,7 @@ static void t_eapol(void) {
 
     int caught = 0, tried = 0;
     for (uint32_t i = 0; i < len; i++) {
-        if (i >= 81 && i < 81 + 16) continue;         /* the MIC field itself */
+        if (i >= 81 && i < 81 + 16) continue;
         frame[i] ^= 0x01;
         tried++;
         if (!wpa_eapol_mic_ok(ptk, KI_VER_HMAC_SHA1, frame, len)) caught++;
@@ -252,8 +224,6 @@ static void t_eapol(void) {
     }
     assert(caught == tried);
 
-    /* The CMAC-based descriptor version has to be a different MIC, not the
-     * same bytes under another name. */
     uint8_t m2[16], m3[16];
     wpa_eapol_mic(ptk, KI_VER_HMAC_SHA1, frame, len, m2);
     wpa_eapol_mic(ptk, KI_VER_AES_CMAC,  frame, len, m3);
@@ -263,24 +233,23 @@ static void t_eapol(void) {
 
 static void t_ccmp(void) {
     uint8_t hdr[24], pt[64], frame[256], back[256];
-    /* A STA->AP data frame: ToDS, addr1 = BSSID, addr2 = STA, addr3 = dest. */
     memset(hdr, 0, sizeof hdr);
-    hdr[0] = 0x08; hdr[1] = 0x01;                    /* data, ToDS */
+    hdr[0] = 0x08; hdr[1] = 0x01;
     static const uint8_t bssid[6] = { 0x02,0x00,0x00,0x00,0x00,0x01 };
     static const uint8_t sta[6]   = { 0x52,0x54,0x00,0x12,0x34,0x56 };
     static const uint8_t dst[6]   = { 0xff,0xff,0xff,0xff,0xff,0xff };
     memcpy(hdr + 4, bssid, 6);
     memcpy(hdr + 10, sta, 6);
     memcpy(hdr + 16, dst, 6);
-    hdr[22] = 0x30; hdr[23] = 0x04;                  /* sequence 0x43, fragment 0 */
+    hdr[22] = 0x30; hdr[23] = 0x04;
 
     for (int i = 0; i < 64; i++) pt[i] = (uint8_t)(i ^ 0x5a);
     const uint8_t *tk = ptk + 32;
 
     int n = ccmp_encrypt(tk, 0x000102030405ull, hdr, 24, pt, 64, frame, sizeof frame);
     assert(n == 24 + 8 + 64 + 8);
-    assert(frame[1] & 0x40);                          /* protected bit set */
-    assert(memcmp(frame + 32, pt, 64) != 0);          /* actually encrypted */
+    assert(frame[1] & 0x40);
+    assert(memcmp(frame + 32, pt, 64) != 0);
 
     uint64_t pn = 0;
     int m = ccmp_decrypt(tk, frame, (uint32_t)n, back, sizeof back, &pn);
@@ -288,16 +257,14 @@ static void t_ccmp(void) {
     assert(pn == 0x000102030405ull);
     assert(memcmp(back, pt, 64) == 0);
 
-    /* The sequence number is allowed to change in flight and is masked out of
-     * the AAD; the addresses are not, and must not be. */
-    frame[22] = 0x50;                                 /* another sequence number */
+    frame[22] = 0x50;
     assert(ccmp_decrypt(tk, frame, (uint32_t)n, back, sizeof back, 0) == 64);
-    frame[10] ^= 0x01;                                /* a different transmitter */
+    frame[10] ^= 0x01;
     assert(ccmp_decrypt(tk, frame, (uint32_t)n, back, sizeof back, 0) == -2);
     frame[10] ^= 0x01;
 
     int caught = 0, tried = 0;
-    for (int i = 32; i < n; i++) {                    /* the protected part */
+    for (int i = 32; i < n; i++) {
         frame[i] ^= 0x80;
         tried++;
         if (ccmp_decrypt(tk, frame, (uint32_t)n, back, sizeof back, 0) < 0) caught++;
@@ -307,13 +274,6 @@ static void t_ccmp(void) {
     printf("  ccmp: a frame survives the round trip, and %d payload changes do not\n", tried);
 }
 
-/* The 802.11 PRF and everything above it have no vector document to check
- * against, so the checking is done elsewhere and by someone else: these lines
- * go to t_wifi.py, which recomputes each one with Python's own hashlib and
- * hmac and requires the bytes to match. Two independent implementations of
- * SHA-1 agreeing on a 384-bit derivation is a better oracle than a vector
- * copied out of a document by hand, and it covers the derivation as a whole
- * rather than one arbitrary input to it. */
 static void dump_for_python(void) {
     uint8_t key[20], out[40], pmk[32], mic[16];
     memset(key, 0x0b, 20);
@@ -321,7 +281,6 @@ static void dump_for_python(void) {
     wpa_prf(key, 20, "prefix", (const uint8_t *)"Hi There", 8, out, 24);
     printf("prf192 "); for (int i = 0; i < 24; i++) printf("%02x", out[i]); printf("\n");
 
-    /* Past one SHA-1 block, so the counter byte is doing real work. */
     wpa_prf(key, 20, "Pairwise key expansion", (const uint8_t *)"abcdefgh", 8, out, 40);
     printf("prf320 "); for (int i = 0; i < 40; i++) printf("%02x", out[i]); printf("\n");
 
@@ -331,9 +290,6 @@ static void dump_for_python(void) {
 
     uint8_t frame[64];
     for (int i = 0; i < 64; i++) frame[i] = (uint8_t)(i * 5 + 2);
-    /* Not an EAPOL frame: wpa_eapol_mic needs one long enough to hold a MIC
-     * field, and what is being checked here is the truncated HMAC, not the
-     * framing. */
     uint8_t longer[112];
     for (int i = 0; i < 112; i++) longer[i] = (uint8_t)(i * 5 + 2);
     memset(longer + 81, 0, 16);

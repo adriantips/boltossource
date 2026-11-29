@@ -1,4 +1,3 @@
-/* Runs the tree py_parse.c made. */
 #include <stdint.h>
 #include "py.h"
 #include "string.h"
@@ -16,7 +15,7 @@ static int ncalls;
 static V ret_val;
 static uint32_t ticks;
 Frame *py_cur_frame;
-static List *handling;                                     /* the exceptions being handled, innermost last */
+static List *handling;
 
 static V eval(Node *n, Frame *f);
 static int exec(Node *n, Frame *f);
@@ -26,7 +25,6 @@ int py_line(void) { return ncalls ? calls[ncalls - 1].line : 0; }
 
 static inline void tick(void) { if ((++ticks & 1023) == 0) rt_check(); }
 
-/* ---- the traceback ------------------------------------------------------------------------------- */
 static const char *src_of(Str *file) {
     for (int i = 0; i < P->nfiles; i++) if (P->files[i] == file) return P->srcs[i];
     return 0;
@@ -58,7 +56,6 @@ Str *traceback_now(void) {
 }
 
 static int exc_line(V exc) {
-    /* the innermost line in the program's own file */
     (void)exc;
     for (int i = ncalls - 1; i >= 0; i--) if (calls[i].file == P->main_file) return calls[i].line;
     return 0;
@@ -85,7 +82,6 @@ void py_uncaught(V exc) {
     rt_fail(line, "%s", exc_text(exc)->s);
 }
 
-/* ---- names ---------------------------------------------------------------------------------------- */
 static void name_error(Str *s) {
     raise_new(P->e_name, "name '%s' is not defined", s->s);
 }
@@ -129,7 +125,7 @@ static void store_name(Node *n, Frame *f, V v) {
     switch (n->scope) {
     case S_LOCAL: f->slots[n->slot] = v; return;
     case S_OUTER: { Frame *o = outer(f, n->depth); if (o && o->slots) o->slots[n->slot] = v; return; }
-    case S_CLASS: if (f->ns) { dict_set_str(f->ns, n->s, v); return; } /* fall through */
+    case S_CLASS: if (f->ns) { dict_set_str(f->ns, n->s, v); return; }
     default: dict_set_str(f->globals, n->s, v);
     }
 }
@@ -140,12 +136,11 @@ static void del_name(Node *n, Frame *f) {
         if (f->slots[n->slot].t == V_UNBOUND) raise_new(P->e_unbound, "cannot access local variable '%s' where it is not associated with a value", n->s->s);
         f->slots[n->slot].t = V_UNBOUND; return;
     case S_OUTER: { Frame *o = outer(f, n->depth); if (o && o->slots) o->slots[n->slot].t = V_UNBOUND; return; }
-    case S_CLASS: if (f->ns && dict_del(f->ns, vobj(n->s))) return; /* fall through */
+    case S_CLASS: if (f->ns && dict_del(f->ns, vobj(n->s))) return;
     default: if (!dict_del(f->globals, vobj(n->s))) name_error(n->s);
     }
 }
 
-/* ---- attributes ------------------------------------------------------------------------------------ */
 static int class_lookup(Class *c, Str *name, V *out) {
     for (int i = 0; i < c->nmro; i++) if (dict_get_str(c->mro[i]->dict, name, out)) return 1;
     return 0;
@@ -221,7 +216,7 @@ int getattr_opt(V obj, Str *name, V *out) {
             if (!strcmp(name->s, "__mro__")) { Tuple *t = tuple_new((uint32_t)c->nmro); for (int i = 0; i < c->nmro; i++) t->v[i] = vobj(c->mro[i]); *out = vobj(t); return 1; }
             if (!strcmp(name->s, "__bases__")) { Tuple *t = tuple_new((uint32_t)c->nbases); for (int i = 0; i < c->nbases; i++) t->v[i] = vobj(c->bases[i]); *out = vobj(t); return 1; }
             int found;
-            V r = method_of(obj, name, &found);         /* str.upper, dict.fromkeys ... */
+            V r = method_of(obj, name, &found);
             if (found) { *out = r; return 1; }
             return 0;
         }
@@ -288,7 +283,6 @@ void setattr(V obj, Str *name, V val) {
     raise_new(P->e_attr, "'%s' object has no attribute '%s'", type_name(obj), name->s);
 }
 
-/* ---- calls ------------------------------------------------------------------------------------------ */
 static V call_func(Func *fn, V *a, int n, V *kwn, V *kwv, int nk);
 
 V call(V fn, V *a, int n, V *kwn, V *kwv, int nk) {
@@ -316,7 +310,6 @@ V call(V fn, V *a, int n, V *kwn, V *kwv, int nk) {
         case O_CLASS: {
             Class *c = (Class *)fn.u.o;
             V ctor;
-            /* a built-in type called directly: int("5"), list(x)... (its own dict, not a subclass's) */
             if (dict_get_str(c->dict, P->s_ctor, &ctor)) return call(ctor, a, n, kwn, kwv, nk);
             Inst *in = rt_alloc(sizeof(Inst));
             in->type = O_INST; in->cls = c; in->dict = dict_new(); in->native = vnone();
@@ -380,7 +373,6 @@ static V call_func(Func *fn, V *a, int n, V *kwn, V *kwv, int nk) {
     fr->slots = rt_alloc(sizeof(V) * (size_t)(ns ? ns : 1));
     for (int i = 0; i < ns; i++) fr->slots[i].t = V_UNBOUND;
     int npos = d->npos;
-    /* positional */
     int take = n < npos ? n : npos;
     for (int i = 0; i < take; i++) fr->slots[i] = a[i];
     int starslot = npos + d->nkwonly, dstarslot = starslot + d->star;
@@ -404,7 +396,6 @@ static V call_func(Func *fn, V *a, int n, V *kwn, V *kwv, int nk) {
         } else if (kwd) dict_set(kwd, kwn[i], kwv[i]);
         else raise_new(P->e_type, "%s() got an unexpected keyword argument '%s'", fn->name->s, k->s);
     }
-    /* defaults, and what's still missing */
     int first_def = npos - fn->ndefaults;
     for (int i = 0; i < npos; i++) {
         if (fr->slots[i].t != V_UNBOUND) continue;
@@ -432,7 +423,6 @@ static V call_func(Func *fn, V *a, int n, V *kwn, V *kwv, int nk) {
     return r;
 }
 
-/* the arguments of a call node, with * and ** spread out */
 typedef struct { V *a; int n, cap; V *kn, *kv; int nk, kcap; } Args;
 
 static void args_push(Args *x, V v) {
@@ -450,7 +440,7 @@ static void args_kw(Args *x, V k, V v) {
 }
 
 static void eval_args(Node *call_node, Frame *f, Args *x, V *pa, V *pk, V *pv) {
-    x->a = pa; x->cap = 8; x->n = 0; x->kn = pk; x->kv = pv; x->nk = 0; x->kcap = 8;   /* pa has 8 free, pk and pv 8 */
+    x->a = pa; x->cap = 8; x->n = 0; x->kn = pk; x->kv = pv; x->nk = 0; x->kcap = 8;
     for (int i = 0; i < call_node->nk; i++) {
         Node *k = call_node->kids[i];
         if (k->k == N_STAR) {
@@ -474,7 +464,6 @@ static V eval_call(Node *n, Frame *f) {
     Args x;
     Node *fn = n->a;
     if (fn->k == N_ATTR) {
-        /* obj.method(...): no bound method made on the way */
         V obj = eval(fn->a, f);
         if (is_obj(obj, O_INST)) {
             Inst *in = (Inst *)obj.u.o;
@@ -484,7 +473,6 @@ static V eval_call(Node *n, Frame *f) {
                     if (dict_get_str(in->cls->mro[i]->dict, fn->s, &m)) {
                         if (is_obj(m, O_FUNC)) {
                             eval_args(n, f, &x, pa + 1, pk, pv);
-                            /* self goes in front: pa[0] is free when the array is still ours */
                             V *a = x.a == pa + 1 ? pa : rt_alloc(sizeof(V) * (size_t)(x.n + 1));
                             if (a != pa) memcpy(a + 1, x.a, sizeof(V) * (size_t)x.n);
                             a[0] = obj;
@@ -508,7 +496,6 @@ static V eval_call(Node *n, Frame *f) {
     return call(callee, x.a, x.n, x.kn, x.kv, x.nk);
 }
 
-/* ---- iteration --------------------------------------------------------------------------------------- */
 static Iter *iter_new(int kind, V src) {
     Iter *it = rt_alloc(sizeof(Iter));
     it->type = O_ITER; it->kind = (uint8_t)kind; it->src = src;
@@ -578,7 +565,7 @@ int iter_next(V itv, V *out) {
         Dict *d = as_dict(it->src);
         uint32_t pos = (uint32_t)it->i;
         V k, v;
-        if (it->n == 0) it->n = d->n + 1;                  /* remember the size: changing it is an error */
+        if (it->n == 0) it->n = d->n + 1;
         if ((int64_t)d->n + 1 != it->n) raise_new(P->e_runtime, "dictionary changed size during iteration");
         if (!dict_next(d, &pos, &k, &v)) return 0;
         it->i = pos;
@@ -628,7 +615,6 @@ int iter_next(V itv, V *out) {
         return 1;
     }
     case IT_COUNT: {
-        /* the old protocol: __getitem__(0), (1)... until IndexError */
         Handler h; h.prev = py_handler; py_handler = &h;
         int saved = ncalls;
         if (rt_setjmp(&h.jb) == 0) {
@@ -659,7 +645,6 @@ int iter_next(V itv, V *out) {
     return 0;
 }
 
-/* ---- items ---------------------------------------------------------------------------------------------- */
 static int64_t index_of(V k, uint32_t len, const char *what) {
     int64_t i;
     if (!fits_i64(k, &i)) {
@@ -673,7 +658,6 @@ static int64_t index_of(V k, uint32_t len, const char *what) {
     return i;
 }
 
-/* start, stop, step of a slice over len items, as Python works them out */
 int slice_bounds(Slice *s, int64_t len, int64_t *start, int64_t *stop, int64_t *step);
 int slice_bounds(Slice *s, int64_t len, int64_t *start, int64_t *stop, int64_t *step) {
     int64_t st = 1;
@@ -757,7 +741,7 @@ V get_item(V obj, V key) {
             if (in->native.t != V_NONE && in->cls->builtin) return get_item(in->native, key);
             break;
         }
-        case O_CLASS: return obj;                          /* list[int] in an annotation */
+        case O_CLASS: return obj;
         }
     }
     raise_new(P->e_type, "'%s' object is not subscriptable", type_name(obj));
@@ -805,7 +789,6 @@ static void del_item(V obj, V key) {
             int64_t a, b, st;
             int n = slice_bounds((Slice *)key.u.o, l->len, &a, &b, &st);
             if (!n) return;
-            /* keep what isn't in the slice */
             uint8_t *gone = rt_alloc_leaf(l->len);
             for (int i = 0; i < n; i++) gone[a + i * st] = 1;
             uint32_t k = 0;
@@ -869,7 +852,6 @@ static int contains(V cont, V item) {
     return 0;
 }
 
-/* ---- operators ----------------------------------------------------------------------------------------- */
 static const char *const OPSYM[] = { "+", "-", "*", "/", "//", "%", "**", "<<", ">>", "&", "|", "^", "@" };
 static const char *const OPNAME[] = { "add", "sub", "mul", "truediv", "floordiv", "mod", "pow", "lshift", "rshift", "and", "or", "xor", "matmul" };
 
@@ -907,7 +889,6 @@ static V seq_repeat(V s, int64_t k) {
 static int is_number(V v) { return v.t == V_INT || v.t == V_BOOL || v.t == V_FLOAT || is_obj(v, O_BIG); }
 
 V binop(int op, V a, V b) {
-    /* small integers first: the common case */
     if ((a.t == V_INT || a.t == V_BOOL) && (b.t == V_INT || b.t == V_BOOL)) {
         int64_t x = a.u.i, y = b.u.i, r;
         switch (op) {
@@ -999,7 +980,6 @@ V binop(int op, V a, V b) {
         if ((is_obj(b, O_STR) || is_obj(b, O_LIST) || is_obj(b, O_TUPLE)) && is_int(a)) { int64_t k; if (!fits_i64(a, &k)) raise_new(P->e_overflow, "too many repeats"); return seq_repeat(b, k); }
     }
     if (op == B_MOD && is_obj(a, O_STR)) return vobj(percent_format(as_str(a), b));
-    /* the classes' own: __add__, then the other's __radd__ */
     char nm[24];
     V m;
     if (is_obj(a, O_INST)) {
@@ -1016,7 +996,6 @@ V binop(int op, V a, V b) {
     return vnone();
 }
 
-/* globals() and locals(), for py_lib.c */
 V py_globals(void);
 V py_globals(void) { return vobj(py_cur_frame->globals); }
 V py_locals(void);
@@ -1072,7 +1051,6 @@ static int cmp_op(int op, V a, V b) {
     return compare(a, b, op);
 }
 
-/* ---- assignment ------------------------------------------------------------------------------------------ */
 static void assign(Node *t, V v, Frame *f) {
     switch (t->k) {
     case N_NAME: store_name(t, f, v); return;
@@ -1084,7 +1062,6 @@ static void assign(Node *t, V v, Frame *f) {
         return;
     }
     case N_TUPLE: case N_LIST: {
-        /* unpacking, with at most one *rest */
         int star = -1;
         for (int i = 0; i < t->nk; i++) if (t->kids[i]->k == N_STAR) { if (star >= 0) raise_new(P->e_syntax, "multiple starred expressions in assignment"); star = i; }
         V *items; uint32_t n;
@@ -1118,7 +1095,6 @@ static void assign(Node *t, V v, Frame *f) {
     raise_new(P->e_syntax, "cannot assign to that");
 }
 
-/* ---- making functions and classes ------------------------------------------------------------------------- */
 static Frame *def_env(Frame *f) { return f->ns ? f->env : f; }
 
 static V make_func(Node *d, Frame *f) {
@@ -1167,7 +1143,6 @@ static V make_class(Node *n, Frame *f) {
     dict_set_str(c->dict, P->s_module, vobj(P->s_main));
     dict_set_str(c->dict, intern_c("__qualname__"), vobj(n->s));
     exec(n->a, cf);
-    /* the functions in it learn their class, for super() */
     uint32_t pos = 0; V k, v;
     while (dict_next(c->dict, &pos, &k, &v)) {
         V fnv = v;
@@ -1178,7 +1153,6 @@ static V make_class(Node *n, Frame *f) {
     return decorate(n->d, vobj(c), f);
 }
 
-/* super() with no arguments: the class of the function we're in, and its first argument */
 V py_super0(void);
 V py_super0(void) {
     Frame *f = py_cur_frame;
@@ -1189,14 +1163,12 @@ V py_super0(void) {
     return vobj(s);
 }
 
-/* ---- imports --------------------------------------------------------------------------------------------- */
 Module *import_module(Str *name, int line) {
     (void)line;
     V got;
     if (dict_get_str(P->modules, name, &got)) return (Module *)got.u.o;
     Module *m = builtin_module(name);
     if (!m) {
-        /* the program's own: name.py next to it */
         char path[300];
         const char *dir = rt_cwd();
         snprintf(path, sizeof path, "%s/%s.py", strcmp(dir, "/") ? dir : "", name->s);
@@ -1224,7 +1196,6 @@ Module *import_module(Str *name, int line) {
     return m;
 }
 
-/* A module written in Python and built in (py_lib.c's collections, itertools...). */
 Module *import_source(Module *m, const char *src);
 Module *import_source(Module *m, const char *src) {
     Str *file = str_c(m->name->s);
@@ -1240,7 +1211,6 @@ Module *import_source(Module *m, const char *src) {
     return m;
 }
 
-/* ---- expressions ------------------------------------------------------------------------------------------ */
 static V eval_comp(Node *n, Frame *f);
 
 static V build_seq(Node *n, Frame *f, int kind) {
@@ -1355,7 +1325,6 @@ static V eval(Node *n, Frame *f) {
     return vnone();
 }
 
-/* a comprehension runs in a frame of its own */
 static void comp_clause(Node *n, Frame *cf, int ci, V *acc) {
     if (ci == n->nk) {
         switch (n->op) {
@@ -1381,13 +1350,11 @@ static V eval_comp(Node *n, Frame *f) {
     cf->env = def_env(f); cf->globals = f->globals; cf->fn = f->fn;
     cf->slots = rt_alloc(sizeof(V) * (size_t)(n->nslots + 1));
     for (int i = 0; i < n->nslots; i++) cf->slots[i].t = V_UNBOUND;
-    cf->slots[n->nslots] = eval(n->kids[0]->b, f);           /* the first iterable is the outer scope's */
+    cf->slots[n->nslots] = eval(n->kids[0]->b, f);
     V acc = n->op == 'd' ? vobj(dict_new()) : n->op == 's' ? vobj(set_new()) : vobj(list_new(8));
     comp_clause(n, cf, 0, &acc);
     return acc;
 }
-
-/* ---- statements -------------------------------------------------------------------------------------------- */
 
 static int exec_try(Node *n, Frame *f) {
     Handler h;
@@ -1446,7 +1413,7 @@ static int exec_try_finally(Node *n, Frame *f) {
     py_handler = h.prev; ncalls = saved_calls; py_cur_frame = saved_frame; handling->len = saved_hl;
     V exc = py_exc;
     int fin = exec(n->d, f);
-    if (fin != F_NORMAL) return fin;                        /* a return in finally swallows it */
+    if (fin != F_NORMAL) return fin;
     raise(exc);
     return F_NORMAL;
 }
@@ -1482,7 +1449,6 @@ static int exec_with(Node *n, Frame *f, int item) {
 static int exec_for(Node *n, Frame *f) {
     V src = eval(n->b, f);
     int flow;
-    /* lists, tuples and ranges walked directly */
     if (is_obj(src, O_RANGE)) {
         Range *r = (Range *)src.u.o;
         for (int64_t i = r->start; r->step > 0 ? i < r->stop : i > r->stop; i += r->step) {
@@ -1544,7 +1510,6 @@ static int exec(Node *n, Frame *f) {
         V m;
         char nm[24];
         if (n->op == B_ADD && is_obj(cur, O_LIST)) {
-            /* in place, as Python does */
             V it = iter_of(rhs), x;
             List *l = as_list(cur);
             if (is_obj(rhs, O_LIST)) { List *src = as_list(rhs); uint32_t k = src->len; for (uint32_t i = 0; i < k; i++) list_push(l, src->v[i]); }
@@ -1603,7 +1568,6 @@ static int exec(Node *n, Frame *f) {
         py_set_line(n->line);
         for (int i = 0; i < n->nk; i++) {
             Node *it = n->kids[i];
-            /* import a.b binds a; import a.b as c binds a.b */
             const char *dot = strchr(it->s->s, '.');
             Module *m = import_module(it->s, n->line);
             if (dot && !it->flags) m = import_module(intern(it->s->s, (uint32_t)(dot - it->s->s)), n->line);
@@ -1641,7 +1605,7 @@ static int exec(Node *n, Frame *f) {
             }
         }
         return F_NORMAL;
-    case N_ITEM:                                           /* `x: int` in a class body: noted for dataclasses */
+    case N_ITEM:
         if (n->flags == 2) {
             Dict *ns = f->ns ? f->ns : f->globals;
             V ann;
@@ -1660,7 +1624,6 @@ static int exec(Node *n, Frame *f) {
     return F_NORMAL;
 }
 
-/* ---- the program -------------------------------------------------------------------------------------------- */
 void py_init_state(void);
 void py_close_files(void);
 
@@ -1697,7 +1660,6 @@ int py_main(const char *src, const char *path) {
     py_handler = 0;
     V exc = py_exc;
     {
-        /* what the program wrote is kept, even when it ended in an error */
         Handler h2; h2.prev = 0; py_handler = &h2;
         if (rt_setjmp(&h2.jb) == 0) py_close_files();
         py_handler = 0;

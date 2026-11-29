@@ -1,4 +1,3 @@
-/* Code, the IDE: project tree, tabs, and a Run button that builds the current target. */
 #include <stdint.h>
 #include "gui.h"
 #include "console.h"
@@ -23,26 +22,26 @@
 #define CELLH  16
 #define PAD    8
 #define TOOLH  38
-#define TABH   24            /* the open-file tab strip                          */
-#define TREEW  176           /* project tree sidebar                             */
-#define GUTTER 38            /* line-number gutter width                         */
+#define TABH   24
+#define TREEW  176
+#define GUTTER 38
 #define OCOLS  256
 #define OROWS  400
 #define MAXTAB 8
-#define MAXEXP 8             /* directories held open in the tree                */
+#define MAXEXP 8
 #define TREE_DEPTH 4
 
 enum { LANG_C = 0, LANG_CPP, LANG_CS, LANG_PY, NLANG };
 
 typedef struct {
-    char *buf;               /* BUFCAP bytes, allocated when the tab is opened  */
-    int   len, cur, top;     /* caret index, first visible editor line          */
+    char *buf;
+    int   len, cur, top;
 } editor_t;
 
 typedef struct {
     editor_t ed;
-    char path[CCB_PATH_MAX]; /* on disk; empty for an unsaved scratch buffer    */
-    char name[48];           /* what the tab shows                              */
+    char path[CCB_PATH_MAX];
+    char name[48];
     int  lang;
     int  dirty;
     int  open;
@@ -53,29 +52,26 @@ enum { PR_NONE = 0, PR_SAVE, PR_NEW, PR_PROJ };
 typedef struct {
     tab_t    tab[MAXTAB];
     int      ntab, cur;
-    char     proj[CCB_PATH_MAX];        /* project root shown in the tree      */
-    char     target[CCB_NAME_MAX];      /* selected target; "" = the first one */
+    char     proj[CCB_PATH_MAX];
+    char     target[CCB_NAME_MAX];
     char     expand[MAXEXP][CCB_PATH_MAX];
     int      nexp;
-    /* output console */
     char     og[OROWS][OCOLS];
-    int      ox, oy;         /* output write cursor                             */
-    int      otop;           /* first visible output row                        */
+    int      ox, oy;
+    int      otop;
     int      running;
-    /* the one-line input strip (save-as / new file / project root) */
     int      prompt;
     char     input[CCB_PATH_MAX];
     int      inlen;
-    char     status[96];     /* one-line status under the toolbar               */
+    char     status[96];
 } ide_t;
 
 static ide_t S;
-static ide_t *out_active;    /* grid currently capturing kputc                  */
+static ide_t *out_active;
 
 static const char *lang_label(int l) {
     return l == LANG_C ? "C" : l == LANG_CPP ? "C++" : l == LANG_CS ? "C#" : "Python";
 }
-/* append a non-negative integer to s at *p (caller ensures room) */
 static void put_uint(char *s, int *p, int v) {
     char t[12]; int n = 0;
     if (v == 0) t[n++] = '0';
@@ -89,11 +85,9 @@ static void sset(char *dst, int cap, const char *src) {
 }
 static void set_status(const char *s) { sset(S.status, (int)sizeof S.status, s); }
 
-/* ------------------------------------------------------------------ tabs --- */
 static tab_t *TAB(void) { return &S.tab[S.cur]; }
 static editor_t *ED(void) { return &S.tab[S.cur].ed; }
 
-/* pick the editor language that matches a filename's extension */
 static int lang_for_name(const char *name) {
     int n = (int)strlen(name);
     if (n >= 4 && strcmp(name + n - 4, ".cpp") == 0) return LANG_CPP;
@@ -112,25 +106,18 @@ static const char *base_of(const char *path) {
     return b;
 }
 
-/* The project a file belongs to is the directory it is in, that is where its
- * build.txt sits, and it is the answer that stays right when the tree is rooted
- * at a workspace holding several projects. With no file open, the tree root is
- * the best guess there is. */
 static void active_projdir(char *out, int cap) {
     const char *p = S.tab[S.cur].path;
     if (!S.tab[S.cur].open || !p[0]) { sset(out, cap, S.proj); return; }
     const char *b = base_of(p);
     int n = (int)(b - p);
-    while (n > 1 && p[n - 1] == '/') n--;          /* drop the separator */
+    while (n > 1 && p[n - 1] == '/') n--;
     if (n <= 0) { sset(out, cap, "/"); return; }
     if (n > cap - 1) n = cap - 1;
     for (int i = 0; i < n; i++) out[i] = p[i];
     out[n] = 0;
 }
 
-/* A tab owns its buffer for as long as the app runs; opening one is the only
- * place that allocates, and a failed allocation must not leave a live tab
- * pointing at nothing. */
 static int tab_alloc(tab_t *t) {
     if (t->ed.buf) return 1;
     t->ed.buf = (char *)kmalloc(BUFCAP);
@@ -139,15 +126,12 @@ static int tab_alloc(tab_t *t) {
     return 1;
 }
 
-/* Find the tab already showing `path`, or -1. */
 static int tab_with_path(const char *path) {
     for (int i = 0; i < S.ntab; i++)
         if (S.tab[i].open && S.tab[i].path[0] && !strcmp(S.tab[i].path, path)) return i;
     return -1;
 }
 
-/* Claim a tab slot: a free one, else the least recently touched clean tab,
- * else the first clean tab, else refuse (never silently drop unsaved work). */
 static int tab_slot(void) {
     for (int i = 0; i < MAXTAB; i++) if (!S.tab[i].open) {
         if (i >= S.ntab) S.ntab = i + 1;
@@ -157,7 +141,6 @@ static int tab_slot(void) {
     return -1;
 }
 
-/* ------------------------------------------------------------ editor ops --- */
 static void ed_insert(char c) {
     editor_t *e = ED();
     if (!e->buf || e->len >= BUFCAP - 1) return;
@@ -199,7 +182,6 @@ static void ed_down(void) {
     e->cur = next + (col < nlen ? col : nlen);
 }
 
-/* --------------------------------------------------------- output console -- */
 static void out_clear(void) {
     memset(S.og, 0, sizeof(S.og));
     S.ox = S.oy = S.otop = 0;
@@ -222,8 +204,6 @@ static void out_puts(const char *s) { while (*s) out_putc(*s++); }
 static void out_int(int v) { char t[12]; int p = 0; put_uint(t, &p, v); t[p] = 0; out_puts(t); }
 static void out_sink(char c) { if (out_active) out_putc(c); }
 
-/* ------------------------------------------------------------- save/open --- */
-/* Write a tab to its path. Returns 0 on success. */
 static int tab_save(tab_t *t) {
     if (!t->path[0] || !t->ed.buf) return -1;
     file *f = vfs_open(t->path, O_WRONLY | O_CREAT | O_TRUNC);
@@ -235,7 +215,6 @@ static int tab_save(tab_t *t) {
     return 0;
 }
 
-/* Open `path` into a tab (reusing one that already has it) and focus it. */
 static int open_path(const char *path) {
     int existing = tab_with_path(path);
     if (existing >= 0) { S.cur = existing; return existing; }
@@ -266,8 +245,6 @@ static int open_path(const char *path) {
     return i;
 }
 
-/* A new, empty file in the project. It exists on disk straight away, so the
- * tree shows it and a build can pick it up without a save-first dance. */
 static void new_file(const char *name) {
     if (!name[0]) { set_status("New file: empty name"); return; }
     char dir[CCB_PATH_MAX], path[CCB_PATH_MAX];
@@ -302,10 +279,6 @@ static void close_tab(int i) {
     }
 }
 
-/* ------------------------------------------------------------- the build --- */
-/* Everything dirty and named goes to disk first: the build reads files, not
- * buffers, and an IDE that compiles something other than what you are looking
- * at is worse than one that cannot compile at all. */
 static int save_all(void) {
     int n = 0;
     for (int i = 0; i < S.ntab; i++)
@@ -318,10 +291,6 @@ static int bcc_of(int lang) {
     return lang == LANG_CPP ? BCC_CPP : lang == LANG_CS ? BCC_CSHARP : BCC_C;
 }
 
-/* Resolve what Run should build. Returns a kmalloc'd unit, or 0 (with a reason
- * already printed to the console). `lang_out` is the dialect to compile it in.
- * A tab with no file behind it compiles alone, that is what a scratch buffer
- * is for; a saved file builds its project's target. */
 static char *resolve_unit(int *lang_out, char *label, int labcap) {
     tab_t *t = TAB();
     *lang_out = bcc_of(t->lang);
@@ -361,7 +330,6 @@ static void ide_run(void) {
     int saved = save_all();
     out_clear();
 
-    /* Python has no project model: BoltPy runs one file. */
     if (t->lang == LANG_PY) {
         out_puts("[ Python ]  "); out_puts(t->name[0] ? t->name : "buffer"); out_puts("\n\n");
         S.running = 1; out_active = &S; console_set_sink(out_sink);
@@ -396,10 +364,6 @@ static void ide_run(void) {
     S.otop = S.oy;
 }
 
-/* --------------------------------------------------- build a real .exe ----- */
-/* Bake the same unit Run would compile into a genuine Windows PE32+ console
- * .exe (BoltCC / BoltPython live inside the boltrt template). The file runs on
- * Windows 11 and under BoltOS itself (`winrun NAME.exe`). */
 static void ide_build(void) {
     tab_t *t = TAB();
     if (!t->ed.buf) return;
@@ -428,7 +392,6 @@ static void ide_build(void) {
     out_puts("[ build ]  "); out_puts(label);
     out_puts(" -> Windows PE32+ .exe ("); out_puts(lang_label(t->lang)); out_puts(")\n\n");
 
-    /* IDE language ids line up with pe_build_exe's: 0=C 1=C++ 2=C# 3=Python */
     uint32_t sz = 0;
     uint8_t *img = pe_build_exe(t->lang, (const uint8_t *)unit, ulen, &sz);
     if (owned) kfree(unit);
@@ -441,7 +404,6 @@ static void ide_build(void) {
         return;
     }
 
-    /* output name: the tab's basename with the extension replaced */
     char name[64]; int p = 0;
     const char *src = t->name[0] ? t->name : "prog";
     int dot = -1;
@@ -473,7 +435,6 @@ static void ide_build(void) {
     S.otop = S.oy;
 }
 
-/* ------------------------------------------------------------- the tree --- */
 static int is_expanded(const char *path) {
     for (int i = 0; i < S.nexp; i++) if (!strcmp(S.expand[i], path)) return 1;
     return 0;
@@ -488,7 +449,6 @@ static void toggle_expand(const char *path) {
     if (S.nexp < MAXEXP) sset(S.expand[S.nexp++], CCB_PATH_MAX, path);
 }
 
-/* Point the tree at a different directory. */
 static void set_project(const char *dir) {
     fs_node *n = fs_lookup(dir);
     if (!n || !n->is_dir) { set_status("No such directory"); return; }
@@ -500,7 +460,6 @@ static void set_project(const char *dir) {
     set_status(msg);
 }
 
-/* Cycle the selected build target. With no build file there is only one. */
 static void cycle_target(void) {
     char pdir[CCB_PATH_MAX];
     active_projdir(pdir, sizeof pdir);
@@ -524,7 +483,6 @@ static void cycle_target(void) {
     set_status(msg);
 }
 
-/* The name the target button shows. */
 static void target_label(char *out, int cap) {
     if (S.target[0]) { snprintf(out, cap, "%s", S.target); return; }
     char pdir[CCB_PATH_MAX];
@@ -537,15 +495,13 @@ static void target_label(char *out, int cap) {
     else snprintf(out, cap, "(none)");
 }
 
-/* ------------------------------------------------------------- highlight --- */
-/* colour ids: 0 normal, 1 keyword, 2 string, 3 comment, 4 number, 5 builtin */
 static uint32_t hl_color(int id) {
     switch (id) {
-    case 1: return 0x569CD6;      /* keyword  - blue   */
-    case 2: return 0xCE9178;      /* string   - salmon */
-    case 3: return 0x6A9955;      /* comment  - green  */
-    case 4: return 0xB5CEA8;      /* number   - pale   */
-    case 5: return 0xDCDCAA;      /* builtin  - yellow */
+    case 1: return 0x569CD6;
+    case 2: return 0xCE9178;
+    case 3: return 0x6A9955;
+    case 4: return 0xB5CEA8;
+    case 5: return 0xDCDCAA;
     default: return 0xD4D4D4;
     }
 }
@@ -609,13 +565,11 @@ static void compute_colors(editor_t *e, uint8_t *colr) {
     }
 }
 
-/* --------------------------------------------------------------- widgets --- */
 typedef struct { int x, y, w, h, id, arg; } hot_t;
 static hot_t hots[80]; static int nhot;
-static int ide_ox, ide_oy;       /* client origin for client-local hot rects   */
+static int ide_ox, ide_oy;
 enum { H_RUN = 1, H_BUILD, H_NEW, H_SAVE, H_PROJ, H_TARGET, H_TAB, H_TABX, H_TREE };
 
-/* tree rows, filled each draw and consulted by the click handler */
 static struct { fs_node *n; int isdir; } trow[64];
 static int ntrow;
 
@@ -634,11 +588,8 @@ static int btn(int x, int y, const char *label, int id, uint32_t bg, uint32_t fg
     return w;
 }
 
-/* editor text-area geometry (filled each draw, used by click handler) */
 static int area_tx, area_ty, area_rows, area_cols;
 
-/* Draw one directory's contents, recursing into the ones held open. `y` walks
- * down the sidebar; rows past the bottom are simply not drawn. */
 static void tree_dir(const char *dirpath, int depth, int x, int *y, int w,
                      int ybot, int cx, int cy) {
     if (depth >= TREE_DEPTH) return;
@@ -678,7 +629,6 @@ static void ide_draw(window_t *w, int cx, int cy, int cw, int ch) {
     tab_t *t = TAB();
     editor_t *e = &t->ed;
 
-    /* ---- toolbar ---- */
     g_fill(cx, cy, cw, TOOLH, COL_PANEL_2);
     g_hline(cx, cy + TOOLH, cw, COL_PANEL_3);
     int bx = cx + 8, by = cy + 7;
@@ -692,7 +642,6 @@ static void ide_draw(window_t *w, int cx, int cy, int cw, int ch) {
     snprintf(tb, sizeof tb, "target: %s", tl);
     bx += btn(bx, by, tb, H_TARGET, COL_PANEL_3, COL_ACCENT) + 6;
 
-    /* live Ln/Col indicator after the buttons */
     {
         int ln = 1; for (int i = 0; i < e->cur; i++) if (e->buf && e->buf[i] == '\n') ln++;
         char lc[40]; int p = 0;
@@ -717,8 +666,7 @@ static void ide_draw(window_t *w, int cx, int cy, int cw, int ch) {
     int body_y = cy + TOOLH + 1;
     int body_h = ch - TOOLH - 1;
 
-    /* ---- project tree ---- */
-    int treew = cw > 640 ? TREEW : 0;      /* a narrow window keeps the editor */
+    int treew = cw > 640 ? TREEW : 0;
     if (treew) {
         g_fill(cx, body_y, treew, body_h, 0x181820);
         g_vline(cx + treew, body_y, body_h, COL_PANEL_3);
@@ -733,7 +681,6 @@ static void ide_draw(window_t *w, int cx, int cy, int cw, int ch) {
     int ex = cx + (treew ? treew + 1 : 0);
     int ew = cw - (treew ? treew + 1 : 0);
 
-    /* ---- open-file tabs ---- */
     g_fill(ex, body_y, ew, TABH, COL_PANEL_2);
     g_hline(ex, body_y + TABH, ew, COL_PANEL_3);
     int tx0 = ex + 4;
@@ -752,7 +699,6 @@ static void ide_draw(window_t *w, int cx, int cy, int cw, int ch) {
         tx0 += tw + 4;
     }
 
-    /* ---- split: editor on top, output console at the bottom ---- */
     int edtop = body_y + TABH + 1;
     int rest  = body_h - TABH - 1;
     int out_h = rest / 3; if (out_h < 90) out_h = 90; if (out_h > rest - 80) out_h = rest - 80;
@@ -797,7 +743,6 @@ static void ide_draw(window_t *w, int cx, int cy, int cw, int ch) {
         caret_py >= ty - 2 && caret_py < edtop + ed_h)
         g_fill(caret_px, caret_py, 2, CELLH - 2, 0xFFFFFF);
 
-    /* ---- output console ---- */
     int oy0 = edtop + ed_h;
     g_hline(ex, oy0, ew, COL_PANEL_3);
     g_fill(ex, oy0 + 1, ew, out_h - 1, 0x0C0C12);
@@ -816,7 +761,6 @@ static void ide_draw(window_t *w, int cx, int cy, int cw, int ch) {
         }
     }
 
-    /* ---- the one-line input strip ---- */
     if (S.prompt != PR_NONE) {
         const char *title = S.prompt == PR_SAVE ? "Save as  (Enter to save, Esc to cancel)"
                           : S.prompt == PR_NEW  ? "New file  (name, Enter to create)"
@@ -835,7 +779,6 @@ static void ide_draw(window_t *w, int cx, int cy, int cw, int ch) {
     }
 }
 
-/* --------------------------------------------------------------- input ----- */
 static void begin_prompt(int kind, const char *prefill) {
     S.prompt = kind;
     sset(S.input, CCB_PATH_MAX, prefill ? prefill : "");
@@ -864,7 +807,6 @@ static void commit_prompt(void) {
     if (kind == PR_PROJ) { set_project(S.input); return; }
     if (kind == PR_NEW)  { new_file(S.input); return; }
 
-    /* PR_SAVE: give the current buffer a name under the project, then write it */
     if (!S.inlen) { set_status("Save cancelled: empty name"); return; }
     tab_t *t = TAB();
     char dir[CCB_PATH_MAX], path[CCB_PATH_MAX];
@@ -909,34 +851,28 @@ static void ide_key(window_t *w, char c) {
     case KEY_END:   e->cur = line_end(e->cur);   break;
     case KEY_DEL:   ed_delete(); break;
     case '\b':      ed_backspace(); break;
-    case KEY_COPY: {                  /* copy the caret's line to the clipboard */
+    case KEY_COPY: {
         int ls = line_start(e->cur), le = line_end(e->cur);
         clip_set(e->buf + ls, le - ls);
         break;
     }
-    case KEY_CUT: {                   /* cut the caret's line (incl. trailing \n) */
+    case KEY_CUT: {
         int ls = line_start(e->cur), le = line_end(e->cur);
         clip_set(e->buf + ls, le - ls);
         e->cur = ls;
         while (e->cur < e->len && e->buf[e->cur] != '\n') ed_delete();
-        if (e->cur < e->len) ed_delete();          /* the newline too */
+        if (e->cur < e->len) ed_delete();
         break;
     }
-    case KEY_PASTE: {                 /* insert clipboard text at the caret */
+    case KEY_PASTE: {
         const char *p = clip_get();
         for (int i = 0; p[i]; i++)
             if (p[i] != '\r' && (p[i] == '\n' || p[i] == '\t' || (unsigned char)p[i] >= 32))
                 ed_insert(p[i]);
         break;
     }
-    case KEY_SAVE:  do_save(); break;            /* Ctrl+S */
+    case KEY_SAVE:  do_save(); break;
     case '\n': {
-        /* auto-indent: copy the current line's leading whitespace, and add one
-         * level if the line ends in an opening brace. Capture both from the
-         * original buffer before inserting (insertion shifts later indices).
-         * hack: doesn't dedent on a closing brace typed on its own line, so a
-         * pasted-in block that relies on that will look wrong until you fix
-         * it by hand. Wasn't worth a real indent stack for one text box. */
         int ls = line_start(e->cur);
         int last = e->cur - 1;
         while (last >= ls && (e->buf[last] == ' ' || e->buf[last] == '\t')) last--;
@@ -950,17 +886,14 @@ static void ide_key(window_t *w, char c) {
         break;
     }
     case '\t':
-        /* soft tabs: insert four spaces, matching the auto-indent step */
         ed_insert(' '); ed_insert(' '); ed_insert(' '); ed_insert(' ');
         break;
     case '(': case '[': case '{': {
-        /* auto-close brackets: insert the pair, leave the caret between them */
         char close = c == '(' ? ')' : c == '[' ? ']' : '}';
         ed_insert(c); ed_insert(close); e->cur--;
         break;
     }
     case ')': case ']': case '}': {
-        /* step over an auto-inserted closer instead of duplicating it */
         if (e->cur < e->len && e->buf[e->cur] == c) e->cur++;
         else ed_insert(c);
         break;
@@ -981,7 +914,7 @@ static void tree_click(int row) {
 
 static void ide_click(window_t *w, int lx, int ly) {
     (void)w;
-    if (S.prompt != PR_NONE) return;    /* type a name / Enter / Esc */
+    if (S.prompt != PR_NONE) return;
 
     for (int i = 0; i < nhot; i++) {
         hot_t *h = &hots[i];
@@ -1000,7 +933,6 @@ static void ide_click(window_t *w, int lx, int ly) {
         }
         return;
     }
-    /* click in the editor text area places the caret */
     if (lx >= area_tx && ly >= area_ty) {
         editor_t *e = ED();
         if (!e->buf) return;
@@ -1026,9 +958,7 @@ static void ide_scroll(window_t *w, int delta) {
 
 static void ide_tick(window_t *w) { (void)w; gui_request_redraw(); }
 
-/* --------------------------------------------------------- sample programs - */
 static const char *SAMPLE[NLANG] = {
-/* C */
 "#include <stdio.h>\n\n"
 "int fib(int n) {\n"
 "    if (n < 2) return n;\n"
@@ -1043,7 +973,6 @@ static const char *SAMPLE[NLANG] = {
 "    printf(\"upper=%s substr=%s\\n\", upper(\"bolt\"), substr(\"BoltOS\", 4, 2));\n"
 "    return 0;\n"
 "}\n",
-/* C++ */
 "#include <iostream>\n"
 "using namespace std;\n\n"
 "int main() {\n"
@@ -1053,7 +982,6 @@ static const char *SAMPLE[NLANG] = {
 "    cout << \"sum 1..100 = \" << sum << endl;\n"
 "    return 0;\n"
 "}\n",
-/* C# */
 "using System;\n\n"
 "class Program {\n"
 "    static int Factorial(int n) {\n"
@@ -1067,7 +995,6 @@ static const char *SAMPLE[NLANG] = {
 "            Console.WriteLine(\"{0}! = {1}\", i, Factorial(i));\n"
 "    }\n"
 "}\n",
-/* Python */
 "print(\"Hello from BoltPython\")\n\n"
 "def fib(n):\n"
 "    return n if n < 2 else fib(n - 1) + fib(n - 2)\n\n"
@@ -1084,9 +1011,6 @@ void ide_app_init(void) {
     memset(&S, 0, sizeof(S));
     sset(S.proj, CCB_PATH_MAX, IDE_DIR);
 
-    /* The four language samples, as unsaved scratch tabs: the language
-     * switcher this app used to have, now expressed as tabs like everything
-     * else. They have no path, so Run compiles the buffer on its own. */
     for (int l = 0; l < NLANG; l++) {
         tab_t *t = &S.tab[l];
         if (!tab_alloc(t)) break;

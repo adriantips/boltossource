@@ -68,34 +68,20 @@ def main():
                  mac="52:54:00:12:34:57")
     srv.start()
     try:
-        # The listener has to be up before anything dials it.
         time.sleep(1.0)
         cli.start()
         try:
             reach_shell(srv)
             reach_shell(cli)
 
-            # Neither machine gets a lease: there is no DHCP server on a wire
-            # with just the two of them, so both are addressed by hand.
             run(srv, "ifconfig %s 255.255.255.0 %s" % (SRV_IP, SRV_IP), "", timeout=30)
             run(cli, "ifconfig %s 255.255.255.0 %s" % (CLI_IP, CLI_IP), "", timeout=30)
 
-            # Before anything is running on the far machine at all: it is
-            # sitting at a shell prompt, and it still answers. That is not a
-            # given: the NIC's receive interrupt was installed but its line
-            # was never opened in the IO-APIC, so frames were only ever taken
-            # off the card while something was already polling. An idle BoltOS
-            # did not answer so much as an ARP request, and nothing could open
-            # a connection to it. Two machines on one wire is the only place
-            # that is visible, which is why the check lives here.
             o = run(cli, "ping " + SRV_IP, "statistics", timeout=60)
             assert "0% loss" in o, \
                 "a machine idle at a prompt did not answer:\n" + o[-600:]
             print("  ok: a machine idle at a prompt answers the network")
 
-            # The far machine serves on a high port, so no privilege is needed
-            # and nothing has to be elevated to run the test. It starts before
-            # anything is sent to it, which is the realistic order anyway.
             settle(srv)
             srv.clear()
             srv.type("sshd %d\n" % SSH_PORT)
@@ -103,16 +89,10 @@ def main():
             print("  ok: the far machine is serving SSH")
 
 
-            # While it is serving, `ports` says so. It used to answer
-            # "network ports: none (no TCP/UDP stack)" whatever was running,
-            # which is a worse answer than no command at all: somebody
-            # working out why their server is unreachable reads it and
-            # concludes the wrong thing.
             o = run(cli, "ports", "listening:", timeout=30)
             assert "(nothing)" in o, \
                 "the client is not serving anything and should say so:\n" + o[-500:]
 
-            # --- the first connection remembers the key --------------------
             o = run(cli, "ssh -p %d -w bolt user@%s id" % (SSH_PORT, SRV_IP),
                     "uid=1000(user)", timeout=120)
             assert "is new" in o and "SHA256:" in o, \
@@ -131,20 +111,15 @@ def main():
             assert SRV_IP in o, "the host was not remembered:\n" + o[-600:]
             print("  ok: the host key was remembered and is listed")
 
-            # --- and does not report it again ------------------------------
-            # And a session starts in that account's home, the way signing in
-            # anywhere else does.
             o = run(cli, "ssh -p %d -w bolt user@%s pwd" % (SSH_PORT, SRV_IP),
                     "/home/user", timeout=120)
             assert "is new" not in o, "a known host was announced as new:\n" + o[-600:]
             print("  ok: a second connection to the same host says nothing about keys")
 
-            # --- a wrong password is refused -------------------------------
             o = run(cli, "ssh -p %d -w definitely-wrong user@%s id"
                     % (SSH_PORT, SRV_IP), "authentication failed", timeout=120)
             print("  ok: a wrong password is refused")
 
-            # --- a changed key stops the connection ------------------------
             run(cli, "write /etc/ssh/known_hosts \"%s SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""
                 % SRV_IP, "", timeout=30)
             o = run(cli, "ssh -p %d -w bolt user@%s id" % (SSH_PORT, SRV_IP),
@@ -155,7 +130,6 @@ def main():
                 "the session continued past a changed host key:\n" + o[-900:]
             print("  ok: a changed host key refuses, rather than asking")
 
-            # --- forgetting one lets a rebuilt machine back in -------------
             o = run(cli, "sshkey forget " + SRV_IP, "forgot", timeout=30)
             o = run(cli, "ssh -p %d -w bolt user@%s id" % (SSH_PORT, SRV_IP),
                     "uid=1000(user)", timeout=120)

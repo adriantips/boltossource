@@ -29,9 +29,6 @@ def shell(vm, line, expect=None, timeout=90):
 def do_install():
     """Run `install` in a live BoltOS against a blank target disk."""
     blank_disk(TARGET, TARGET_MB)
-    # Only the boot image and the blank target: with no other data disk, the
-    # target is unambiguous and BoltFS falls back to RAM-only, which also
-    # exercises the "install from a live medium with no persistent disk" path.
     vm = BoltVM(name="install", snapshot=False, net=False,
                 data_disks=[("tgt", TARGET, "ide-hd,drive=tgt,bus=ide.1,unit=0")])
     vm.start()
@@ -44,7 +41,7 @@ def do_install():
         print("  ok: installer found the kernel and an installable disk")
 
         shell(vm, "install ata1 %s %s 64" % (USER, PASSWD),
-              "account '%s'" % USER, timeout=600)      # the installer's last line
+              "account '%s'" % USER, timeout=600)
         log = vm.serial()
         assert "BoltOS installed on" in log
         assert "legacy: stage1@0" in log
@@ -74,8 +71,6 @@ def boot_installed_uefi():
     if not find_ovmf()[0]:
         print("  skip: no OVMF firmware, cannot check the installed ESP")
         return
-    # Boot the installed disk through UEFI: the firmware must find the ESP the
-    # installer formatted and run the BOOTX64.EFI it put there.
     code, varsf = find_ovmf()
     extra = ["-drive", "if=pflash,format=raw,unit=0,readonly=on,file=" + code]
     if varsf:

@@ -19,7 +19,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LUCIDE = os.path.join(ROOT, "website", "node_modules", "lucide-react", "dist", "esm", "icons")
 SS = 8
 
-# ---------------------------------------------------------------- Lucide ----
 def lucide_nodes(name):
     path = os.path.join(LUCIDE, name + ".mjs")
     src = open(path, encoding="utf-8").read()
@@ -270,7 +269,6 @@ def stroke_glyph(name, size, sw=2.0, fill=False, inset=0.0):
     return out
 
 
-# -------------------------------------------------------------- the bolt ----
 def bolt_glyph(size):
     """BoltOS's own mark, the one on boltos.dev: a bolt through a broken ring
     (mkmark.py draws it, from the website's path data)."""
@@ -279,13 +277,11 @@ def bolt_glyph(size):
     return mkmark.mark_image(size, size * 76.0 / 70.0, size / 2, size / 2 + size * 0.02, max(3.6, 1.1 * 76.0 / size))
 
 
-# ----------------------------------------------------------------- tiles ----
 def squircle_mask(n, exp=5.0):
     big = n * SS
     m = Image.new("L", (big, big), 0)
     px = m.load()
     half = big / 2
-    # Row spans of |x|^e + |y|^e <= 1, filled as lines: quick and exact enough.
     d = ImageDraw.Draw(m)
     for yy in range(big):
         y = abs((yy + 0.5 - half) / half)
@@ -311,8 +307,6 @@ def tile(size, top, bottom, glyph, glyph_scale=0.52, sw=1.9, fill=False, custom=
     for y in range(size):
         grad.putpixel((0, y), lerp(top, bottom, y / (size - 1)))
     body = grad.resize((size, size)).convert("RGBA")
-    # A sheen across the top third and a darker foot, which is what makes the
-    # flat gradient read as a lit object rather than a swatch.
     sheen = Image.new("L", (size, size), 0)
     sd = ImageDraw.Draw(sheen)
     for y in range(size):
@@ -325,7 +319,6 @@ def tile(size, top, bottom, glyph, glyph_scale=0.52, sw=1.9, fill=False, custom=
 
     gsize = int(size * glyph_scale)
     g = custom(gsize) if custom else stroke_glyph(glyph, gsize, sw=sw, fill=fill)
-    # soft drop shadow under the glyph
     sh = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     ga = g.split()[3]
     shadow = Image.new("RGBA", g.size, (0, 0, 0, 0))
@@ -337,7 +330,6 @@ def tile(size, top, bottom, glyph, glyph_scale=0.52, sw=1.9, fill=False, custom=
     body.alpha_composite(g, (off, off))
 
     mask = squircle_mask(size)
-    # A fine light rim just inside the edge.
     rim = ImageChops.subtract(mask, mask.filter(ImageFilter.MinFilter(3 if size >= 128 else 3)))
     rimc = Image.new("RGBA", (size, size), (255, 255, 255, 0))
     rimc.putalpha(rim.point(lambda v: int(v * 0.28)))
@@ -368,7 +360,6 @@ def appletv_box(gsize):
     return out
 
 
-# ART_* order in tv/tv.h
 TILES = [
     ("live",     "#FF6A5B", "#E2366B", "tv",               0.52, 1.9, False, None),
     ("appletv",  "#4A4A50", "#17171A", None,               0.60, 1.9, False, appletv_box),
@@ -376,7 +367,6 @@ TILES = [
     ("web",      "#7C6CFF", "#4B2FD8", "globe",            0.54, 1.8, False, None),
     ("shield",   "#3DDC84", "#0E9F7E", "shield-check",     0.54, 1.9, False, None),
     ("settings", "#9A9AA2", "#5B5B63", "settings",         0.56, 1.8, False, None),
-    # The streaming apps: each service's colour and a plain glyph: nobody's logo.
     ("youtube",  "#FF4E45", "#D10F0F", "play",             0.46, 2.1, True,  None),
     ("netflix",  "#3A0A0D", "#0B0B0D", "clapperboard",     0.52, 1.9, False, None),
     ("prime",    "#2BB3FF", "#0F68D6", "monitor-play",     0.54, 1.8, False, None),
@@ -384,7 +374,6 @@ TILES = [
     ("hbomax",   "#8A3FFC", "#3B0FA8", "popcorn",          0.54, 1.8, False, None),
 ]
 
-# GL_* order in tv/tv.h
 GLYPHS = [
     ("bolt", None), ("chevron-right", None), ("chevron-left", None), ("chevron-up", None),
     ("chevron-down", None), ("volume-2", None), ("volume-x", None), ("wifi", None),

@@ -1,4 +1,3 @@
-/* A third-party BoltOS program. Nothing special in here, which is the point. */
 #include "ulibc.h"
 #include "stdio.h"
 #include "stdlib.h"
@@ -6,8 +5,6 @@
 #include "math.h"
 
 int main(int argc, char **argv) {
-    /* The ABI check the SDK asks for: say so clearly rather than failing in
-     * whatever way an unimplemented syscall happens to fail. */
     int abi = bolt_abi();
     printf("sdkhello: BoltOS ABI %d (built against %d)\n", abi, BOLT_ABI_VERSION);
     if (abi != BOLT_ABI_VERSION) {
@@ -18,7 +15,6 @@ int main(int argc, char **argv) {
     printf("sdkhello: pid %d, argc %d\n", getpid(), argc);
     for (int i = 0; i < argc; i++) printf("  argv[%d] = %s\n", i, argv[i]);
 
-    /* The filesystem, through the same syscalls any program gets. */
     const char *path = "/tmp/sdkhello.txt";
     int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC);
     if (fd < 0) { printf("sdkhello: cannot write %s\n", path); return 3; }
@@ -35,12 +31,9 @@ int main(int argc, char **argv) {
     back[n] = 0;
     printf("sdkhello: read back %ld bytes: %s", n, back);
 
-    /* Real floating point, because SSE is on and the register file is saved
-     * across context switches. */
     double r = 2.0;
     printf("sdkhello: sqrt(2) = %f\n", sqrt(r));
 
-    /* An exit status the shell reports, so a script can act on it. */
     int code = (argc > 1) ? atoi(argv[1]) : 0;
     printf("sdkhello: exiting %d\n", code);
     return code;

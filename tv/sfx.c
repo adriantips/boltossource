@@ -1,4 +1,3 @@
-/* The little ticks and tones the UI makes. */
 #include <stdint.h>
 #include "tv.h"
 #include "audio.h"
@@ -12,7 +11,6 @@ typedef struct { int16_t pcm[MAXF * 2]; uint32_t frames; } snd_t;
 static snd_t s_move, s_select, s_back, s_vol;
 static int   ready;
 
-/* f0 -> f1 glide over `ms`, decaying with time constant `tau_ms`. */
 static void synth(snd_t *s, float f0, float f1, int ms, float tau_ms, float amp) {
     uint32_t n = (uint32_t)(RATE * ms / 1000);
     if (n > MAXF) n = MAXF;
@@ -24,7 +22,7 @@ static void synth(snd_t *s, float f0, float f1, int ms, float tau_ms, float amp)
         ph += 6.2831853f * f / RATE;
         if (ph > 6.2831853f) ph -= 6.2831853f;
         float env = expf(-t * 1000.0f / tau_ms);
-        float attack = i < 96 ? (float)i / 96.0f : 1.0f;     /* no click */
+        float attack = i < 96 ? (float)i / 96.0f : 1.0f;
         float v = (sinf(ph) * 0.85f + sinf(ph * 2.0f) * 0.15f) * env * attack * amp;
         int16_t q = (int16_t)(v * 32767.0f);
         s->pcm[i * 2] = q;

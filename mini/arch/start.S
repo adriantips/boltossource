@@ -1,27 +1,24 @@
-/* The first instructions. Starts with a Linux arm64 Image header so U-Boot and QEMU
- * will load us. */
-
     .section .text.head, "ax"
     .globl _start
 _start:
-    b       real_start              /* code0                                  */
-    .long   0                       /* code1                                  */
-    .quad   0x200000                /* text_offset: RAM base + 2 MiB          */
-    .quad   __image_size            /* image_size, .bss included              */
-    .quad   0x2                     /* flags: LE, 4K pages, fixed placement   */
+    b       real_start
+    .long   0
+    .quad   0x200000
+    .quad   __image_size
+    .quad   0x2
     .quad   0
     .quad   0
     .quad   0
-    .ascii  "ARM\x64"               /* magic                                  */
+    .ascii  "ARM\x64"
     .long   0
 
 real_start:
-    mov     x19, x0                 /* the device tree                        */
+    mov     x19, x0
 
     adr     x20, in_el1
     b       to_el1
 in_el1:
-    mov     x2, #(3 << 20)          /* CPACR_EL1.FPEN: FP/SIMD at EL1         */
+    mov     x2, #(3 << 20)
     msr     cpacr_el1, x2
     isb
 
@@ -36,7 +33,7 @@ in_el1:
     b       1b
 2:
     bl      mmu_init
-    ldr     x2, =hyp_present        /* we came from EL2: vm.c can run a guest */
+    ldr     x2, =hyp_present
     str     w21, [x2]
 
     ldr     x2, =vectors
@@ -48,9 +45,6 @@ in_el1:
 3:  wfe
     b       3b
 
-/* Into EL1 from wherever the loader left us, then on to x20. x21 says
- * whether there was an EL2 to leave: if so its vectors are the hypervisor's
- * (hyp.S), for vm.c to call on later. */
 to_el1:
     mov     x21, #0
     mrs     x1, CurrentEL
@@ -62,33 +56,28 @@ to_el1:
     msr     tpidr_el2, xzr
     mov     x21, #1
 
-    /* EL2 -> EL1. EL1 is AArch64, owns its own timer, and nothing traps.     */
-    mov     x2, #(1 << 31)          /* HCR_EL2.RW                             */
+    mov     x2, #(1 << 31)
     msr     hcr_el2, x2
     mrs     x2, cnthctl_el2
-    orr     x2, x2, #3              /* EL1PCEN | EL1PCTEN                     */
+    orr     x2, x2, #3
     msr     cnthctl_el2, x2
     msr     cntvoff_el2, xzr
     mrs     x2, midr_el1
     msr     vpidr_el2, x2
     mrs     x2, mpidr_el1
     msr     vmpidr_el2, x2
-    mov     x2, #0x33ff             /* CPTR_EL2: no FP/SIMD traps             */
+    mov     x2, #0x33ff
     msr     cptr_el2, x2
     msr     hstr_el2, xzr
-    ldr     x2, =0x30d00800         /* SCTLR_EL1 RES1 bits, MMU off           */
+    ldr     x2, =0x30d00800
     msr     sctlr_el1, x2
-    mov     x2, #0x3c5              /* EL1h, DAIF masked                      */
+    mov     x2, #0x3c5
     msr     spsr_el2, x2
     msr     elr_el2, x20
     eret
 9:  br      x20
 
 
-/* ---------------------------------------------------------------------------
- *  The other cores (cpu.c, cpu_start): PSCI's CPU_ON starts one here with
- *  its number in x0, the MMU off. The same way down to EL1, a stack of its
- *  own, the boot core's page tables and vectors, then secondary_main(cpu). */
     .globl secondary_start
 secondary_start:
     mov     x19, x0
@@ -98,7 +87,7 @@ secondary_start:
     msr     cpacr_el1, x2
     isb
     ldr     x2, =secondary_stacks
-    add     x2, x2, x19, lsl #18    /* 256 KiB each: the top of core n's is n * 256 KiB in */
+    add     x2, x2, x19, lsl #18
     mov     sp, x2
     bl      mmu_enable
     ldr     x2, =vectors
@@ -109,16 +98,6 @@ secondary_start:
 2:  wfe
     b       2b
 
-/* ---------------------------------------------------------------------------
- *  Exception vectors. The "current EL, SP_ELx" group is Mini's own; the
- *  "lower EL" group is a Linux program at EL0 on a spare core (lx.c): its
- *  syscalls and its faults, kind 4. Each entry saves everything: the general registers and
- *  all 32 SIMD registers, because the compiler is free to use them anywhere,
- *  including in code an interrupt interrupts, and calls trap(frame, kind).
- *
- *  Frame layout (bytes): x0..x30 at 0..240, elr 248, spsr 256, fpsr 264,
- *  fpcr 272, q0..q31 at 288..799.
- * ------------------------------------------------------------------------- */
 #define FRAME 800
 
 .macro ENTRY kind
@@ -139,19 +118,19 @@ hyp_present:
     .balign 0x800
     .globl vectors
 vectors:
-    ENTRY 0     /* current EL, SP_EL0: sync  */
-    ENTRY 1     /*                     irq   */
-    ENTRY 2     /*                     fiq   */
-    ENTRY 3     /*                     error */
-    ENTRY 0     /* current EL, SP_ELx: sync  */
+    ENTRY 0
     ENTRY 1
     ENTRY 2
     ENTRY 3
-    ENTRY 4     /* lower EL, AArch64         */
+    ENTRY 0
+    ENTRY 1
+    ENTRY 2
+    ENTRY 3
     ENTRY 4
     ENTRY 4
     ENTRY 4
-    ENTRY 4     /* lower EL, AArch32         */
+    ENTRY 4
+    ENTRY 4
     ENTRY 4
     ENTRY 4
     ENTRY 4
@@ -196,8 +175,8 @@ trap_common:
     stp     q28, q29, [x2, #448]
     stp     q30, q31, [x2, #480]
 
-    mov     x1, x0                  /* kind                                   */
-    mov     x0, sp                  /* frame                                  */
+    mov     x1, x0
+    mov     x0, sp
     bl      trap
 
     add     x2, sp, #288
@@ -242,8 +221,6 @@ trap_common:
     add     sp, sp, #FRAME
     eret
 
-/* PSCI calls: the conduit depends on who is underneath. TF-A on the Orange
- * Pi answers SMC; QEMU's built-in PSCI answers HVC. */
     .globl psci_smc
 psci_smc:
     smc     #0

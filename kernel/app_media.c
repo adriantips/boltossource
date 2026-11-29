@@ -1,6 +1,3 @@
-/* Media player for WAV and MP3.
- * media_pump() runs from the compositor loop, so the music keeps going while the
- * window is minimised, on another desktop, or behind the lock screen. */
 #include <stdint.h>
 #include "gui.h"
 #include "gfx.h"
@@ -17,50 +14,43 @@
 #include "pit.h"
 
 #define CHUNK_MS      500u
-#define CHUNK_FRAMES  (AUDIO_RATE / 1000u * CHUNK_MS)   /* 24000 frames = 96 KiB */
-#define SLICES        16                                /* level readings per chunk */
-#define PEAKS         256                               /* ~8 s of level history    */
+#define CHUNK_FRAMES  (AUDIO_RATE / 1000u * CHUNK_MS)
+#define SLICES        16
+#define PEAKS         256
 #define PLMAX         64
 #define SEEK_STEP_MS  5000u
 
-/* How much audio one pass of the compositor loop may decode. One MP3 frame per pass was
- * too little (the loop only runs ~19 times a second under emulation), so decode ahead. */
 #define AHEAD_MS      150u
 #define AHEAD_FRAMES  (AUDIO_RATE / 1000u * AHEAD_MS)
 
 static window_t *win;
 
-/* ---- the open track ------------------------------------------------------ */
-static snd_t    trk;                  /* WAV or MP3; sound.c decides which      */
+static snd_t    trk;
 static char     name[FS_NAME_MAX];
-static int      have;                 /* a track is open and decodable          */
+static int      have;
 static int      playing;
 static int      repeat = 1;
-static const char *problem = "";      /* why the last open or play did not work */
+static const char *problem = "";
 
-/* ---- the chunk in flight ------------------------------------------------- */
 static int16_t *chunk;
 static uint32_t chunk_frames;
-static uint32_t chunk_pos_ms;         /* track position of its first sample     */
-static uint64_t chunk_tick;           /* pit_ticks() when it was handed over    */
-static uint32_t chunk_slice0;         /* peak_head before its slices went in    */
-static uint32_t fill;                 /* frames staged but not yet handed over  */
-static uint32_t fill_pos_ms;          /* track position of the staged buffer    */
-static int      drained;              /* the source has no more to give         */
+static uint32_t chunk_pos_ms;
+static uint64_t chunk_tick;
+static uint32_t chunk_slice0;
+static uint32_t fill;
+static uint32_t fill_pos_ms;
+static int      drained;
 
-/* ---- level history ------------------------------------------------------- */
 static uint8_t  peaks[PEAKS];
-static uint32_t peak_head;            /* monotonic; the slot is head % PEAKS    */
+static uint32_t peak_head;
 
-/* ---- the playlist -------------------------------------------------------- */
 static char pl_dir[FS_PATH_MAX] = "/usr/share/sounds";
 static char pl[PLMAX][FS_NAME_MAX];
 static int  pl_n, pl_cur = -1, pl_scroll;
-static int  picked;                   /* the start folder has been chosen once */
+static int  picked;
 
 static int load_index(int i);
 
-/* ---- helpers ------------------------------------------------------------- */
 static void basename_of(const char *path, char *out, uint32_t cap) {
     const char *b = path;
     for (const char *s = path; *s; s++) if (*s == '/') b = s + 1;
@@ -75,7 +65,6 @@ static void join(const char *dir, const char *leaf, char *out, uint32_t cap) {
     strlcat(out, leaf, cap);
 }
 
-/* "m:ss", or "h:mm:ss" for something long enough to need it. */
 static void mmss(uint32_t ms, char *out) {
     uint32_t s = ms / 1000, m = s / 60, h = m / 60;
     int n = 0;
@@ -103,16 +92,9 @@ static void utoa_small(uint32_t v, char *out) {
     out[n] = 0;
 }
 
-/* ---- the stream ---------------------------------------------------------- */
-
-/* Everything the device is doing on our behalf, undone. The position in the
- * track is deliberately left alone: this is what pause is built out of. */
 static void release_device(void) {
     audio_stop();
     chunk_frames = 0;
-    /* Whatever was staged was decoded for a position we are about to leave:
-     * every caller of this either pauses (and rewinds to what was audible) or
-     * seeks. Keeping it would play half a second of the old place first. */
     fill = 0;
     drained = 0;
 }
@@ -123,16 +105,8 @@ static void drop_track(void) {
     release_device();
     snd_close(&trk);
     name[0] = 0;
-    /* The level history is deliberately not cleared. It is a rolling window of
-     * what came out of the speakers, and the speakers do not stop between one
-     * track and the next: blanking it at every track change would leave the
-     * meter empty for a second each time, which is a display of the software's
-     * bookkeeping rather than of the sound. */
 }
 
-/* Measure the chunk on its way past, in SLICES equal parts, so the meter shows
- * the samples the codec is playing rather than an animation that happens to be
- * running at the same time. */
 static void measure(const int16_t *pcm, uint32_t frames) {
     if (!frames) return;
     uint32_t per = frames / SLICES;
@@ -148,19 +122,13 @@ static void measure(const int16_t *pcm, uint32_t frames) {
         }
         peaks[peak_head % PEAKS] = (uint8_t)(hi >> 7);
         peak_head++;
-        if (b >= frames) {          /* a short final chunk: leave the rest quiet */
+        if (b >= frames) {
             for (uint32_t k = s + 1; k < SLICES; k++) { peaks[peak_head % PEAKS] = 0; peak_head++; }
             return;
         }
     }
 }
 
-/* Decode into the staging buffer, up to AHEAD_MS worth. Called on every pass
- * of the compositor's loop while the codec plays what it already has, which is
- * how half a second gets decoded without any one pass decoding half a second.
- * The loop is what makes it a budget rather than a step: snd_step gives back
- * one MPEG frame at a time for an MP3 and the whole ask for a WAV, and neither
- * caller should have to know which. */
 static void decode_ahead(void) {
     if (!have || !chunk || drained) return;
     uint32_t budget = AHEAD_FRAMES;
@@ -175,7 +143,6 @@ static void decode_ahead(void) {
     }
 }
 
-/* Hand the staged audio to the codec. Returns 0 when there was none. */
 static int push_chunk(void) {
     if (!have || !chunk || !fill) return 0;
     chunk_slice0 = peak_head;
@@ -188,16 +155,12 @@ static int push_chunk(void) {
     return 1;
 }
 
-/* Fill the buffer now and hand it over. For the moments where waiting for the
- * loop to trickle it in would be heard as a gap: opening a track, resuming,
- * and landing a seek. */
 static int prime_chunk(void) {
     if (!have || !chunk) return 0;
     while (fill < CHUNK_FRAMES && !drained) decode_ahead();
     return push_chunk();
 }
 
-/* The end of a track: the next one, the top of the list, or silence. */
 static void track_finished(void) {
     release_device();
     if (pl_n > 1 && pl_cur >= 0 && pl_cur + 1 < pl_n) { load_index(pl_cur + 1); return; }
@@ -213,40 +176,24 @@ static void track_finished(void) {
 
 void media_pump(void) {
     if (!playing) return;
-    /* Closing the window closes the app. Music is fed from its tick(), which
-     * the compositor stops calling for a closed window, so it stops on its own;
-     * this is fed from the main loop, which does not care, and would otherwise
-     * play on out of a window that is not there any more. */
     if (win && !win->open) { media_halt(); return; }
     if (!audio_pcm_ok()) { playing = 0; problem = "no PCM audio device"; return; }
     if (audio_busy()) {
-        decode_ahead();          /* the next buffer, a slice at a time */
-        /* A stream engine that never reports itself drained would otherwise
-         * park the track forever, silently. Wait the length of the buffer it
-         * was given plus half a second, then move on regardless: the same
-         * deadline audio_play_pcm() uses, for the same reason. */
+        decode_ahead();
         uint32_t span = chunk_frames / (AUDIO_RATE / 1000u);
         if (pit_ticks() - chunk_tick < (uint64_t)span + 500u) return;
     }
     if (!push_chunk() && !prime_chunk()) track_finished();
 }
 
-/* Hand the codec back: to the Music app, or to a blocking `play`. Cheap when
- * nothing is streaming, because it is called before every buffer such a caller
- * submits. */
 void media_halt(void) {
     if (!playing) return;
     playing = 0;
     release_device();
 }
 
-/* ---- opening files ------------------------------------------------------- */
-
-/* The folder a track came out of is its playlist. Names are kept in order, so
- * Next means the next file you can see in File Explorer rather than the next
- * node the filesystem happens to have linked. */
 static void scan_dir(const char *dir) {
-    pl_n = 0; pl_cur = -1; pl_scroll = 0;   /* an index into the old list means nothing here */
+    pl_n = 0; pl_cur = -1; pl_scroll = 0;
     strlcpy(pl_dir, dir, sizeof pl_dir);
     fs_node *d = fs_lookup(dir);
     if (!d || !d->is_dir) return;
@@ -285,7 +232,7 @@ static int load_index(int i) {
     join(pl_dir, pl[i], path, sizeof path);
     pl_cur = i;
     if (open_file(path) != 0) { playing = 0; return -1; }
-    music_halt();                        /* one codec, one stream */
+    music_halt();
     playing = audio_pcm_ok();
     if (playing && !prime_chunk()) playing = 0;
     return 0;
@@ -293,7 +240,7 @@ static int load_index(int i) {
 
 static void open_path(const char *path, int focus) {
     if (!path || !path[0]) return;
-    picked = 1;                       /* they chose a folder; do not second-guess it */
+    picked = 1;
     char dir[FS_PATH_MAX], leaf[FS_NAME_MAX];
     basename_of(path, leaf, sizeof leaf);
     strlcpy(dir, path, sizeof dir);
@@ -308,8 +255,6 @@ static void open_path(const char *path, int focus) {
     if (idx >= 0) {
         load_index(idx);
     } else {
-        /* Not a name the folder scan turned up: an unusual extension, or a
-         * path in a directory we cannot list. Play it anyway, on its own. */
         if (open_file(path) == 0) {
             pl_n = 0; pl_cur = -1;
             music_halt();
@@ -321,21 +266,13 @@ static void open_path(const char *path, int focus) {
     gui_redraw_window(win);
 }
 
-/* Opened from the desktop (a double-click in File Explorer) so the player
- * comes to the front and takes the keyboard, which is what was asked for. */
 void media_open_path(const char *path) { open_path(path, 1); }
 
-/* Opened from a prompt. The window appears, but the caret stays in the shell
- * that is still waiting for your next line. */
 void media_open_path_bg(const char *path) { open_path(path, 0); }
 
-/* ---- transport ----------------------------------------------------------- */
 void media_toggle(void) {
     if (!have) { if (pl_n > 0) load_index(pl_cur >= 0 ? pl_cur : 0); return; }
     if (playing) {
-        /* Rewind the decoder to what was actually audible before letting go of
-         * the device. It runs up to half a second ahead; without this the seek
-         * bar jumps forward on pause and resume skips what you just heard. */
         uint32_t audible = media_position_ms();
         playing = 0;
         release_device();
@@ -370,15 +307,11 @@ void media_seek_ms(uint32_t ms) {
     uint32_t dur = snd_duration_ms(&trk);
     if (ms > dur) ms = dur;
     snd_seek_ms(&trk, ms);
-    /* Drop what the device is holding: it is the old position, and playing it
-     * out first is exactly the lag that makes a seek bar feel broken. */
     release_device();
     if (playing && !prime_chunk()) playing = 0;
     gui_redraw_window(win);
 }
 
-/* Where the sound is, not where the decoder is: the decode cursor runs up to
- * one chunk ahead of what has actually reached the speakers. */
 uint32_t media_position_ms(void) {
     if (!have) return 0;
     if (!chunk_frames) return snd_position_ms(&trk);
@@ -392,9 +325,6 @@ uint32_t    media_duration_ms(void) { return have ? snd_duration_ms(&trk) : 0; }
 int         media_playing(void)     { return playing; }
 int         media_loaded(void)      { return have; }
 const char *media_track(void)       { return have ? name : ""; }
-/* What the open file turned out to be, in the decoder's own words. There
- * is more than one kind of sound file now, so "which one is this" is a
- * question a player has to be able to answer. */
 const char *media_format(void)      { return have ? snd_describe(&trk) : ""; }
 const char *media_status(void)      { return problem; }
 const char *media_folder(void)      { return pl_dir; }
@@ -407,15 +337,12 @@ int media_list(int i, const char **out) {
     return pl_n;
 }
 
-/* ===========================================================================
- *  The window
- * ===========================================================================*/
 enum { H_PLAY = 1, H_STOP, H_PREV, H_NEXT, H_REPEAT, H_MUTE, H_SEEK, H_VOL, H_TRACK0 };
 
 typedef struct { int x, y, w, h, id; } hot_t;
 static hot_t hots[PLMAX + 12];
 static int   nhot, ox, oy;
-static int   grab;                    /* H_SEEK / H_VOL while a drag is in flight */
+static int   grab;
 static int   list_y, list_rows = 1;
 static const int row_h = 30;
 
@@ -428,8 +355,6 @@ static void reg(int x, int y, int w, int h, int id) {
     }
 }
 
-/* A glyph on a quiet disc: the transport's secondary buttons. `on` is for
- * the toggles (repeat), which tint themselves rather than change shape. */
 static void icon_btn(int x, int y, int r, int glyph, int gsz, int id, int on) {
     gfx_circle((float)x, (float)y, (float)r, on ? COL_ACCENT : (THEME_DARK ? 0xFFFFFF : 0x000000),
                on ? 46 : (THEME_DARK ? 14 : 10));
@@ -443,8 +368,6 @@ static void draw_meter(int x, int y, int w, int h) {
     int bw = 4, gap = 2, n = w / (bw + gap);
     if (n > PEAKS) n = PEAKS;
 
-    /* Which slice is audible *now*: the chunk's own slices, walked at the rate
-     * the device is consuming them. */
     uint32_t cur = peak_head;
     if (playing && chunk_frames) {
         uint32_t span = chunk_frames / (AUDIO_RATE / 1000u);
@@ -460,7 +383,6 @@ static void draw_meter(int x, int y, int w, int h) {
         int32_t slot = (int32_t)cur - (n - i);
         int lvl = 0;
         if (slot >= 0 && (uint32_t)slot + PEAKS > peak_head) lvl = peaks[(uint32_t)slot % PEAKS];
-        /* mirrored about the middle, the way every player draws a waveform */
         int bh = lvl * (h - 12) / 255;
         int bx = x + i * (bw + gap);
         if (bh < 2) { gfx_fill(bx, mid, bw, 1, THEME_DARK ? 0x3A3A44 : 0xC7C7CC); continue; }
@@ -468,8 +390,6 @@ static void draw_meter(int x, int y, int w, int h) {
     }
 }
 
-/* y is the centre line. The hot strip is wider than the bar by the knob's
- * radius each side, which set_from_slider() takes back off. */
 static void draw_slider(int x, int y, int w, int pct, int id, uint32_t fill) {
     gfx_rrect(x, y - 2, w, 4, 2, THEME_DARK ? 0xFFFFFF : 0x000000, THEME_DARK ? 36 : 22);
     int fw = w * pct / 100;
@@ -486,8 +406,6 @@ static void media_draw(window_t *w, int cx, int cy, int cw, int ch) {
     gfx_fill(cx, cy, cw, ch, COL_PANEL);
     int pad = 20, y = cy + 18;
 
-    /* the artwork: a WAV has none and nothing here reads ID3 tags, so it is
-     * the accent colour and a note, which is what every player shows anyway */
     int art = 72;
     gfx_shadow(cx + pad, y, art, art, 14, 12, 4, 0, THEME_DARK ? 110 : 50);
     gfx_rrect_vgrad(cx + pad, y, art, art, 14, gfx_lerp(COL_ACCENT, 0xFFFFFF, 28, 100),
@@ -500,9 +418,6 @@ static void media_draw(window_t *w, int cx, int cy, int cw, int ch) {
     if (!have && problem[0]) {
         text_wrap(tx, y + 36, tw, problem, FONT_REGULAR, 12, 16, 2, COL_BAD);
     } else if (have) {
-        /* Whatever the file turned out to be, in its own words: the two
-         * formats have nothing in common to tabulate (an MP3 has no bit depth
-         * and a WAV has no bitrate), so each names itself. */
         strlcat(sub, snd_describe(&trk), sizeof sub);
         strlcat(sub, "  " TXT_BULLET "  ", sizeof sub);
         strlcat(sub, problem[0] ? problem : audio_name(), sizeof sub);
@@ -516,7 +431,6 @@ static void media_draw(window_t *w, int cx, int cy, int cw, int ch) {
     draw_meter(cx + pad, y, cw - 2 * pad, 52);
     y += 52 + 20;
 
-    /* seek bar + times */
     uint32_t pos = media_position_ms(), dur = media_duration_ms();
     int pct = dur ? (int)((uint64_t)pos * 100 / dur) : 0;
     draw_slider(cx + pad, y, cw - 2 * pad, pct, H_SEEK, COL_ACCENT);
@@ -526,7 +440,6 @@ static void media_draw(window_t *w, int cx, int cy, int cw, int ch) {
     text_r(cx + cw - pad, y + 16, tr, FONT_REGULAR, 11, COL_TEXT_MUTE);
     y += 30;
 
-    /* transport, centred, with play as the one big button */
     int mid = cx + cw / 2, ty = y + 26;
     icon_btn(mid - 118, ty, 17, GLYPH_REPEAT, 18, H_REPEAT, repeat);
     icon_btn(mid - 62, ty, 19, GLYPH_PREV, 20, H_PREV, 0);
@@ -538,7 +451,6 @@ static void media_draw(window_t *w, int cx, int cy, int cw, int ch) {
     icon_btn(mid + 118, ty, 17, GLYPH_STOP, 18, H_STOP, 0);
     y += 52 + 16;
 
-    /* volume: the system's, so this and the tray slider are one control */
     int vol = audio_volume();
     int muted = mixer_muted(MIX_MASTER);
     glyph_draw_c(muted || !vol ? GLYPH_VOL_MUTE : vol > 66 ? GLYPH_VOL_2 : vol > 25 ? GLYPH_VOL_1 : GLYPH_VOL_0,
@@ -551,7 +463,6 @@ static void media_draw(window_t *w, int cx, int cy, int cw, int ch) {
     text_r(cx + cw - pad, y + 10, pc, FONT_REGULAR, 12, COL_TEXT_DIM);
     y += 32;
 
-    /* playlist */
     gfx_fill(cx + pad, y, cw - 2 * pad, 1, COL_SEP);
     y += 12;
     glyph_draw_c(GLYPH_FOLDER, cx + pad + 8, y + 9, 16, COL_TEXT_MUTE, 255);
@@ -561,7 +472,7 @@ static void media_draw(window_t *w, int cx, int cy, int cw, int ch) {
     list_y = y;
     list_rows = (cy + ch - 8 - y) / row_h;
     if (list_rows < 1) list_rows = 1;
-    if (pl_cur >= 0) {                            /* keep the playing track visible */
+    if (pl_cur >= 0) {
         if (pl_cur < pl_scroll) pl_scroll = pl_cur;
         if (pl_cur >= pl_scroll + list_rows) pl_scroll = pl_cur - list_rows + 1;
     }
@@ -587,7 +498,6 @@ static void media_draw(window_t *w, int cx, int cy, int cw, int ch) {
     }
 }
 
-/* ---- input --------------------------------------------------------------- */
 static void set_from_slider(int id, int lx) {
     for (int i = 0; i < nhot; i++) {
         if (hots[i].id != id) continue;
@@ -624,9 +534,6 @@ static void media_click(window_t *w, int lx, int ly) {
     }
 }
 
-/* A drag only moves the control the press landed on, so pulling the seek knob
- * off the end of its bar and across the volume slider does not also change the
- * volume. Every drag stream begins with a click, which is where grab is set. */
 static void media_drag(window_t *w, int lx, int ly) {
     (void)w; (void)ly;
     if (grab) { set_from_slider(grab, lx); gui_redraw_window(win); }
@@ -659,11 +566,6 @@ static void media_key(window_t *w, char c) {
     gui_redraw_window(win);
 }
 
-/* Where to look the first time somebody opens the player. The app is built
- * before anyone has signed in, so it cannot know whose Music folder to show
- * until it is opened, and an empty Music folder is a worse first impression
- * than the two sounds the system ships, so it only wins if it has something in
- * it. */
 static void pick_start_folder(void) {
     char p[FS_PATH_MAX];
     strlcpy(p, users_home(), sizeof p);
@@ -672,8 +574,6 @@ static void pick_start_folder(void) {
     if (pl_n == 0) scan_dir("/usr/share/sounds");
 }
 
-/* The window only has to keep the clock and the meter moving; the audio is fed
- * from the main loop whether this window is on screen or not. */
 static void media_tick(window_t *w) {
     (void)w;
     if (!picked && !have) { picked = 1; pick_start_folder(); gui_redraw_window(win); }
@@ -691,6 +591,6 @@ void media_app_init(void) {
     win->key    = media_key;
     win->tick   = media_tick;
     win->min_w  = 380; win->min_h = 460;
-    win->lazy_tick = 1;          /* media_tick asks while it plays */
+    win->lazy_tick = 1;
     win->x = 260; win->y = 70;
 }

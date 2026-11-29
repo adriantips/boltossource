@@ -1,4 +1,3 @@
-/* Notes, saved to /Notes/notes.txt a moment after you stop typing. */
 #include <stdint.h>
 #include "ui.h"
 #include "fs.h"
@@ -88,7 +87,6 @@ static void n_draw(int x, int y, int w, int h) {
     ensure();
     int pad = S(28), px = S(16), lh = S(26);
     int rows = (h - 2 * pad - S(20)) / lh;
-    /* which line is the cursor on? */
     int cl = 0;
     for (int i = 0; i < cur; i++) if (text[i] == '\n') cl++;
     if (cl < top_line) top_line = cl;
@@ -123,11 +121,9 @@ static int n_tick(void) {
     return 0;
 }
 
-/* Notes isn't in front: what was typed last is still saved (the shell calls this) */
 int notes_background(void);
 int notes_background(void) { if (changed && now_ms() - changed_at > 1500) save(); return 0; }
 
-/* Esc on the way out: what's typed is saved now */
 static int n_esc(void) { save(); return 0; }
 
 const app_t app_notes = { "Notes", 0xE2A93B, G_NOTES, 0, n_key, 0, n_draw, n_tick, n_esc };

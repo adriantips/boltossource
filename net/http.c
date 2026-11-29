@@ -7,15 +7,8 @@
 #include "kheap.h"
 #include "inflate.h"
 
-/* True if a header value names gzip (case-insensitive substring match).
- * This and hv_has_deflate() below were each a hand-rolled search that loaded
- * p[1] onwards before checking p[0] was not the terminator, so
- * "Content-Encoding: d" read six bytes past the end of a 32-byte array on the
- * stack. strcasestr is in libc/string_ext.c and is exactly what they meant. */
 static int hv_has_gzip(const char *v) { return strcasestr(v, "gzip") != 0; }
 
-/* Decompress a gzip body in place (via a scratch copy). Returns the new length;
- * on any failure the buffer is left untouched and the original length returned. */
 static uint32_t body_gunzip(char *out, uint32_t blen, uint32_t cap) {
     if (blen == 0) return 0;
     uint8_t *tmp = (uint8_t *)kmalloc(blen);
@@ -28,12 +21,8 @@ static uint32_t body_gunzip(char *out, uint32_t blen, uint32_t cap) {
     return blen;
 }
 
-/* True if a header value names deflate. See hv_has_gzip above. */
 static int hv_has_deflate(const char *v) { return strcasestr(v, "deflate") != 0; }
 
-/* Inflate a Content-Encoding: deflate body in place. HTTP "deflate" is meant to
- * be zlib-wrapped (RFC 1950) but many servers send raw DEFLATE, so try raw,
- * then retry past a 2-byte zlib header. On failure leave the buffer untouched. */
 static uint32_t body_inflate(char *out, uint32_t blen, uint32_t cap) {
     if (blen == 0) return 0;
     uint8_t *tmp = (uint8_t *)kmalloc(blen);
@@ -41,14 +30,13 @@ static uint32_t body_inflate(char *out, uint32_t blen, uint32_t cap) {
     memcpy(tmp, out, blen);
     uint32_t dl = 0;
     int rc = inflate_raw(tmp, blen, (uint8_t *)out, cap - 1, &dl);
-    if (rc != 0 && blen > 2)                       /* skip zlib header, retry */
+    if (rc != 0 && blen > 2)
         rc = inflate_raw(tmp + 2, blen - 2, (uint8_t *)out, cap - 1, &dl);
     kfree(tmp);
     if (rc == 0) { out[dl] = 0; return dl; }
     return blen;
 }
 
-/* Cookie jar: a flat table by host. Without it lots of sites redirect forever. */
 #define COOKIE_MAX 64
 struct cookie { char host[80]; char name[56]; char val[200]; int used; };
 static struct cookie g_cookies[COOKIE_MAX];
@@ -57,7 +45,6 @@ static int ck_streqi(const char *a, const char *b) {
     while (*a && *b) { char x=*a|32, y=*b|32; if (x!=y) return 0; a++; b++; }
     return *a == *b;
 }
-/* does cookie host `ch` apply to request host `rh`? exact, or rh ends with .ch */
 static int ck_host_match(const char *ch, const char *rh) {
     if (ck_streqi(ch, rh)) return 1;
     uint32_t lc = strlen(ch), lr = strlen(rh);
@@ -70,17 +57,16 @@ static void ck_set(const char *host, const char *name, const char *val) {
         if (!g_cookies[i].used) { if (free_slot < 0) free_slot = i; continue; }
         if (ck_streqi(g_cookies[i].host, host) && ck_streqi(g_cookies[i].name, name)) {
             strncpy(g_cookies[i].val, val, sizeof(g_cookies[i].val)); g_cookies[i].val[sizeof(g_cookies[i].val)-1]=0;
-            return;                                  /* update in place */
+            return;
         }
     }
-    if (free_slot < 0) free_slot = 0;                /* evict slot 0 if full */
+    if (free_slot < 0) free_slot = 0;
     struct cookie *c = &g_cookies[free_slot];
     strncpy(c->host, host, sizeof(c->host)); c->host[sizeof(c->host)-1]=0;
     strncpy(c->name, name, sizeof(c->name)); c->name[sizeof(c->name)-1]=0;
     strncpy(c->val,  val,  sizeof(c->val));  c->val[sizeof(c->val)-1]=0;
     c->used = 1;
 }
-/* parse one Set-Cookie value ("name=value; Path=/; HttpOnly") and store it */
 static void ck_parse_set(const char *host, const char *line) {
     while (*line == ' ') line++;
     char name[56]; uint32_t n = 0;
@@ -93,7 +79,6 @@ static void ck_parse_set(const char *host, const char *line) {
     val[v] = 0;
     ck_set(host, name, val);
 }
-/* scan a full header block for every "Set-Cookie:" line */
 static void ck_scan_response(const char *host, const char *hdr) {
     for (const char *p = hdr; *p; ) {
         const char *line = p;
@@ -104,7 +89,6 @@ static void ck_scan_response(const char *host, const char *hdr) {
         if (*p == '\n') p++;
     }
 }
-/* build "Cookie: a=b; c=d\r\n" for host into out; returns bytes written (0 none) */
 static uint32_t ck_header(const char *host, char *out, uint32_t cap) {
     uint32_t o = 0; int any = 0;
     for (int i = 0; i < COOKIE_MAX; i++) {
@@ -123,7 +107,6 @@ static uint32_t ck_header(const char *host, char *out, uint32_t cap) {
     return o;
 }
 
-/* document.cookie getter: "k=v; k2=v2" for a host (no "Cookie:" prefix) */
 int http_cookie_get(const char *host, char *out, uint32_t cap) {
     uint32_t o = 0; int any = 0; if (cap) out[0] = 0;
     for (int i = 0; i < COOKIE_MAX; i++) {
@@ -138,11 +121,8 @@ int http_cookie_get(const char *host, char *out, uint32_t cap) {
     }
     out[o] = 0; return (int)o;
 }
-/* document.cookie setter: "name=value; Path=/; ..." stored for host */
 void http_cookie_set(const char *host, const char *kv) { ck_parse_set(host, kv); }
 
-/* split "http[s]://host:port/path" -> host, port, path; *secure set for https.
- * Returns 0 on success. */
 static int parse_url(const char *url, char *host, uint32_t hcap, uint16_t *port,
                      char *path, uint32_t pcap, int *secure) {
     const char *s = url;
@@ -152,10 +132,6 @@ static int parse_url(const char *url, char *host, uint32_t hcap, uint16_t *port,
 
     uint32_t i = 0;
     if (*s == '[') {
-        /* An IPv6 literal is bracketed precisely because it is full of the
-         * colon that otherwise means "port" (RFC 3986). The brackets are not
-         * kept: what comes out is the address, which is what the resolver and
-         * the Host: header both want. */
         s++;
         while (*s && *s != ']' && i < hcap - 1) host[i++] = *s++;
         if (*s != ']') return -1;
@@ -168,10 +144,6 @@ static int parse_url(const char *url, char *host, uint32_t hcap, uint16_t *port,
 
     *port = *secure ? 443 : 80;
     if (*s == ':') {
-        /* Stops climbing once the number is already too big for a port, so a
-         * URL saying :80000000000000000000 is an ignored port rather than
-         * signed overflow. The URL is not ours: it comes off a page, out of
-         * a redirect's Location header, or from a script. */
         s++; int p = 0;
         while (*s >= '0' && *s <= '9') { if (p < 65536) p = p * 10 + (*s - '0'); s++; }
         if (p > 0 && p < 65536) *port = (uint16_t)p;
@@ -184,11 +156,6 @@ static int parse_url(const char *url, char *host, uint32_t hcap, uint16_t *port,
     return 0;
 }
 
-/* An IPv6 literal loses its brackets in parse_url, because the resolver and
- * the connect want the address and not the punctuation. The Host: header is
- * the one place that wants them back: RFC 7230 says the field is a URI
- * authority, and an authority with bare colons in it cannot be told from a
- * host and a port. */
 static void host_hdr(const char *host, char *out, uint32_t cap) {
     int v6 = 0;
     for (const char *q = host; *q; q++) if (*q == ':') { v6 = 1; break; }
@@ -199,25 +166,21 @@ static void host_hdr(const char *host, char *out, uint32_t cap) {
     out[o] = 0;
 }
 
-static int parse_status(const char *resp) {       /* "HTTP/1.x NNN ..." */
+static int parse_status(const char *resp) {
     const char *p = resp;
     while (*p && *p != ' ') p++;
     while (*p == ' ') p++;
     int code = 0;
-    /* Stops climbing at four digits. A status line is three, and the alternative
-     * is signed overflow on a server that sends thirty. */
     while (*p >= '0' && *p <= '9') { if (code < 10000) code = code * 10 + (*p - '0'); p++; }
     return code;
 }
 
-/* case-insensitive header lookup within the header block; copies value to out */
 static void find_header(const char *hdr, const char *name, char *out, uint32_t cap) {
     if (cap) out[0] = 0;
     uint32_t nl = strlen(name);
     for (const char *p = hdr; *p; ) {
         const char *line = p;
         while (*p && *p != '\n') p++;
-        /* compare name: prefix of line, case-insensitive, followed by ':' */
         uint32_t k = 0;
         while (k < nl && line[k]) {
             char a = line[k], b = name[k];
@@ -238,8 +201,6 @@ static void find_header(const char *hdr, const char *name, char *out, uint32_t c
     }
 }
 
-/* in-place decode of an HTTP/1.1 "Transfer-Encoding: chunked" body. Returns the
- * decoded length. Tolerant of chunk extensions and a missing final CRLF. */
 static int dechunk(char *buf, uint32_t len) {
     uint32_t r = 0, w = 0;
     while (r < len) {
@@ -250,18 +211,12 @@ static int dechunk(char *buf, uint32_t len) {
                    : (ch >= 'a' && ch <= 'f') ? ch - 'a' + 10
                    : (ch >= 'A' && ch <= 'F') ? ch - 'A' + 10 : -1;
             if (dv < 0) break;
-            /* Saturating, and it matters: the clamp below used to be
-             * `r + sz > len`, which wraps when sz is near 2^32 and then does
-             * not clamp at all: a chunk header of FFFFFFF0 handed memmove a
-             * four-gigabyte count off a 64 KB buffer. Any server could send
-             * that. The comparison is written against the space left instead,
-             * which cannot wrap. */
             if (sz <= len) sz = sz * 16 + (uint32_t)dv;
             r++; any = 1;
         }
-        while (r < len && buf[r] != '\n') r++;     /* skip extensions + CR */
-        if (r < len) r++;                          /* the \n */
-        if (!any || sz == 0) break;                /* malformed or last chunk */
+        while (r < len && buf[r] != '\n') r++;
+        if (r < len) r++;
+        if (!any || sz == 0) break;
         if (sz > len - r) sz = len - r;
         memmove(buf + w, buf + r, sz); w += sz; r += sz;
         if (r < len && buf[r] == '\r') r++;
@@ -271,15 +226,13 @@ static int dechunk(char *buf, uint32_t len) {
     return (int)w;
 }
 
-/* Keep-alive HTTP/1.1 sessions, so a page with lots of images doesn't pay for a new
- * TLS handshake every time. */
 struct http_conn {
     int      secure;
     struct tcp_conn *tc;
     struct tls_conn *sc;
     uint16_t port;
     char     host[128];
-    int      dead;          /* connection no longer reusable */
+    int      dead;
 };
 
 static int conn_send(struct http_conn *c, const void *d, uint32_t n) {
@@ -336,15 +289,12 @@ void http_close_conn(struct http_conn *c) {
     kfree(c);
 }
 
-/* find the 4-byte CRLFCRLF header/body split in buf[0..len); -1 if absent */
 static int find_body(const char *buf, uint32_t len) {
     for (uint32_t i = 0; i + 3 < len; i++)
         if (buf[i]=='\r' && buf[i+1]=='\n' && buf[i+2]=='\r' && buf[i+3]=='\n') return (int)(i + 4);
     return -1;
 }
 
-/* Send one keep-alive GET and read exactly one response. Returns body length,
- * or -1 on error. Marks the connection dead if it cannot be reused after. */
 int http_fetch(struct http_conn *c, const char *url, char *out, uint32_t cap,
                int *status, char *location, uint32_t loc_cap) {
     if (!c || c->dead) return -1;
@@ -373,13 +323,10 @@ int http_fetch(struct http_conn *c, const char *url, char *out, uint32_t cap,
             int bo = find_body(out, total);
             if (bo >= 0) {
                 body_off = bo;
-                char saved = out[bo]; out[bo] = 0;       /* terminate header block */
+                char saved = out[bo]; out[bo] = 0;
                 if (status) *status = parse_status(out);
                 if (location) find_header(out, "Location", location, loc_cap);
                 char cl[24]; find_header(out, "Content-Length", cl, sizeof(cl));
-                /* Capped at the buffer we are reading into: a Content-Length
-                 * larger than that cannot be satisfied anyway, and letting it
-                 * climb is signed overflow on a number the server chose. */
                 if (cl[0]) { clen = 0; for (char *p = cl; *p >= '0' && *p <= '9'; p++)
                                  if (clen <= (long)cap) clen = clen*10 + (*p - '0'); }
                 char te[32]; find_header(out, "Transfer-Encoding", te, sizeof(te));
@@ -396,7 +343,7 @@ int http_fetch(struct http_conn *c, const char *url, char *out, uint32_t cap,
         }
         if (body_off >= 0) {
             if (clen >= 0 && (long)(total - (uint32_t)body_off) >= clen) break;
-            if (chunked) {                               /* done at the 0-length chunk */
+            if (chunked) {
                 if (total >= (uint32_t)body_off + 5) {
                     uint32_t s = (uint32_t)body_off;
                     for (uint32_t i = s; i + 4 < total; i++)
@@ -420,8 +367,6 @@ done:;
     return (int)blen;
 }
 
-/* Bytes of the response read so far by the http_request running now: a
- * download's progress, read from another thread (kernel/sysupdate.c). */
 volatile uint32_t http_rx_bytes;
 
 int http_get(const char *url, char *out, uint32_t cap,
@@ -440,19 +385,17 @@ int http_request(const char *method, const char *url, const char *headers,
     netaddr addr;
     if (!dns_resolve_addr(host, &addr, 3000)) { if (status) *status = -3; return -1; }
 
-    /* one transport, two backends: plain TCP for http, TLS for https */
     struct tcp_conn *tc = 0; struct tls_conn *sc = 0;
     if (secure) { sc = tls_connect_addr(&addr, port, host, 8000);
-                  if (!sc) { if (status) *status = -5; return -1; } }   /* TLS fail */
+                  if (!sc) { if (status) *status = -5; return -1; } }
     else        { tc = tcp_connect_addr(&addr, port, 5000);
-                  if (!tc) { if (status) *status = -4; return -1; } }   /* connect fail */
+                  if (!tc) { if (status) *status = -4; return -1; } }
 
-    /* build and send the request */
     char req[2400];
     int n = 0;
     char hh[136]; host_hdr(host, hh, sizeof hh);
     char blen_s[24] = "";
-    if (req_body) {                                /* Content-Length: n\r\n */
+    if (req_body) {
         char d[12]; int k = 0; uint32_t v = body_len;
         do { d[k++] = (char)('0' + v % 10); v /= 10; } while (v && k < 11);
         const char *cl = "Content-Length: "; int j = 0;
@@ -460,7 +403,6 @@ int http_request(const char *method, const char *url, const char *headers,
         while (k) blen_s[j++] = d[--k];
         blen_s[j++] = '\r'; blen_s[j++] = '\n'; blen_s[j] = 0;
     }
-    /* A caller's own User-Agent replaces ours. */
     int own_ua = headers && strcasestr(headers, "User-Agent:") != 0;
     const char *parts[] = { method, " ", path, " HTTP/1.1\r\nHost: ", hh,
                             own_ua ? "\r\n" : "\r\nUser-Agent: BoltOS/1.0\r\n",
@@ -479,7 +421,6 @@ int http_request(const char *method, const char *url, const char *headers,
         return -1;
     }
 
-    /* read the whole response into out */
     uint32_t total = 0;
     for (;;) {
         if (total >= cap - 1) break;
@@ -494,12 +435,11 @@ int http_request(const char *method, const char *url, const char *headers,
 
     if (status) *status = parse_status(out);
 
-    /* split headers / body at the blank line */
     char *body = out;
     int chunked = 0, gzip = 0, defl = 0;
     for (uint32_t i = 0; i + 3 < total; i++) {
         if (out[i] == '\r' && out[i + 1] == '\n' && out[i + 2] == '\r' && out[i + 3] == '\n') {
-            out[i] = 0;                 /* terminate header block for find_header */
+            out[i] = 0;
             body = out + i + 4;
             if (location) find_header(out, "Location", location, loc_cap);
             char te[32]; find_header(out, "Transfer-Encoding", te, sizeof(te));

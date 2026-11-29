@@ -5,13 +5,6 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* `make`: the front of kernel/make.c.
- *
- * Finds the makefile the way make always has (Makefile, then makefile, in the
- * directory -C named or the current one), collects the goals, and gets out of
- * the way.
- */
-
 #define MAX_GOALS 16
 
 static void usage(void) {
@@ -48,9 +41,6 @@ int cmd_make(int argc, char **argv) {
         else { kprintf("make: too many targets (max %d)\n", MAX_GOALS); return 1; }
     }
 
-    /* -C is done by moving, not by prefixing every path: a recipe is a shell
-     * line and expects to run where the makefile lives, the way it would after
-     * a `cd`. The old directory comes back whatever happens. */
     fs_node *back = 0;
     if (dir) {
         back = fs_cwd();

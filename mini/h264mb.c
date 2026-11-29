@@ -1,9 +1,7 @@
-/* H.264 slice data: every macroblock's syntax from CAVLC or CABAC. */
 #include <stdint.h>
 #include "h264int.h"
 #include "string.h"
 
-/* ---- CAVLC's code tables (Table 9-5, 9-7, 9-8, 9-9, 9-10) ------------------------------ */
 static const uint8_t ct_len[4][4 * 17] = {
  { 1,0,0,0, 6,2,0,0, 8,6,3,0, 9,8,7,5, 10,9,8,6, 11,10,9,7, 13,11,10,8, 13,13,11,9, 13,13,13,10,
    14,14,13,11, 14,14,14,13, 15,15,14,14, 15,15,15,14, 16,15,15,15, 16,16,16,15, 16,16,16,16, 16,16,16,16 },
@@ -46,13 +44,11 @@ static const uint8_t cbp_intra[48] = { 47,31,15,0,23,27,29,30,7,11,13,14,39,43,4
                                        8,17,18,20,24,6,9,22,25,32,33,34,36,40,38,41 };
 static const uint8_t cbp_inter[48] = { 0,16,1,2,4,8,32,3,5,10,12,15,47,7,11,13,14,6,9,31,35,37,42,44,33,34,36,40,39,43,45,46,
                                        17,18,20,24,19,21,26,28,23,27,29,30,22,25,38,41 };
-/* zigzag: scan position -> raster index in the 4x4 */
 static const uint8_t zz[16] = { 0, 1, 4, 8, 5, 2, 3, 6, 9, 12, 13, 10, 7, 11, 14, 15 };
 static const uint8_t dq[6][3] = { {10,13,16}, {11,14,18}, {13,16,20}, {14,18,23}, {16,20,25}, {18,23,29} };
 static const uint8_t qpc_tab[52] = { 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,
                                      29,30,31,32,32,33,34,34,35,35,36,36,37,37,37,38,38,38,39,39,39,39 };
 
-/* A lookup table per code: indexed by the next `bits` bits, (length << 8) | symbol. */
 typedef struct { uint16_t *t; int bits; } vlc_t;
 static vlc_t v_ct[4], v_cdc, v_tz[15], v_ctz[3], v_run[7];
 static uint16_t vlc_mem[3 * 65536 + 1024 + 15 * 512 + 3 * 8 + 7 * 2048 + 256];
@@ -89,11 +85,10 @@ static inline int vlc(bs_t *b, const vlc_t *v) {
     return e & 255;
 }
 
-/* ---- CABAC's engine (9.3.3.2) --------------------------------------------------------------- */
 static inline int cab_bit(h264 *d) { return bs_u1(&d->bs); }
 
 static void cab_start(h264 *d) {
-    d->bs.pos = (d->bs.pos + 7) & ~7;                          /* cabac_alignment_one_bit */
+    d->bs.pos = (d->bs.pos + 7) & ~7;
     d->cab.range = 510;
     d->cab.offset = bs_u(&d->bs, 9);
 }
@@ -141,7 +136,6 @@ void cabac_init_ctx(h264 *d) {
     }
 }
 
-/* ---- neighbours ------------------------------------------------------------------------------- */
 int h264_avail(h264 *d, int mx, int my) {
     if (mx < 0 || my < 0 || mx >= d->mb_w || my >= d->mb_h) return 0;
     mbinfo *m = &d->cur->mb[my * d->mb_w + mx];
@@ -149,8 +143,6 @@ int h264_avail(h264 *d, int mx, int my) {
 }
 static mbinfo *mb_at(h264 *d, int mx, int my) { return h264_avail(d, mx, my) ? &d->cur->mb[my * d->mb_w + mx] : 0; }
 
-/* The MB and 4x4 block holding luma 4x4 position (x, y), relative to the current MB
- * (x, y in -1..4). For inside the current MB, `cur` is returned regardless. */
 static mbinfo *nb4(h264 *d, mbinfo *cur, int x, int y, int *blk) {
     int mx = d->mbx, my = d->mby;
     if (x < 0) { mx--; x += 4; } else if (x > 3) { mx++; x -= 4; }
@@ -160,9 +152,6 @@ static mbinfo *nb4(h264 *d, mbinfo *cur, int x, int y, int *blk) {
     return mb_at(d, mx, my);
 }
 
-/* ---- motion vectors (8.4.1) --------------------------------------------------------------------- */
-/* Neighbour N's refIdx and mv in list l, for a partition whose first 4x4 is `first`.
- * Returns 0 if N is not available (outside, other slice, not yet decoded). */
 static int nb_mv(h264 *d, mbinfo *cur, int l, int x, int y, int first, int *ref, int16_t mv[2]) {
     int blk;
     if (x > 3 && y >= 0) return 0;
@@ -176,7 +165,6 @@ static int nb_mv(h264 *d, mbinfo *cur, int l, int x, int y, int first, int *ref,
     return 1;
 }
 
-/* mvpLX for a partition at 4x4 (x, y), w x h 4x4s; shape 1 = 16x8, 2 = 8x16 (part = which half). */
 static void mvp(h264 *d, mbinfo *cur, int l, int x, int y, int w, int h, int ref, int shape, int part, int16_t out[2]) {
     int first = blk_at[y][x];
     int ra = -1, rb = -1, rc = -1;
@@ -225,7 +213,6 @@ static void pskip_mv(h264 *d, mbinfo *m) {
 
 static int min_pos(int a, int b) { return (a >= 0 && b >= 0) ? imin(a, b) : imax(a, b); }
 
-/* Direct prediction for the 8x8s in `mask` (8.4.1.2). */
 static void direct_mvs(h264 *d, mbinfo *m, int mask) {
     slice_t *sl = &d->sl;
     picture *col = sl->list[1][0];
@@ -265,7 +252,6 @@ static void direct_mvs(h264 *d, mbinfo *m, int mask) {
         }
         return;
     }
-    /* temporal */
     for (int k = 0; k < 4; k++) {
         if (!(mask >> k & 1)) continue;
         for (int s = 0; s < 4; s++) {
@@ -298,30 +284,26 @@ static void direct_mvs(h264 *d, mbinfo *m, int mask) {
     }
 }
 
-/* ---- the macroblock -------------------------------------------------------------------------------- */
 typedef struct {
-    int mbt;                       /* raw mb_type within its slice type          */
+    int mbt;
     int intra, i16, pcm, b_direct16;
-    int part;                      /* 0 16x16, 1 16x8, 2 8x16, 3 8x8               */
-    int pred[2];                   /* partitions' lists: 1 L0, 2 L1, 3 both        */
+    int part;
+    int pred[2];
     int sub[4];
-    int ref8x8_zero;               /* P_8x8ref0                                     */
+    int ref8x8_zero;
     int i16mode, cbp, chroma;
     int8_t prev[16], rem[16];
     int8_t ref[2][4];
     int16_t mvd[2][16][2];
 } mbs_t;
 
-/* B mb_types 1..21: shape and each partition's lists (Table 7-14) */
 static const uint8_t b_part[23][3] = {
     {0,0,0}, {0,1,0}, {0,2,0}, {0,3,0},
     {1,1,1}, {2,1,1}, {1,2,2}, {2,2,2}, {1,1,2}, {2,1,2}, {1,2,1}, {2,2,1},
     {1,1,3}, {2,1,3}, {1,2,3}, {2,2,3}, {1,3,1}, {2,3,1}, {1,3,2}, {2,3,2}, {1,3,3}, {2,3,3}, {3,0,0},
 };
-/* sub_mb_type: (B) lists, and the shape: 0 8x8, 1 8x4, 2 4x8, 3 4x4 */
 static const uint8_t b_sub[13][2] = { {0,0}, {1,0}, {2,0}, {3,0}, {1,1}, {1,2}, {2,1}, {2,2}, {3,1}, {3,2}, {1,3}, {2,3}, {3,3} };
 
-/* nC (9.2.1) for luma 4x4 block b (or chroma AC block: c 0/1, b 0..3). */
 static int nc_luma(h264 *d, mbinfo *m, int b) {
     int x = blk_x[b], y = blk_y[b], ba, bb, n = 0, k = 0;
     mbinfo *a = nb4(d, m, x - 1, y, &ba), *t = nb4(d, m, x, y - 1, &bb);
@@ -338,7 +320,6 @@ static int nc_chroma(h264 *d, mbinfo *m, int c, int b) {
     return k == 2 ? (n + 1) >> 1 : n;
 }
 
-/* One CAVLC block: levels into out[scan[start + i]]. Returns TotalCoeff. */
 static int cavlc_block(h264 *d, int16_t *out, int nc, int start, int max, const uint8_t *scan) {
     bs_t *b = &d->bs;
     int sym = nc < 0 ? vlc(b, &v_cdc) : vlc(b, &v_ct[nc < 2 ? 0 : nc < 4 ? 1 : nc < 8 ? 2 : 3]);
@@ -380,7 +361,6 @@ static int cavlc_block(h264 *d, int16_t *out, int nc, int start, int max, const 
     return total;
 }
 
-/* ---- CABAC syntax elements --------------------------------------------------------------------------- */
 static int cab_mb_skip(h264 *d) {
     mbinfo *a = mb_at(d, d->mbx - 1, d->mby), *b = mb_at(d, d->mbx, d->mby - 1);
     int inc = (a && !a->skip) + (b && !b->skip);
@@ -394,13 +374,13 @@ static int cab_mb_type_i(h264 *d, int off, int in_i_slice) {
         int inc = (a && a->type != MBT_I4) + (b && b->type != MBT_I4);
         b0 = cab_decide(d, off + inc);
     } else b0 = cab_decide(d, off);
-    if (!b0) return 0;                                          /* I_NxN */
-    if (cab_terminate(d)) return 25;                            /* I_PCM */
-    int s = in_i_slice ? 3 : 1;                                 /* ctx of the bins after */
+    if (!b0) return 0;
+    if (cab_terminate(d)) return 25;
+    int s = in_i_slice ? 3 : 1;
     int t = 1;
     t += 12 * cab_decide(d, off + s);
     if (cab_decide(d, off + s + 1)) t += 4 + 4 * cab_decide(d, off + s + (in_i_slice ? 2 : 1));
-    t += 2 * cab_decide(d, off + (in_i_slice ? 6 : 3));       /* the prediction mode's two bins */
+    t += 2 * cab_decide(d, off + (in_i_slice ? 6 : 3));
     t += cab_decide(d, off + (in_i_slice ? 7 : 3));
     return t;
 }
@@ -448,7 +428,6 @@ static int cab_cbp(h264 *d, mbinfo *m) {
     mbinfo *ma = mb_at(d, d->mbx - 1, d->mby), *mb = mb_at(d, d->mbx, d->mby - 1);
     for (int k = 0; k < 4; k++) {
         int x = (k & 1) * 2, y = (k >> 1) * 2, ca, cb;
-        /* left */
         if (x) ca = !(cbp >> (k - 1) & 1);
         else ca = ma ? (ma->pcm ? 0 : !(ma->cbp >> (k + 1) & 1)) : 0;
         if (y) cb = !(cbp >> (k - 2) & 1);
@@ -471,7 +450,6 @@ static int cab_qp_delta(h264 *d) {
     return (k & 1) ? (k + 1) >> 1 : -(k >> 1);
 }
 
-/* coded_block_flag's neighbour term for a block of category cat (0 Y DC, 1/2 Y 4x4, 3 C DC, 4 C AC). */
 static int cbf_term(h264 *d, mbinfo *cur, mbinfo *n, int bit, int cur_intra) {
     (void)d;
     if (!n) return cur_intra;
@@ -483,8 +461,6 @@ static int cbf_term(h264 *d, mbinfo *cur, mbinfo *n, int bit, int cur_intra) {
 
 static const uint8_t cbf_off[5] = { 0, 4, 8, 12, 16 }, sig_off[5] = { 0, 15, 29, 44, 47 }, abs_off[5] = { 0, 10, 20, 30, 39 };
 
-/* One CABAC block (9.3.2.3 and 7.3.5.3.3): levels into out[scan[start + i]]. cbf_inc
- * is the coded_block_flag's context increment. Returns the coefficients' count. */
 static int cabac_block(h264 *d, int16_t *out, int cat, int cbf_inc, int start, int max, const uint8_t *scan) {
     if (!cab_decide(d, 85 + cbf_off[cat] + cbf_inc)) return 0;
     int sig[16], n = 0;
@@ -522,7 +498,6 @@ static int cabac_block(h264 *d, int16_t *out, int cat, int cbf_inc, int start, i
 
 static const uint8_t ident4[16] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
 
-/* ---- residual, both entropy codes; dequantised as it lands (8.5) ------------------------------------- */
 static void dequant4(int16_t *c, int qp, int from) {
     const uint8_t *v = dq[qp % 6];
     int sh = qp / 6;
@@ -537,7 +512,6 @@ static int residual(h264 *d, mbinfo *m, int cbp, int i16, int intra) {
     memset(m->nz, 0, sizeof m->nz);
     m->cbf = 0;
     int16_t dc[16];
-    /* Luma */
     if (i16) {
         memset(dc, 0, sizeof dc);
         int n;
@@ -548,8 +522,6 @@ static int residual(h264 *d, mbinfo *m, int cbp, int i16, int intra) {
         } else n = cavlc_block(d, dc, nc_luma(d, m, 0), 0, 16, zz);
         if (n < 0) return -1;
         if (n) m->cbf |= 1u << 24;
-        /* inverse Hadamard, then the scale (8.5.10) */
-        /* rows of the Hadamard matrix: ++++, ++--, +--+, +-+- */
         int t[16];
         for (int i = 0; i < 4; i++) {
             int a0 = dc[i * 4] + dc[i * 4 + 1], a1 = dc[i * 4] - dc[i * 4 + 1], a2 = dc[i * 4 + 2] + dc[i * 4 + 3], a3 = dc[i * 4 + 2] - dc[i * 4 + 3];
@@ -562,7 +534,7 @@ static int residual(h264 *d, mbinfo *m, int cbp, int i16, int intra) {
             for (int i = 0; i < 4; i++) {
                 int v = f[i] * v0;
                 v = q6 >= 2 ? v << (q6 - 2) : (v + (1 << (1 - q6))) >> (2 - q6);
-                d->dc_y[i * 4 + j] = (int16_t)v;                   /* row i, column j */
+                d->dc_y[i * 4 + j] = (int16_t)v;
             }
         }
     }
@@ -584,7 +556,6 @@ static int residual(h264 *d, mbinfo *m, int cbp, int i16, int intra) {
         }
     }
     if (i16) for (int b = 0; b < 16; b++) Y[b * 16] = d->dc_y[blk_y[b] * 4 + blk_x[b]];
-    /* Chroma */
     int cc = cbp >> 4;
     if (cc) {
         for (int c = 0; c < 2; c++) {
@@ -631,7 +602,6 @@ static int residual(h264 *d, mbinfo *m, int cbp, int i16, int intra) {
     return 0;
 }
 
-/* ---- reconstruction -------------------------------------------------------------------------------- */
 static void recon_luma(h264 *d, mbinfo *m) {
     picture *p = d->cur;
     int ys = p->ystride;
@@ -674,7 +644,6 @@ static int pred_intra4_mode(h264 *d, mbinfo *m, int b) {
     return imin(ma, mt);
 }
 
-/* Read one macroblock's syntax and decode it. */
 static int macroblock(h264 *d, int skipped) {
     slice_t *sl = &d->sl;
     mbinfo *m = &d->cur->mb[d->mba];
@@ -697,7 +666,6 @@ static int macroblock(h264 *d, int skipped) {
     }
     mbs_t s;
     memset(&s, 0, sizeof s);
-    /* mb_type */
     int t;
     if (cabac) {
         if (sl->type == 2) t = cab_mb_type_i(d, 3, 1);
@@ -723,7 +691,6 @@ static int macroblock(h264 *d, int skipped) {
             }
         }
     } else t = (int)bs_ue(&d->bs);
-    /* to an intra type, or the partition layout */
     int it = -1;
     if (sl->type == 2) it = t;
     else if (sl->type == 0 && t >= 5) it = t - 5;
@@ -764,7 +731,6 @@ static int macroblock(h264 *d, int skipped) {
         return 0;
     }
 
-    /* prediction syntax */
     if (s.intra) {
         if (!s.i16) {
             for (int b = 0; b < 16; b++) {
@@ -813,7 +779,7 @@ static int macroblock(h264 *d, int skipped) {
                 if (cabac) s.ref[l][k] = (int8_t)cab_ref(d, m, l, (k & 1) * 2, (k >> 1) * 2);
                 else s.ref[l][k] = (int8_t)(sl->num_ref_idx[l] == 2 ? !bs_u1(&d->bs) : bs_ue(&d->bs));
                 if (s.ref[l][k] >= sl->num_ref_idx[l]) { h264_fail(d, "bad ref_idx"); return -1; }
-                m->ref[l][k] = s.ref[l][k];                     /* CABAC's next ref_idx context reads it */
+                m->ref[l][k] = s.ref[l][k];
             }
         for (int k = 0; k < 4; k++) for (int l = 0; l < 2; l++) m->ref[l][k] = -1;
         for (int l = 0; l < 2; l++)
@@ -845,7 +811,6 @@ static int macroblock(h264 *d, int skipped) {
                 if (cabac) s.ref[l][p] = (int8_t)cab_ref(d, m, l, x, y);
                 else s.ref[l][p] = (int8_t)(sl->num_ref_idx[l] == 2 ? !bs_u1(&d->bs) : bs_ue(&d->bs));
                 if (s.ref[l][p] >= sl->num_ref_idx[l]) { h264_fail(d, "bad ref_idx"); return -1; }
-                /* CABAC reads the earlier partition's ref_idx for the next one's context */
                 int w = s.part == 2 ? 2 : 4, h = s.part == 1 ? 2 : 4;
                 for (int yy = y; yy < y + h; yy += 2) for (int xx = x; xx < x + w; xx += 2) m->ref[l][blk_at[yy][xx] >> 2] = s.ref[l][p];
             }
@@ -867,7 +832,6 @@ static int macroblock(h264 *d, int skipped) {
             }
     }
 
-    /* coded_block_pattern, mb_qp_delta */
     if (!s.i16) {
         if (cabac) s.cbp = cab_cbp(d, m);
         else {
@@ -880,7 +844,7 @@ static int macroblock(h264 *d, int skipped) {
     m->cbp = (uint8_t)s.cbp;
     int qp = d->qp;
     if ((s.cbp & 15) || (s.cbp >> 4) || s.i16) {
-        int dqp = cabac ? cab_qp_delta(d) : bs_se(&d->bs);   /* its context reads the last MB's */
+        int dqp = cabac ? cab_qp_delta(d) : bs_se(&d->bs);
         if (dqp < -26 || dqp > 25) { h264_fail(d, "bad mb_qp_delta"); return -1; }
         qp = (qp + dqp + 52) % 52;
         m->qp_delta_nz = dqp != 0;
@@ -888,7 +852,6 @@ static int macroblock(h264 *d, int skipped) {
     } else d->last_qp_delta_nz = 0;
     set_qp(d, m, qp);
 
-    /* motion vectors, now that every mvd is known */
     if (!s.intra) {
         if (s.b_direct16) direct_mvs(d, m, 15);
         else if (s.part == 3) {
@@ -929,10 +892,8 @@ static int macroblock(h264 *d, int skipped) {
         for (int l = 0; l < 2; l++) for (int k = 0; k < 4; k++) if (m->ref[l][k] >= 0) m->refpic[l][k] = sl->slot[l][m->ref[l][k]];
     }
 
-    /* the residual */
     if (residual(d, m, s.cbp, s.i16, s.intra) < 0) return -1;
 
-    /* prediction, and the residual on top of it */
     picture *pc = d->cur;
     int ys = pc->ystride;
     uint8_t *Y = pc->y + d->mby * 16 * ys + d->mbx * 16;
@@ -961,8 +922,7 @@ static int macroblock(h264 *d, int skipped) {
     return 0;
 }
 
-/* ---- the slice's macroblocks ------------------------------------------------------------------------ */
-int h264_debug;                         /* tests: a line per macroblock of the first pictures */
+int h264_debug;
 void h264_trace(const char *fmt, ...);
 int h264_slice_data(h264 *d) {
     slice_t *sl = &d->sl;
@@ -985,11 +945,11 @@ int h264_slice_data(h264 *d) {
                            m->type, m->skip, m->qp, m->cbp, m->i4[0], m->i4[1], m->i4[2], m->i4[3], m->chroma_mode, d->bs.pos);
             }
             d->mba++;
-            if (cab_terminate(d)) break;                       /* end_of_slice_flag */
+            if (cab_terminate(d)) break;
         }
     } else {
         while (d->mba < total) {
-            if (sl->type != 2) {                               /* mb_skip_run, then a coded MB if any */
+            if (sl->type != 2) {
                 int run = (int)bs_ue(&d->bs);
                 while (run-- > 0 && d->mba < total) {
                     AT_MB();

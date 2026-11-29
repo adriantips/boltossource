@@ -1,4 +1,3 @@
-/* The microSD card on MMC0, a 512-byte sector at a time. */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"
@@ -73,7 +72,7 @@ static inline uint32_t mr(uint32_t r) { return r32(MMC0 + r); }
 static inline void mw(uint32_t r, uint32_t v) { w32(MMC0 + r, v); }
 
 static struct {
-    int up, hc;                          /* set up; SDHC/SDXC (sector addresses)  */
+    int up, hc;
     uint16_t rca;
     uint32_t hz, cid[4], csd[4];
     uint64_t sectors;
@@ -92,8 +91,6 @@ static int update_clock(void) {
     return -1;
 }
 
-/* The card's clock: the module clock / M / 2^N, then / 2 in the controller
- * (new timing mode), as sdio.c does it for MMC1. */
 static int set_clock(uint32_t hz) {
     mw(CLKCR, mr(CLKCR) & ~C_ON);
     if (update_clock()) return -1;
@@ -138,7 +135,6 @@ static int wait_rint(uint32_t bits, uint32_t ms) {
     }
 }
 
-/* The card holds DAT0 low while it programs what was written. */
 static int wait_not_busy(uint32_t ms) {
     uint64_t end = now_ms() + ms;
     while (mr(STAS) & S_BUSY) if (now_ms() > end) return -0x80000;
@@ -163,14 +159,14 @@ static int command(int idx, uint32_t arg, uint32_t flags, uint32_t *resp,
     int err = 0;
     if (data) {
         uint32_t *w = data, words = len / 4;
-        uint64_t end = now_ms() + 1000 + len / 2000;      /* a second, and 2 MB/s at the slowest */
+        uint64_t end = now_ms() + 1000 + len / 2000;
         for (uint32_t i = 0; i < words && !err; ) {
             uint32_t r = mr(RINT);
             if (r & I_ERRORS) { err = -(int)(r & I_ERRORS); break; }
             uint32_t s = mr(STAS);
             if (write) {
                 if (s & S_FIFO_FULL) { if (now_ms() > end) err = -0x20000; continue; }
-                uint32_t room = 64 - ((s >> 17) & 0x3FFF);  /* the FIFO is 64 words deep */
+                uint32_t room = 64 - ((s >> 17) & 0x3FFF);
                 while (room-- && i < words) mw(FIFO, w[i++]);
             } else {
                 uint32_t lvl = (s >> 17) & 0x3FFF;
@@ -205,29 +201,25 @@ static int acmd(int idx, uint32_t arg, uint32_t flags, uint32_t *resp) {
     return command(idx, arg, flags, resp, 0, 0, 0);
 }
 
-/* CSD bits [hi:lo], the way the spec numbers them. This controller hands
- * over all 128 bits as they came, RESP0 the lowest word (U-Boot reads them
- * the same way). */
 static uint32_t csd_bits(int hi, int lo) {
     uint32_t v = 0;
     for (int b = hi; b >= lo; b--) v = v << 1 | ((C.csd[b / 32] >> (b % 32)) & 1);
     return v;
 }
 
-/* CMD6: switch to high speed. 1 if the card says it did. */
 static int high_speed(void) {
     uint32_t st[16];
     if (command(6, 0x00FFFFF1u, R1, 0, st, 64, 0)) return 0;
     const uint8_t *b = (const uint8_t *)st;
-    return (b[16] & 0x0F) == 1;                           /* group 1's function: high speed */
+    return (b[16] & 0x0F) == 1;
 }
 
 uint64_t vblk_sectors(void);
 int vblk_rw(int write, uint64_t lba, void *buf, uint32_t n);
 
 int sd_init(void) {
-    if (C.up) return 0;                                   /* fs.c and store.c both ask */
-    if (g_plat == PLAT_QEMU) {                            /* the stand-in: virtio.c's disk */
+    if (C.up) return 0;
+    if (g_plat == PLAT_QEMU) {
         if (!vblk_sectors()) return -1;
         C.up = 1; C.hc = 1; C.sectors = vblk_sectors();
         kprintf("[sd] QEMU's disk: %lu MiB\n", (unsigned long)(C.sectors >> 11));
@@ -235,7 +227,6 @@ int sd_init(void) {
     }
     if (g_plat != PLAT_H618) return -1;
     memset(&C, 0, sizeof C);
-    /* MMC0's pins are PF0-PF5, function 2; U-Boot set them, and set them again here. */
     for (int p = 0; p <= 5; p++) {
         uintptr_t r = PIO + 5 * 0x24u + (uintptr_t)(p / 8) * 4u;
         int sh = (p % 8) * 4;
@@ -267,18 +258,17 @@ int sd_init(void) {
     if (command(3, 0, R1, r, 0, 0, 0)) { kprintf("[sd] CMD3 failed\n"); return -1; }
     C.rca = (uint16_t)(r[0] >> 16);
     if (command(9, (uint32_t)C.rca << 16, R2, C.csd, 0, 0, 0)) { kprintf("[sd] CMD9 failed\n"); return -1; }
-    if (csd_bits(127, 126) == 1) C.sectors = ((uint64_t)csd_bits(69, 48) + 1) * 1024;          /* CSD 2.0 */
+    if (csd_bits(127, 126) == 1) C.sectors = ((uint64_t)csd_bits(69, 48) + 1) * 1024;
     else {
         uint64_t cs = csd_bits(73, 62), mult = csd_bits(49, 47), bl = csd_bits(83, 80);
         C.sectors = (cs + 1) << (mult + 2) << bl >> 9;
     }
     if (command(7, (uint32_t)C.rca << 16, R1, r, 0, 0, 0)) { kprintf("[sd] CMD7 failed\n"); return -1; }
     if (!C.hc) command(16, 512, R1, r, 0, 0, 0);
-    if (acmd(6, 2, R1, r) == 0) mw(CTYPE, 1);             /* 4-bit */
+    if (acmd(6, 2, R1, r) == 0) mw(CTYPE, 1);
     set_clock(25000000);
     int hs = high_speed();
     if (hs) set_clock(50000000);
-    /* Read the first sector back to prove the clock: if high speed garbles it, fall back. */
     static uint8_t probe[512] __attribute__((aligned(4)));
     C.up = 1;
     extern int sd_read(uint64_t lba, void *buf, uint32_t n);
@@ -291,7 +281,7 @@ int sd_init(void) {
 
 uint64_t sd_sectors(void) { return C.up ? C.sectors : 0; }
 
-#define MAX_RUN 256u                                      /* sectors per command: 128 KiB */
+#define MAX_RUN 256u
 
 static int xfer(int write, uint64_t lba, void *buf, uint32_t n) {
     if (!C.up) return -1;

@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# BoltOS Mini build: an AArch64 kernel for the Orange Pi Zero3 (and QEMU).
-#
-#   bash build-mini.sh          -> build/mini/boltos.bin and build/mini/sdcard.img
-#   bash build-mini.sh run      -> build, then boot it in QEMU
-#   bash build-mini.sh pi       -> build, then send it to the Pi over USB-C (RAM only)
-#   bash build-mini.sh release  -> build/mini-release/, without the Mac dev stuff
-#
-# Uses the clang/ld.lld from build/.tools/env (see TV.md).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
@@ -22,7 +14,6 @@ RELEASE=0
 [ "${1:-}" = release ] && RELEASE=1
 B=build/mini
 [ "$RELEASE" = 1 ] && B=build/mini-release
-# release.sh builds what boltos.dev hands out somewhere of its own.
 [ -n "${BOLTOS_BUILD_DIR:-}" ] && B="$BOLTOS_BUILD_DIR"
 mkdir -p "$B/obj" "$B/gen"
 
@@ -31,8 +22,6 @@ if git rev-parse --short HEAD >/dev/null 2>&1; then
     BOLT_BUILD_ID="$BOLT_BUILD_ID $(git rev-parse --short HEAD)"
     git diff --quiet 2>/dev/null || BOLT_BUILD_ID="$BOLT_BUILD_ID+dirty"
 fi
-# The version is mini/VERSION's: release.sh raises it and publishes the
-# kernel as an update (mini/update.c compares it with boltos.dev's).
 BOLT_VERSION="$(tr -d ' \n' < mini/VERSION)"
 cat > "$B/gen/buildid.h" <<EOF
 #pragma once
@@ -47,26 +36,19 @@ CFLAGS=(--target=aarch64-none-elf -mcpu=cortex-a53 -ffreestanding -fno-pic -fno-
         -fno-stack-protector -fno-builtin-printf -Wall -Wextra -O2 -std=c11 -DBOLT_MINI
         -Imini -Imini/include -I"$B/gen" -Iinclude -c)
 [ "$RELEASE" = 1 ] && CFLAGS+=(-DMINI_RELEASE)
-# Which of boltos.dev's update descriptions it asks for (mini/update.c):
-# release.sh --channel NAME builds a kernel that asks for a test one.
 [ -n "${BOLTOS_UPDATE_CHANNEL:-}" ] && CFLAGS+=("-DUPDATE_CHANNEL=\"$BOLTOS_UPDATE_CHANNEL\"")
 
 LIBC_SRCS=(libc/string.c libc/string_ext.c libc/malloc.c libc/printf.c
            libc/stdlib.c libc/support.c libc/math.c libc/scanf.c)
 SRCS=(
-    # shared with the desktop and the TV
     mm/kheap.c kernel/gfx.c kernel/boltmark.c kernel/font.c kernel/font8x8.c kernel/font_latin1.c
-    # the machine
     mini/main.c mini/board.c mini/fdt.c mini/klog.c mini/stubs.c mini/screen.c
     mini/input.c mini/qemu.c
 )
-# The web: the desktop's HTTP, TLS 1.2/1.3 and certificate code, and its page
-# engine (HTML, DOM, CSS layout, JS, images), on mini/netcompat.c.
 SRCS+=(net/http.c net/tls.c net/crypto.c net/wpa.c net/x509.c net/rsa.c net/p256.c net/p384.c
        net/inflate.c kernel/html.c kernel/dom.c kernel/layout.c kernel/js.c kernel/image.c
        mini/netcompat.c mini/webutil.c mini/flow.c mini/app_browser.c mini/player.c
        mini/mp4.c mini/h264.c mini/h264mb.c mini/h264pred.c mini/h264dbk.c mini/h264tab.c)
-# Optional parts: compiled when present, so the kernel grows a file at a time.
 for f in mini/sdio.c mini/wcn.c mini/wifi.c mini/bt.c mini/hid.c mini/emac.c mini/inet.c mini/net.c mini/netsvc.c mini/vnc.c mini/virtio.c mini/musb.c mini/usbdev.c \
          mini/ohci.c mini/usbhost.c mini/shell.c mini/ui.c \
          mini/app_terminal.c mini/app_monitor.c mini/app_notes.c mini/app_clock.c \
@@ -77,7 +59,6 @@ for f in mini/sdio.c mini/wcn.c mini/wifi.c mini/bt.c mini/hid.c mini/emac.c min
          mini/vm.c mini/vdev.c mini/fxget.c mini/engine.c mini/hdmi.c mini/lcd.c mini/imgview.c \
          mini/lx.c mini/lx_sys.c mini/lx_fs.c mini/lx_dev.c mini/lx_net.c; do
     [ -f "$f" ] || continue
-    # The release build is the Pi on its own: what only a Mac uses stays out.
     if [ "$RELEASE" = 1 ]; then case "$f" in mini/musb.c|mini/vnc.c|mini/netsvc.c) continue ;; esac; fi
     SRCS+=("$f")
 done
@@ -129,11 +110,6 @@ for spec in "${UIFONTS[@]}"; do
     OBJS+=("$B/${fname}_bfnt.o")
 done
 
-# The Wi-Fi/Bluetooth module's firmware (mini/wcn.c): Unisoc's UWE5622 runs its own
-# Cortex-M code, which the Pi loads into it at every start. It's not ours to put in
-# the tree, so it comes from Orange Pi's firmware repository at a fixed commit, is
-# checked against these hashes, and goes into the kernel the way the fonts do.
-# Without it (offline, say) the kernel builds with no Wi-Fi or Bluetooth.
 FW_COMMIT=dc163b0ed2e0272d9ee31977a0e0a04884f0ae61
 FW_DIR=build/mini-fw/uwe5622
 FW_FILES=(
@@ -144,8 +120,6 @@ FW_FILES=(
 )
 mkdir -p "$FW_DIR"
 FW_OK=1
-# BOLTOS_NO_FW=1 leaves it out on purpose: the card image published on
-# boltos.dev is built that way, so it doesn't hand out Unisoc's firmware.
 [ "${BOLTOS_NO_FW:-0}" = 1 ] && FW_FILES=() && FW_OK=0
 for spec in ${FW_FILES[@]+"${FW_FILES[@]}"}; do
     f="${spec%%:*}"; want="${spec#*:}"

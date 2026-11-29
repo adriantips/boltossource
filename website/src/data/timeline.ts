@@ -1,6 +1,3 @@
-// Dates come from git history and file timestamps in the repo. Commit
-// subjects are quoted exactly as they were written.
-
 export type Milestone = {
   date: string
   title: string

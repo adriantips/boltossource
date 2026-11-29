@@ -1,4 +1,3 @@
-/* Home, and the frame around every app: the bar along the top and the app switcher. */
 #include <stdint.h>
 #include "ui.h"
 #include "kheap.h"
@@ -8,7 +7,6 @@
 #include "math.h"
 #include "update.h"
 
-/* The built-in apps, then whatever Packages has installed (shell_add_app). */
 #define MAX_APPS 10
 static const app_t *apps[MAX_APPS] = { &app_browser, &app_code, &app_terminal, &app_monitor, &app_notes, &app_clock,
                                        &app_settings, &app_packages };
@@ -20,25 +18,19 @@ const char *const wallpaper_names[3] = { "Dark", "Light", "Black" };
 const char *const accent_names[6] = { "Blue", "Teal", "Green", "Amber", "Red", "Violet" };
 static const uint32_t accents[6] = { 0x4C8DF6, 0x26A69A, 0x4CAF6A, 0xE0A030, 0xE5534B, 0x8C7CF0 };
 
-static const app_t *cur;                 /* NULL: home                          */
-static int sel;                          /* home: the selected app              */
+static const app_t *cur;
+static int sel;
 static int dirty = 1;
 static uint64_t last_frame;
 static int pointer_x = -1, pointer_y = -1, pointer_btn;
-/* An app that has the whole screen (a game): no bar, no arrow, every key
- * but Super is its own, and it draws and presents its frames itself. */
 static int fullscreen;
-/* What that app asked for (shell_quiet_mode): nothing else running in the
- * background, the screen never going to sleep. It goes with the app: Home,
- * another app or leaving full screen drops it. */
 static int hold_quiet, hold_awake;
 
-/* ---- the theme ---------------------------------------------------------------------------------- */
 typedef struct { uint32_t bg, bar, surface, line, text, sub, faint; } palette_t;
 static const palette_t palettes[3] = {
-    { 0x17181B, 0x101113, 0x1E1F23, 0x2C2E33, 0xE8E9EC, 0xA2A5AD, 0x6A6E78 },     /* Dark  */
-    { 0xF2F3F5, 0xFFFFFF, 0xFFFFFF, 0xD7DAE0, 0x1B1D21, 0x4F545D, 0x878C96 },     /* Light */
-    { 0x000000, 0x0B0B0C, 0x101113, 0x26272B, 0xE6E6E6, 0x9A9CA3, 0x62656C },     /* Black */
+    { 0x17181B, 0x101113, 0x1E1F23, 0x2C2E33, 0xE8E9EC, 0xA2A5AD, 0x6A6E78 },
+    { 0xF2F3F5, 0xFFFFFF, 0xFFFFFF, 0xD7DAE0, 0x1B1D21, 0x4F545D, 0x878C96 },
+    { 0x000000, 0x0B0B0C, 0x101113, 0x26272B, 0xE6E6E6, 0x9A9CA3, 0x62656C },
 };
 
 void theme_set(int wp, int ac) {
@@ -54,7 +46,6 @@ void theme_set(int wp, int ac) {
     dirty = 1;
 }
 
-/* ---- drawing helpers ---------------------------------------------------------------------- */
 void ui_card(int id, int x, int y, int w, int h, int r) {
     (void)id;
     if (r > S(6)) r = S(6);
@@ -82,8 +73,6 @@ int ui_row(int x, int y, int w, const char *label, const char *value, int is_sel
     return h;
 }
 
-/* The glyphs are drawn, not bitmaps: lines and rounded shapes, so they are
- * sharp at every size the screen asks for. */
 void ui_glyph(int id, int cx, int cy, int sz, uint32_t c) {
     float s = (float)sz, x = (float)cx, y = (float)cy, t = s * 0.085f;
     if (t < 1.4f) t = 1.4f;
@@ -149,56 +138,56 @@ void ui_glyph(int id, int cx, int cy, int sz, uint32_t c) {
         break;
     case G_GLOBE:
         gfx_ring(x, y, s * .32f, t, c, 255);
-        gfx_arc(x + s * .13f, y, s * .34f, t * .85f, 112, 248, c, 255);     /* a meridian, each side */
+        gfx_arc(x + s * .13f, y, s * .34f, t * .85f, 112, 248, c, 255);
         gfx_arc(x - s * .13f, y, s * .34f, t * .85f, -68, 68, c, 255);
         gfx_line(x - s * .32f, y, x + s * .32f, y, t * .85f, c, 255);
         gfx_line(x - s * .26f, y - s * .16f, x + s * .26f, y - s * .16f, t * .7f, c, 255);
         gfx_line(x - s * .26f, y + s * .16f, x + s * .26f, y + s * .16f, t * .7f, c, 255);
         break;
-    case G_WIFI:                                            /* three arcs over a dot */
+    case G_WIFI:
         for (int i = 0; i < 3; i++) gfx_arc(x, y + s * .22f, s * (.14f + .13f * (float)i), t, -45, 45, c, 255);
         gfx_circle(x, y + s * .20f, t * 1.1f, c, 255);
         break;
-    case G_BLUETOOTH:                                       /* the rune: a line and two loops */
+    case G_BLUETOOTH:
         gfx_line(x - s * .02f, y - s * .34f, x - s * .02f, y + s * .34f, t, c, 255);
         gfx_line(x - s * .02f, y - s * .34f, x + s * .18f, y - s * .16f, t, c, 255);
         gfx_line(x + s * .18f, y - s * .16f, x - s * .22f, y + s * .18f, t, c, 255);
         gfx_line(x - s * .02f, y + s * .34f, x + s * .18f, y + s * .16f, t, c, 255);
         gfx_line(x + s * .18f, y + s * .16f, x - s * .22f, y - s * .18f, t, c, 255);
         break;
-    case G_PACKAGE:                                         /* a box, its lid's seam and a strap */
+    case G_PACKAGE:
         gfx_rrect_stroke((int)(x - s * .32f), (int)(y - s * .26f), (int)(s * .64f), (int)(s * .54f), (int)(s * .05f), (int)t, c, 255);
         gfx_line(x - s * .32f, y - s * .08f, x + s * .32f, y - s * .08f, t, c, 255);
         gfx_line(x - s * .08f, y - s * .08f, x - s * .08f, y + s * .06f, t, c, 255);
         gfx_line(x + s * .08f, y - s * .08f, x + s * .08f, y + s * .06f, t, c, 255);
         gfx_line(x - s * .08f, y + s * .06f, x + s * .08f, y + s * .06f, t, c, 255);
         break;
-    case G_CHAT:                                            /* a speech bubble with three dots */
+    case G_CHAT:
         gfx_rrect_stroke((int)(x - s * .34f), (int)(y - s * .28f), (int)(s * .68f), (int)(s * .46f), (int)(s * .10f), (int)t, c, 255);
         gfx_line(x - s * .16f, y + s * .17f, x - s * .22f, y + s * .32f, t, c, 255);
         gfx_line(x - s * .22f, y + s * .32f, x - s * .02f, y + s * .18f, t, c, 255);
         for (int i = -1; i <= 1; i++) gfx_circle(x + s * .15f * (float)i, y - s * .05f, t * .9f, c, 255);
         break;
-    case G_CODE:                                            /* </> */
+    case G_CODE:
         gfx_line(x - s * .12f, y - s * .20f, x - s * .30f, y, t, c, 255);
         gfx_line(x - s * .30f, y, x - s * .12f, y + s * .20f, t, c, 255);
         gfx_line(x + s * .12f, y - s * .20f, x + s * .30f, y, t, c, 255);
         gfx_line(x + s * .30f, y, x + s * .12f, y + s * .20f, t, c, 255);
         gfx_line(x + s * .05f, y - s * .26f, x - s * .05f, y + s * .26f, t, c, 255);
         break;
-    case G_FOLDER:                                          /* a tab and a body */
+    case G_FOLDER:
         gfx_rrect_stroke((int)(x - s * .34f), (int)(y - s * .18f), (int)(s * .68f), (int)(s * .44f), (int)(s * .05f), (int)t, c, 255);
         gfx_line(x - s * .34f, y - s * .18f, x - s * .30f, y - s * .28f, t, c, 255);
         gfx_line(x - s * .30f, y - s * .28f, x - s * .06f, y - s * .28f, t, c, 255);
         gfx_line(x - s * .06f, y - s * .28f, x, y - s * .18f, t, c, 255);
         break;
-    case G_FILE:                                            /* a page with lines */
+    case G_FILE:
         gfx_rrect_stroke((int)(x - s * .24f), (int)(y - s * .32f), (int)(s * .48f), (int)(s * .64f), (int)(s * .05f), (int)t, c, 255);
         gfx_line(x - s * .12f, y - s * .10f, x + s * .12f, y - s * .10f, t * .8f, c, 255);
         gfx_line(x - s * .12f, y + s * .04f, x + s * .12f, y + s * .04f, t * .8f, c, 255);
         gfx_line(x - s * .12f, y + s * .18f, x + s * .04f, y + s * .18f, t * .8f, c, 255);
         break;
-    case G_PLAY:                                            /* a triangle */
+    case G_PLAY:
         for (int i = 0; i <= (int)(s * .44f); i++) {
             float yy = y - s * .22f + (float)i, half = (s * .22f - fabsf((float)i - s * .22f)) * 1.0f;
             gfx_fill((int)(x - s * .14f), (int)yy, (int)(half * 1.4f) + 1, 1, c);
@@ -207,7 +196,7 @@ void ui_glyph(int id, int cx, int cy, int sz, uint32_t c) {
     case G_STOP:
         gfx_rrect((int)(x - s * .18f), (int)(y - s * .18f), (int)(s * .36f), (int)(s * .36f), (int)(s * .04f), c, 255);
         break;
-    case G_UPDATE:                                          /* an arrow down onto a line */
+    case G_UPDATE:
         gfx_line(x, y - s * .32f, x, y + s * .12f, t, c, 255);
         gfx_line(x - s * .17f, y - s * .04f, x, y + s * .13f, t, c, 255);
         gfx_line(x + s * .17f, y - s * .04f, x, y + s * .13f, t, c, 255);
@@ -222,7 +211,6 @@ void ui_glyph(int id, int cx, int cy, int sz, uint32_t c) {
     }
 }
 
-/* An app's mark: its glyph on a hairline square, no colour of its own. */
 void ui_tile(const app_t *a, int x, int y, int size, int on) {
     int r = size > S(30) ? S(5) : S(3);
     gfx_rrect(x, y, size, size, r, on ? th.accent : th.line, 255);
@@ -230,7 +218,6 @@ void ui_tile(const app_t *a, int x, int y, int size, int on) {
     ui_glyph(a->glyph, x + size / 2, y + size / 2, size * 60 / 100, on ? th.accent : th.sub);
 }
 
-/* ---- the clock as text ------------------------------------------------------------------- */
 static const char *const days[7] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
 static const char *const months[12] = { "January", "February", "March", "April", "May", "June", "July",
                                          "August", "September", "October", "November", "December" };
@@ -246,7 +233,6 @@ void clock_text(char *hm, int hm_cap, char *date, int date_cap) {
 #endif
 }
 
-/* ---- CPU load ------------------------------------------------------------------------------ */
 uint64_t g_idle_us;
 static uint8_t load_hist[120];
 static int load_n, load_now;
@@ -276,13 +262,6 @@ int shell_mac_connected(void) {
     return (n && n->up && strcmp(n->name, "usb0") == 0) || vnc_clients() > 0;
 }
 
-/* ---- the screen going dark, and screen sleep ------------------------------------------------------
- *  A 1920 x 1080 frame costs tens of ms of the core everything else runs on, so nothing is drawn while
- *  nobody can see it: no picture going out of the HDMI port (the monitor was unplugged, or the screen
- *  is asleep) and no Screen Sharing viewer. Screen sleep turns the HDMI output off: the monitor goes
- *  to standby, after the chosen minutes without a key, click, touch or pointer move, and after one
- *  minute when no monitor is detected at all, so a Pi left on its own stops drawing too. The next key,
- *  click or move wakes it and does nothing else. A Screen Sharing viewer keeps it awake. Kept as "slp". */
 static const uint8_t sleep_choices[] = { 0, 1, 5, 10, 30, 60 };
 #define NSLEEP ((int)sizeof sleep_choices)
 static int sleep_min = 10, asleep, was_lit = 1, was_dark;
@@ -303,7 +282,7 @@ void screen_sleep_cycle(int dir) {
     sleep_min = sleep_choices[i];
     uint8_t v = (uint8_t)sleep_min;
     keep_put("slp", &v, 1);
-    woke_at = now_ms();                                    /* a new choice counts from now */
+    woke_at = now_ms();
     dirty = 1;
 }
 
@@ -320,7 +299,7 @@ static void screen_wake(const char *why) {
 static void screen_sleep_poll(void) {
     uint64_t now = now_ms();
     int lit = display_lit();
-    if (lit && !was_lit) { woke_at = now; asleep = 0; }   /* a monitor came along, or the screen woke */
+    if (lit && !was_lit) { woke_at = now; asleep = 0; }
     was_lit = lit;
     int dark = screen_is_dark();
     if (dark != was_dark) {
@@ -328,20 +307,17 @@ static void screen_sleep_poll(void) {
         if (dark) kprintf("[screen] not drawing: %s and no Screen Sharing viewer\n", asleep ? "asleep" : "nothing on the HDMI port");
         else { dirty = 1; kprintf("[screen] drawing again\n"); }
     }
-    if (hold_awake && fullscreen && cur) { woke_at = now; return; }   /* a page that stays on */
+    if (hold_awake && fullscreen && cur) { woke_at = now; return; }
     if (asleep || !lit || !sleep_min || vnc_clients() > 0) return;
     uint64_t since = now - (last_input > woke_at ? last_input : woke_at);
     int plugged = display_plugged();
     if (since < (plugged ? (uint64_t)sleep_min * 60000u : 60000u)) return;
-    if (!display_sleep()) return;                         /* nothing to turn off (QEMU) */
+    if (!display_sleep()) return;
     asleep = 1;
     kprintf("[screen] asleep after %lu min without input%s\n", (unsigned long)(since / 60000),
             plugged ? "" : " (no monitor detected)");
 }
 
-/* ---- settings that outlive a restart --------------------------------------------------------------
- *  The theme, the accent and the time zone go into a keep record (klog.c),
- *  which fs.c copies to the card, so they come back after a power cut too. */
 typedef struct { int8_t wallpaper, accent; int16_t tz; } look_t;
 
 void shell_settings_save(void) {
@@ -361,10 +337,6 @@ void shell_settings_restore(void) {
     dirty = 1;
 }
 
-/* ---- the clipboard --------------------------------------------------------------------------------
- *  One for every app. A viewer's clipboard (Screen Sharing sends the Mac's
- *  when it changes) lands here, and what's copied on the Pi goes back to the
- *  viewers (vnc.c asks clip_gen() to see whether there's something new). */
 static char *clip; static int clip_n, clip_cap;
 static uint32_t clip_g, clip_viewer_g;
 
@@ -376,7 +348,6 @@ static void clip_store(const char *s, int n) {
         clip = kmalloc((size_t)clip_cap);
         if (!clip) { clip_cap = clip_n = 0; return; }
     }
-    /* \r\n and lone \r become \n */
     int o = 0;
     for (int i = 0; i < n; i++) {
         if (s[i] == '\r') { clip[o++] = '\n'; if (i + 1 < n && s[i + 1] == '\n') i++; }
@@ -389,10 +360,8 @@ static void clip_store(const char *s, int n) {
 void clip_set(const char *s, int n) { clip_store(s, n); clip_g++; }
 void clip_from_viewer(const char *s, int n) { clip_store(s, n); clip_viewer_g = ++clip_g; }
 const char *clip_get(int *n) { if (n) *n = clip_n; return clip ? clip : ""; }
-/* what vnc.c sends a viewer: changed since `seen`, and not the viewer's own */
 uint32_t clip_gen(void) { return clip_g == clip_viewer_g ? 0 : clip_g; }
 
-/* ---- toasts -------------------------------------------------------------------------------- */
 static char toast_t[48], toast_d[64];
 static uint64_t toast_at;
 #define TOAST_MS 3000
@@ -404,7 +373,6 @@ void shell_toast(const char *title, const char *detail) {
     dirty = 1;
 }
 
-/* Under the bar, on the right; there for three seconds, no fading. */
 static void draw_toast(void) {
     if (!toast_at) return;
     int tw = font_width(FONT_SEMIBOLD, S(12), toast_t, -1), dw = font_width(FONT_REGULAR, S(12), toast_d, -1);
@@ -417,15 +385,11 @@ static void draw_toast(void) {
     if (toast_d[0]) text_l(x + S(16) + tw + S(10), y + h / 2, toast_d, FONT_REGULAR, S(12), th.sub);
 }
 
-/* ---- the bar ------------------------------------------------------------------------------------ */
 #define BAR_H S(28)
-#define BAR_MARK S(18)                         /* the mark in front of "BoltOS", Home's item */
+#define BAR_MARK S(18)
 
-/* The bar's left side: "BoltOS" (Home), then "1 Browser", "2 Terminal"...
- * With more apps than the bar has room for, the apps that aren't open show
- * only their key (bar_compact, decided each time the bar is drawn). */
 static int bar_compact;
-static int bar_item(int i, int *x) {                  /* i = -1 is Home; returns the width */
+static int bar_item(int i, int *x) {
     int bx = S(14);
     const char *home = "BoltOS";
     int hw = BAR_MARK + S(5) + font_width(FONT_BOLD, S(12), home, -1) + S(16);
@@ -450,9 +414,8 @@ static const netif_t *main_link(void) {
     return best;
 }
 
-static int upd_x, upd_w;                             /* the bar's update note, to click */
+static int upd_x, upd_w;
 
-/* How much the bar's right side needs at the least (the link without its address). */
 static int bar_right_min(void) {
     char hm[16], date[96], b[64];
     clock_text(hm, sizeof hm, date, sizeof date);
@@ -494,8 +457,6 @@ static void draw_bar(void) {
                    on ? th.text : th.sub);
     }
 
-    /* right: link, processor, clock: the link's address is left out when
-     * the apps' names reach that far */
     int left_end;
     bar_item(NAPPS, &left_end);
     char hm[16], date[96], b[64];
@@ -510,7 +471,6 @@ static void draw_bar(void) {
         rx -= text_r(rx, cy, hm, FONT_SEMIBOLD, S(12), th.text) + S(8);
         rx -= text_r(rx, cy, b, FONT_MEDIUM, S(12), th.sub) + S(18);
     } else rx -= text_r(rx, cy, "clock not set", FONT_MEDIUM, S(12), th.faint) + S(18);
-    /* a newer BoltOS Mini, or one coming in: a click opens Settings, Updates */
     if (update_bar(b, sizeof b) > 0) {
         int tw = text_r(rx, cy, b, FONT_MONO, S(11), th.accent);
         upd_x = rx - tw - S(8); upd_w = tw + S(16);
@@ -531,7 +491,6 @@ static void draw_bar(void) {
     }
 }
 
-/* ---- home ---------------------------------------------------------------------------------- */
 static void tile_rect(int i, int *x, int *y, int *w, int *h) {
     int pad = S(40), gap = S(12);
     *w = (scr_w - 2 * pad - (NAPPS - 1) * gap) / NAPPS;
@@ -546,7 +505,7 @@ static void draw_facts(int x, int y) {
     snprintf(v[0], sizeof v[0], "%s", g_board_name);
     snprintf(v[1], sizeof v[1], "BoltOS Mini %s", mini_version());
     char *sp = strchr(v[1], ' '); sp = sp ? strchr(sp + 1, ' ') : 0; sp = sp ? strchr(sp + 1, ' ') : 0;
-    if (sp) *sp = 0;                                  /* "BoltOS Mini 1.0"     */
+    if (sp) *sp = 0;
     int tc_mc = board_temp_mc();
     if (board_cpu_mhz() && tc_mc > -1000000)
         snprintf(v[2], sizeof v[2], "4 x Cortex-A53, %u MHz, %d\xB0" "C", board_cpu_mhz(), (tc_mc + 500) / 1000);
@@ -561,8 +520,6 @@ static void draw_facts(int x, int y) {
                                  tc ? ", touch" : "");
     else snprintf(v[5], sizeof v[5], "%s", shell_mac_connected() ? "the Mac's keyboard" : "none yet");
     int lh = S(20), kw = font_width(FONT_MONO, S(12), "memory  ", -1);
-    /* The mark on the left, the way neofetch puts the system's logo next to
-     * its facts, when the screen is wide enough for both. */
     int vw = 0;
     for (int i = 0; i < 6; i++) { int w = font_width(FONT_MONO, S(12), v[i], -1); if (w > vw) vw = w; }
     int lm = S(118);
@@ -609,7 +566,6 @@ static void draw_home(void) {
     text_l(x0, scr_h - S(20), hint, FONT_REGULAR, S(11), th.faint);
 }
 
-/* ---- an app's frame ---------------------------------------------------------------------------- */
 static void app_area(int *x, int *y, int *w, int *h) {
     *x = 0; *y = BAR_H + 1; *w = scr_w; *h = scr_h - BAR_H - 1;
 }
@@ -622,9 +578,6 @@ static void draw_app(void) {
     gfx_clip_pop();
 }
 
-/* ---- input ---------------------------------------------------------------------------------------- */
-/* Raw input (a Linux program's keyboard and mouse) belongs to a full-screen
- * app: leaving it, for Home or another app, turns it off. */
 void shell_go_home(void) { cur = 0; fullscreen = 0; hold_quiet = hold_awake = 0; input_raw_enable(0); dirty = 1; }
 
 void shell_fullscreen(int on) {
@@ -636,9 +589,6 @@ void shell_fullscreen(int on) {
 }
 int shell_is_fullscreen(void) { return fullscreen; }
 
-/* The full-screen app: quiet, nothing in the background (no package or update
- * checks, no Code or Notes work; main.c and the frame below skip them), and
- * awake, the screen kept on whatever Settings says. */
 void shell_quiet_mode(int quiet, int awake) {
     hold_quiet = quiet && fullscreen && cur;
     hold_awake = awake && fullscreen && cur;
@@ -646,7 +596,6 @@ void shell_quiet_mode(int quiet, int awake) {
 }
 int shell_quiet(void) { return hold_quiet && fullscreen && cur; }
 
-/* An installed package's app joins the bar and Home, after the built-in ones. */
 int shell_add_app(const app_t *a) {
     for (int i = 0; i < NAPPS; i++) if (apps[i] == a) return 0;
     if (NAPPS >= MAX_APPS) return -1;
@@ -702,7 +651,7 @@ static void handle(const input_ev_t *e) {
         int click = (e->buttons & 1) && !(pointer_btn & 1);
         pointer_x = e->x; pointer_y = e->y; pointer_btn = e->buttons;
         if (moved || e->source != SRC_USB) screen_pointer(e->x, e->y, e->source == SRC_USB);
-        if (e->y < BAR_H) {                           /* the bar: Home and the apps */
+        if (e->y < BAR_H) {
             if (!click) return;
             int x, w = bar_item(-1, &x);
             if (ui_hit(e->x, e->y, x, 0, w, BAR_H)) { shell_go_home(); return; }
@@ -728,9 +677,6 @@ static void handle(const input_ev_t *e) {
         }
         return;
     }
-    /* Keys every screen shares. */
-    /* Esc goes home: except in the Terminal with a half-typed line, where
-     * it clears the line first (the Terminal says so by returning 1). */
     int term_ate = 0;
     if (e->key == KEY_ESC && cur == &app_terminal) { int terminal_esc(void); term_ate = terminal_esc(); }
     if (e->key == KEY_ESC && cur == &app_browser) { int browser_esc(void); term_ate = browser_esc(); }
@@ -741,7 +687,6 @@ static void handle(const input_ev_t *e) {
         if (cur) shell_go_home();
         return;
     }
-    /* Code has F2 (rename), F3 (find again) and F5 (run) for itself */
     int code_key = cur == &app_code && (e->key == KEY_F2 || e->key == KEY_F3 || e->key == KEY_F5);
     int browser_wants_key(int key);
     if (cur == &app_browser && browser_wants_key(e->key)) code_key = 1;
@@ -750,7 +695,6 @@ static void handle(const input_ev_t *e) {
     dirty = 1;
 }
 
-/* ---- the frame ------------------------------------------------------------------------------------ */
 static int last_minute = -1, last_mac = -1, last_kb = -1, last_load = -1;
 
 void shell_request_frame(void) { dirty = 1; }
@@ -769,8 +713,6 @@ static void draw_frame(void) {
     draw_toast();
 }
 
-/* Development (/bench): draw the current screen n times, as if every frame
- * had changed, and say what one costs. */
 int shell_bench(int n, char *out, int cap) {
     uint64_t draw = 0, pres = 0, mx = 0;
     for (int i = 0; i < n; i++) {
@@ -788,9 +730,6 @@ int shell_bench(int n, char *out, int cap) {
                     (unsigned long)(pres / (uint64_t)n), n);
 }
 
-/* Development (/anim): for `ms`, change the screen every frame: mode 0
- * flips between Home and each app (the whole screen), mode 1 moves Home's
- * selection (a few tiles): to measure what reaches a viewer. */
 static uint64_t anim_until;
 static int anim_mode, anim_step;
 void shell_anim(int mode, int ms) { anim_mode = mode; anim_until = now_ms() + (uint64_t)ms; anim_step = 0; dirty = 1; }
@@ -798,12 +737,9 @@ void shell_anim(int mode, int ms) { anim_mode = mode; anim_until = now_ms() + (u
 int vnc_streaming(void);
 void mini_pump(void);
 
-static int was_splash;                  /* the turn before drew the splash */
+static int was_splash;
 
 int shell_frame(void) {
-    /* While the splash is up the screen is the splash: input skips it, the
-     * machine carries on coming up behind it, and the desktop is drawn on
-     * the turn after it ends. */
     if (splash_active()) {
         input_ev_t e;
         while (input_pop(&e)) splash_dismiss();
@@ -822,20 +758,20 @@ int shell_frame(void) {
     input_ev_t e;
     while (input_pop(&e)) {
         last_input = now_ms();
-        if (asleep) { screen_wake(e.type == EV_KEY ? "a key" : "the pointer"); continue; }   /* waking is all it does */
+        if (asleep) { screen_wake(e.type == EV_KEY ? "a key" : "the pointer"); continue; }
         handle(&e);
     }
-    display_poll();                                    /* a monitor plugged in or out */
-    screen_sleep_poll();                               /* nobody looking: go dark */
-    if (fullscreen && cur) {                           /* the app draws and presents itself */
+    display_poll();
+    screen_sleep_poll();
+    if (fullscreen && cur) {
         if (cur->tick) cur->tick();
-        if (shell_quiet()) return 0;                   /* nothing else, as it asked */
+        if (shell_quiet()) return 0;
         int code_background(void), notes_background(void);
         code_background();
         notes_background();
         return 0;
     }
-    screen_pointer_poll();                             /* an arrow move waiting for the display */
+    screen_pointer_poll();
     uint64_t now = now_ms();
     if (anim_until && now - last_frame >= 16) {
         if (now >= anim_until) { anim_until = 0; cur = 0; }
@@ -850,14 +786,11 @@ int shell_frame(void) {
     if (mac != last_mac || kb != last_kb || load != last_load) { last_mac = mac; last_kb = kb; last_load = load; dirty = 1; }
     if (cur && cur->tick && cur->tick()) dirty = 1;
     int code_background(void), notes_background(void);
-    code_background();                                 /* a program run from Code keeps printing */
-    notes_background();                                /* and Notes saves what was typed last   */
+    code_background();
+    notes_background();
     if (toast_at && now - toast_at >= TOAST_MS) { toast_at = 0; dirty = 1; }
     if (!dirty || now - last_frame < 16) return 0;
-    /* Nobody can see it: keep `dirty`, so the frame after it lights up again is drawn whole. */
     if (screen_is_dark()) return 0;
-    /* A viewer still taking the last frame can't be sent this one yet: drawing
-     * it now would only keep the loop from feeding the network. */
     if (vnc_streaming() && now - last_frame < 100) return 0;
     dirty = 0;
     last_frame = now;
@@ -865,7 +798,7 @@ int shell_frame(void) {
     uint64_t t0 = now_us();
     draw_frame();
     uint64_t t1 = now_us();
-    mini_pump();                                       /* the network, between the two halves */
+    mini_pump();
     uint64_t t2 = now_us();
     screen_present(0, 0, scr_w, scr_h);
     g_perf.frames++;

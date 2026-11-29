@@ -1,17 +1,13 @@
-/* The splash: the BoltOS mark drawing itself while the board wakes up. */
 #include <stdint.h>
 #include "mini.h"
-#include "ui.h"                        /* S(), th (for the accent only)     */
+#include "ui.h"
 #include "string.h"
 #include "stdio.h"
 #include "boltmark.h"
-#include "buildid.h"                   /* BOLT_VERSION                      */
+#include "buildid.h"
 
 #define SPLASH_MS 5000
 
-/* The splash is always dark, whatever the theme: it is the one screen that
- * is the OS rather than the user's desktop. Only the accent follows the
- * theme, so the touch of colour carries through. */
 #define SP_BG     0x0F1013
 #define SP_TEXT   0xE8E9EC
 #define SP_FAINT  0x6A6E78
@@ -38,7 +34,6 @@ void splash_draw(void) {
     gfx_bind(&g_back, 0, 0, 0, 0, scr_w, scr_h);
     gfx_fill(0, 0, scr_w, scr_h, SP_BG);
 
-    /* the mark: its ring centred a little above the middle */
     int size = S(200), max = scr_w - S(64);
     if (size > max) size = max;
     int cy = S(238), mx, my;
@@ -53,7 +48,6 @@ void splash_draw(void) {
     int striking = p.bolt > 0.0f && p.bolt < 1.0f;
     boltmark_draw_pose(mx, my, size, &p, SP_TEXT, 255, th.accent, striking ? 255 : 0, 0, 0);
 
-    /* where the bolt lands: one thin ripple out from the ring, in the accent */
     float rp = bm_span(t, 1100.0f, 1750.0f);
     if (rp > 0.0f && rp < 1.0f) {
         float r0 = 25.4f * (float)size / 76.0f;
@@ -61,7 +55,6 @@ void splash_draw(void) {
         gfx_ring((float)cx, (float)cy, r, (float)S(2) > 1.5f ? (float)S(2) : 1.5f, th.accent, (int)(200.0f * (1.0f - rp)));
     }
 
-    /* the name, and under it the hairline bar */
     float w = bm_ease_out(bm_span(t, 1150.0f, 1600.0f));
     int ny = my + size * 66 / 76 + S(40);
     if (w > 0.0f) {

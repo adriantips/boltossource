@@ -75,16 +75,12 @@ def main():
                 hostfwd=[(hostport, GUEST_PORT)]) as vm:
         reach_shell(vm)
 
-        # The fingerprint the machine reports for its own key.
         out = run(vm, "sshkey")
         m = re.search(r"(SHA256:[A-Za-z0-9+/]+)", out)
         assert m, "sshkey printed no fingerprint:\n" + out
         fingerprint = m.group(1)
         print("  ok: host key generated and stored (%s)" % fingerprint[:24] + "...")
 
-        # It must be the same one on the next call: a key regenerated per boot
-        # would make every connection warn, which trains users to ignore the
-        # warning that matters.
         again = run(vm, "sshkey")
         assert fingerprint in again, "the host key changed between calls"
 
@@ -95,7 +91,6 @@ def main():
         vm.expect("listening on", timeout=25)
         time.sleep(1.0)
 
-        # The client must see the fingerprint the guest printed.
         r = subprocess.run(
             ["ssh", "-p", str(hostport), "-o", "StrictHostKeyChecking=no",
              "-o", "UserKnownHostsFile=/dev/null", "-o", "ConnectTimeout=20",
@@ -105,7 +100,6 @@ def main():
             "client saw a different host key:\n" + r.stderr[-1200:]
         print("  ok: the client sees exactly that fingerprint")
 
-        # A real login, running a real command.
         r = ssh(hostport, "root", "root", "echo REMOTE_OK; whoami")
         assert "REMOTE_OK" in r.stdout, \
             "command output did not come back (rc=%d)\n%s\n%s" % (r.returncode, r.stdout, r.stderr)
@@ -114,14 +108,9 @@ def main():
             "exit status was %d, not 0 -- the channel closed without one" % r.returncode
         print("  ok: password login, real shell output, exit status 0")
 
-        # Write a file over SSH now; it is checked from the console further
-        # down, once the server has stopped. The console and the SSH session
-        # share one terminal (sshd stops on any keypress) so console
-        # commands cannot be typed while it is listening.
         r = ssh(hostport, "root", "root", "write /ssh-made-this hello-over-ssh")
         assert r.returncode == 0, "write over ssh failed: " + r.stderr[-300:]
 
-        # A wrong password is refused.
         r = ssh(hostport, "root", "definitely-not-the-password", "echo NOPE", timeout=60)
         assert "NOPE" not in r.stdout, "a wrong password was accepted"
         assert r.returncode != 0
@@ -137,7 +126,6 @@ def main():
         assert stopped, "sshd did not stop on a keypress " + vm.serial()[-1000:]
         print("  ok: the server stops on a keypress")
 
-        # Now the console is free: the file the SSH session wrote must be here.
         out = run(vm, "cat /ssh-made-this")
         assert "hello-over-ssh" in out, "a file written over SSH is not on the console " + out
         print("  ok: an SSH session acts on the same filesystem as the console")

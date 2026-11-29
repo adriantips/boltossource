@@ -1,4 +1,3 @@
-/* Settings: a sidebar of pages, each one editing g_settings. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"
@@ -32,28 +31,26 @@ static const int   PAGE_GLYPH[PG_COUNT] = { GLYPH_PALETTE, GLYPH_MONITOR, GLYPH_
 static int      page;
 static window_t *self;
 static ui_ctx_t U;
-static uint64_t beep_off_at;      /* pit tick to silence the test tone, 0 = idle */
-static int      drag_id = -1;     /* slider being dragged */
-static int      sl_x[4], sl_w[4]; /* slider geometry, desktop coords, by id-SL_BASE */
+static uint64_t beep_off_at;
+static int      drag_id = -1;
+static int      sl_x[4], sl_w[4];
 
-/* ids */
-#define ID_PAGE      100          /* + page                       */
-#define ID_WALL      200          /* + wallpaper choice            */
-#define ID_THEME     300          /* + preset                     */
-#define ID_ACCENT    400          /* + accent                     */
-#define ID_WCOLOR    500          /* + wallpaper base colour       */
-#define ID_RES       600          /* + resolution                  */
-#define ID_SCALE     700          /* + scale                       */
-#define ID_AUDIO     800          /* + device                      */
-#define ID_FONT      900          /* + face                        */
+#define ID_PAGE      100
+#define ID_WALL      200
+#define ID_THEME     300
+#define ID_ACCENT    400
+#define ID_WCOLOR    500
+#define ID_RES       600
+#define ID_SCALE     700
+#define ID_AUDIO     800
+#define ID_FONT      900
 #define ID_TEST      1000
 #define ID_MIXER     1001
-#define SL_BASE      1100         /* sliders: + 0 brightness, 1 volume */
-#define ID_MOTION    1200         /* + MOTION_*                    */
+#define SL_BASE      1100
+#define ID_MOTION    1200
 #define ID_UPD_AUTO  1300
 #define ID_UPD_GO    1301
 
-/* ---- wallpapers ------------------------------------------------------------- */
 typedef struct { const char *name; const char *stem; int style; } wpick_t;
 static const wpick_t WP[] = {
     { "Aurora",       "aurora",       -1 },
@@ -70,7 +67,6 @@ static uint32_t *thumb[NWP];
 static int       thumb_tried[NWP];
 
 static void box_scale(const uint32_t *src, int sw, int sh, uint32_t *dst, int dw, int dh) {
-    /* centre-crop to the thumbnail's shape, then average boxes */
     int cw = sw, ch = sw * dh / dw;
     if (ch > sh) { ch = sh; cw = sh * dw / dh; }
     int ox = (sw - cw) / 2, oy = (sh - ch) / 2;
@@ -89,8 +85,6 @@ static void box_scale(const uint32_t *src, int sw, int sh, uint32_t *dst, int dw
     }
 }
 
-/* One thumbnail per call: decoding a JPEG is the slowest thing this window
- * ever does, so it happens a tick at a time instead of all at once on open. */
 static void thumbs_step(void) {
     for (int i = 0; i < NWP; i++) {
         if (thumb[i] || thumb_tried[i]) continue;
@@ -106,7 +100,6 @@ static void thumbs_step(void) {
             box_scale(im->px, im->w, im->h, t, TH_W, TH_H);
             image_free(im);
         } else {
-            /* procedural styles: a miniature of what render_wallpaper paints */
             uint32_t base = g_settings.wall_color;
             uint32_t glow = gfx_shade(base, 170), glow2 = gfx_lerp(base, g_theme.accent, 45, 100);
             for (int y = 0; y < TH_H; y++)
@@ -144,7 +137,6 @@ static int wall_current(void) {
     return -1;
 }
 
-/* the live desktop, shrunk: rebuilt when the wallpaper changes */
 static uint32_t *preview;
 static int       preview_ver = -1;
 #define PV_W 232
@@ -155,7 +147,6 @@ static void preview_update(void) {
     if (!preview) preview = (uint32_t *)kmalloc(PV_W * PV_H * 4);
     uint32_t *wp = gui_wallpaper_px();
     if (!preview || !wp) return;
-    /* sample, not average: the wallpaper is big and this runs on the UI path */
     int sw = gui_screen_w(), sh = gui_screen_h();
     for (int j = 0; j < PV_H; j++)
         for (int i = 0; i < PV_W; i++) {
@@ -170,12 +161,10 @@ static void preview_update(void) {
     preview_ver = v;
 }
 
-/* ---- pages --------------------------------------------------------------------- */
 static void row_label(int x, int cy, const char *t, const char *sub) { ui_label2(x, cy, t, sub); }
 
 static int draw_personal(int x, int y, int w) {
     preview_update();
-    /* the preview, with a little window and a dock on it */
     int ch = PV_H + 32;
     ui_card(x, y, w, ch);
     int px = x + 16, py = y + 16;
@@ -196,7 +185,6 @@ static int draw_personal(int x, int y, int w) {
             gfx_rrect(px + PV_W / 2 - 40 + k * 14, py + PV_H - 15, 9, 9, 3,
                       k == 0 ? COL_ACCENT : 0xFFFFFF, k == 0 ? 255 : 180);
     }
-    /* the choices beside it */
     int gx = px + PV_W + 24;
     text_l(gx, py + 8, "Background", FONT_SEMIBOLD, 14, COL_TEXT);
     text_l(gx, py + 28, "Pick a picture, or a colour field", FONT_REGULAR, 12, COL_TEXT_DIM);
@@ -215,7 +203,6 @@ static int draw_personal(int x, int y, int w) {
     }
     y += ch + 14;
 
-    /* appearance */
     ui_section(x, y, "Appearance");
     y += 26;
     int n = settings_theme_count();
@@ -241,7 +228,6 @@ static int draw_personal(int x, int y, int w) {
     }
     y += cardh + 14;
 
-    /* accent */
     ui_card(x, y, w, 56);
     row_label(x + 16, y + 28, "Accent colour", "Buttons, selection, the dock's active app");
     int na = settings_accent_count();
@@ -251,7 +237,6 @@ static int draw_personal(int x, int y, int w) {
                   settings_accent_color(i) == g_settings.accent, ID_ACCENT + i);
     y += 56 + 10;
 
-    /* base colour for the colour-field wallpapers */
     if (cur < 0 || !WP[cur].stem) {
         ui_card(x, y, w, 56);
         row_label(x + 16, y + 28, "Background colour", "For the gradient, glow and solid fields");
@@ -348,7 +333,6 @@ static int draw_text(int x, int y, int w) {
             text_l(cx + 24, y + 100, "Inter", FONT_SEMIBOLD, 14, COL_TEXT);
             text_l(cx + 24, y + 120, "Sharp at every size. The default.", FONT_REGULAR, 12, COL_TEXT_DIM);
         } else {
-            /* the old face, in its own pixels */
             g_text_retro(cx + 24, y + 34, "Aa", COL_TEXT, 4);
             text_l(cx + 24, y + 100, "Retro 8" "\xD7" "8", FONT_SEMIBOLD, 14, COL_TEXT);
             text_l(cx + 24, y + 120, "The bitmap face BoltOS started with", FONT_REGULAR, 12, COL_TEXT_DIM);
@@ -364,7 +348,6 @@ static int draw_text(int x, int y, int w) {
     return y + 130;
 }
 
-/* ---- updates (kernel/sysupdate.c does the work) ----------------------------- */
 static int  desk_online(void) { return net_ip != 0; }
 static void desk_toast(const char *t, const char *d) {
     char b[128];
@@ -376,14 +359,13 @@ static uint64_t desk_idle(void) { return pit_ticks() - gui_last_input_tick; }
 static const sysupd_host_t desk_host = {
     .product = "BoltOS", .version = BOLT_VERSION, .online = desk_online,
 #ifdef UPDATE_CHANNEL
-    .channel = UPDATE_CHANNEL,            /* release.sh --channel: a test one */
+    .channel = UPDATE_CHANNEL,
 #else
     .channel = "desktop",
 #endif
     .toast = desk_toast, .reboot = desk_reboot, .idle_ms = desk_idle,
 };
 
-/* The compositor's app tick, whether or not Settings is open. */
 void settings_update_tick(void) {
     if (sysupd_poll() && self && page == PG_UPDATE) gui_redraw_window(self);
 }
@@ -485,15 +467,12 @@ static int draw_about(int x, int y, int w) {
     return y + 5 * 40 + 18;
 }
 
-/* ---- draw ---------------------------------------------------------------------- */
 #define SIDE_W 220
 static void settings_draw(window_t *w, int cx, int cy, int cw, int ch) {
     ui_begin(&U, w, cx, cy);
-    /* sidebar: a step away from the page colour, like every modern settings app */
     uint32_t side = THEME_DARK ? gfx_shade(COL_PANEL, 82) : gfx_shade(COL_PANEL, 98);
     gfx_fill(cx, cy, SIDE_W, ch, side);
     gfx_fill(cx + SIDE_W, cy, 1, ch, COL_SEP);
-    /* who */
     const char *who = users_current();
     char init[2] = { (char)(who[0] >= 'a' && who[0] <= 'z' ? who[0] - 32 : (who[0] ? who[0] : 'G')), 0 };
     gfx_circle((float)cx + 38.0f, (float)cy + 42.0f, 20.0f, COL_ACCENT, 255);
@@ -502,7 +481,6 @@ static void settings_draw(window_t *w, int cx, int cy, int cw, int ch) {
     text_l(cx + 68, cy + 52, users_is_admin() ? "Administrator" : "Local account", FONT_REGULAR, 12, COL_TEXT_DIM);
     for (int i = 0; i < PG_COUNT; i++)
         ui_sidebar_item(&U, cx + 10, cy + 84 + i * 38, SIDE_W - 20, PAGE_GLYPH[i], PAGE_NAME[i], page == i, ID_PAGE + i);
-    /* the page */
     int px = cx + SIDE_W + 28, pw = cw - SIDE_W - 56;
     gfx_clip_push(cx + SIDE_W + 1, cy, cw - SIDE_W - 1, ch);
     ui_title(px, cy + 20, PAGE_NAME[page]);
@@ -518,7 +496,6 @@ static void settings_draw(window_t *w, int cx, int cy, int cw, int ch) {
     gfx_clip_pop();
 }
 
-/* ---- input --------------------------------------------------------------------- */
 static void set_wallpaper(int i) {
     if (i < 0 || i >= NWP) return;
     if (WP[i].stem) {
@@ -556,7 +533,6 @@ static void act(int id, int lx_desktop) {
     if (id >= ID_FONT && id < ID_FONT + settings_font_count()) { g_settings.font = id - ID_FONT; settings_apply(); return; }
     if (id >= ID_MOTION && id < ID_MOTION + MOTION_COUNT) { g_settings.motion = id - ID_MOTION; gui_motion_apply(); return; }
     if (id == ID_TEST) {
-        /* 880 Hz for ~200 ms; the tick silences it. Honours Muted. */
         pcspk_tone(880);
         beep_off_at = pit_ticks() + 200;
         return;

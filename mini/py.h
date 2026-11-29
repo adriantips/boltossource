@@ -1,15 +1,13 @@
-/* Python for the Code app: big integers, floats, strings, lists, dicts, classes, exceptions. */
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
 #include "rt.h"
 
-/* ---- values -------------------------------------------------------------------------------- */
 enum { V_NONE, V_BOOL, V_INT, V_FLOAT, V_OBJ, V_UNBOUND };
 typedef struct Obj Obj;
 typedef struct { uint8_t t; union { int64_t i; double f; Obj *o; } u; } V;
 
-enum {                                    /* an object's first byte                       */
+enum {
     O_STR = 1, O_LIST, O_TUPLE, O_DICT, O_SET, O_BIG, O_FUNC, O_NATIVE, O_BOUND, O_CLASS, O_INST,
     O_MODULE, O_RANGE, O_ITER, O_SLICE, O_FILE, O_PROP, O_STATICM, O_CLASSM, O_SUPER, O_CELLFRAME,
 };
@@ -19,8 +17,8 @@ typedef struct { uint8_t type, interned; uint32_t len, hash; char s[]; } Str;
 typedef struct { uint8_t type; uint32_t len, cap; V *v; } List;
 typedef struct { uint8_t type; uint32_t len; uint64_t hash; V v[]; } Tuple;
 typedef struct { V key, val; uint64_t hash; } DEnt;
-typedef struct { uint8_t type, frozen; uint32_t n, used, cap, icap; DEnt *e; int32_t *idx; } Dict;   /* also a set */
-typedef struct { uint8_t type; int8_t sign; uint32_t n; uint32_t d[]; } Big;                       /* sign * d, base 2^32 */
+typedef struct { uint8_t type, frozen; uint32_t n, used, cap, icap; DEnt *e; int32_t *idx; } Dict;
+typedef struct { uint8_t type; int8_t sign; uint32_t n; uint32_t d[]; } Big;
 
 typedef struct Node Node;
 typedef struct Frame Frame;
@@ -32,19 +30,19 @@ typedef struct { uint8_t type; const char *name; native_fn fn; V self; int has_s
 typedef struct {
     uint8_t type;
     Str    *name;
-    Node   *def;                          /* the def or lambda node                         */
-    Frame  *env;                          /* where it was made: its outer function's frame  */
+    Node   *def;
+    Frame  *env;
     Dict   *globals;
     V      *defaults; int ndefaults;
     Dict   *kwdefaults;
-    Class  *owner;                        /* the class it was defined in, for super()       */
+    Class  *owner;
 } Func;
 
 typedef struct { uint8_t type; V self; V fn; } Bound;
 
 struct Class {
     uint8_t type;
-    int     builtin;                      /* O_* of the built-in type it stands for, or 0   */
+    int     builtin;
     Str    *name;
     Class **bases; int nbases;
     Class **mro;   int nmro;
@@ -52,69 +50,61 @@ struct Class {
     int     is_exc;
 };
 
-typedef struct { uint8_t type; Class *cls; Dict *dict; V native; } Inst;   /* native: an exception's args, a subclassed dict */
+typedef struct { uint8_t type; Class *cls; Dict *dict; V native; } Inst;
 typedef struct { uint8_t type; Str *name; Dict *dict; } Module;
 typedef struct { uint8_t type; int64_t start, stop, step; } Range;
 typedef struct { uint8_t type; V lo, hi, step; } Slice;
 typedef struct { uint8_t type; V get, set; } Prop;
-typedef struct { uint8_t type; V fn; } Wrap;                     /* staticmethod, classmethod */
+typedef struct { uint8_t type; V fn; } Wrap;
 typedef struct { uint8_t type; Class *cls; V self; } Super;
 typedef struct { uint8_t type, mode; Str *path; List *lines; char *buf; uint32_t len, cap, pos; int closed; } File;
 
 enum { IT_SEQ, IT_STR, IT_RANGE, IT_DICT, IT_ENUM, IT_ZIP, IT_MAP, IT_FILTER, IT_REV, IT_USER, IT_COUNT };
 typedef struct {
-    uint8_t type, kind, dictpart;          /* dictpart: 0 keys, 1 values, 2 items             */
-    V       src, fn;                       /* what it walks; map's or filter's function       */
+    uint8_t type, kind, dictpart;
+    V       src, fn;
     int64_t i, n, step;
-    V      *more; int nmore;               /* zip's and map's other iterators                 */
+    V      *more; int nmore;
 } Iter;
 
-/* ---- the tree ---------------------------------------------------------------------------------- */
 enum {
-    /* expressions */
     N_CONST, N_NAME, N_BIN, N_UNARY, N_AND, N_OR, N_NOT, N_CMP, N_CALL, N_ATTR, N_INDEX, N_SLICE,
     N_LIST, N_TUPLE, N_DICT, N_SET, N_COMP, N_LAMBDA, N_IFEXP, N_FSTR, N_FMT, N_STAR, N_DSTAR, N_WALRUS,
-    /* statements */
     N_EXPR, N_ASSIGN, N_AUG, N_IF, N_WHILE, N_FOR, N_BREAK, N_CONTINUE, N_PASS, N_RETURN, N_DEF,
     N_CLASS, N_TRY, N_RAISE, N_GLOBAL, N_NONLOCAL, N_IMPORT, N_FROM, N_DEL, N_ASSERT, N_WITH, N_BLOCK,
-    /* parts of the above */
     N_KWARG, N_EXCEPT, N_ITEM,
 };
-/* where a name is */
 enum { S_GLOBAL, S_LOCAL, S_OUTER, S_CLASS };
 
 struct Node {
     uint8_t  k, op, scope, flags;
     int      line;
-    Node    *a, *b, *c, *d;                /* operands, bodies                               */
-    Node   **kids; int nk;                 /* lists: elements, statements, arguments          */
-    Str     *s;                            /* a name                                          */
-    uint8_t *ops;                          /* a comparison's operators                        */
-    V        v;                            /* a constant                                      */
-    int      slot, depth;                  /* a local's slot; an outer one's frames out       */
-    /* defs and lambdas: */
+    Node    *a, *b, *c, *d;
+    Node   **kids; int nk;
+    Str     *s;
+    uint8_t *ops;
+    V        v;
+    int      slot, depth;
     int      nslots, nparams, npos, star, dstar, nkwonly;
-    Str    **params;                       /* nparams names, then *args', then **kwargs'      */
-    Node   **defaults; int ndef;           /* for the last ndef positional parameters         */
-    Node   **kwdefs;                       /* nkwonly defaults (or NULL each)                 */
-    Str     *file;                         /* where it came from, for tracebacks              */
+    Str    **params;
+    Node   **defaults; int ndef;
+    Node   **kwdefs;
+    Str     *file;
     Str    **slotnames;
 };
 
 struct Frame {
-    Frame   *env;                          /* the outer function's frame                     */
+    Frame   *env;
     V       *slots;
-    Dict    *ns;                           /* a class body's namespace                        */
+    Dict    *ns;
     Dict    *globals;
     Func    *fn;
 };
 
-/* comparison and operator codes */
 enum { C_LT, C_LE, C_GT, C_GE, C_EQ, C_NE, C_IN, C_NOTIN, C_IS, C_ISNOT };
 enum { B_ADD, B_SUB, B_MUL, B_DIV, B_FLOORDIV, B_MOD, B_POW, B_LSHIFT, B_RSHIFT, B_AND, B_OR, B_XOR, B_MATMUL };
 enum { U_NEG, U_POS, U_INV };
 
-/* ---- the shared state ------------------------------------------------------------------------------ */
 typedef struct {
     Dict   *builtins, *modules, *interned;
     Class  *t_object, *t_type, *t_int, *t_float, *t_str, *t_bool, *t_list, *t_tuple, *t_dict, *t_set,
@@ -124,25 +114,20 @@ typedef struct {
            *e_arith, *e_lookup, *e_syntax, *e_unbound, *e_memory, *e_exit, *e_kbd, *e_eof, *e_indent;
     Str    *main_file;
     const char *main_src;
-    /* the source of every file read, for tracebacks */
     Str    *files[16]; const char *srcs[16]; int nfiles;
-    /* names used everywhere */
     Str    *s_init, *s_str, *s_repr, *s_len, *s_iter, *s_next, *s_getitem, *s_setitem, *s_delitem,
            *s_contains, *s_call, *s_eq, *s_ne, *s_lt, *s_le, *s_gt, *s_ge, *s_hash, *s_bool, *s_enter,
            *s_exit, *s_name, *s_main, *s_args, *s_missing, *s_new, *s_add, *s_class, *s_dict, *s_doc,
            *s_getattr, *s_setattr, *s_neg, *s_abs, *s_int, *s_float, *s_format, *s_module, *s_self, *s_ctor,
            *s_tb;
-    List   *open_files;                     /* written when the program ends, if nobody closed them */
+    List   *open_files;
 } PyState;
 extern PyState *P;
 
-/* the exception being raised, and the stack of try blocks */
 typedef struct Handler { rt_jmp_t jb; struct Handler *prev; } Handler;
 extern Handler *py_handler;
-extern V py_exc;                            /* the exception in flight                    */
+extern V py_exc;
 
-/* ---- calls into each part ------------------------------------------------------------------------- */
-/* py_obj.c */
 V    vnone(void);
 V    vbool(int b);
 V    vint(int64_t i);
@@ -169,10 +154,10 @@ void   dict_set(Dict *d, V key, V val);
 int    dict_del(Dict *d, V key);
 int    dict_get_str(Dict *d, Str *key, V *out);
 void   dict_set_str(Dict *d, Str *key, V val);
-int    dict_next(Dict *d, uint32_t *pos, V *key, V *val);   /* in insertion order */
+int    dict_next(Dict *d, uint32_t *pos, V *key, V *val);
 uint64_t hash_of(V v);
 int    eq(V a, V b);
-int    compare(V a, V b, int op);                          /* C_LT etc: 1/0, raises TypeError */
+int    compare(V a, V b, int op);
 int    truthy(V v);
 Class *type_of(V v);
 const char *type_name(V v);
@@ -181,7 +166,6 @@ int    is_subclass(Class *a, Class *b);
 Str   *to_str(V v);
 Str   *to_repr(V v);
 void   sb_init(void);
-/* text builder */
 typedef struct { char *b; uint32_t n, cap; } SB;
 void   sb_new(SB *s, uint32_t cap);
 void   sb_add(SB *s, const char *p, uint32_t n);
@@ -192,7 +176,6 @@ Str   *sb_str(SB *s);
 void   repr_into(SB *s, V v, int repr);
 Str   *format_value(V v, Str *spec);
 Str   *percent_format(Str *fmt, V args);
-/* integers of any size */
 V      big_from_i64(int64_t i);
 V      big_norm(Big *b);
 V      int_add(V a, V b);
@@ -210,17 +193,15 @@ double int_to_double(V a);
 V      int_from_double(double d);
 V      int_parse(const char *s, int base, int *ok);
 Str   *int_to_str(V a, int base);
-int    is_int(V v);                                        /* an int, small or big       */
+int    is_int(V v);
 int    fits_i64(V v, int64_t *out);
 uint64_t big_hash(Big *b);
-/* errors */
 void   raise(V exc) __attribute__((noreturn));
 void   raise_new(Class *c, const char *fmt, ...) __attribute__((noreturn));
 V      make_exc(Class *c, V msg);
 Class *class_new(const char *name, Class *base, int builtin);
-int    class_set_bases(Class *c, Class **bases, int n);   /* 0, or -1 if no MRO exists     */
+int    class_set_bases(Class *c, Class **bases, int n);
 
-/* py_eval.c */
 V    call(V fn, V *a, int n, V *kwn, V *kwv, int nk);
 V    call0(V fn);
 V    call1(V fn, V x);
@@ -228,7 +209,7 @@ V    call2(V fn, V x, V y);
 V    getattr(V obj, Str *name);
 int  getattr_opt(V obj, Str *name, V *out);
 void setattr(V obj, Str *name, V val);
-int  lookup_special(V obj, Str *name, V *out);           /* a class's method, bound to obj */
+int  lookup_special(V obj, Str *name, V *out);
 V    iter_of(V v);
 int  iter_next(V it, V *out);
 V    get_item(V obj, V key);
@@ -238,13 +219,11 @@ Module *import_module(Str *name, int line);
 void py_set_line(int line);
 int  py_line(void);
 
-/* py_lex.c, py_parse.c */
 Node *parse_program(const char *src, Str *file);
 
-/* py_lib.c */
 void lib_init(void);
 V    native(const char *name, native_fn fn);
-V    method_of(V self, Str *name, int *found);          /* a built-in type's method          */
+V    method_of(V self, Str *name, int *found);
 Module *builtin_module(Str *name);
 V    list_sort(List *l, V key, int reverse);
-V    seq_from(V it);                                       /* a list of what an iterable gives */
+V    seq_from(V it);

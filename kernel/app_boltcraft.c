@@ -1,4 +1,3 @@
-/* Desktop launcher for boltcraft, which is a ring-3 program and not a kernel app. */
 #include <stdint.h>
 #include "gui.h"
 #include "fs.h"
@@ -11,11 +10,9 @@
 
 static window_t *win;
 static char      status[96];
-static int       launching;      /* the click is handled on the next tick    */
-static int       last_cw, last_ch;   /* client size the last draw worked in  */
+static int       launching;
+static int       last_cw, last_ch;
 
-/* The button. One function so the draw and the hit test cannot disagree, and
- * the hit test passes the origin as 0,0 because a click arrives client-local. */
 static void play_rect(int cx, int cy, int cw, int ch, int *x, int *y, int *w, int *h) {
     *w = 190; *h = 42;
     *x = cx + cw / 2 - *w / 2;
@@ -68,7 +65,7 @@ static void craft_draw(window_t *w_, int cx, int cy, int cw, int ch) {
 
 static void craft_click(window_t *w_, int lx, int ly) {
     (void)w_;
-    if (!last_cw) return;                        /* not drawn yet            */
+    if (!last_cw) return;
     int bx, by, bw, bh;
     play_rect(0, 0, last_cw, last_ch, &bx, &by, &bw, &bh);
     if (lx < bx || lx >= bx + bw || ly < by || ly >= by + bh) return;
@@ -77,10 +74,6 @@ static void craft_click(window_t *w_, int lx, int ly) {
         gui_request_redraw();
         return;
     }
-    /* Not started here. proc_exec builds an address space and schedules a ring-3
-     * thread that will take the panel, and doing that from inside a click
-     * handler means the last thing on screen is a half-drawn button. Say
-     * "Starting...", let the frame out, and launch on the tick. */
     launching = 1;
     status[0] = 0;
     gui_request_redraw();

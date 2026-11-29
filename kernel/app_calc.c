@@ -1,25 +1,21 @@
-/* Calculator. Phone-style layout, fixed-point math, no floats harmed. */
 #include <stdint.h>
 #include "gui.h"
 #include "gfx.h"
 #include "font.h"
 #include "string.h"
 
-#define SCALE 1000               /* fixed-point: 3 decimal places */
+#define SCALE 1000
 
 typedef struct {
-    char    entry[24];           /* number currently being typed, e.g. "12.5"   */
-    int64_t acc;                 /* stored operand (scaled)                      */
-    char    op;                  /* pending operator: 0 '+' '-' '*' '/'          */
-    int     fresh;               /* next digit starts a new entry                */
-    int     error;              /* divide-by-zero etc. -> show "Error"           */
+    char    entry[24];
+    int64_t acc;
+    char    op;
+    int     fresh;
+    int     error;
 } calc_t;
 
 static calc_t calc;
 
-/* ---- fixed-point helpers ------------------------------------------------- */
-
-/* parse the entry string ("[-]ddd[.ddd]") into a scaled int64 */
 static int64_t parse_entry(const char *s) {
     int neg = 0;
     if (*s == '-') { neg = 1; s++; }
@@ -38,14 +34,12 @@ static int64_t parse_entry(const char *s) {
     return neg ? -v : v;
 }
 
-/* format a scaled int64 into "[-]ddd[.ddd]" with trailing zeros trimmed */
 static void fmt_scaled(int64_t v, char *out, int cap) {
     char tmp[32]; int n = 0;
     int neg = v < 0;
     uint64_t u = (uint64_t)(neg ? -v : v);
     uint64_t ip = u / SCALE, fp = u % SCALE;
 
-    /* fractional part: exactly 3 digits, then trim trailing zeros */
     char frac[4];
     frac[0] = '0' + (char)((fp / 100) % 10);
     frac[1] = '0' + (char)((fp / 10) % 10);
@@ -54,7 +48,6 @@ static void fmt_scaled(int64_t v, char *out, int cap) {
     int fl = 3;
     while (fl > 0 && frac[fl - 1] == '0') frac[--fl] = 0;
 
-    /* integer part (reversed into tmp) */
     if (ip == 0) tmp[n++] = '0';
     while (ip > 0 && n < (int)sizeof(tmp)) { tmp[n++] = '0' + (char)(ip % 10); ip /= 10; }
 
@@ -68,7 +61,6 @@ static void fmt_scaled(int64_t v, char *out, int cap) {
     out[o] = 0;
 }
 
-/* a op b, all scaled. returns 0 on ok, -1 on error (divide by zero) */
 static int apply_op(int64_t a, char op, int64_t b, int64_t *res) {
     switch (op) {
     case '+': *res = a + b; return 0;
@@ -82,12 +74,9 @@ static int apply_op(int64_t a, char op, int64_t b, int64_t *res) {
     }
 }
 
-/* current display text: the live entry, or "Error" */
 static const char *display_text(void) {
     return calc.error ? "Error" : calc.entry;
 }
-
-/* ---- input actions ------------------------------------------------------- */
 
 static void clear_all(void) {
     memset(&calc, 0, sizeof(calc));
@@ -100,7 +89,7 @@ static void input_digit(char d) {
     if (calc.fresh) { calc.entry[0] = 0; calc.fresh = 0; }
     int len = (int)strlen(calc.entry);
     if (len >= (int)sizeof(calc.entry) - 1) return;
-    if (strcmp(calc.entry, "0") == 0) len = calc.entry[0] = 0;   /* drop leading 0 */
+    if (strcmp(calc.entry, "0") == 0) len = calc.entry[0] = 0;
     calc.entry[len] = d; calc.entry[len + 1] = 0;
     if (calc.entry[0] == 0) strcpy(calc.entry, "0");
 }
@@ -108,7 +97,7 @@ static void input_digit(char d) {
 static void input_dot(void) {
     if (calc.error) clear_all();
     if (calc.fresh) { strcpy(calc.entry, "0"); calc.fresh = 0; }
-    if (strchr(calc.entry, '.')) return;                 /* one dot only */
+    if (strchr(calc.entry, '.')) return;
     kstrlcat(calc.entry, ".", sizeof(calc.entry));
 }
 
@@ -162,7 +151,6 @@ static void input_backspace(void) {
     calc.entry[len - 1] = 0;
 }
 
-/* dispatch a logical key (used by both mouse buttons and the keyboard) */
 static void calc_input(char k) {
     if (k >= '0' && k <= '9') { input_digit(k); return; }
     switch (k) {
@@ -171,15 +159,13 @@ static void calc_input(char k) {
     case '*': case '/':  input_op(k);        break;
     case '=':            input_equals();     break;
     case 'c': case 'C':  clear_all();        break;
-    case 'n':            input_neg();        break;   /* +/- */
+    case 'n':            input_neg();        break;
     case '%':            input_percent();    break;
     case 'b':            input_backspace();  break;
     default: break;
     }
 }
 
-/* ---- button grid --------------------------------------------------------- */
-/* kind: 0 digit, 1 operator, 2 function, 3 equals */
 typedef struct { const char *label; char key; uint8_t kind; uint8_t span; } btn_t;
 
 static const btn_t BTNS[] = {
@@ -191,13 +177,10 @@ static const btn_t BTNS[] = {
 };
 #define NBTN ((int)(sizeof(BTNS) / sizeof(BTNS[0])))
 
-/* hot rects rebuilt every draw (client-local) */
 typedef struct { int x, y, w, h; char key; } chot_t;
 static chot_t chots[NBTN];
 static int    nchot;
 
-/* The calculator keeps its own palette in both themes, the way the one on
- * every phone does: dark keys, grey functions, orange operators. */
 #define CALC_BG    0x1C1C1E
 #define KEY_DIGIT  0x333336
 #define KEY_FUNC   0xA5A5AA
@@ -220,12 +203,11 @@ static void calc_draw(window_t *w, int cx, int cy, int cw, int ch) {
     int rows = 5;
     int grid_h = rows * bh + (rows - 1) * gap;
     int grid_y = cy + ch - pad - grid_h;
-    if (grid_y < cy + 110) {                    /* a short window: squash the keys */
+    if (grid_y < cy + 110) {
         grid_y = cy + 110;
         bh = (cy + ch - pad - grid_y - (rows - 1) * gap) / rows;
     }
 
-    /* ---- display: the expression so far, small, over the number, big ---- */
     const char *s = display_text();
     if (calc.op && !calc.error) {
         char acc[32], expr[48];
@@ -241,7 +223,6 @@ static void calc_draw(window_t *w, int cx, int cy, int cw, int ch) {
     int tw = font_width(FONT_DISPLAY, px, s, -1);
     font_draw(FONT_DISPLAY, px, x0 + gw - 6 - tw, grid_y - 22, s, -1, calc.error ? 0xFF453A : 0xFFFFFF, 255);
 
-    /* ---- keys ---- */
     int bx = x0, by = grid_y, col = 0;
     int mx = gui_mouse_x(), my = gui_mouse_y();
     for (int i = 0; i < NBTN; i++) {
@@ -293,7 +274,7 @@ static void calc_key(window_t *w, char c) {
     (void)w;
     if (c == '\n' || c == '\r') { calc_input('='); return; }
     if (c == '\b')              { calc_input('b'); return; }
-    if (c == 27)                { calc_input('c'); return; }   /* Esc */
+    if (c == 27)                { calc_input('c'); return; }
     calc_input(c);
 }
 

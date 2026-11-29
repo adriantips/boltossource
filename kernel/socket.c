@@ -6,23 +6,17 @@
 #include "kheap.h"
 #include "string.h"
 
-/* Stream sockets through the VFS (see include/socket.h), so ring-3 programs can speak
- * any protocol, not just HTTP. */
-
 #define PRIVILEGED_PORT 1024
 
 typedef struct {
-    struct tcp_conn *conn;         /* connected socket, or 0                  */
-    uint16_t         port;         /* listening port, or 0                    */
+    struct tcp_conn *conn;
+    uint16_t         port;
     int              listening;
 } sock_t;
 
 static int64_t sock_read(file *f, void *buf, uint64_t len) {
     sock_t *s = (sock_t *)f->priv;
     if (!s || !s->conn || len == 0) return -1;
-    /* Blocking, with a bound. A socket that waited forever would wedge the
-     * thread against a peer that simply stopped talking, and this kernel has no
-     * way to interrupt that wait. */
     int n = tcp_recv(s->conn, buf, (uint32_t)len, 30000);
     return n < 0 ? -1 : (int64_t)n;
 }
@@ -36,7 +30,7 @@ static int64_t sock_write(file *f, const void *buf, uint64_t len) {
 
 static int64_t sock_lseek(file *f, int64_t off, int whence) {
     (void)f; (void)off; (void)whence;
-    return -1;                     /* a stream has no position to seek to */
+    return -1;
 }
 
 static void sock_close_op(file *f) {
@@ -67,9 +61,6 @@ static file *sock_alloc(void) {
 }
 
 file *sock_create(int domain, int type) {
-    /* The family is not recorded. Nothing below the connect needs it: a
-     * connected socket knows its peer, and a listening one takes whichever
-     * family knocks. */
     if ((domain != AF_INET && domain != AF_INET6) || type != SOCK_STREAM) return 0;
     return sock_alloc();
 }
@@ -77,7 +68,7 @@ file *sock_create(int domain, int type) {
 int sock_connect_addr(file *f, const netaddr *dst, uint16_t port, uint32_t timeout_ms) {
     if (!sock_is_socket(f) || !dst) return -1;
     sock_t *s = (sock_t *)f->priv;
-    if (!s || s->conn || s->listening) return -1;      /* already in use */
+    if (!s || s->conn || s->listening) return -1;
     s->conn = tcp_connect_addr(dst, port, timeout_ms ? timeout_ms : 5000);
     return s->conn ? 0 : -1;
 }
@@ -92,9 +83,6 @@ int sock_listen(file *f, uint16_t port) {
     sock_t *s = (sock_t *)f->priv;
     if (!s || s->conn || s->listening) return -1;
 
-    /* The well-known ports are privileged for the usual reason: if any account
-     * could bind 22, it could stand in front of the ssh server and collect the
-     * passwords of everyone who tried to connect. */
     if (port < PRIVILEGED_PORT && !users_is_root()) return -1;
 
     if (tcp_listen(port) != 0) return -1;

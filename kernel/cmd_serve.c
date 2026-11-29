@@ -12,9 +12,6 @@
 #include <stdio.h>
 #include <stdarg.h>
 
-/* serve: a tiny HTTP file server (GET only, one connection at a time). netget: a ring-3
- * client that fetches a URL over sockets. */
-
 #define SERVE_DEFAULT_PORT 8080
 #define REQ_MAX            2048
 #define SEND_CHUNK         1400
@@ -34,9 +31,6 @@ static const char *mime_for(const char *path) {
     return "application/octet-stream";
 }
 
-/* Percent-decode in place, and refuse anything with a ".." segment. A path
- * traversal here would hand out the whole filesystem to the network, so this is
- * checked before the path is ever looked up rather than after. */
 static int sanitise(char *p) {
     char *o = p;
     for (char *i = p; *i; ) {
@@ -47,7 +41,7 @@ static int sanitise(char *p) {
                 *o++ = (char)((hi << 4) | lo); i += 3; continue;
             }
         }
-        if (*i == '?') break;                   /* query string: not our business */
+        if (*i == '?') break;
         *o++ = *i++;
     }
     *o = 0;
@@ -71,24 +65,15 @@ static void send_status(struct tcp_conn *c, const char *status, const char *body
     send_str(c, body);
 }
 
-/* A directory listing, so a browser pointed at / can find its way around.
- *
- * Every append goes through `add`, which clamps rather than trusting snprintf's
- * return value. snprintf reports the length it *would* have written, so adding
- * it straight to the offset walks past the end of the buffer as soon as
- * anything truncates, and then `buf + n` is out of bounds while `sizeof buf -
- * n` underflows to an enormous size. The lengths here come off the wire (the
- * request path) and off the disk (entry names), so that is reachable, not
- * theoretical. */
 static int add(char *buf, int cap, int n, const char *fmt, ...) {
-    if (n >= cap - 1) return n;                 /* already full */
+    if (n >= cap - 1) return n;
     va_list ap;
     va_start(ap, fmt);
     int w = vsnprintf(buf + n, (size_t)(cap - n), fmt, ap);
     va_end(ap);
     if (w < 0) return n;
     n += w;
-    return n > cap - 1 ? cap - 1 : n;           /* clamp to what really fits */
+    return n > cap - 1 ? cap - 1 : n;
 }
 
 static void send_index(struct tcp_conn *c, fs_node *dir, const char *urlpath) {
@@ -110,7 +95,6 @@ static void send_index(struct tcp_conn *c, fs_node *dir, const char *urlpath) {
     tcp_send(c, buf, (uint32_t)n);
 }
 
-/* Serve one request, then close. Returns 0 normally, -1 if the peer vanished. */
 static int handle(struct tcp_conn *c, const char *root) {
     char req[REQ_MAX];
     int got = tcp_recv(c, req, sizeof req - 1, 5000);
@@ -132,7 +116,6 @@ static int handle(struct tcp_conn *c, const char *root) {
         return 0;
     }
 
-    /* Join the served root with the request path. */
     char full[600];
     if (!strcmp(root, "/")) snprintf(full, sizeof full, "%s", urlpath);
     else                    snprintf(full, sizeof full, "%s%s", root, urlpath);
@@ -142,8 +125,6 @@ static int handle(struct tcp_conn *c, const char *root) {
     fs_node *node = fs_lookup(full[0] ? full : "/");
     if (!node) { send_status(c, "404 Not Found", "no such file\n"); return 0; }
 
-    /* The same permission gate the shell and the VFS use: serving a tree must
-     * not become a way around the ownership rules on it. */
     if (!fs_may(node, FS_PERM_READ)) {
         send_status(c, "403 Forbidden", "permission denied\n");
         return 0;
@@ -191,8 +172,6 @@ int cmd_serve(int argc, char **argv) {
     kprintf("serving %s on http://%u.%u.%u.%u:%u/  (any key stops)\n", root,
             (net_ip >> 24) & 0xFF, (net_ip >> 16) & 0xFF,
             (net_ip >> 8) & 0xFF, net_ip & 0xFF, port);
-    /* The same listener takes v6 connections, so say where. The brackets are
-     * not decoration: without them nobody can tell the address from the port. */
     if (!ip6_is_zero(&net6_link)) {
         char txt[46];
         ip6_format(net6_have_addr ? &net6_addr : &net6_link, txt);
@@ -201,9 +180,9 @@ int cmd_serve(int argc, char **argv) {
 
     int served = 0;
     for (;;) {
-        if (kbd_trygetc() >= 0) break;             /* a keypress ends the server */
+        if (kbd_trygetc() >= 0) break;
         struct tcp_conn *c = tcp_accept(port, 250);
-        if (!c) continue;                          /* just a poll timeout */
+        if (!c) continue;
         netaddr peer; tcp_peer_addr(c, &peer);
         int rc = handle(c, root);
         tcp_close(c);
@@ -217,16 +196,10 @@ int cmd_serve(int argc, char **argv) {
     return 0;
 }
 
-/* `netget HOST [PATH] [PORT]`: the client half, in RING 3. Execs /bin/netget,
- * which resolves the name and speaks HTTP over a socket using nothing but the
- * socket syscalls and read/write. */
 int cmd_netget(int argc, char **argv) {
     if (argc < 2) { kprintf("usage: netget HOST [PATH] [PORT]\n"); return 1; }
     if (argc > PROC_MAX_ARGV) argc = PROC_MAX_ARGV;
 
-    /* Hand the program its whole argument vector. argv[0] is the path it was
-     * loaded from, as a program expects: passing only one operand meant
-     * `netget HOST PATH PORT` silently ran as `netget HOST`. */
     const char *av[PROC_MAX_ARGV];
     av[0] = "/bin/netget";
     for (int i = 1; i < argc; i++) av[i] = argv[i];

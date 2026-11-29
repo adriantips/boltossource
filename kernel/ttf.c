@@ -1,4 +1,3 @@
-/* A small TrueType rasteriser: flatten the curves, fill with coverage. */
 #include <stdint.h>
 #include "ttf.h"
 #include "kprintf.h"
@@ -6,8 +5,7 @@
 extern const uint8_t _binary_font_ttf_start[];
 extern const uint8_t _binary_font_ttf_end[];
 
-/* --- big-endian readers -------------------------------------------------- */
-static const uint8_t *F;            /* font base */
+static const uint8_t *F;
 static uint32_t Flen;
 static uint16_t be16(uint32_t o){ return (uint16_t)((F[o]<<8)|F[o+1]); }
 static int16_t  i16 (uint32_t o){ return (int16_t)be16(o); }
@@ -16,7 +14,7 @@ static uint32_t be32(uint32_t o){ return ((uint32_t)F[o]<<24)|((uint32_t)F[o+1]<
 static uint32_t t_head, t_maxp, t_cmap, t_loca, t_glyf, t_hhea, t_hmtx;
 static uint16_t units_per_em, num_glyphs, loca_long, num_hmetrics;
 static int16_t  font_ascent, font_descent;
-static uint32_t cmap_sub;            /* chosen cmap subtable (format 4) */
+static uint32_t cmap_sub;
 static int      ready;
 
 static uint32_t find_table(const char *tag) {
@@ -34,7 +32,7 @@ int ttf_init(void) {
     Flen = (uint32_t)(_binary_font_ttf_end - _binary_font_ttf_start);
     if (Flen < 12) return -1;
     uint32_t ver = be32(0);
-    if (ver != 0x00010000 && ver != 0x74727565) return -1;   /* 1.0 / 'true' */
+    if (ver != 0x00010000 && ver != 0x74727565) return -1;
     t_head = find_table("head"); t_maxp = find_table("maxp");
     t_cmap = find_table("cmap"); t_loca = find_table("loca");
     t_glyf = find_table("glyf"); t_hhea = find_table("hhea");
@@ -48,7 +46,6 @@ int ttf_init(void) {
     num_hmetrics = be16(t_hhea + 34);
     if (units_per_em == 0) return -1;
 
-    /* pick a Unicode cmap subtable (prefer Windows BMP 3/1), require format 4 */
     uint16_t n = be16(t_cmap + 2);
     uint32_t best = 0;
     for (uint16_t i = 0; i < n; i++) {
@@ -56,7 +53,7 @@ int ttf_init(void) {
         uint16_t plat = be16(rec), enc = be16(rec + 2);
         uint32_t off  = be32(rec + 4);
         uint32_t sub  = t_cmap + off;
-        if (be16(sub) != 4) continue;                /* format 4 only */
+        if (be16(sub) != 4) continue;
         if ((plat == 3 && (enc == 1 || enc == 0)) || plat == 0) { best = sub; if (plat==3&&enc==1) break; }
         else if (!best) best = sub;
     }
@@ -68,7 +65,6 @@ int ttf_init(void) {
 }
 int ttf_ready(void) { return ready; }
 
-/* cmap format 4: codepoint -> glyph index */
 static uint16_t glyph_of(uint32_t cp) {
     if (!ready || cp > 0xFFFF) return 0;
     uint32_t s = cmap_sub;
@@ -101,61 +97,55 @@ static int advance_funits(uint16_t g) {
     return be16(t_hmtx + idx * 4);
 }
 
-/* --- outline -> edges ---------------------------------------------------- */
-#define SS        4                  /* supersample factor per axis */
+#define SS        4
 #define MAXPTS    1024
 #define MAXEDGE   4096
-#define MAXSUP    320                /* max supersampled dimension */
-#define MAXOUT    80                 /* max output glyph dimension  */
+#define MAXSUP    320
+#define MAXOUT    80
 
 static int   px_x[MAXPTS], px_y[MAXPTS]; static uint8_t on_c[MAXPTS];
 struct edge { int x0,y0,x1,y1; };
 static struct edge edges[MAXEDGE]; static int nedge;
 static uint8_t  cov[MAXOUT * MAXOUT];
-static uint8_t  super[MAXSUP * MAXSUP / 8 + MAXSUP];   /* 1 bit per sample (row-padded) */
+static uint8_t  super[MAXSUP * MAXSUP / 8 + MAXSUP];
 
 static void add_edge(int x0,int y0,int x1,int y1){
     if (y0==y1) return;
     if (nedge < MAXEDGE) { edges[nedge].x0=x0; edges[nedge].y0=y0; edges[nedge].x1=x1; edges[nedge].y1=y1; nedge++; }
 }
-/* flatten a quadratic bezier (integers in supersample space) into edges */
 static void quad(int x0,int y0,int cx,int cy,int x1,int y1){
     const int K=6;
     int px=x0, py=y0;
     for (int i=1;i<=K;i++){
         int t=i, mt=K-i;
-        /* B(t) = mt^2*P0 + 2*mt*t*C + t^2*P1, over K^2 */
         int nx=(mt*mt*x0 + 2*mt*t*cx + t*t*x1)/(K*K);
         int ny=(mt*mt*y0 + 2*mt*t*cy + t*t*y1)/(K*K);
         add_edge(px,py,nx,ny); px=nx; py=ny;
     }
 }
 
-/* Render glyph index g at em-size `px` into cov[] (w x h). Fills geometry out. */
 static int raster(uint16_t g, int px, int *ow, int *oh, int *obx, int *oby, int *oasc) {
     if (px < 6) px = 6; if (px > MAXOUT) px = MAXOUT;
     uint32_t go = loca_off(g), gend = loca_off(g + 1);
     int asc_px = (font_ascent * px + units_per_em/2) / units_per_em;
     *oasc = asc_px;
-    if (gend <= go) { *ow=0; *oh=0; *obx=0; *oby=0; return 0; }   /* empty (space) */
+    if (gend <= go) { *ow=0; *oh=0; *obx=0; *oby=0; return 0; }
     uint32_t base = t_glyf + go;
     int ncont = i16(base);
-    if (ncont < 0) { *ow=0; *oh=0; *obx=0; *oby=0; return 0; }    /* composite: skip */
+    if (ncont < 0) { *ow=0; *oh=0; *obx=0; *oby=0; return 0; }
 
     uint32_t p = base + 10;
     uint16_t endpts[64]; if (ncont > 64) return -1;
     for (int i=0;i<ncont;i++){ endpts[i]=be16(p); p+=2; }
     int npts = ncont ? endpts[ncont-1]+1 : 0;
     if (npts <= 0 || npts > MAXPTS) return -1;
-    uint16_t ilen = be16(p); p += 2 + ilen;          /* skip instructions */
+    uint16_t ilen = be16(p); p += 2 + ilen;
 
-    /* flags (with repeat) */
     static uint8_t flags[MAXPTS];
     for (int i=0;i<npts;){
         uint8_t fl = F[p++]; flags[i++]=fl;
         if (fl & 8) { uint8_t rep=F[p++]; while(rep-- && i<npts) flags[i++]=fl; }
     }
-    /* x coords */
     int xc[MAXPTS]; int x=0;
     for (int i=0;i<npts;i++){ uint8_t fl=flags[i];
         if (fl&2){ uint8_t d=F[p++]; x += (fl&16)? d : -(int)d; }
@@ -167,7 +157,6 @@ static int raster(uint16_t g, int px, int *ow, int *oh, int *obx, int *oby, int 
         else if (!(fl&32)){ y += i16(p); p+=2; }
         yc[i]=y; }
 
-    /* glyph bbox in funits */
     int xmin=i16(base+2), ymin=i16(base+4), xmax=i16(base+6), ymax=i16(base+8);
     int wpx = ((xmax - xmin) * px + units_per_em - 1) / units_per_em + 2;
     int hpx = ((ymax - ymin) * px + units_per_em - 1) / units_per_em + 2;
@@ -176,26 +165,22 @@ static int raster(uint16_t g, int px, int *ow, int *oh, int *obx, int *oby, int 
     int Wsup = wpx*SS, Hsup = hpx*SS;
     if (Wsup > MAXSUP) Wsup = MAXSUP; if (Hsup > MAXSUP) Hsup = MAXSUP;
 
-    *obx = (xmin * px) / units_per_em;               /* left bearing (px) */
-    *oby = asc_px - (ymax * px + units_per_em - 1) / units_per_em;  /* top (px from baseline-top) */
+    *obx = (xmin * px) / units_per_em;
+    *oby = asc_px - (ymax * px + units_per_em - 1) / units_per_em;
 
-    /* convert points to supersample space: funit -> sub-pixel, origin at bbox
-     * top-left, y flipped (font y up -> raster y down) */
     nedge = 0;
     for (int i=0;i<npts;i++){
         px_x[i] = ((xc[i]-xmin) * px * SS) / units_per_em;
         px_y[i] = ((ymax-yc[i]) * px * SS) / units_per_em;
         on_c[i] = flags[i] & 1;
     }
-    /* walk each contour building edges (insert implied on-curve midpoints) */
     int start=0;
     for (int c=0;c<ncont;c++){
         int last=endpts[c];
         int n=last-start+1; if (n<=0){ start=last+1; continue; }
-        /* find a starting on-curve point (or synthesize) */
         int sx,sy; int si=-1;
         for (int k=0;k<n;k++){ int idx=start+k; if(on_c[idx]){ si=idx; break; } }
-        if (si<0){ /* all off-curve: start at midpoint of first two */
+        if (si<0){
             sx=(px_x[start]+px_x[start+ (n>1?1:0)])/2; sy=(px_y[start]+px_y[start+(n>1?1:0)])/2;
         } else { sx=px_x[si]; sy=px_y[si]; }
         int curx=sx, cury=sy;
@@ -217,7 +202,6 @@ static int raster(uint16_t g, int px, int *ow, int *oh, int *obx, int *oby, int 
         start=last+1;
     }
 
-    /* scanline fill into the 1-bit supersample buffer (nonzero winding) */
     int rowbytes=(Wsup+7)/8;
     for (int i=0;i<rowbytes*Hsup;i++) super[i]=0;
     static int xs[256]; static int dir[256];
@@ -230,7 +214,6 @@ static int raster(uint16_t g, int px, int *ow, int *oh, int *obx, int *oby, int 
             int xi = edges[e].x0 + (long)(edges[e].x1-edges[e].x0)*(sy-y0)/(y1-y0);
             xs[nx]=xi; dir[nx]=(y1>y0)?1:-1; nx++;
         }
-        /* insertion sort by x */
         for (int a=1;a<nx;a++){ int vx=xs[a],vd=dir[a],b=a-1; while(b>=0&&xs[b]>vx){xs[b+1]=xs[b];dir[b+1]=dir[b];b--;} xs[b+1]=vx;dir[b+1]=vd; }
         int wind=0;
         for (int a=0;a<nx-1;a++){
@@ -241,7 +224,6 @@ static int raster(uint16_t g, int px, int *ow, int *oh, int *obx, int *oby, int 
             }
         }
     }
-    /* box-downsample SS x SS -> 0..255 coverage */
     for (int oy=0; oy<hpx; oy++)
         for (int ox=0; ox<wpx; ox++){
             int acc=0;
@@ -282,7 +264,7 @@ int ttf_draw(const char *s, int x, int y_baseline, int px, ttf_plot_fn plot, voi
         const uint8_t *bm; int w,h,adv,bx,by,asc;
         if (ttf_glyph(*p, px, &bm,&w,&h,&adv,&bx,&by,&asc)==0){
             int gx0 = penx + bx;
-            int gy0 = y_baseline - asc + by;        /* baseline - ascent gives glyph-top */
+            int gy0 = y_baseline - asc + by;
             for (int yy=0; yy<h; yy++)
                 for (int xx=0; xx<w; xx++){
                     uint8_t c=bm[yy*w+xx];

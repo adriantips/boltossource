@@ -1,4 +1,3 @@
-/* Python built-ins: print, len, range, sorted, the types and the exceptions. */
 #include <stdint.h>
 #include "py.h"
 #include "string.h"
@@ -29,7 +28,6 @@ static void need(int n, int lo, int hi, const char *fn) {
     }
 }
 
-/* A subclass of dict or list hands its own one over. */
 static V SELF(V v) {
     if (is_obj(v, O_INST) && ((Inst *)v.u.o)->native.t == V_OBJ && ((Inst *)v.u.o)->cls->builtin) return ((Inst *)v.u.o)->native;
     return v;
@@ -93,7 +91,6 @@ static int64_t len_of(V v) {
     return 0;
 }
 
-/* ---- sorting: a stable merge sort -------------------------------------------------------------------- */
 static int less(V x, V y, int rev) { return rev ? compare(y, x, C_LT) : compare(x, y, C_LT); }
 
 static void msort(V *v, V *k, V *tv, V *tk, uint32_t n, int rev) {
@@ -135,7 +132,6 @@ static void sort_kw(V *kwn, V *kwv, int nk, V *key, int *rev) {
     if (kwarg(kwn, kwv, nk, "reverse", &r)) *rev = truthy(r);
 }
 
-/* ---- builtins ------------------------------------------------------------------------------------------ */
 static V file_write_str(V file, Str *s);
 
 static V b_print(ARGS) {
@@ -160,7 +156,7 @@ static V b_input(ARGS) {
     char buf[4096];
     Str *prompt = n ? to_str(a[0]) : 0;
     if (rt_readline(prompt ? prompt->s : "", buf, sizeof buf) < 0) raise_new(P->e_eof, "EOF when reading a line");
-    rt_write(buf, strlen(buf)); rt_write("\n", 1);           /* what was typed stays in the output */
+    rt_write(buf, strlen(buf)); rt_write("\n", 1);
     return vstr(buf);
 }
 
@@ -494,7 +490,6 @@ static V b_dir(ARGS) {
     return vobj(l);
 }
 
-/* ---- files ------------------------------------------------------------------------------------------- */
 static void path_for(Str *p, char *out, int cap) {
     const char *dir = rt_cwd();
     if (p->s[0] == '/') snprintf(out, (size_t)cap, "%s", p->s);
@@ -596,7 +591,6 @@ static V f_flush(ARGS) { UNUSED_KW; (void)a; (void)n; return vnone(); }
 static V f_enter(ARGS) { UNUSED_KW; (void)n; return a[0]; }
 static V f_exit(ARGS) { (void)n; return f_close(a, 1, kwn, kwv, nk); }
 
-/* ---- the types' constructors ----------------------------------------------------------------------------- */
 static V c_int(ARGS) {
     V base = n > 1 ? a[1] : vnone();
     kwarg(kwn, kwv, nk, "base", &base);
@@ -687,7 +681,6 @@ static V c_slice(ARGS) {
     return vobj(s);
 }
 
-/* ---- str methods --------------------------------------------------------------------------------------------- */
 #define S0 Str *s = as_str(SELF(a[0]))
 static int is_space(int c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'; }
 
@@ -735,7 +728,6 @@ static V do_split(V *a, int n, V *kwn, V *kwv, int nk, int from_right) {
     int64_t maxs = to_i64(maxv, "maxsplit");
     List *l = list_new(8);
     if (sepv.t == V_NONE) {
-        /* runs of whitespace; nothing empty */
         if (!from_right) {
             uint32_t i = 0;
             while (i < s->len) {
@@ -943,7 +935,6 @@ static V s_expandtabs(ARGS) {
     return vobj(sb_str(&sb));
 }
 
-/* "{} {name} {0:>5}".format(...) */
 static V s_format(ARGS) {
     S0;
     SB sb; sb_new(&sb, s->len + 32);
@@ -956,7 +947,6 @@ static V s_format(ARGS) {
         uint32_t j = i + 1, depth = 0;
         while (j < s->len && (s->s[j] != '}' || depth)) { if (s->s[j] == '{') depth++; else if (s->s[j] == '}') depth--; j++; }
         if (j >= s->len) raise_new(P->e_value, "Single '{' encountered in format string");
-        /* field[.attr|[key]][!conv][:spec] */
         uint32_t k = i + 1;
         while (k < j && s->s[k] != '!' && s->s[k] != ':' && s->s[k] != '.' && s->s[k] != '[') k++;
         V v;
@@ -996,7 +986,6 @@ static V s_format(ARGS) {
     return vobj(sb_str(&sb));
 }
 
-/* ---- list methods ------------------------------------------------------------------------------------------- */
 #define L0 List *l = as_list(SELF(a[0]))
 static V l_append(ARGS) { UNUSED_KW; need(n, 2, 2, "append"); L0; list_push(l, a[1]); return vnone(); }
 static V l_extend(ARGS) { UNUSED_KW; need(n, 2, 2, "extend"); L0; V src = seq_from(a[1]); List *s = as_list(src); for (uint32_t i = 0; i < s->len; i++) list_push(l, s->v[i]); return vnone(); }
@@ -1044,7 +1033,6 @@ static V l_copy(ARGS) { UNUSED_KW; (void)n; return seq_from(SELF(a[0])); }
 static V t_index(ARGS) { UNUSED_KW; need(n, 2, 4, "index"); Tuple *t = (Tuple *)SELF(a[0]).u.o; return seq_index(t->v, t->len, a, n, "tuple.index(x): x not in tuple"); }
 static V t_count(ARGS) { UNUSED_KW; need(n, 2, 2, "count"); Tuple *t = (Tuple *)SELF(a[0]).u.o; int64_t c = 0; for (uint32_t i = 0; i < t->len; i++) c += eq(t->v[i], a[1]); return vint(c); }
 
-/* ---- dict methods ------------------------------------------------------------------------------------------- */
 #define D0 Dict *d = as_dict(SELF(a[0]))
 static V d_get(ARGS) { UNUSED_KW; need(n, 2, 3, "get"); D0; V v; if (dict_get(d, a[1], &v)) return v; return n > 2 ? a[2] : vnone(); }
 static V dict_part(V *a, int part) {
@@ -1085,7 +1073,6 @@ static V d_clear(ARGS) { UNUSED_KW; (void)n; D0; d->n = d->used = 0; d->icap = 0
 static V d_copy(ARGS) { UNUSED_KW; (void)n; D0; Dict *r = dict_new(); dict_update(r, vobj(d)); return vobj(r); }
 static V d_fromkeys(ARGS) {
     UNUSED_KW;
-    /* dict.fromkeys(keys, value): called on the class, so no self */
     int o = n > 0 && is_obj(a[0], O_DICT) ? 1 : 0;
     Dict *r = dict_new();
     if (n <= o) raise_new(P->e_type, "fromkeys expected at least 1 argument");
@@ -1094,7 +1081,6 @@ static V d_fromkeys(ARGS) {
     return vobj(r);
 }
 
-/* ---- set methods ---------------------------------------------------------------------------------------------- */
 static V st_add(ARGS) { UNUSED_KW; need(n, 2, 2, "add"); dict_set(as_dict(a[0]), a[1], vnone()); return vnone(); }
 static V st_remove(ARGS) { UNUSED_KW; need(n, 2, 2, "remove"); if (!dict_del(as_dict(a[0]), a[1])) raise(make_exc(P->e_key, a[1])); return vnone(); }
 static V st_discard(ARGS) { UNUSED_KW; need(n, 2, 2, "discard"); dict_del(as_dict(a[0]), a[1]); return vnone(); }
@@ -1133,7 +1119,6 @@ static V st_issubset(ARGS) { UNUSED_KW; need(n, 2, 2, "issubset"); return vbool(
 static V st_issuperset(ARGS) { UNUSED_KW; need(n, 2, 2, "issuperset"); return vbool(compare(a[0], set_of(a[1]), C_GE)); }
 static V st_isdisjoint(ARGS) { UNUSED_KW; need(n, 2, 2, "isdisjoint"); V r = binop(B_AND, a[0], set_of(a[1])); return vbool(!as_dict(r)->n); }
 
-/* ---- numbers' methods ---------------------------------------------------------------------------------------- */
 static V i_bit_length(ARGS) {
     UNUSED_KW; (void)n;
     V x = a[0];
@@ -1144,7 +1129,6 @@ static V i_bit_length(ARGS) {
 }
 static V f_is_integer(ARGS) { UNUSED_KW; (void)n; return vbool(a[0].t == V_FLOAT ? a[0].u.f == floor(a[0].u.f) : 1); }
 
-/* ---- the method tables ----------------------------------------------------------------------------------------- */
 typedef struct { const char *name; native_fn fn; } meth_t;
 static const meth_t STR_M[] = {
     { "upper", s_upper }, { "lower", s_lower }, { "casefold", s_lower }, { "swapcase", s_swapcase }, { "title", s_title },
@@ -1188,7 +1172,6 @@ V method_of(V self, Str *name, int *found) {
     V m;
     *found = 0;
     if (is_obj(self, O_CLASS)) {
-        /* str.upper, dict.fromkeys: the unbound native */
         Class *k = (Class *)self.u.o;
         for (int i = 0; i < k->nmro; i++) if (dict_get_str(k->mro[i]->dict, name, &m) && is_obj(m, O_NATIVE)) { *found = 1; return m; }
         return vnone();
@@ -1206,7 +1189,6 @@ V method_of(V self, Str *name, int *found) {
     return vnone();
 }
 
-/* ---- modules in C ------------------------------------------------------------------------------------------------ */
 static Module *mod_new(const char *name) {
     Module *m = rt_alloc(sizeof(Module));
     m->type = O_MODULE; m->name = intern_c(name); m->dict = dict_new();
@@ -1246,7 +1228,7 @@ static V m_isqrt(ARGS) {
     if (int_cmp(x, vint(0)) < 0) raise_new(P->e_value, "isqrt() argument must be nonnegative");
     if (int_cmp(x, vint(0)) == 0) return vint(0);
     V r = int_from_double(sqrt(int_to_double(x)));
-    for (int i = 0; i < 200; i++) {                         /* Newton, then settle */
+    for (int i = 0; i < 200; i++) {
         V nr = int_floordiv(int_add(r, int_floordiv(x, r)), vint(2));
         if (int_cmp(nr, r) >= 0) break;
         r = nr;
@@ -1321,7 +1303,7 @@ static V m_prod(ARGS) { UNUSED_KW; need(n, 1, 1, "prod"); V acc = vint(1), it = 
 static V m_fsum(ARGS) {
     UNUSED_KW; need(n, 1, 1, "fsum");
     double s = 0, c = 0; V it = iter_of(a[0]), x;
-    while (iter_next(it, &x)) { double y = to_f(x) - c, t = s + y; c = (t - s) - y; s = t; }   /* Kahan */
+    while (iter_next(it, &x)) { double y = to_f(x) - c, t = s + y; c = (t - s) - y; s = t; }
     return vfloat(s);
 }
 static V m_dist(ARGS) {
@@ -1479,7 +1461,6 @@ static V os_exists(ARGS) {
     return vbool(rt_file_read(path, &d, &l, &why) == 0);
 }
 
-/* ---- json ------------------------------------------------------------------------------------------------- */
 static void json_out(SB *sb, V v, int indent, int depth) {
     if (depth > 100) raise_new(P->e_value, "Circular reference detected");
     char b[64];
@@ -1616,7 +1597,6 @@ static V j_loads(ARGS) {
 static V j_dump(ARGS) { V s = j_dumps(a, 1, kwn, kwv, nk); need(n, 2, 2, "dump"); file_write_str(a[1], as_str(s)); return vnone(); }
 static V j_load(ARGS) { UNUSED_KW; need(n, 1, 1, "load"); V s = f_read(a, 1, 0, 0, 0); return j_loads(&s, 1, 0, 0, 0); }
 
-/* ---- modules written in Python ------------------------------------------------------------------------------- */
 static const char PY_COLLECTIONS[] =
 "class Counter:\n"
 "    def __init__(self, it=None, **kw):\n"
@@ -1954,7 +1934,6 @@ static const char PY_DATACLASSES[] =
 static Module *py_module(const char *name, const char *src) {
     Module *m = mod_new(name);
     dict_set_str(P->modules, m->name, vobj(m));
-    /* run it as the module's own globals */
     extern Module *import_source(Module *m, const char *src);
     import_source(m, src);
     return m;
@@ -2054,7 +2033,6 @@ Module *builtin_module(Str *name) {
     return 0;
 }
 
-/* ---- the state: types, exceptions, builtins ------------------------------------------------------------------ */
 static Class *exc(const char *name, Class *base) {
     Class *c = class_new(name, base, 0);
     c->is_exc = 1;
@@ -2105,7 +2083,6 @@ void py_init_state(void) {
     P->t_module = class_new("module", o, 0);
     P->t_file = class_new("TextIOWrapper", o, O_FILE); methods(P->t_file, FILE_M);
     P->t_iter = class_new("iterator", o, 0);
-    /* the frozenset type has the set's methods that don't change it */
     methods(P->t_frozenset, SET_M);
 
     Class *b = P->e_base = exc("BaseException", o);
@@ -2158,13 +2135,11 @@ void py_init_state(void) {
     dict_set_str(P->builtins, intern_c("NotImplemented"), vnone());
     dict_set_str(P->builtins, intern_c("Ellipsis"), vnone());
     dict_set_str(P->builtins, intern_c("__name__"), vobj(P->s_main));
-    /* property's .setter, and abc.abstractmethod */
     Class *pc = class_new("property", o, 0);
     dict_set_str(pc->dict, intern_c("setter"), native("setter", prop_setter));
     dict_set_str(P->builtins, intern_c("__propclass__"), vobj(pc));
 }
 
-/* p.setter: the property's own method */
 V prop_attr(V prop, Str *name, int *found);
 V prop_attr(V prop, Str *name, int *found) {
     *found = 0;

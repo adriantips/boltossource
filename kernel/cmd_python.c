@@ -1,4 +1,3 @@
-/* The python command: REPL, file runner and -c. */
 #include <stdint.h>
 #include "commands.h"
 #include "boltpy.h"
@@ -10,7 +9,6 @@
 #include "fs.h"
 #include "gui.h"
 
-/* Line reader that keeps the GUI responsive while waiting for keys. */
 static int py_readline(char *buf, int cap) {
     int len = 0;
     for (;;) {
@@ -23,10 +21,6 @@ static int py_readline(char *buf, int cap) {
     }
 }
 
-/* Net bracket depth of a buffer, ignoring brackets inside strings/comments.
- * No triple-quoted strings here: a `"""` with a `(` inside it will confuse
- * this into asking for another line forever. Not worth a real lexer for a
- * REPL continuation check. */
 static int scan_depth(const char *s) {
     int depth = 0; char q = 0; int comment = 0;
     for (; *s; s++) {
@@ -45,7 +39,6 @@ static int scan_depth(const char *s) {
     return depth;
 }
 
-/* Does this single line open an indented block (trailing ':' outside strings)? */
 static int opens_block(const char *s) {
     char q = 0; int last = 0;
     for (; *s; s++) {
@@ -66,7 +59,6 @@ static int is_blank(const char *s) {
     return 1;
 }
 
-/* ----------------------------- the REPL --------------------------------- */
 static void repl(void) {
     bpy_vm *vm = bpy_new();
     if (!vm) { kprintf("python: out of memory\n"); return; }
@@ -91,7 +83,6 @@ static void repl(void) {
 
         if (depth <= 0 && !block && !cont) { bpy_exec(vm, line, 1); continue; }
 
-        /* gather a multi-line statement */
         int n = 0;
         for (int i = 0; line[i] && n < (int)sizeof(acc) - 2; i++) acc[n++] = line[i];
         acc[n++] = '\n'; acc[n] = 0;
@@ -104,7 +95,7 @@ static void repl(void) {
             if (block) {
                 if (depth <= 0 && is_blank(c2)) break;
             } else {
-                if (is_blank(c2)) { /* allow blank to terminate a bracket block too */ }
+                if (is_blank(c2)) {   }
             }
             for (int i = 0; c2[i] && n < (int)sizeof(acc) - 2; i++) acc[n++] = c2[i];
             acc[n++] = '\n'; acc[n] = 0;
@@ -118,11 +109,9 @@ static void repl(void) {
     kprintf("\n");
 }
 
-/* --------------------------- the command -------------------------------- */
 int cmd_python(int argc, char **argv) {
     if (argc == 1) { repl(); return 0; }
 
-    /* python -c CODE...  (shell splits on spaces, so re-join the tail) */
     if (strcmp(argv[1], "-c") == 0) {
         if (argc < 3) { kprintf("python: -c needs code\n"); return 1; }
         char code[2048]; int n = 0;
@@ -134,7 +123,6 @@ int cmd_python(int argc, char **argv) {
         return bpy_run(code);
     }
 
-    /* python FILE  -- run a script from the ramfs */
     fs_node *f = fs_lookup(argv[1]);
     if (!f)         { kprintf("python: can't open file '%s'\n", argv[1]); return 1; }
     if (f->is_dir)  { kprintf("python: '%s' is a directory\n", argv[1]); return 1; }

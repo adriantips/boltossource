@@ -1,6 +1,3 @@
-/* A throwaway self-signed P-256 certificate for CN=example.com, DER, as hex.
- * Generated once by the command in the comment above the #include in
- * test/host/fuzznet.c; the private key was never kept. 429 bytes. */
 "308201a93082014ea003020102021471b93933a944dd88ce08d03c2a5ee6d8665eeb1c30"
 "0a06082a8648ce3d04030230163114301206035504030c0b6578616d706c652e636f6d30"
 "1e170d3236303931343030313433325a170d3336303931313030313433325a3016311430"

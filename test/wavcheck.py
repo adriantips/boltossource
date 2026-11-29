@@ -3,7 +3,7 @@
 import os
 import struct
 
-QUIET = 1000          # |sample| below this is not signal
+QUIET = 1000
 
 
 def read_wav(path):
@@ -21,8 +21,6 @@ def read_wav(path):
             chans, rate = struct.unpack("<HI", body[2:8])
             bits = struct.unpack("<H", body[14:16])[0]
         elif cid == b"data":
-            # QEMU fixes the length field up on exit, but a run that was killed
-            # can leave it stale; trust the bytes actually on disk.
             data = body if clen and i + 8 + clen <= len(raw) else raw[i + 8:]
         i += 8 + clen + (clen & 1)
     assert rate and chans and bits == 16, \

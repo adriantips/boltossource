@@ -224,7 +224,6 @@ function Rebuilt() {
   )
 }
 
-// every windowed capture from the new build, in a slow drifting wall
 const wall = ['browser_win', 'ide_win', 'photos_win', 'paint_win', 'notepad_win', 'sheets_win', 'calendar_win', 'contacts_win', 'tasks_win', 'music_win', 'piano_win', 'charmap_win', 'colorpick_win', 'security_win', 'devmgr_win', 'logs_win', 'memory_win', 'network_win', 'installer_win', 'clipboard_win', 'snip_win', 'sysinfo_win', 'solitaire_win', 'mines_win', '2048_win', 'gameboy_win', 'life_win', 'snake_win']
 
 function EveryApp() {

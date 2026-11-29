@@ -1,4 +1,3 @@
-; 64-bit kernel entry. Stage 2 lands here in long mode with RDI = bootinfo.
 [BITS 64]
 
 global _start
@@ -6,46 +5,35 @@ extern kmain
 extern __bss_start
 extern __bss_end
 
-; struct bootinfo (include/boot.h), and the E820 table it points at. The
-; offsets are already spelled out in stage2.asm; kernel/main.c carries static
-; assertions so a change to the struct breaks the build rather than the boot.
 KERNEL_VBASE    equ 0xFFFFFFFF80000000
 BOOTINFO_SZ     equ 40
 BI_E820_COUNT   equ 24
 BI_E820_ADDR    equ 28
 E820_ENT        equ 24
-E820_MAX        equ 256                 ; what uefi_boot.c will emit at most
+E820_MAX        equ 256
 
 section .text.boot
 _start:
     cli
-    ; Entered at the physical load address (identity-mapped). Stage 2 already
-    ; installed the higher-half kernel mapping, so jump to our linked virtual
-    ; address and run from the higher half from here on.
     mov     rax, .high
     jmp     rax
 .high:
-    lea     rsp, [rel stack_top]    ; real kernel stack (higher-half)
-    mov     rbx, rdi                ; preserve bootinfo pointer (phys, identity-mapped)
+    lea     rsp, [rel stack_top]
+    mov     rbx, rdi
 
-    ; --- enable hardware FPU/SSE before any SSE-emitting C runs ---
-    ; CR0: clear EM (bit2, no x87 emulation), set MP (bit1, monitor coproc)
     mov     rax, cr0
-    and     ax, 0xFFFB              ; ~EM
-    or      ax, 0x0002             ; MP
+    and     ax, 0xFFFB
+    or      ax, 0x0002
     mov     cr0, rax
-    ; CR4: set OSFXSR (bit9, enable FXSAVE/SSE) + OSXMMEXCPT (bit10, #XM faults)
     mov     rax, cr4
     or      rax, (1 << 9) | (1 << 10)
     mov     cr4, rax
 
-    ; breadcrumb: green bar means the kernel's own entry stub is running, so the
-    ; long-mode switch and the higher-half mapping both took.
     cld
-    mov     r10d, [rbx + 0]                 ; bootinfo.fb_addr
+    mov     r10d, [rbx + 0]
     test    r10d, r10d
     jz      .no_mark_entry
-    mov     r8d, [rbx + 16]                 ; bootinfo.fb_pitch
+    mov     r8d, [rbx + 16]
     xor     r9d, r9d
 .mark_entry:
     mov     eax, r9d
@@ -61,38 +49,33 @@ _start:
     jb      .mark_entry
 .no_mark_entry:
 
-    ; Copy bootinfo out before zeroing .bss. The UEFI loader's bootinfo can land inside our
-    ; .bss, and wiping it once gave us a machine with 0 MiB free and no disks.
     lea     rdi, [rel bootinfo_copy]
     mov     rsi, rbx
     mov     ecx, BOOTINFO_SZ
     rep     movsb
 
-    lea     rbx, [rel bootinfo_copy]        ; the copy is bootinfo from here on
+    lea     rbx, [rel bootinfo_copy]
     mov     ecx, [rbx + BI_E820_COUNT]
     cmp     ecx, E820_MAX
     jbe     .e820_fits
-    mov     ecx, E820_MAX                   ; a garbled count must not run away
+    mov     ecx, E820_MAX
     mov     [rbx + BI_E820_COUNT], ecx
 .e820_fits:
     imul    ecx, ecx, E820_ENT
-    mov     esi, [rbx + BI_E820_ADDR]       ; physical; the loader identity-maps it
+    mov     esi, [rbx + BI_E820_ADDR]
     lea     rdi, [rel e820_copy]
     rep     movsb
     lea     rax, [rel e820_copy]
     mov     r8, KERNEL_VBASE
-    sub     rax, r8                         ; kmain reads it back through P2V()
+    sub     rax, r8
     mov     [rbx + BI_E820_ADDR], eax
 
-    ; zero .bss
     lea     rdi, [rel __bss_start]
     lea     rcx, [rel __bss_end]
     sub     rcx, rdi
     xor     eax, eax
     rep     stosb
 
-    ; breadcrumb: blue bar means bootinfo survived the rescue and .bss is clear,
-    ; so anything still missing after this is kmain's own doing.
     cld
     mov     r10d, [rbx + 0]
     test    r10d, r10d
@@ -113,7 +96,7 @@ _start:
     jb      .mark_kmain
 .no_mark_kmain:
 
-    mov     rdi, rbx                ; arg0 = bootinfo
+    mov     rdi, rbx
     xor     rbp, rbp
     call    kmain
 
@@ -122,7 +105,6 @@ _start:
     hlt
     jmp     .hang
 
-; Not .bss: the whole point is that the wipe above does not reach these.
 section .data
 align 16
 bootinfo_copy:  times BOOTINFO_SZ            db 0
@@ -132,5 +114,5 @@ e820_copy:      times (E820_MAX * E820_ENT)  db 0
 section .bss
 align 16
 stack_bottom:
-    resb 524288                     ; 512 KiB kernel stack (DOOM recursion + compositor)
+    resb 524288
 stack_top:

@@ -1,4 +1,3 @@
-/* Show a saved picture full screen (img --name in the Terminal). */
 #include <stdint.h>
 #include "ui.h"
 #include "fs.h"
@@ -14,20 +13,18 @@
 static struct {
     image_t *im;
     char name[FS_NAME];
-    int drawn_w, drawn_h, drawn_hint;  /* what's on screen now                    */
-    uint64_t hint_until;               /* the "how to close" line until then       */
-    int bar_y, bar_h;                  /* where that line is, for a click         */
+    int drawn_w, drawn_h, drawn_hint;
+    uint64_t hint_until;
+    int bar_y, bar_h;
 } V;
 
 const app_t app_imgview;
 
-/* ---- the folder --------------------------------------------------------------------------- */
-static int ext_of(const char *n) {                        /* the dot before the extension, or -1 */
+static int ext_of(const char *n) {
     const char *d = strrchr(n, '.');
     return d && d != n ? (int)(d - n) : -1;
 }
 
-/* /Pictures/NAME.ext for a name without its extension (any case). 0 if found. */
 int pictures_find(const char *name, char *path, int cap) {
     if (!fs_ready() || !name || !*name) return -1;
     fs_ent_t *e = kmalloc(sizeof(fs_ent_t) * 256);
@@ -47,7 +44,6 @@ int pictures_find(const char *name, char *path, int cap) {
     return r;
 }
 
-/* The saved pictures' names, without extensions, two spaces apart. */
 int pictures_list(char *out, int cap) {
     out[0] = 0;
     if (!fs_ready()) return 0;
@@ -65,8 +61,7 @@ int pictures_list(char *out, int cap) {
     return k;
 }
 
-/* ---- drawing ------------------------------------------------------------------------------- */
-static int hint_px(void) { int p = S(17); return p < 13 ? 13 : p; }     /* readable on a 3.5" screen */
+static int hint_px(void) { int p = S(17); return p < 13 ? 13 : p; }
 
 static void draw(int hint) {
     gfx_bind(&g_back, 0, 0, 0, 0, scr_w, scr_h);
@@ -89,22 +84,21 @@ static void draw(int hint) {
             snprintf(l, sizeof l, "Press Ctrl+C to close  " TXT_BULLET "  Esc or a click here too");
         text_c(scr_w / 2, V.bar_y + V.bar_h / 2, l, FONT_MEDIUM, px, 0xFFFFFF);
     }
-    screen_present(0, 0, scr_w, scr_h);                  /* only what changed goes out */
+    screen_present(0, 0, scr_w, scr_h);
     V.drawn_w = scr_w; V.drawn_h = scr_h; V.drawn_hint = hint;
 }
 
 static void hint_again(void) { V.hint_until = now_ms() + 4000; }
 
-/* ---- the app -------------------------------------------------------------------------------- */
 static void close_view(void) {
     if (V.im) { image_free(V.im); V.im = 0; }
-    shell_open(&app_terminal);                            /* also ends quiet and keep-awake */
+    shell_open(&app_terminal);
 }
 
 static void iv_key(const input_ev_t *e) {
     int ctrl_c = e->key == KEY_CHAR && (e->mods & MOD_CTRL) && (e->ch == 'c' || e->ch == 'C');
     if (ctrl_c || e->key == KEY_ESC) { close_view(); return; }
-    hint_again();                                         /* any other key: say how again */
+    hint_again();
 }
 
 static void iv_pointer(const input_ev_t *e, int x, int y, int w, int h) {
@@ -124,12 +118,11 @@ static int iv_tick(void) {
     return 0;
 }
 
-static void iv_draw(int x, int y, int w, int h) { gfx_fill(x, y, w, h, 0x000000); }   /* full screen draws itself */
+static void iv_draw(int x, int y, int w, int h) { gfx_fill(x, y, w, h, 0x000000); }
 static int iv_esc(void) { close_view(); return 1; }
 
 const app_t app_imgview = { "Picture", 0x202124, G_DOT, 0, iv_key, iv_pointer, iv_draw, iv_tick, iv_esc };
 
-/* The Terminal's `img NAME`: 0 once it's showing, else why not in msg. */
 int imgview_show(const char *name, char *msg, int cap) {
     char path[FS_PATH];
     if (!fs_ready()) { snprintf(msg, (size_t)cap, "The SD card's files aren't there, so there are no saved pictures."); return -1; }
@@ -149,7 +142,6 @@ int imgview_show(const char *name, char *msg, int cap) {
     if (V.im) image_free(V.im);
     V.im = im;
     snprintf(V.name, sizeof V.name, "%s", fs_basename(path));
-    /* Nothing else while it's up: Firefox's machine is the big one. */
     if (vm_state() == VM_RUNNING || vm_state() == VM_LOADING) { kprintf("[img] stopping Firefox's machine for the picture\n"); vm_stop(); }
     shell_open(&app_imgview);
     shell_fullscreen(1);

@@ -1,4 +1,3 @@
-/* Mixer levels, mutes and meters, saved in /etc/mixer.conf. No hardware in here. */
 #include <stdint.h>
 #include <stdio.h>
 #include "mixer.h"
@@ -15,7 +14,6 @@ typedef struct {
     int         input;
 } chan_def;
 
-/* NB: order must match the enum in mixer.h. */
 static const chan_def CHANS[MIX_COUNT] = {
  { "master",  "Master",     "Everything, scaled",              80, 0 },
  { "media",   "Media",      "Music, podcasts, video",         100, 0 },
@@ -27,14 +25,12 @@ static const chan_def CHANS[MIX_COUNT] = {
 static struct {
     int      vol;
     int      mute;
-    uint8_t  peak;        /* 0..100 at the moment it was measured */
-    uint64_t peak_at;     /* pit_ticks() when that was            */
+    uint8_t  peak;
+    uint64_t peak_at;
 } ch[MIX_COUNT];
 
 static int active = MIX_APP;
 
-/* A meter that falls this far in a second. Slow enough to read at 60 Hz, fast
- * enough that a track ending empties the bar rather than leaving it hanging. */
 #define DECAY_PER_SEC 160
 
 int         mixer_count(void) { return MIX_COUNT; }
@@ -69,8 +65,6 @@ void mixer_set_volume(int c, int pct) {
     if (pct < 0) pct = 0;
     if (pct > 100) pct = 100;
     ch[c].vol = pct;
-    /* Dragging a slider off zero is what people do instead of finding the mute
-     * button again, so treat it as the unmute it obviously is. */
     if (pct > 0) ch[c].mute = 0;
 }
 
@@ -80,19 +74,14 @@ void mixer_toggle_mute(int c)      { if (ok(c)) ch[c].mute = !ch[c].mute; }
 int mixer_effective(int c) {
     if (!ok(c)) return 0;
     if (ch[c].mute) return 0;
-    if (CHANS[c].input) return ch[c].vol;        /* capture has no master above it */
+    if (CHANS[c].input) return ch[c].vol;
     if (c == MIX_MASTER) return ch[MIX_MASTER].vol;
     if (ch[MIX_MASTER].mute) return 0;
     return ch[c].vol * ch[MIX_MASTER].vol / 100;
 }
 
-/* ------------------------------------------------------------- meters ---- */
 void mixer_note_peak(int c, const int16_t *pcm, uint32_t frames) {
     if (!ok(c) || !pcm || !frames) return;
-    /* Every sample of a half-second chunk is 48000 comparisons for one number
-     * nobody can see the difference in. Step through it instead: 512 samples
-     * spread across the buffer catch the peak of anything that sounds like
-     * music, and cost nothing worth measuring. */
     uint32_t step = frames / 512;
     if (!step) step = 1;
     int32_t hi = 0;
@@ -105,8 +94,6 @@ void mixer_note_peak(int c, const int16_t *pcm, uint32_t frames) {
     if (lvl > 100) lvl = 100;
     ch[c].peak = (uint8_t)lvl;
     ch[c].peak_at = pit_ticks();
-    /* The master meter shows whatever is playing, so it does not sit dead
-     * while a channel below it is working. */
     if (c != MIX_MASTER && lvl > mixer_peak(MIX_MASTER)) {
         ch[MIX_MASTER].peak = (uint8_t)lvl;
         ch[MIX_MASTER].peak_at = ch[c].peak_at;
@@ -115,13 +102,12 @@ void mixer_note_peak(int c, const int16_t *pcm, uint32_t frames) {
 
 int mixer_peak(int c) {
     if (!ok(c) || !ch[c].peak) return 0;
-    uint64_t age = pit_ticks() - ch[c].peak_at;      /* ms; the PIT ticks at 1 kHz */
+    uint64_t age = pit_ticks() - ch[c].peak_at;
     int fall = (int)(age * DECAY_PER_SEC / 1000u);
     int v = ch[c].peak - fall;
     return v > 0 ? v : 0;
 }
 
-/* -------------------------------------------------------------- file ----- */
 int mixer_save(void) {
     char text[512];
     uint32_t n = 0;
@@ -171,7 +157,6 @@ int mixer_load(void) {
         while (*val >= '0' && *val <= '9') { v = v * 10 + (*val++ - '0'); digits++; }
         if (!digits) continue;
         mixer_set_volume(c, v);
-        /* set_volume clears mute, so the flag is read after it and not before. */
         if (strstr(val, "muted")) ch[c].mute = 1;
     }
     return 1;

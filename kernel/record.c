@@ -1,4 +1,3 @@
-/* Screen recording to APNG. Only the rectangles that changed get written. */
 #include <stdint.h>
 #include <stdio.h>
 #include "record.h"
@@ -19,8 +18,7 @@ static int        interval_ms;
 static int        fps_asked;
 static uint64_t   t_start, t_next, t_frame;
 static char       out_path[FS_PATH_MAX];
-static int        stopping;          /* re-entry guard: rec_pump runs from the
-                                        compositor and rec_stop from a command */
+static int        stopping;
 
 const char *rec_strerror(int rc) {
     switch (rc) {
@@ -31,9 +29,6 @@ const char *rec_strerror(int rc) {
         case -4: return "could not write the file";
         case -5: return "could not start the encoder";
         case -6: return "nothing was captured";
-        /* -7 rather than reusing -1: rec_start's "already recording" and
-         * rec_stop's "not recording" are opposite conditions, and sharing a
-         * code made `rec stop` with nothing running say "already recording". */
         case -7: return "not recording";
         default: return "failed";
     }
@@ -51,8 +46,6 @@ static void rec_free(void) {
     kfree(prev); prev = 0;
 }
 
-/* ~/Videos/screencast-N.png for the lowest free N. Numbered for the same
- * reason screenshots are: the clock may not have been set yet. */
 static void next_path(char *out, uint32_t cap) {
     const char *home = users_home();
     if (!home || !home[0] || (home[0] == '/' && !home[1])) home = "/home";
@@ -88,14 +81,10 @@ int rec_start(const char *path, int fps) {
 
     t_start = t_next = t_frame = pit_ticks();
     stopping = 0;
-    rec_pump();                     /* frame 0 now, so a short recording has one */
+    rec_pump();
     return 0;
 }
 
-/* The bounding box of everything that differs between cur and prev. Rows are
- * compared whole first (memcmp on 4 KB is cheap and most rows match) and
- * only the rows that differ are walked column by column. Returns 0 when the
- * two images are identical. */
 static int diff_rect(int *ox, int *oy, int *ow, int *oh) {
     int y0 = -1, y1 = -1, x0 = rec_w, x1 = -1;
     uint32_t rowbytes = (uint32_t)rec_w * 4;
@@ -125,32 +114,23 @@ void rec_pump(void) {
 
     if (fb_capture(cur) != 0) return;
 
-    /* However long the newest frame has been up, that is its duration. This is
-     * measured rather than assumed because the encoder cannot always keep to
-     * the interval, and a recording that claims 5 fps while managing 2 plays
-     * back at half speed. */
     if (png_anim_frames(anim)) png_anim_hold(anim, (uint32_t)(now - t_frame));
 
     int x, y, w, h;
     int first = (png_anim_frames(anim) == 0);
     if (first) { x = y = 0; w = rec_w; h = rec_h; }
-    else if (!diff_rect(&x, &y, &w, &h)) return;    /* nothing moved; it just stays up */
+    else if (!diff_rect(&x, &y, &w, &h)) return;
 
     if (png_anim_add(anim, cur, rec_w, x, y, w, h) != 0) {
         notify_error("Screen recording", "the encoder failed; the recording was kept");
         return;
     }
-    /* Only the rectangle just written catches prev up. The rest of prev is
-     * still what the last frame said the screen was, which is exactly what the
-     * next diff has to compare against. */
     for (int r = 0; r < h; r++) {
         memcpy(prev + (uint64_t)(y + r) * rec_w + x,
                cur  + (uint64_t)(y + r) * rec_w + x, (uint32_t)w * 4);
     }
     t_frame = pit_ticks();
 
-    /* Stop ourselves before the heap has an opinion. The file is written, not
-     * thrown away: somebody recording a bug wants the part that fitted. */
     if (png_anim_bytes(anim) >= REC_MAX_BYTES || png_anim_frames(anim) >= REC_MAX_FRAMES) {
         char saved[FS_PATH_MAX];
         int rc = rec_stop(saved, sizeof saved);
@@ -168,7 +148,7 @@ int rec_stop(char *saved, uint32_t cap) {
     if (png_anim_frames(anim)) png_anim_hold(anim, (uint32_t)(pit_ticks() - t_frame));
 
     uint8_t *png = 0; uint32_t len = 0;
-    int rc = png_anim_finish(anim, &png, &len);      /* frees anim either way */
+    int rc = png_anim_finish(anim, &png, &len);
     anim = 0;
     rec_free();
     stopping = 0;

@@ -1,4 +1,3 @@
-/* Double math on SSE2. x87 stays off. */
 #include <stdint.h>
 #include "math.h"
 
@@ -19,13 +18,13 @@ double sqrt(double x)             { return __builtin_sqrt(x); }
 double trunc(double x) {
     if (!__builtin_isfinite(x)) return x;
     if (x < 9.2233720368547758e18 && x > -9.2233720368547758e18)
-        return (double)(long long)x;          /* cvttsd2si: toward zero */
+        return (double)(long long)x;
     return x;
 }
 double floor(double x) { double t = trunc(x); return (t > x) ? t - 1.0 : t; }
 double ceil(double x)  { double t = trunc(x); return (t < x) ? t + 1.0 : t; }
 double round(double x) { return x < 0 ? ceil(x - 0.5) : floor(x + 0.5); }
-double rint(double x)  { /* round-half-to-even */
+double rint(double x)  {
     double f = floor(x), d = x - f;
     if (d < 0.5) return f; if (d > 0.5) return f + 1.0;
     return ((long long)f & 1) ? f + 1.0 : f;
@@ -46,7 +45,6 @@ double remainder(double x, double y) {
 double modf(double x, double *ip) { double i = trunc(x); *ip = i; return x - i; }
 
 double ldexp(double x, int e) {
-    /* multiply by 2^e via the exponent field; chunk to stay in range */
     while (e > 1023) { x *= 0x1p1023; e -= 1023; }
     while (e < -1022) { x *= 0x1p-1022; e += 1022; }
     du v; v.u = (uint64_t)(e + 1023) << 52;
@@ -74,12 +72,11 @@ double nextafter(double x, double y) {
     return v.d;
 }
 
-/* ---- exp / log ---- */
 double exp(double x) {
     if (__builtin_isnan(x)) return x;
     if (x > 709.0) return INFINITY;
     if (x < -745.0) return 0.0;
-    int k = (int)round(x * 1.4426950408889634);     /* x / ln2 */
+    int k = (int)round(x * 1.4426950408889634);
     double r = x - k * 0.6931471805599453;
     double term = 1.0, sum = 1.0;
     for (int n = 1; n < 18; n++) { term *= r / n; sum += term; }
@@ -91,8 +88,8 @@ double log(double x) {
     if (x < 0.0) return __builtin_nan("");
     if (x == 0.0) return -INFINITY;
     if (!__builtin_isfinite(x)) return x;
-    int e; double m = frexp(x, &e);                  /* m in [0.5,1) */
-    if (m < 0.7071067811865476) { m *= 2.0; e--; }   /* center around 1 */
+    int e; double m = frexp(x, &e);
+    if (m < 0.7071067811865476) { m *= 2.0; e--; }
     double t = (m - 1.0) / (m + 1.0), t2 = t * t, s = 0.0, p = t;
     for (int n = 1; n < 30; n += 2) { s += p / n; p *= t2; }
     return 2.0 * s + e * 0.6931471805599453;
@@ -104,7 +101,6 @@ double pow(double x, double y) {
     if (y == 0.0) return 1.0;
     if (x == 1.0) return 1.0;
     if (x == 0.0) return y > 0 ? 0.0 : INFINITY;
-    /* exact integer exponent (preserves sign for negative bases) */
     if (y == trunc(y) && y > -1024 && y < 1024) {
         long long n = (long long)y; int neg = n < 0; if (neg) n = -n;
         double r = 1.0, b = x; while (n) { if (n & 1) r *= b; b *= b; n >>= 1; }
@@ -116,15 +112,14 @@ double pow(double x, double y) {
 double cbrt(double x) {
     if (x == 0.0) return 0.0;
     double a = fabs(x), g = exp(log(a) / 3.0);
-    for (int i = 0; i < 3; i++) g = (2.0 * g + a / (g * g)) / 3.0;   /* Newton, 3 steps is plenty from an exp/log seed */
+    for (int i = 0; i < 3; i++) g = (2.0 * g + a / (g * g)) / 3.0;
     return x < 0 ? -g : g;
 }
 double hypot(double a, double b) { a = fabs(a); b = fabs(b);
     if (a < b) { double t = a; a = b; b = t; }
     if (a == 0.0) return 0.0; double r = b / a; return a * sqrt(1.0 + r * r); }
 
-/* ---- trig ---- */
-static double sin_core(double x) {            /* x already in [-pi,pi] */
+static double sin_core(double x) {
     double x2 = x * x, term = x, sum = x;
     for (int n = 1; n < 11; n++) { term *= -x2 / ((2*n) * (2*n + 1)); sum += term; }
     return sum;
@@ -159,7 +154,6 @@ double sinh(double x) { double e = exp(x); return (e - 1.0 / e) * 0.5; }
 double cosh(double x) { double e = exp(x); return (e + 1.0 / e) * 0.5; }
 double tanh(double x) { if (x > 20) return 1.0; if (x < -20) return -1.0; double e = exp(2.0 * x); return (e - 1.0) / (e + 1.0); }
 
-/* ---- float aliases ---- */
 float fabsf(float x){ return __builtin_fabsf(x); }
 float sqrtf(float x){ return (float)__builtin_sqrt((double)x); }
 float floorf(float x){ return (float)floor(x); }

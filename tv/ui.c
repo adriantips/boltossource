@@ -1,4 +1,3 @@
-/* The TV's building blocks: glass, focus highlight, slider, switch, spinner. */
 #include <stdint.h>
 #include "tv.h"
 #include "string.h"
@@ -19,7 +18,6 @@ void ui_glass(glasscache_t *gc, int x, int y, int w, int h, int r, int strength,
     gc->x = x; gc->y = y; gc->w = w; gc->h = h;
     gfx_shadow(x, y, w, h, r, S(40), S(14), 0, 90 * alpha / 255);
     gfx_backdrop_draw(&gc->bd, x, y, w, h, r, alpha);
-    /* a faint wash of light down from the top, then the rim */
     gfx_rrect_vgrad(x, y, w, imin(h, S(160)), r, 0xFFFFFF, 0x000000, 10 * alpha / 255);
     ui_rim(x, y, w, h, r, alpha);
 }
@@ -29,10 +27,6 @@ void ui_rim(int x, int y, int w, int h, int r, int alpha) {
     gfx_rrect_stroke(x - 1, y - 1, w + 2, h + 2, r + 1, 1, 0x000000, 60 * alpha / 255);
 }
 
-/* Near-opaque, deliberately: gfx_shadow leaves the area under an object
- * unpainted except in its rounded corners, so anything see-through drawn on
- * a shadow shows four darker squares. The light pill with dark type is the
- * television convention anyway: it reads from across the room. */
 void ui_focus(int x, int y, int w, int h, int r, int alpha) {
     if (alpha <= 0) return;
     gfx_shadow(x, y, w, h, r, S(30), S(10), 0, 80 * alpha / 255);
@@ -80,8 +74,6 @@ int ui_hit(int px, int py, int x, int y, int w, int h) {
 
 float ui_ease(float cur, float target, uint64_t dt, int ms) {
     if (ms <= 0 || dt >= (uint64_t)ms * 3) return target;
-    /* exp(-2.3 * dt / ms): 90% of the way in `ms`. A rational approximation
-     * is plenty for an animation. */
     float t = 2.3f * (float)dt / (float)ms;
     float k = 1.0f / (1.0f + t + 0.5f * t * t + t * t * t / 6.0f);
     float v = target + (cur - target) * k;
@@ -90,10 +82,8 @@ float ui_ease(float cur, float target, uint64_t dt, int ms) {
     return v;
 }
 
-/* Scrims: black fading to nothing, so text over a bright film stays legible.
- * Smoothstep falloff: a linear ramp shows its edge. */
 static int smooth(int i, int n, int a) {
-    int t = 256 - i * 256 / (n ? n : 1);            /* 256 at the edge, 0 inside */
+    int t = 256 - i * 256 / (n ? n : 1);
     return a * ((t * t * (768 - 2 * t)) >> 16) / 256;
 }
 void ui_scrim_top(int h, int alpha) {
@@ -125,8 +115,6 @@ void fmt_time(char *out, int cap, int h, int m) {
     else snprintf(out, (size_t)cap, "%d:%02d %s", (h % 12) ? h % 12 : 12, m, h < 12 ? "AM" : "PM");
 }
 
-/* Text with its caps centred on cy, aligned left/centre/right of x, with an
- * alpha: font.h's text_l/c/r have no alpha, and everything on a TV fades. */
 int ui_text(int face, int px, int x, int cy, const char *s, uint32_t color, int alpha, int align) {
     if (!s || !s[0] || alpha <= 0) return 0;
     int w = font_width(face, px, s, -1);
@@ -136,8 +124,6 @@ int ui_text(int face, int px, int x, int cy, const char *s, uint32_t color, int 
     return w;
 }
 
-/* The same over a film: a soft dark copy underneath, so white text stays
- * readable on snow and on surf. */
 int ui_text_shadow(int face, int px, int x, int cy, const char *s, uint32_t color, int alpha, int align) {
     if (!s || !s[0] || alpha <= 0) return 0;
     int d = px / 18 + 1;
@@ -146,7 +132,6 @@ int ui_text_shadow(int face, int px, int x, int cy, const char *s, uint32_t colo
     return ui_text(face, px, x, cy, s, color, alpha, align);
 }
 
-/* Word-wrapped text with an alpha. Returns lines drawn. */
 int ui_wrap(int face, int px, int x, int top, int w, int line_h, int max_lines,
             const char *s, uint32_t color, int alpha) {
     int lines = 0;
@@ -155,7 +140,7 @@ int ui_wrap(int face, int px, int x, int top, int w, int line_h, int max_lines,
         while (*p == ' ') p++;
         int len = (int)strlen(p);
         int n = font_fit(face, px, p, len, w);
-        if (n < len) {                      /* back up to a space */
+        if (n < len) {
             int b = n;
             while (b > 0 && p[b] != ' ') b--;
             if (b > 0) n = b;
@@ -171,10 +156,6 @@ int ui_wrap(int face, int px, int x, int top, int w, int line_h, int max_lines,
     return lines;
 }
 
-/* A soft round light (or shade): a small radial sprite, built once per
- * colour and stretched bilinearly: a gradient survives any amount of
- * stretching, and a stack of full-size translucent circles would cost
- * millions of blends a frame. */
 #define GS 96
 static struct { uint32_t c; uint32_t *px; } sprites[6];
 

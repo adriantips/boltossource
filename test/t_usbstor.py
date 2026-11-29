@@ -5,9 +5,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM, ROOT
 
 LOGIN_USER, LOGIN_PASS = "user", "bolt"
-# 64 MiB, not 32: a legal FAT32 volume needs more than 65525 clusters, and a
-# 32 MiB disk cannot reach that at any cluster size. The formatter refuses one,
-# correctly, which is a limit of the format rather than of the driver.
 STICK_MB = 64
 STICK = os.path.join(ROOT, "test", "out", "usbstick.img")
 JUNK = os.path.join(ROOT, "test", "out", "usbjunk.img")
@@ -59,7 +56,7 @@ def read_fat_file(image, name):
             e = root[i:i + 32]
             if not e or e[0] == 0:
                 break
-            if e[11] & 0x0F == 0x0F or e[0] == 0xE5:     # long name / deleted
+            if e[11] & 0x0F == 0x0F or e[0] == 0xE5:
                 continue
             if e[0:11] != want:
                 continue
@@ -73,8 +70,6 @@ def read_fat_file(image, name):
 
 def enumerate_and_size():
     make_stick(STICK)
-    # snapshot=False: the whole point is that what the guest writes lands in
-    # this file, where it can be read with something that is not BoltOS.
     with BoltVM(name="usbstor", net=False, snapshot=False,
                 usb=["disk:" + STICK]) as vm:
         vm.sign_in(LOGIN_USER, LOGIN_PASS, timeout=200)
@@ -106,10 +101,6 @@ def enumerate_and_size():
         assert "%d" % STICK_MB in out or "32.0M" in out, out[-600:]
         print("  ok: `usb` shows what is attached")
 
-        # Write something, through FAT32, through the block layer, through BOT.
-        # Without --yes it must refuse. This erases somebody's disk and there is
-        # no undo, so the confirmation is a word rather than a prompt: a y/n
-        # prompt over SSH or inside a script is a command that hangs.
         out = run(vm, "usb format %s" % name, "usb:", timeout=120)
         assert "--yes" in out and "erase" in out, \
             "`usb format` without --yes should refuse and say why:\n" + out[-700:]
@@ -126,9 +117,6 @@ def enumerate_and_size():
         time.sleep(1.5)
         vm.expect_absent("KERNEL PANIC")
 
-    # QEMU is gone, so the image is settled. Read it with something that is not
-    # BoltOS: if the driver had been writing into a buffer that never reached
-    # the device, everything above would still have passed.
     got = read_fat_file(STICK, "HELLO   TXT")
     assert got is not None, \
         "the host's FAT reader cannot find HELLO.TXT on the stick -- nothing " \

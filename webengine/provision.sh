@@ -1,19 +1,14 @@
 #!/usr/bin/env bash
-# Sets up the engine's Debian VM (run as root; vm.sh setup does it): Firefox, Xvfb,
-# PulseAudio, the engine service, and fonts so pages look like they do on Windows.
-# Safe to run again. DRM needs Widevine, which means an x86-64 machine.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 SRC=/opt/boltweb
 
-# contrib, for the core fonts' installer
 if ! grep -q "contrib" /etc/apt/sources.list.d/debian.sources; then
     sed -i 's/^Components: main$/Components: main contrib/' /etc/apt/sources.list.d/debian.sources
 fi
 apt-get update -q
 apt-get install -y -q --no-install-recommends ca-certificates curl gnupg unzip
 
-# Firefox, the current release, from Mozilla
 install -d -m 0755 /etc/apt/keyrings
 curl -fsSL https://packages.mozilla.org/apt/repo-signing-key.gpg -o /etc/apt/keyrings/packages.mozilla.org.asc
 echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main" \
@@ -39,7 +34,6 @@ fi
 install -m 644 "$SRC/fonts.conf" /etc/fonts/local.conf
 fc-cache -f >/dev/null
 
-# The engine
 id boltweb >/dev/null 2>&1 || useradd -m -s /bin/bash boltweb
 touch /var/log/boltweb.log && chown boltweb: /var/log/boltweb.log
 install -m 644 "$SRC/boltweb.service" /etc/systemd/system/boltweb.service

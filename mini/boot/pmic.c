@@ -1,4 +1,3 @@
-/* The AXP313A power chip at I2C 0x36, bit-banged. */
 #include "hw.h"
 #include "boot0.h"
 
@@ -9,7 +8,7 @@
 
 static void line(int pin, int high) {
     int sh = pin * 4;
-    if (high) clr32(R_PIO_CFG0, 0xFu << sh);                     /* input: floats up */
+    if (high) clr32(R_PIO_CFG0, 0xFu << sh);
     else { clr32(R_PIO_DAT, 1u << pin); clrset32(R_PIO_CFG0, 0xFu << sh, 1u << sh); }
 }
 #define SCL(h) line(0, h)
@@ -60,7 +59,6 @@ static uint8_t mv_code(unsigned mv) {
     return (uint8_t)(70 + (mv - 1200) / 20);
 }
 
-/* DCDC n (1..3) at mv millivolts, and on. */
 int pmic_dcdc(int n, unsigned mv) {
     uint8_t en;
     if (pmic_write((uint8_t)(0x12 + n), mv_code(mv)) || pmic_read(0x10, &en)) return -1;

@@ -1,4 +1,3 @@
-/* The TV's main loop: read the remote, advance the film, draw the top screen. */
 #include <stdint.h>
 #include "tv.h"
 #include "sysupdate.h"
@@ -21,15 +20,14 @@
 #include "timeout.h"
 
 int tv_w, tv_h;
-static int pw, ph;                 /* the panel                                */
-static int doubled;                /* canvas is half the panel, pixel-doubled  */
+static int pw, ph;
+static int doubled;
 static surface_t canvas;
 static int dirty = 1;
 
 void tv_redraw(void) { dirty = 1; }
 
-/* ---- time ---------------------------------------------------------------- */
-uint64_t tv_now_ms(void) { return pit_ticks(); }   /* the PIT runs at 1 kHz */
+uint64_t tv_now_ms(void) { return pit_ticks(); }
 
 static const char *const MONTHS[] = { "", "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December" };
@@ -40,7 +38,7 @@ const char *tv_day_name(int d)   { return (d >= 0 && d <= 6) ? DAYS[d] : ""; }
 
 void tv_clock(int *h, int *m, int *s, int *wday, int *day, int *mon, int *year) {
     struct rtc_time t;
-    ntp_now(&t);                                /* RTC + NTP offset */
+    ntp_now(&t);
     uint32_t u = ntp_unix_from_rtc(&t) + (uint32_t)(tvs.utc_offset * 3600);
     ntp_rtc_from_unix(u, &t);
     if (h) *h = t.hour;
@@ -49,30 +47,29 @@ void tv_clock(int *h, int *m, int *s, int *wday, int *day, int *mon, int *year) 
     if (day) *day = t.day;
     if (mon) *mon = t.mon;
     if (year) *year = t.year;
-    if (wday) *wday = (int)((u / 86400 + 4) % 7);   /* 1970-01-01 was a Thursday */
+    if (wday) *wday = (int)((u / 86400 + 4) % 7);
 }
 
-/* ---- the films ----------------------------------------------------------- */
 static player_t pl[2] = { { .film = -1 }, { .film = -1 } };
-static int cur;                    /* pl[cur] is on screen                     */
-static int fading;                 /* pl[cur ^ 1] is coming in                 */
+static int cur;
+static int fading;
 static uint64_t fade_t0, film_t0;
-static int locked = -1;            /* Live TV's channel, or -1                 */
+static int locked = -1;
 static int order_i;
-#define FILM_HOLD_MS  27000        /* three times round a loop, then the next  */
+#define FILM_HOLD_MS  27000
 #define FADE_MS       1400
 
 static void film_begin(int film) {
     if (pl[cur].film == film && !fading) return;
     if (fading && pl[cur ^ 1].film == film) return;
-    if (!pl[cur].v) {                          /* nothing on screen yet */
+    if (!pl[cur].v) {
         if (player_open(&pl[cur], film) == 0) film_t0 = tv_now_ms();
         return;
     }
     int nx = cur ^ 1;
     if (player_open(&pl[nx], film) != 0) return;
     fading = 1;
-    fade_t0 = 0;                               /* starts when its first frame is in */
+    fade_t0 = 0;
 }
 
 void shell_film_lock(int film) { locked = film; film_begin(film); }
@@ -95,9 +92,6 @@ static int films_tick(uint64_t now) {
     }
     if (fading) {
         player_t *in = &pl[cur ^ 1];
-        /* Decode both while they overlap if the machine has the time; if it
-         * does not, the outgoing film holds its last frame for the second and
-         * a half the fade takes, which nobody sees under the fade itself. */
         int both = pl[cur].decode_us + in->decode_us < 30000;
         if (both) changed |= player_tick(&pl[cur], now);
         changed |= player_tick(in, now);
@@ -125,13 +119,12 @@ static void films_draw(uint64_t now, int dim) {
     if (fading && fade_t0) {
         int t = (int)((now - fade_t0) * 256 / FADE_MS);
         if (t > 256) t = 256;
-        int e = t * t * (768 - 2 * t) >> 16;          /* smoothstep */
+        int e = t * t * (768 - 2 * t) >> 16;
         player_draw(&pl[cur ^ 1], 0, 0, tv_w, tv_h, e * 255 / 256);
     }
     if (dim) gfx_fill_a(0, 0, tv_w, tv_h, 0x04060A, dim);
 }
 
-/* ---- the view stack ------------------------------------------------------ */
 static const view_t *stack[8];
 static int depth;
 static uint64_t view_t0;
@@ -171,13 +164,9 @@ void tv_go_home(void) {
     dirty = 1;
 }
 
-/* ---- text entry ---------------------------------------------------------- *
- * While a view has a text field focused, letters are letters: '-' is not
- * volume down and Backspace is not Back. */
 static int text_mode;
 void tv_text_mode(int on) { text_mode = on; }
 
-/* ---- overlays ------------------------------------------------------------ */
 static char toast_title[96], toast_detail[160];
 static uint64_t toast_t0;
 #define TOAST_MS 3600
@@ -258,7 +247,6 @@ static void draw_volume(uint64_t now) {
     dirty = 1;
 }
 
-/* ---- the pointer --------------------------------------------------------- */
 static int mx, my, mvis;
 static uint64_t mlast;
 int tv_pointer_visible(void) { return mvis; }
@@ -272,14 +260,13 @@ static void draw_pointer(uint64_t now) {
     gfx_ring((float)mx, (float)my, (float)r, 2.0f, 0x000000, 60);
 }
 
-/* ---- the sleep timer ----------------------------------------------------- */
 static void sleep_tick(uint64_t now) {
     if (!tvs.sleep_at) return;
     if (now >= tvs.sleep_at) {
         kprintf("[tv] sleep timer: switching off\n");
         gfx_fill(0, 0, tv_w, tv_h, 0);
         acpi_poweroff();
-        tvs.sleep_at = 0;                       /* no ACPI S5: stay on */
+        tvs.sleep_at = 0;
         tv_toast("Could not switch off", "This machine did not answer the ACPI power-off.");
         return;
     }
@@ -291,7 +278,6 @@ static void sleep_tick(uint64_t now) {
     }
 }
 
-/* ---- the panel ----------------------------------------------------------- */
 static uint32_t *vram;
 static uint32_t vpitch;
 
@@ -323,9 +309,6 @@ static void present(void) {
 static void choose_canvas(void) {
     pw = (int)fb_width();
     ph = (int)fb_height();
-    /* QEMU's VGA (Bochs DISPI) can be switched straight to 1080p, whatever
-     * mode the BIOS offered. Only tried when that card is actually there:
-     * the same ports mean nothing, or something else, on real hardware. */
     struct pci_dev d;
     if ((pw != 1920 || ph != 1080) && pci_find_by_id(0x1234, 0x1111, &d) == 0) {
         if (fb_set_mode(1920, 1080) == 0) { pw = 1920; ph = 1080; }
@@ -342,7 +325,6 @@ static void choose_canvas(void) {
     kprintf("[tv] panel %dx%d, canvas %dx%d%s\n", pw, ph, tv_w, tv_h, doubled ? " (doubled)" : "");
 }
 
-/* ---- input --------------------------------------------------------------- */
 static uint64_t last_key;
 uint64_t tv_idle_ms(void) { return tv_now_ms() - last_key; }
 
@@ -351,7 +333,7 @@ static void deliver(tvkey_t k) {
     last_key = tv_now_ms();
     if (k.k == K_VOLUP || k.k == K_VOLDN || k.k == K_MUTE) { volume_key(k.k); return; }
     if (k.k == K_HOME && v != &view_home) { sfx_back(); tv_go_home(); return; }
-    if (tvs.sleep_at && tvs.sleep_at - tv_now_ms() < 60000) {     /* any key keeps it on */
+    if (tvs.sleep_at && tvs.sleep_at - tv_now_ms() < 60000) {
         tvs.sleep_at = tv_now_ms() + (uint64_t)tvs.sleep_min * 60000;
         tv_toast("Sleep timer reset", 0);
     }
@@ -417,7 +399,6 @@ static void poll_input(uint64_t now) {
     }
 }
 
-/* ---- the loop ------------------------------------------------------------ */
 void tv_run(void) {
     choose_canvas();
     mouse_set_bounds(pw, ph);

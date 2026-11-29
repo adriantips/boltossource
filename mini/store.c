@@ -1,4 +1,3 @@
-/* Files on the card that need to survive restarts and power cuts (packages, models). */
 #include <stdint.h>
 #include "mini.h"
 #include "store.h"
@@ -14,12 +13,12 @@ int      sd_write(uint64_t lba, const void *buf, uint32_t n);
 
 #define MAGIC      "BOLTSTOR"
 #define VERSION    1
-#define MIN_BASE   (256ull * 2048)                /* 256 MiB, in sectors           */
+#define MIN_BASE   (256ull * 2048)
 #define DIR_A      0
 #define DIR_B      64
 #define DATA_OFF   2048
 #define DIR_SECT   33
-#define EXTENT     2048ull                         /* 1 MiB                         */
+#define EXTENT     2048ull
 _Static_assert(sizeof(store_entry_t) == 256, "a store entry is 256 bytes");
 _Static_assert(sizeof(store_entry_t) * STORE_MAX == (DIR_SECT - 1) * 512, "the entries fill a copy");
 
@@ -27,15 +26,15 @@ typedef struct {
     char     magic[8];
     uint32_t version, entries;
     uint64_t gen;
-    uint64_t base, end;                            /* sectors: the store's span     */
-    uint32_t crc;                                  /* of the entries                */
+    uint64_t base, end;
+    uint32_t crc;
     uint8_t  pad[512 - 44];
 } dir_head_t;
 
 static struct {
-    int      card;                                 /* 1 the card answered, -1 it didn't */
+    int      card;
     int      open;
-    int      copy;                                 /* the current copy: 0 A, 1 B    */
+    int      copy;
     uint64_t base, end, gen;
     store_entry_t e[STORE_MAX];
     char     why[96];
@@ -56,7 +55,6 @@ static int card_up(void) {
     return T.card > 0;
 }
 
-/* Where the store may start: past every partition the MBR lists. */
 static uint64_t first_free_sector(void) {
     static uint8_t mbr[512] __attribute__((aligned(4)));
     if (sd_read(0, mbr, 1)) return 0;
@@ -103,7 +101,6 @@ static int write_dir(void) {
     return 0;
 }
 
-/* Find the store; with `create`, make one if there isn't. 0 if it's open. */
 int store_open(int create) {
     if (T.open) return 0;
     if (!card_up()) { snprintf(T.why, sizeof T.why, "The SD card isn't answering"); return -1; }
@@ -129,7 +126,7 @@ int store_open(int create) {
     }
     if (!create) { snprintf(T.why, sizeof T.why, "Nothing has been installed yet"); return -1; }
     memset(T.e, 0, sizeof T.e);
-    T.gen = 0; T.copy = 1;                        /* so the first write goes to A */
+    T.gen = 0; T.copy = 1;
     if (write_dir()) { snprintf(T.why, sizeof T.why, "The SD card won't take a write"); return -1; }
     T.open = 1;
     kprintf("[store] made a new one on the card at %lu MiB (%lu MiB)\n", (unsigned long)(T.base >> 11),
@@ -171,7 +168,6 @@ uint64_t store_free(void) {
     return store_total() - used;
 }
 
-/* First fit, between the files in order of where they are. */
 static uint64_t place(uint64_t sectors) {
     uint64_t at = T.base + DATA_OFF;
     for (;;) {
@@ -186,8 +182,6 @@ static uint64_t place(uint64_t sectors) {
     return at + sectors <= T.end ? at : 0;
 }
 
-/* Room for `size` bytes under `name`, replacing a file of that name. The
- * file starts out unfinished, with nothing written. */
 const store_entry_t *store_create(const char *name, uint64_t size) {
     if (!T.open || strlen(name) >= sizeof T.e[0].name) return 0;
     int i = find(name);
@@ -206,8 +200,6 @@ const store_entry_t *store_create(const char *name, uint64_t size) {
     return e;
 }
 
-/* Bytes at `off` (a multiple of 512) into the file; a length that isn't a
- * multiple of 512 is the file's end, and the last sector is padded. */
 int store_write(const store_entry_t *e, uint64_t off, const void *buf, uint32_t len) {
     if (!e || (off & 511) || off + len > e->sectors * 512) return -1;
     uint32_t whole = len & ~511u;
@@ -226,7 +218,6 @@ int store_read(const store_entry_t *e, uint64_t off, void *buf, uint32_t len) {
     return sd_read(e->lba + off / 512, buf, len / 512);
 }
 
-/* How far the file has been written; `done` marks it whole, with its hash. */
 int store_progress(const char *name, uint64_t written, int done, const uint8_t *sha256) {
     int i = find(name);
     if (i < 0) return -1;

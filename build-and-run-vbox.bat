@@ -1,20 +1,15 @@
 @echo off
-REM ===========================================================================
-REM BoltOS: Build + VirtualBox setup + run
-REM ===========================================================================
 setlocal enabledelayedexpansion
 
 set ROOT=%~dp0
 set VBOX="C:\Program Files\Oracle\VirtualBox\VBoxManage.exe"
 set VMNAME=BoltOS
 
-REM Check VirtualBox installed
 if not exist %VBOX% (
     echo ERROR: VirtualBox not found at "C:\Program Files\Oracle\VirtualBox"
     exit /b 1
 )
 
-REM Find bash (Git Bash or msys64)
 set BASH=
 if exist "C:\Program Files\Git\bin\bash.exe" (
     set BASH="C:\Program Files\Git\bin\bash.exe"
@@ -34,7 +29,6 @@ if errorlevel 1 (
 )
 echo [OK] Build complete
 
-REM Delete existing VM to avoid UUID conflicts
 echo [*] Setting up VirtualBox VM...
 %VBOX% list vms | findstr /i "%VMNAME%" >nul 2>&1
 if not errorlevel 1 (

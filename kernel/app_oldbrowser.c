@@ -1,4 +1,3 @@
-/* Window glue for OldBrowser, the NetSurf port in oldbrowser/. */
 #include "gui.h"
 #include "../oldbrowser/oldbrowser.h"
 

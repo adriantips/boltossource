@@ -14,20 +14,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "kernel", "font8x8.c")
 OUT = os.path.join(HERE, "kernel", "font_latin1.c")
 
-# 0x80..0xFF rather than 0xA0..0xFF, for one character: the euro sign is not
-# in Latin-1 at all (it was standardised after it), and every layout that wants
-# one puts it at 0x80 the way CP1252 does. The gap between is control codes
-# nothing types, and it costs 32 blank rows to keep one real euro.
-LO, HI = 0x80, 0xFF          # 128 glyphs
+LO, HI = 0x80, 0xFF
 
 
-# --------------------------------------------------------------------------
-#  Reading the fonts we already have
-# --------------------------------------------------------------------------
 def parse_fonts(path):
     text = open(path, encoding="utf-8", errors="replace").read()
 
-    # font8x8_basic is a designated-initialiser table: [0x41] = { ... }
     basic = {}
     for m in re.finditer(r"\[0x([0-9A-Fa-f]{2})\]\s*=\s*\{([^}]*)\}", text):
         code = int(m.group(1), 16)
@@ -35,7 +27,6 @@ def parse_fonts(path):
         if len(rows) == 8:
             basic[code] = rows
 
-    # font_8x16 is a plain list starting at space (32).
     start = text.index("font_8x16")
     body = text[start:]
     arial = {}
@@ -50,14 +41,6 @@ def parse_fonts(path):
     return basic, arial
 
 
-# --------------------------------------------------------------------------
-#  Accents
-#
-#  Each is given left-to-right as a list of pixel columns per row, which is
-#  readable as a picture in the source and is converted to bits below. The
-#  8x8 marks are two rows; the 8x16 marks are three, because there is room and
-#  a two-pixel acute on a sixteen-row face looks like dirt.
-# --------------------------------------------------------------------------
 ACC8 = {
     "acute":  ["..xx....", ".xx....."],
     "grave":  [".xx.....", "..xx...."],
@@ -124,9 +107,6 @@ def compose16(base_rows, accent, upper):
     return out
 
 
-# --------------------------------------------------------------------------
-#  What is composed from what.
-# --------------------------------------------------------------------------
 COMPOSED = {
     0xC0: ("A", "grave"), 0xC1: ("A", "acute"), 0xC2: ("A", "circ"),
     0xC3: ("A", "tilde"), 0xC4: ("A", "uml"),   0xC5: ("A", "ring"),
@@ -154,8 +134,6 @@ COMPOSED = {
     0xFD: ("y", "acute"), 0xFF: ("y", "uml"),
 }
 
-# The dotted i loses its dot under a mark: 'í' is not 'i' with two things on
-# top. Base glyphs for those are the dotless body, drawn here.
 DOTLESS = {
     8: ["........", "........", "..xx....", "..xx....", "..xx....", "..xx....",
         ".xxxx...", "........"],
@@ -164,102 +142,97 @@ DOTLESS = {
          "........", "........", "........", "........"],
 }
 
-# --------------------------------------------------------------------------
-#  Drawn by hand: everything with nothing to compose from.
-#  8x8 first; the 16-row versions are the same picture stretched, which is
-#  fine for these shapes and saves drawing each one twice.
-# --------------------------------------------------------------------------
 DRAWN = {
-    0x80: ["..xxxx..", ".xx...x.", "xxxx....", ".xx.....",    # euro
+    0x80: ["..xxxx..", ".xx...x.", "xxxx....", ".xx.....",
            "xxxx....", ".xx...x.", "..xxxx..", "........"],
-    0xA0: ["........"] * 8,                                   # nbsp
-    0xA1: ["...xx...", "........", "...xx...", "...xx...",    # inverted !
+    0xA0: ["........"] * 8,
+    0xA1: ["...xx...", "........", "...xx...", "...xx...",
            "...xx...", "...xx...", "...xx...", "........"],
-    0xA2: ["...x....", "..xxxx..", ".x.x....", ".x.x....",    # cent
+    0xA2: ["...x....", "..xxxx..", ".x.x....", ".x.x....",
            ".x.x....", "..xxxx..", "...x....", "........"],
-    0xA3: ["..xxx...", ".xx..x..", ".xx.....", "xxxxx...",    # pound
+    0xA3: ["..xxx...", ".xx..x..", ".xx.....", "xxxxx...",
            ".xx.....", ".xx..x..", "xxx.xx..", "........"],
-    0xA4: ["........", "x.....x.", ".xxxxx..", ".x...x..",    # currency
+    0xA4: ["........", "x.....x.", ".xxxxx..", ".x...x..",
            ".xxxxx..", "x.....x.", "........", "........"],
-    0xA5: ["xx...xx.", ".xx.xx..", "..xxx...", ".xxxxx..",    # yen
+    0xA5: ["xx...xx.", ".xx.xx..", "..xxx...", ".xxxxx..",
            "..xxx...", ".xxxxx..", "..xxx...", "........"],
-    0xA6: ["...xx...", "...xx...", "...xx...", "........",    # broken bar
+    0xA6: ["...xx...", "...xx...", "...xx...", "........",
            "...xx...", "...xx...", "...xx...", "........"],
-    0xA7: ["..xxx...", ".xx..x..", "..xx....", ".xxxx...",    # section
+    0xA7: ["..xxx...", ".xx..x..", "..xx....", ".xxxx...",
            "..xx.x..", ".x..xx..", "..xxx...", "........"],
-    0xA8: [".x..x...", "........", "........", "........",    # diaeresis
+    0xA8: [".x..x...", "........", "........", "........",
            "........", "........", "........", "........"],
-    0xA9: ["..xxx...", ".x...x..", "x.xxx.x.", "x.x...x.",    # copyright
+    0xA9: ["..xxx...", ".x...x..", "x.xxx.x.", "x.x...x.",
            "x.xxx.x.", ".x...x..", "..xxx...", "........"],
-    0xAA: ["..xxx...", "....xx..", "..xxxx..", ".xx.xx..",    # feminine ordinal
+    0xAA: ["..xxx...", "....xx..", "..xxxx..", ".xx.xx..",
            "..xxxx..", "........", ".xxxxx..", "........"],
-    0xAB: ["........", "..x..x..", ".x..x...", "x..x....",    # <<
+    0xAB: ["........", "..x..x..", ".x..x...", "x..x....",
            ".x..x...", "..x..x..", "........", "........"],
-    0xAC: ["........", "........", "xxxxxx..", "....xx..",    # not sign
+    0xAC: ["........", "........", "xxxxxx..", "....xx..",
            "....xx..", "........", "........", "........"],
-    0xAD: ["........", "........", "........", ".xxxx...",    # soft hyphen
+    0xAD: ["........", "........", "........", ".xxxx...",
            "........", "........", "........", "........"],
-    0xAE: ["..xxx...", ".x...x..", "x.xxx.x.", "x.xx..x.",    # registered
+    0xAE: ["..xxx...", ".x...x..", "x.xxx.x.", "x.xx..x.",
            "x.x.x.x.", ".x...x..", "..xxx...", "........"],
-    0xAF: ["xxxxxx..", "........", "........", "........",    # macron
+    0xAF: ["xxxxxx..", "........", "........", "........",
            "........", "........", "........", "........"],
-    0xB0: ["..xxx...", ".xx.xx..", ".xx.xx..", "..xxx...",    # degree
+    0xB0: ["..xxx...", ".xx.xx..", ".xx.xx..", "..xxx...",
            "........", "........", "........", "........"],
-    0xB1: ["...xx...", "...xx...", ".xxxxxx.", "...xx...",    # plus-minus
+    0xB1: ["...xx...", "...xx...", ".xxxxxx.", "...xx...",
            "...xx...", "........", ".xxxxxx.", "........"],
-    0xB2: [".xxx....", "x...x...", "...xx...", "..x.....",    # superscript 2
+    0xB2: [".xxx....", "x...x...", "...xx...", "..x.....",
            "xxxxx...", "........", "........", "........"],
-    0xB3: ["xxxx....", "...xx...", "..xx....", "...xx...",    # superscript 3
+    0xB3: ["xxxx....", "...xx...", "..xx....", "...xx...",
            "xxxx....", "........", "........", "........"],
-    0xB4: ["..xx....", ".xx.....", "........", "........",    # acute accent
+    0xB4: ["..xx....", ".xx.....", "........", "........",
            "........", "........", "........", "........"],
-    0xB5: ["........", "........", ".x...x..", ".x...x..",    # micro
+    0xB5: ["........", "........", ".x...x..", ".x...x..",
            ".x...x..", ".xxxxx..", ".x......", ".x......"],
-    0xB6: [".xxxxx..", "xx.xx...", "xx.xx...", ".xxxx...",    # pilcrow
+    0xB6: [".xxxxx..", "xx.xx...", "xx.xx...", ".xxxx...",
            "..xxx...", "..xxx...", "..xxx...", "........"],
-    0xB7: ["........", "........", "........", "..xx....",    # middle dot
+    0xB7: ["........", "........", "........", "..xx....",
            "..xx....", "........", "........", "........"],
-    0xB8: ["........", "........", "........", "........",    # cedilla
+    0xB8: ["........", "........", "........", "........",
            "........", "........", "..xx....", ".xx....."],
-    0xB9: ["..xx....", ".xxx....", "..xx....", "..xx....",    # superscript 1
+    0xB9: ["..xx....", ".xxx....", "..xx....", "..xx....",
            ".xxxx...", "........", "........", "........"],
-    0xBA: ["..xxx...", ".xx.xx..", ".xx.xx..", "..xxx...",    # masculine ordinal
+    0xBA: ["..xxx...", ".xx.xx..", ".xx.xx..", "..xxx...",
            "........", ".xxxxx..", "........", "........"],
-    0xBB: ["........", ".x..x...", "..x..x..", "...x..x.",    # >>
+    0xBB: ["........", ".x..x...", "..x..x..", "...x..x.",
            "..x..x..", ".x..x...", "........", "........"],
-    0xBC: [".x...x..", ".x..x...", ".x.x....", "..x.xx..",    # 1/4
+    0xBC: [".x...x..", ".x..x...", ".x.x....", "..x.xx..",
            ".x.x..x.", "x.x.xxx.", "..x...x.", "........"],
-    0xBD: [".x...x..", ".x..x...", ".x.x....", "..x.xxx.",    # 1/2
+    0xBD: [".x...x..", ".x..x...", ".x.x....", "..x.xxx.",
            ".x.x...x", "x.x..xx.", "..x..xxx", "........"],
-    0xBE: ["xx...x..", "..x.x...", ".x.x....", "xx.x.xx.",    # 3/4
+    0xBE: ["xx...x..", "..x.x...", ".x.x....", "xx.x.xx.",
            ".x.x..x.", "x.x.xxx.", "..x...x.", "........"],
-    0xBF: ["...xx...", "........", "...xx...", "..xx....",    # inverted ?
+    0xBF: ["...xx...", "........", "...xx...", "..xx....",
            ".xx.....", ".xx..x..", "..xxx...", "........"],
-    0xC6: ["xxxxxx..", "x.xx....", "x.xx....", "xxxxx...",    # AE
+    0xC6: ["xxxxxx..", "x.xx....", "x.xx....", "xxxxx...",
            "x.xx....", "x.xx....", "x.xxxx..", "........"],
-    0xC7: ["..xxx...", ".xx..x..", ".xx.....", ".xx.....",    # C cedilla
+    0xC7: ["..xxx...", ".xx..x..", ".xx.....", ".xx.....",
            ".xx..x..", "..xxx...", "...xx...", "..xx...."],
-    0xD0: [".xxxx...", ".xx.xx..", "xxx..xx.", "xxx..xx.",    # Eth
+    0xD0: [".xxxx...", ".xx.xx..", "xxx..xx.", "xxx..xx.",
            ".xx..xx.", ".xx.xx..", ".xxxx...", "........"],
-    0xD7: ["........", "x.....x.", ".xx.xx..", "..xxx...",    # multiply
+    0xD7: ["........", "x.....x.", ".xx.xx..", "..xxx...",
            ".xx.xx..", "x.....x.", "........", "........"],
-    0xD8: ["..xxx.x.", ".xx.xxx.", "xx.xxxx.", "xx.x.xx.",    # O slash
+    0xD8: ["..xxx.x.", ".xx.xxx.", "xx.xxxx.", "xx.x.xx.",
            "xxx..xx.", ".xxxxx..", "x.xxx...", "........"],
-    0xDE: [".xx.....", ".xxxx...", ".xx..xx.", ".xx..xx.",    # Thorn
+    0xDE: [".xx.....", ".xxxx...", ".xx..xx.", ".xx..xx.",
            ".xxxx...", ".xx.....", ".xx.....", "........"],
-    0xDF: ["..xxx...", ".xx.xx..", ".xx.xx..", ".xxxx...",    # sharp s
+    0xDF: ["..xxx...", ".xx.xx..", ".xx.xx..", ".xxxx...",
            ".xx.xx..", ".xx..xx.", ".xxxxx..", "........"],
-    0xE6: ["........", "........", "xxxxx...", "..x.xx..",    # ae
+    0xE6: ["........", "........", "xxxxx...", "..x.xx..",
            "xxxxxx..", "x.x.....", "xxxxxx..", "........"],
-    0xE7: ["........", "........", "..xxxx..", ".xx.....",    # c cedilla
+    0xE7: ["........", "........", "..xxxx..", ".xx.....",
            ".xx.....", "..xxxx..", "...xx...", "..xx...."],
-    0xF0: [".xx.x...", "..xxx...", ".x..xx..", "xxxx.x..",    # eth
+    0xF0: [".xx.x...", "..xxx...", ".x..xx..", "xxxx.x..",
            "x...xx..", "xx..xx..", ".xxxx...", "........"],
-    0xF7: ["........", "...xx...", "........", ".xxxxxx.",    # divide
+    0xF7: ["........", "...xx...", "........", ".xxxxxx.",
            "........", "...xx...", "........", "........"],
-    0xF8: ["........", "........", "..xxxx.x", ".xx.xxx.",    # o slash
+    0xF8: ["........", "........", "..xxxx.x", ".xx.xxx.",
            ".xxx.xx.", "x.xxxx..", "........", "........"],
-    0xFE: [".xx.....", ".xx.....", ".xxxx...", ".xx..xx.",    # thorn
+    0xFE: [".xx.....", ".xx.....", ".xxxx...", ".xx..xx.",
            ".xxxx...", ".xx.....", ".xx.....", "........"],
 }
 
@@ -296,7 +269,7 @@ def build(basic, arial):
                 b16 = arial.get(ord(ch), [0] * 16)
             out[code] = (compose8(b8, accent, upper), compose16(b16, accent, upper))
             continue
-        out[code] = ([0] * 8, [0] * 16)     # blank: nothing types it
+        out[code] = ([0] * 8, [0] * 16)
     return out
 
 

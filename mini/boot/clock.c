@@ -1,4 +1,3 @@
-/* H618 clocks before there's any DRAM. Everything starts on the 24 MHz crystal. */
 #include "hw.h"
 #include "boot0.h"
 
@@ -27,16 +26,15 @@ static int wait_lock(uintptr_t reg) {
     return 0;
 }
 
-/* PLL_CPUX = 24 MHz * n, the CPU on the crystal while it changes. */
 int clock_cpu_mhz(uint32_t mhz) {
     uint32_t n = mhz / 24;
     if (n < 12) n = 12;
-    clrset32(CPU_AXI_CFG, 3u << 24, 0u << 24);           /* CPU from OSC24M       */
+    clrset32(CPU_AXI_CFG, 3u << 24, 0u << 24);
     uint32_t v = r32(PLL_CPUX) & ~PLL_LOCK_EN;
     w32(PLL_CPUX, v);
     v &= ~PLL_OUT_EN;
     w32(PLL_CPUX, v);
-    v &= ~((0xFFu << 8) | 0xFu | (0x3Fu << 16));         /* N, M, P              */
+    v &= ~((0xFFu << 8) | 0xFu | (0x3Fu << 16));
     v |= (n - 1) << 8;
     w32(PLL_CPUX, v);
     v |= PLL_EN;
@@ -47,7 +45,7 @@ int clock_cpu_mhz(uint32_t mhz) {
     udelay(20);
     v |= PLL_OUT_EN;
     w32(PLL_CPUX, v);
-    clrset32(CPU_AXI_CFG, 3u << 24, 3u << 24);           /* CPU from PLL_CPUX     */
+    clrset32(CPU_AXI_CFG, 3u << 24, 3u << 24);
     return bad;
 }
 
@@ -62,14 +60,14 @@ int clock_init(void) {
 
     int bad = clock_cpu_mhz(408);
 
-    w32(PLL_PERIPH0, 0xA8003100u);                       /* en, lock-en, out, N=50 (1.2 GHz /2 ) */
+    w32(PLL_PERIPH0, 0xA8003100u);
     bad |= wait_lock(PLL_PERIPH0);
 
-    clrset32(CPU_AXI_CFG, 0x303, 0x301);                 /* AXI = CPU/2, APB = CPU/4 */
-    w32(PSI_AHB_CFG, 0x03000002u);                       /* PERIPH0 / 3 = 200 MHz    */
+    clrset32(CPU_AXI_CFG, 0x303, 0x301);
+    w32(PSI_AHB_CFG, 0x03000002u);
     w32(AHB3_CFG,    0x03000002u);
-    w32(APB1_CFG,    0x03000102u);                       /* PERIPH0 / 3 / 2 = 100    */
-    w32(APB2_CFG,    0x00000000u);                       /* OSC24M (UART's 13 divisor) */
-    w32(MBUS_CFG,    (1u << 24) | (3u - 1));             /* PERIPH0x2 / 3, still off */
+    w32(APB1_CFG,    0x03000102u);
+    w32(APB2_CFG,    0x00000000u);
+    w32(MBUS_CFG,    (1u << 24) | (3u - 1));
     return bad;
 }

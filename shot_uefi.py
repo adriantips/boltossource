@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-# Boot BoltOS via UEFI (OVMF firmware) headless, screendump to PPM.
-# Proves the BOOTX64.EFI loader brings the kernel up with no legacy BIOS/CSM.
-# Usage: python shot_uefi.py out.ppm [boot_wait_s]
 import socket, json, subprocess, sys, time, os, shutil
 ROOT = os.path.dirname(os.path.abspath(__file__))
 QEMU = r"C:\Program Files\qemu\qemu-system-x86_64.exe"
@@ -10,7 +7,6 @@ OUT  = sys.argv[1] if len(sys.argv) > 1 else "uefi.ppm"
 WAIT = float(sys.argv[2]) if len(sys.argv) > 2 else 18.0
 PORT = 55558
 
-# OVMF: read-only code + a writable copy of the vars template
 code = os.path.join(SHARE, "edk2-x86_64-code.fd")
 vars_tmpl = os.path.join(SHARE, "edk2-i386-vars.fd")
 vars_rw = os.path.join(ROOT, "build", "OVMF_VARS.fd")

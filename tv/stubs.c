@@ -1,4 +1,3 @@
-/* Places where shared desktop code reaches for something the TV doesn't have. */
 #include <stdint.h>
 #include "kprintf.h"
 #include "serial.h"
@@ -8,10 +7,6 @@
 #include "usb.h"
 #include "tv.h"
 
-/* ---- the console --------------------------------------------------------- *
- * Every kprintf goes to COM1 and into a ring the About page can show. Nothing
- * is ever painted: a television that scrolls a boot log across the picture
- * looks broken even when it is not. */
 #define LOGCAP (32 * 1024)
 static char     logbuf[LOGCAP];
 static uint32_t loghead;
@@ -24,7 +19,7 @@ void kputc(char c) {
     logtotal++;
 }
 
-void console_reveal(void) { }           /* kernel/interrupts.c, on a panic: nothing to reveal */
+void console_reveal(void) { }
 
 uint32_t tv_log_snapshot(char *out, uint32_t cap) {
     if (!cap) return 0;
@@ -36,9 +31,6 @@ uint32_t tv_log_snapshot(char *out, uint32_t cap) {
     return have;
 }
 
-/* ---- crashes ------------------------------------------------------------- *
- * The desktop persists a crash report to /var/log; with no disk the report is
- * what interrupts.c already printed to serial. */
 static int crashing;
 void crash_record(const char *kind, const char *name, struct registers *r) {
     (void)r;
@@ -48,39 +40,22 @@ void crash_record(const char *kind, const char *name, struct registers *r) {
 }
 int crash_in_progress(void) { return crashing; }
 
-/* ---- processes ----------------------------------------------------------- *
- * The TV kernel runs no ring-3 code, so the scheduler only ever holds kernel
- * threads and none of these can be reached with a real process. */
 uint64_t syscall_kstack_top;
 int  proc_pid_of(proc_t *p) { (void)p; return -1; }
 void proc_release(proc_t *p) { (void)p; }
 void proc_note_exit(int pid, int code) { (void)pid; (void)code; }
 struct registers *proc_fault_kill(struct registers *r) { return r; }
 
-/* ---- the filesystem ------------------------------------------------------ *
- * The keyboard layout, the shortcut table and the mixer each try to load and
- * save a file under /etc. There is no /etc: lookups find nothing, so each of
- * them keeps its built-in defaults, and saves are refused. */
 fs_node *fs_lookup(const char *path) { (void)path; return 0; }
 fs_node *fs_create(const char *path, int is_dir) { (void)path; (void)is_dir; return 0; }
 int      fs_write(fs_node *n, const void *data, uint32_t len) { (void)n; (void)data; (void)len; return -1; }
 
-/* /etc/hosts has nowhere to live either; dns.c asks it first. */
 uint32_t netcfg_hosts_lookup(const char *name) { (void)name; return 0; }
 
-/* ---- the compositor ------------------------------------------------------ *
- * font.c asks for a repaint when a face finishes loading; the TV shell
- * repaints every frame anyway. */
 void gui_request_redraw(void) { }
 
-/* ---- DNS ----------------------------------------------------------------- *
- * The one hook that is not a stub: dns.c asks before it resolves anything,
- * and the answer comes from the ad blocker. That is what makes it apply to
- * the whole set, not just the browser. */
 int dns_blocked(const char *host) {
     return tvs.adblock && adblock_host_blocked(host);
 }
 
-/* ---- the H.264 decoder --------------------------------------------------- *
- * mini/h264mb.c can trace macroblocks for the host tests; nothing reads it here. */
 void h264_trace(const char *fmt, ...) { (void)fmt; }

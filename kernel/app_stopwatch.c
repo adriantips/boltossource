@@ -1,4 +1,3 @@
-/* Stopwatch and countdown timer, timed off the 1 kHz PIT. */
 #include <stdint.h>
 #include "gui.h"
 #include "gfx.h"
@@ -6,27 +5,24 @@
 #include "pit.h"
 #include "pcspk.h"
 #include "string.h"
-#include "commands.h"     /* sh_utoa */
+#include "commands.h"
 
 enum { TAB_SW = 0, TAB_TIMER };
 
 typedef struct {
     int      tab;
-    /* stopwatch */
     int      sw_run;
-    uint64_t sw_start;        /* pit tick when last started */
-    uint64_t sw_accum;        /* accumulated ms while stopped */
-    /* timer */
+    uint64_t sw_start;
+    uint64_t sw_accum;
     int      tm_run;
-    uint64_t tm_set;          /* configured duration, ms */
-    uint64_t tm_end;          /* pit tick the countdown ends */
-    uint64_t tm_remain;       /* frozen remaining while paused, ms */
+    uint64_t tm_set;
+    uint64_t tm_end;
+    uint64_t tm_remain;
     int      ringing;
     uint64_t ring_until;
 } sw_t;
 static sw_t S;
 
-/* hot rects (client-local) */
 enum { B_TAB_SW = 1, B_TAB_TM, B_SW_TOGGLE, B_SW_RESET,
        B_TM_TOGGLE, B_TM_RESET, B_TM_M1, B_TM_P1, B_TM_M10, B_TM_P10 };
 typedef struct { int x, y, w, h, id; } shot_t;
@@ -40,7 +36,6 @@ static void hot(int x, int y, int w, int h, int id) {
     shots[nshot].w = w; shots[nshot].h = h; shots[nshot].id = id; nshot++;
 }
 
-/* ms -> "MM:SS.T" (T = tenths) */
 static void fmt_time(uint64_t ms, char *out, int cap) {
     uint64_t totsec = ms / 1000;
     int mn = (int)(totsec / 60), se = (int)(totsec % 60), tenth = (int)((ms % 1000) / 100);
@@ -64,7 +59,7 @@ static uint64_t tm_remaining(void) {
 
 static void sw_tick(window_t *w) {
     (void)w;
-    if (S.tm_run && pit_ticks() >= S.tm_end) {       /* countdown finished */
+    if (S.tm_run && pit_ticks() >= S.tm_end) {
         S.tm_run = 0; S.tm_remain = 0;
         S.ringing = 1; S.ring_until = pit_ticks() + 1200;
         pcspk_tone(880);
@@ -72,7 +67,6 @@ static void sw_tick(window_t *w) {
     if (S.ringing && pit_ticks() >= S.ring_until) { pcspk_off(); S.ringing = 0; }
 }
 
-/* ---- input -------------------------------------------------------------- */
 static void tm_adjust(int delta_ms) {
     if (S.tm_run) return;
     int64_t v = (int64_t)S.tm_remain + delta_ms;
@@ -109,8 +103,6 @@ static void sw_click(window_t *w, int lx, int ly) {
     }
 }
 
-/* ---- draw --------------------------------------------------------------- */
-/* bg 0 means the quiet grey every secondary button here is */
 static void btn(int x, int y, int w, int h, const char *label, int id, uint32_t bg, uint32_t fg) {
     if (bg) gfx_rrect(x, y, w, h, h / 2, bg, 255);
     else    gfx_rrect(x, y, w, h, h / 2, THEME_DARK ? 0xFFFFFF : 0x000000, THEME_DARK ? 22 : 14);
@@ -123,7 +115,6 @@ static void sw_draw(window_t *w, int cx, int cy, int cw, int ch) {
     gfx_fill(cx, cy, cw, ch, COL_PANEL);
     nshot = 0; org_x = cx; org_y = cy;
 
-    /* the two modes, as a segmented control */
     int sx = cx + 16, sw = cw - 32, sy = cy + 14, half = (sw - 4) / 2;
     gfx_rrect(sx, sy, sw, 32, 9, 0x000000, THEME_DARK ? 60 : 14);
     for (int k = 0; k < 2; k++) {
@@ -137,7 +128,6 @@ static void sw_draw(window_t *w, int cx, int cy, int cw, int ch) {
         hot(kx, sy, half, 32, k ? B_TAB_TM : B_TAB_SW);
     }
 
-    /* big readout, as large as the window allows */
     char buf[16];
     uint64_t val = (S.tab == TAB_SW) ? sw_elapsed() : tm_remaining();
     fmt_time(val, buf, sizeof(buf));
@@ -157,7 +147,6 @@ static void sw_draw(window_t *w, int cx, int cy, int cw, int ch) {
         btn(cx + 16 + bw2 + 12, by, bw2, bh, S.sw_run ? "Stop" : "Start", B_SW_TOGGLE,
             S.sw_run ? COL_BAD : COL_GOOD, 0xFFFFFF);
     } else {
-        /* adjust row (dimmed while running) */
         int q = (cw - 32 - 3 * 8) / 4, ax = cx + 16;
         uint32_t fg = S.tm_run ? COL_TEXT_MUTE : COL_TEXT;
         btn(ax, by, q, 34, "-1m",  B_TM_M1,  0, fg); ax += q + 8;
@@ -173,7 +162,7 @@ static void sw_draw(window_t *w, int cx, int cy, int cw, int ch) {
 
 void stopwatch_app_init(void) {
     memset(&S, 0, sizeof(S));
-    S.tm_set = S.tm_remain = 60000;        /* default 1 minute */
+    S.tm_set = S.tm_remain = 60000;
     window_t *win = gui_add_window("Stopwatch", 320, 300, 0x4FC3F7, ICON_STOPWATCH);
     if (!win) return;
     win->draw  = sw_draw;

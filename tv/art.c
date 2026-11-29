@@ -1,4 +1,3 @@
-/* App tiles and UI glyphs from the strips tv/mkart.py draws. */
 #include <stdint.h>
 #include "tv.h"
 #include "image.h"
@@ -14,7 +13,7 @@ BLOB(art_glyphs_64_png);
 
 typedef struct { int size; uint32_t *px; int n; } strip_t;
 
-static strip_t src_tiles[2], src_glyphs[2];           /* decoded, premultiplied */
+static strip_t src_tiles[2], src_glyphs[2];
 static strip_t tile_cache[12], glyph_cache[16];
 static uint8_t *glyph_mask_cache[16];
 static int      glyph_mask_size[16];
@@ -47,12 +46,9 @@ void art_init(void) {
     load_strip(&src_glyphs[1], _binary_art_glyphs_64_png_start, _binary_art_glyphs_64_png_end, 64, GL_COUNT);
 }
 
-/* Resample cell by cell so one glyph never bleeds into its neighbour. */
 static void resample_cell(const uint32_t *src, int sstride, int ss,
                           uint32_t *dst, int dstride, int ds) {
     if (ds <= ss) {
-        /* area average: each destination pixel is the mean of the source box
-         * it covers, boxes rounded to whole source pixels */
         for (int y = 0; y < ds; y++) {
             int y0 = y * ss / ds, y1 = (y + 1) * ss / ds;
             if (y1 <= y0) y1 = y0 + 1;
@@ -72,9 +68,8 @@ static void resample_cell(const uint32_t *src, int sstride, int ss,
         }
         return;
     }
-    /* bilinear up */
     for (int y = 0; y < ds; y++) {
-        int fy = ((y * 2 + 1) * ss * 128 / ds) - 128;           /* 8.8 */
+        int fy = ((y * 2 + 1) * ss * 128 / ds) - 128;
         if (fy < 0) fy = 0;
         int sy = fy >> 8, wy = fy & 0xFF;
         int sy1 = sy + 1 < ss ? sy + 1 : sy;
@@ -104,7 +99,7 @@ static strip_t *sized(strip_t *cache, int ncache, strip_t *src2, int size) {
     if (!s->px) return 0;
     int slot = -1;
     for (int i = 0; i < ncache; i++) if (!cache[i].px) { slot = i; break; }
-    if (slot < 0) slot = ncache - 1;                       /* full: reuse the last */
+    if (slot < 0) slot = ncache - 1;
     if (cache[slot].px) kfree(cache[slot].px);
     uint32_t *px = (uint32_t *)kmalloc((uint64_t)size * size * s->n * 4);
     if (!px) return 0;

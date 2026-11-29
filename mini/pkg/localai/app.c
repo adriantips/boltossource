@@ -1,4 +1,3 @@
-/* Local AI: chat with a language model running on the Pi itself. Tab switches to the models page. */
 #include "ai.h"
 #include "web.h"
 #include "kheap.h"
@@ -14,10 +13,10 @@ enum { R_USER, R_AI, R_WEB, R_NOTE };
 
 typedef struct {
     int   role;
-    char *u8; int len, cap;              /* what was said, UTF-8                    */
-    char *shown;                         /* the same for the screen (cp1252)        */
+    char *u8; int len, cap;
+    char *shown;
     int   shown_len;
-    float rate;                          /* an answer: tokens a second              */
+    float rate;
     int   ntok;
 } msg_t;
 
@@ -26,28 +25,25 @@ static msg_t msgs[MAX_MSG];
 static int nmsg;
 
 static struct {
-    int view, web, sel;                  /* the models page: the selected row       */
-    int confirm;                         /* Backspace pressed once on this row      */
-    char in[1024]; int in_len;           /* what's being typed (cp1252)             */
-    int scroll;                          /* pixels up from the newest               */
-    /* the conversation in the model */
-    int phase;                           /* below                                   */
-    int sys_len, tail;                   /* tail: 0 clean, 1 after <|im_end|>, 2 mid-reply */
-    int sys_web;                         /* the system prompt was made for this web mode */
-    int consumed;                        /* reply tokens already turned into text   */
-    char question[1024];                 /* UTF-8: the one being answered           */
+    int view, web, sel;
+    int confirm;
+    char in[1024]; int in_len;
+    int scroll;
+    int phase;
+    int sys_len, tail;
+    int sys_web;
+    int consumed;
+    char question[1024];
     uint64_t search_at;
     hit_t hits[3]; int nhits;
-    int pending_load;                    /* load this model once the app is open    */
-    int want_model;                      /* the one to load at the next open        */
+    int pending_load;
+    int want_model;
     int prefs_read;
 } A;
 
 enum { PH_IDLE, PH_SYSTEM, PH_SEARCH, PH_ANSWER };
 
-/* ---- messages ------------------------------------------------------------------------- */
 static void refresh_shown(msg_t *m) {
-    /* Only whole UTF-8 sequences: a token can end half-way through one. */
     int n = m->len;
     for (int back = 1; back <= 3 && back <= n; back++) {
         uint8_t c = (uint8_t)m->u8[n - back];
@@ -58,7 +54,6 @@ static void refresh_shown(msg_t *m) {
     if (!m->shown) m->shown = kmalloc((uint64_t)m->cap + 1);
     if (!m->shown) return;
     int k = utf8_to_cp1252(m->u8, n, m->shown, m->cap);
-    /* the bits of Markdown small models like: **bold**, ### headings, "- " lists */
     int o = 0, bol = 1;
     for (int i = 0; i < k; i++) {
         char c = m->shown[i];
@@ -107,7 +102,6 @@ static void msgs_clear(void) {
     nmsg = 0;
 }
 
-/* Latin-1 as typed, to UTF-8 for the model. */
 static int to_utf8(const char *in, int n, char *out, int cap) {
     int o = 0;
     for (int i = 0; i < n && o < cap - 3; i++) {
@@ -119,7 +113,6 @@ static int to_utf8(const char *in, int n, char *out, int cap) {
     return o;
 }
 
-/* ---- preferences: the model last used, the web mode ----------------------------------- */
 static void prefs_save(void) {
     if (store_open(1) != 0) return;
     char b[512];
@@ -145,7 +138,6 @@ static void prefs_load(void) {
     }
 }
 
-/* ---- prompts ---------------------------------------------------------------------------- */
 static int enc(llm_t *m, int *t, int n, int cap, const char *s) { return n + llm_encode(m, s, -1, t + n, cap - n); }
 static int tok(int *t, int n, int cap, int id) { if (id >= 0 && n < cap) t[n++] = id; return n; }
 
@@ -183,7 +175,6 @@ static void system_prompt(void) {
     A.phase = PH_SYSTEM;
 }
 
-/* Does this need the web? */
 static int wants_web(const char *q) {
     if (A.web == WEB_OFF) return 0;
     if (A.web == WEB_ALWAYS) return 1;
@@ -210,7 +201,6 @@ static void sampler_for(sampler_t *s) {
     s->seed = now_us() | 1;
 }
 
-/* The question (with what the web found) into the model, and an answer out. */
 static void ask_model(void) {
     llm_t *m = engine_llm();
     const llm_info_t *I = llm_info(m);
@@ -236,7 +226,7 @@ static void ask_model(void) {
         n = enc(m, t, n, 4096, "\n");
         n = tok(t, n, 4096, I->im_start);
         n = enc(m, t, n, 4096, "assistant\n");
-        if (I->arch == ARCH_QWEN3 && I->think >= 0) {             /* non-thinking mode */
+        if (I->arch == ARCH_QWEN3 && I->think >= 0) {
             n = tok(t, n, 4096, I->think);
             n = enc(m, t, n, 4096, "\n\n");
             n = tok(t, n, 4096, I->think_end);
@@ -244,7 +234,7 @@ static void ask_model(void) {
         }
         int room = I->ctx - llm_pos(m) - n;
         if (room < 300 && attempt == 0 && llm_pos(m) > A.sys_len) {
-            llm_rewind(m, A.sys_len);                              /* start over from the system prompt */
+            llm_rewind(m, A.sys_len);
             A.tail = 0;
             msg_add(R_NOTE, "The model's memory was full, so it has forgotten the conversation before this.");
             continue;
@@ -285,14 +275,13 @@ static void new_chat(void) {
     }
 }
 
-/* ---- every turn of the main loop ---------------------------------------------------------------- */
 static int bg(void) {
     int frame = models_poll();
     if (!A.prefs_read && store_is_open()) prefs_load();
     int st0 = engine_state();
     frame |= engine_poll();
     int st = engine_state();
-    if (st0 == EN_LOADING && st == EN_READY) {                     /* just loaded */
+    if (st0 == EN_LOADING && st == EN_READY) {
         prefs_save();
         system_prompt();
         frame = 1;
@@ -347,19 +336,17 @@ static int bg(void) {
     return frame;
 }
 
-/* ---- the screen ------------------------------------------------------------------------------- */
 static int tab_hit_x, chat_top, chat_bottom;
 
 #define BODY_PX S(14)
 #define LINE_H  S(21)
 
-/* Lines of `s` at width w: drawn when draw is set, counted either way. */
 static int wrap_lines(const char *s, int n, int x, int y, int w, int face, uint32_t col, int draw, int clip_top, int clip_bot) {
     int lines = 0, i = 0;
     while (i < n) {
         int nl = i;
         while (nl < n && s[nl] != '\n') nl++;
-        if (nl == i) { lines++; i++; continue; }                     /* an empty line */
+        if (nl == i) { lines++; i++; continue; }
         while (i < nl) {
             int fit = font_fit(face, BODY_PX, s + i, nl - i, w);
             if (fit < nl - i) { int b = fit; while (b > 0 && s[i + b] != ' ') b--; if (b > 0) fit = b; }
@@ -425,7 +412,6 @@ static void draw_status(int x, int y, int w) {
 
 static void draw_chat(int x, int y, int w, int h) {
     int px = x + S(40), pw = w - S(80);
-    /* header */
     int hy = y + S(24);
     int tw = text_l(px, hy, "Local AI", FONT_SEMIBOLD, S(17), th.text);
     char b[160];
@@ -440,14 +426,13 @@ static void draw_chat(int x, int y, int w, int h) {
     tab_hit_x = px + pw - S(300);
     gfx_fill(px, y + S(46), pw, 1, th.line);
 
-    /* the input */
     int ih = S(42), iy = y + h - S(22) - ih;
     gfx_rrect(px, iy, pw, ih, S(4), A.phase == PH_IDLE ? th.accent : th.line, 255);
     gfx_rrect(px + 1, iy + 1, pw - 2, ih - 2, S(3), th.surface, 255);
     int tx = px + S(14), cy = iy + ih / 2, tmax = pw - S(140);
     if (A.in_len) {
         const char *s = A.in;
-        while (font_width(FONT_REGULAR, BODY_PX, s, -1) > tmax && *s) s++;    /* the end of a long line */
+        while (font_width(FONT_REGULAR, BODY_PX, s, -1) > tmax && *s) s++;
         int ew = text_l(tx, cy, s, FONT_REGULAR, BODY_PX, th.text);
         gfx_fill(tx + ew + S(1), cy - S(8), S(2), S(16), th.accent);
     } else {
@@ -457,7 +442,6 @@ static void draw_chat(int x, int y, int w, int h) {
     text_r(px + pw - S(14), cy, A.phase == PH_IDLE ? "Return  send" : "Esc  stop", FONT_REGULAR, S(11), th.faint);
     draw_status(px, iy - S(14), pw);
 
-    /* the conversation, newest at the bottom */
     chat_top = y + S(54); chat_bottom = iy - S(30);
     int cw = pw - S(24), cx = px + S(12);
     gfx_clip_push(x, chat_top, w, chat_bottom - chat_top);
@@ -553,7 +537,6 @@ static void a_draw(int x, int y, int w, int h) {
     if (A.view == V_MODELS) draw_models(x, y, w, h); else draw_chat(x, y, w, h);
 }
 
-/* ---- keys and the pointer ------------------------------------------------------------------------- */
 static void model_action(int i) {
     int ms = model_state(i, 0, 0, 0);
     if (engine_model() == i && (engine_state() == EN_READY || engine_state() == EN_BUSY)) { A.view = V_CHAT; return; }
@@ -643,7 +626,6 @@ static void a_open(void) {
         engine_load(A.want_model);
         A.want_model = -1;
     }
-    /* put away for a video: back now */
     if (engine_state() == EN_FAILED && engine_model() >= 0 && model_state(engine_model(), 0, 0, 0) == MS_READY) {
         msgs_clear();
         engine_load(engine_model());
@@ -659,7 +641,6 @@ static int a_tick(void) { return 0; }
 
 static const app_t app = { "Local AI", 0x4C8DF6, G_CHAT, a_open, a_key, a_pointer, a_draw, a_tick, a_esc };
 
-/* ---- development: GET /app?localai&<command> ------------------------------------------------------- */
 static int dev(const char *cmd, char *out, int cap) {
     int n = 0;
     if (!strncmp(cmd, "ask ", 4)) {
@@ -683,7 +664,6 @@ static int dev(const char *cmd, char *out, int cap) {
     if (!strcmp(cmd, "bench")) { int engine_bench(char *out, int cap); return engine_bench(out, cap); }
     if (!strcmp(cmd, "stop")) { engine_stop(); return snprintf(out, (size_t)cap, "stopping\n"); }
     if (!strcmp(cmd, "cancel")) { model_cancel(); return snprintf(out, (size_t)cap, "cancelled\n"); }
-    /* status */
     llm_t *m = engine_llm();
     n += snprintf(out + n, (size_t)(cap - n), "engine %d, model %d, phase %d, load %d%%, cores %d, web %s, pos %d (sys %d)\n",
                   engine_state(), engine_model(), A.phase, engine_load_pct(), engine_cores(), web_names[A.web],

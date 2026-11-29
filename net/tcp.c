@@ -6,60 +6,44 @@
 #include "kheap.h"
 #include "string.h"
 
-/* TCP: handshake, in-order receive, cumulative ACKs, FIN close, and passive open.
- * Blocking and poll-driven. No retransmit queue or congestion control; short transfers only. */
-
 enum { CLOSED, LISTEN, SYN_SENT, SYN_RCVD, ESTABLISHED, CLOSE_WAIT, FIN_WAIT, DONE };
 
-#define RXBUF 65536                 /* per-connection receive ring */
+#define RXBUF 65536
 
 struct tcp_conn {
     int           state;
     struct netif *nif;
     netaddr       peer;
     uint16_t      local_port, peer_port;
-    uint32_t      snd_nxt;          /* next seq we will send          */
-    uint32_t      snd_una;          /* oldest unacknowledged seq      */
-    uint32_t      rcv_nxt;          /* next seq we expect from peer   */
-    int           reset;            /* peer sent RST                  */
-    int           fin_seen;         /* peer sent FIN                  */
-    uint8_t      *rx;               /* receive ring (RXBUF bytes)     */
-    uint32_t      rx_head, rx_tail; /* ring indices; count = head-tail*/
-    int           passive;          /* arrived on a listening port     */
-    int           accepted;         /* already handed to tcp_accept    */
-    uint64_t      last_act;         /* tick of the last segment seen    */
-    uint32_t      adv_win;          /* the window our last segment said */
+    uint32_t      snd_nxt;
+    uint32_t      snd_una;
+    uint32_t      rcv_nxt;
+    int           reset;
+    int           fin_seen;
+    uint8_t      *rx;
+    uint32_t      rx_head, rx_tail;
+    int           passive;
+    int           accepted;
+    uint64_t      last_act;
+    uint32_t      adv_win;
 };
 
-#define MAX_CONNS   16          /* a server needs more than a browser did */
+#define MAX_CONNS   16
 #define MAX_LISTEN  4
 static struct tcp_conn *conns[MAX_CONNS];
 static uint16_t next_port = 49152;
 static uint32_t isn_seed;
 
-/* Ports we answer a SYN on. A listener is just a port number: the connection it
- * produces is an ordinary tcp_conn, so everything downstream: send, recv,
- * close: is the code that already existed for the client side. */
 static uint16_t listeners[MAX_LISTEN];
 
-/* How long an unfinished, unclaimed connection may sit in the table before the
- * slot is taken back. Only consulted when there is no free slot at all, so a
- * quiet machine never reaps anything. */
 #define STALE_MS 30000
 
-/* Free a connection without the FIN exchange. tcp_close() does the polite
- * version; this one is for the paths that cannot afford to pump the network
- * stack: notably reap_stale(), which runs from inside tcp_input(). */
 static void drop_conn(struct tcp_conn *c) {
     for (int i = 0; i < MAX_CONNS; i++) if (conns[i] == c) conns[i] = 0;
     if (c->rx) kfree(c->rx);
     kfree(c);
 }
 
-/* Take back slots held by connections nobody is waiting on: a half-open
- * passive one, or one that was established and never accepted, that has said
- * nothing for STALE_MS. A connection tcp_accept() has handed out belongs to
- * its caller and is never touched here, whatever state it is in. */
 static int reap_stale(void) {
     uint64_t now = pit_ticks();
     int freed = 0;
@@ -81,7 +65,6 @@ static int is_listening(uint16_t port) {
 static uint32_t rx_count(struct tcp_conn *c) { return c->rx_head - c->rx_tail; }
 static uint32_t rx_space(struct tcp_conn *c) { return RXBUF - rx_count(c); }
 
-/* internet checksum over the TCP pseudo-header + segment */
 static uint16_t tcp_checksum(const void *seg, uint16_t seglen, uint32_t src, uint32_t dst) {
     uint32_t sum = 0;
     uint32_t s = htonl(src), d = htonl(dst);
@@ -98,9 +81,6 @@ static uint16_t tcp_checksum(const void *seg, uint16_t seglen, uint32_t src, uin
     return (uint16_t)~sum;
 }
 
-/* The checksum covers a pseudo-header built from the two addresses, so it is
- * built per family. On v6 it is not optional: there is no header checksum
- * underneath to catch an address that arrived corrupted. */
 static uint16_t seg_checksum(struct tcp_conn *c, const void *seg, uint16_t len) {
     if (c->peer.af == NET_AF_INET6)
         return ip6_checksum(ip6_source_for(&c->peer.v6), &c->peer.v6,
@@ -152,10 +132,6 @@ static void tcp_input_at(struct netif *nif, const netaddr *src,
             conns[i]->peer_port == sport &&
             netaddr_equal(&conns[i]->peer, src)) { c = conns[i]; break; }
 
-    /* No connection yet: a bare SYN to a listening port opens one. This is the
-     * passive-open half of the handshake: the client side has always been
-     * here, but without this the machine could only ever make connections, not
-     * take them, which is what a server (ssh, a file share) needs. */
     if (!c) {
         if (!(h->flags & TCP_SYN) || (h->flags & TCP_ACK) || !is_listening(dport)) return;
 
@@ -163,7 +139,7 @@ static void tcp_input_at(struct netif *nif, const netaddr *src,
         for (int i = 0; i < MAX_CONNS; i++) if (!conns[i]) { slot = i; break; }
         if (slot < 0 && reap_stale())
             for (int i = 0; i < MAX_CONNS; i++) if (!conns[i]) { slot = i; break; }
-        if (slot < 0) return;                       /* backlog full: drop the SYN */
+        if (slot < 0) return;
 
         c = (struct tcp_conn *)kmalloc(sizeof(*c));
         if (!c) return;
@@ -175,7 +151,7 @@ static void tcp_input_at(struct netif *nif, const netaddr *src,
         c->peer_port  = sport;
         c->local_port = dport;
         c->passive    = 1;
-        c->rcv_nxt    = ntohl(h->seq) + 1;           /* their SYN takes one seq */
+        c->rcv_nxt    = ntohl(h->seq) + 1;
         isn_seed += (uint32_t)pit_ticks() * 2654435761u + 0x9E3779B9u;
         c->snd_nxt = c->snd_una = isn_seed;
         c->state   = SYN_RCVD;
@@ -201,23 +177,19 @@ static void tcp_input_at(struct netif *nif, const netaddr *src,
             c->rcv_nxt = seq + 1;
             c->snd_una = ack;
             c->state   = ESTABLISHED;
-            tcp_xmit(c, TCP_ACK, 0, 0);               /* complete handshake */
+            tcp_xmit(c, TCP_ACK, 0, 0);
         }
         return;
     }
 
-    /* The third leg of a passive-open handshake: their ACK of our SYN|ACK. */
     if (c->state == SYN_RCVD) {
         if (!(fl & TCP_ACK) || ack != c->snd_nxt) return;
         c->snd_una = ack;
         c->state   = ESTABLISHED;
-        /* fall through: this segment may already carry data (TCP fast open
-         * aside, a client that writes immediately piggybacks on the ACK). */
     }
 
     if (fl & TCP_ACK) { if ((int32_t)(ack - c->snd_una) > 0) c->snd_una = ack; }
 
-    /* accept in-order data only; copy what fits, advance ACK by what we took */
     if (dlen && seq == c->rcv_nxt) {
         uint32_t take = dlen; uint32_t sp = rx_space(c);
         if (take > sp) take = sp;
@@ -225,11 +197,11 @@ static void tcp_input_at(struct netif *nif, const netaddr *src,
         c->rcv_nxt += take;
         tcp_xmit(c, TCP_ACK, 0, 0);
     } else if (dlen) {
-        tcp_xmit(c, TCP_ACK, 0, 0);                   /* out of order -> dup ACK */
+        tcp_xmit(c, TCP_ACK, 0, 0);
     }
 
     if ((fl & TCP_FIN) && seq + dlen == c->rcv_nxt) {
-        c->rcv_nxt++;                                 /* FIN consumes one seq */
+        c->rcv_nxt++;
         c->fin_seen = 1;
         tcp_xmit(c, TCP_ACK, 0, 0);
         if (c->state == ESTABLISHED) c->state = CLOSE_WAIT;
@@ -244,9 +216,6 @@ void tcp_input(struct netif *nif, uint32_t src_ip, const uint8_t *pkt, uint16_t 
 
 void tcp_input6(struct netif *nif, const ip6_addr *src6, const ip6_addr *dst6,
                 const uint8_t *pkt, uint16_t len) {
-    /* Checked before anything in the segment is believed, the same rule
-     * icmp6.c follows: over v6 nothing underneath has verified the
-     * addresses this segment claims to be between. */
     if (ip6_checksum(src6, dst6, IPPROTO_TCP, pkt, len) != 0) return;
     netaddr src = netaddr_v6(src6);
     tcp_input_at(nif, &src, pkt, len);
@@ -281,18 +250,11 @@ struct tcp_conn *tcp_connect_addr(const netaddr *dst, uint16_t dport, uint32_t t
     c->peer       = *dst;
     c->peer_port  = dport;
     c->local_port = next_port++; if (next_port == 0) next_port = 49152;
-    /* Knuth's multiplicative hash of the tick count, not a CSPRNG: the ISN
-     * only needs to not collide with a recently-closed connection here, not
-     * resist blind off-path spoofing. Worth revisiting if this ever listens
-     * on anything but a QEMU NAT. */
     isn_seed += (uint32_t)pit_ticks() * 2654435761u + 0x9E3779B9u;
     c->snd_nxt = c->snd_una = isn_seed;
     c->state   = SYN_SENT;
     conns[slot] = c;
 
-    /* Resolve the next hop once up front so the SYN isn't dropped behind ARP
-     * or Neighbour Discovery. The retransmit below would cover it, but only
-     * after half a second of silence on every first connection. */
     uint8_t mac[6];
     if (dst->af == NET_AF_INET6) {
         ip6_addr nexthop;
@@ -308,7 +270,7 @@ struct tcp_conn *tcp_connect_addr(const netaddr *dst, uint16_t dport, uint32_t t
     while (pit_ticks() - start < timeout_ms) {
         if (pit_ticks() - last >= 500 && c->state == SYN_SENT) {
             last = pit_ticks();
-            c->snd_nxt = c->snd_una;                  /* rewind for SYN retransmit */
+            c->snd_nxt = c->snd_una;
             tcp_xmit(c, TCP_SYN, 0, 0);
         }
         netif_poll_all();
@@ -320,17 +282,6 @@ struct tcp_conn *tcp_connect_addr(const netaddr *dst, uint16_t dport, uint32_t t
     return 0;
 }
 
-/* ---------------------------------------------------------------------------
- *  Passive open: listen on a port, then accept the connections that arrive.
- *
- *  There is no separate listening-socket object. `tcp_listen` records a port
- *  number; tcp_input answers SYNs for it and leaves a fully-established
- *  tcp_conn in the table; `tcp_accept` hands over the first one nobody has
- *  claimed. That keeps a server connection identical to a client connection, so
- *  tcp_send/tcp_recv/tcp_close need no server-side variants.
- * ------------------------------------------------------------------------- */
-/* The listening ports and the live connections, for `ports`. The stack has
- * always known both; nothing ever asked it. 0 when slot i is empty. */
 int tcp_listener_dump(int i, uint16_t *port) {
     if (i < 0 || i >= MAX_LISTEN || !listeners[i]) return 0;
     if (port) *port = listeners[i];
@@ -355,17 +306,12 @@ int tcp_listen(uint16_t port) {
     if (is_listening(port)) return 0;
     for (int i = 0; i < MAX_LISTEN; i++)
         if (!listeners[i]) { listeners[i] = port; return 0; }
-    return -1;                                        /* listener table full */
+    return -1;
 }
 
 void tcp_unlisten(uint16_t port) {
     for (int i = 0; i < MAX_LISTEN; i++) if (listeners[i] == port) listeners[i] = 0;
 
-    /* Drop connections that arrived on this port and were never accepted.
-     * Nothing else can reach them once the listener is gone: tcp_accept only
-     * looks at live listeners, so without this each one holds its 64 KiB
-     * receive ring for the rest of the boot, and a port that is opened and
-     * closed repeatedly leaks the heap away. */
     for (int i = 0; i < MAX_CONNS; i++) {
         struct tcp_conn *c = conns[i];
         if (c && c->passive && !c->accepted && c->local_port == port) tcp_close(c);
@@ -410,12 +356,11 @@ int tcp_send(struct tcp_conn *c, const void *data, uint32_t len) {
         uint32_t chunk = len - off; if (chunk > 1460) chunk = 1460;
         uint32_t want_una = c->snd_nxt + chunk;
         tcp_xmit(c, TCP_PSH | TCP_ACK, p + off, (uint16_t)chunk);
-        /* wait for the ACK (with a couple of retransmits) */
         uint64_t start = pit_ticks(), last = pit_ticks();
         while (c->snd_una != want_una && pit_ticks() - start < 3000) {
             if (pit_ticks() - last >= 600) {
                 last = pit_ticks();
-                c->snd_nxt -= chunk;                  /* rewind and resend */
+                c->snd_nxt -= chunk;
                 tcp_xmit(c, TCP_PSH | TCP_ACK, p + off, (uint16_t)chunk);
             }
             netif_poll_all();
@@ -436,15 +381,11 @@ int tcp_recv(struct tcp_conn *c, void *buf, uint32_t cap, uint32_t timeout_ms) {
             uint32_t n = rx_count(c); if (n > cap) n = cap;
             uint8_t *o = (uint8_t *)buf;
             for (uint32_t i = 0; i < n; i++) o[i] = c->rx[(c->rx_tail++) % RXBUF];
-            /* The ring had filled and the peer was told so: say it has
-             * room again, now that a quarter of it is free. Without this
-             * the sender waits for its persist timer, which backs off
-             * every time: a long download slowed to a few KB/s. */
             if (c->state == ESTABLISHED && rx_space(c) >= c->adv_win + RXBUF / 4) tcp_xmit(c, TCP_ACK, 0, 0);
             return (int)n;
         }
         if (c->reset) return -1;
-        if (c->fin_seen) return 0;                    /* peer closed, ring drained */
+        if (c->fin_seen) return 0;
         if (pit_ticks() - start >= timeout_ms) return -1;
         netif_poll_all();
         __asm__ volatile("hlt");
@@ -457,7 +398,7 @@ void tcp_close(struct tcp_conn *c) {
         int waslast = (c->state == CLOSE_WAIT);
         tcp_xmit(c, TCP_FIN | TCP_ACK, 0, 0);
         c->state = waslast ? DONE : FIN_WAIT;
-        pump(400);                                    /* brief drain for the ACK/FIN */
+        pump(400);
     }
     drop_conn(c);
 }

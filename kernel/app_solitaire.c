@@ -1,16 +1,13 @@
-/* Klondike solitaire. Click to pick a card up, click to put it down. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"
 #include "font.h"
-#include "hw.h"           /* rtc_now, for the shuffle seed */
+#include "hw.h"
 #include "pit.h"
 #include "keyboard.h"
 #include "notify.h"
 #include "string.h"
 
-/* A card is suit*13 + rank, rank 0 = ace. Suits are ordered clubs, diamonds,
- * hearts, spades, so (suit & 1) is not the colour: red is 1 and 2. */
 enum { CLUB = 0, DIAMOND, HEART, SPADE };
 #define SUIT(c)  ((c) / 13)
 #define RANK(c)  ((c) % 13)
@@ -24,35 +21,28 @@ typedef struct {
     uint8_t stock[52],  nstock;
     uint8_t waste[52],  nwaste;
     uint8_t found[4][13], nfound[4];
-    uint8_t tab[TABLEAUS][MAXPILE], ntab[TABLEAUS], up[TABLEAUS];  /* up = face-up count */
+    uint8_t tab[TABLEAUS][MAXPILE], ntab[TABLEAUS], up[TABLEAUS];
     uint16_t moves;
     uint8_t  won;
 } game_t;
 
-/* Where a click landed and, when something is held, where it came from. */
 enum { SRC_NONE = 0, SRC_WASTE, SRC_TAB, SRC_FOUND };
 
 static struct {
     game_t   g;
     game_t   undo;
     int      have_undo;
-    int      held_src, held_pile, held_idx;   /* held_idx: first card of the run */
+    int      held_src, held_pile, held_idx;
     int      draw3;
     uint64_t start_tick, end_tick;
-    /* double-click detection: the WM only reports single clicks */
     uint64_t last_click;
     int      last_src, last_pile, last_idx;
-    /* layout from the last draw, for hit-testing */
     int      cw, ch, cardw, cardh, ox, oy, gap, fanv;
     char     status[64];
 } S;
 
 static window_t *win;
 
-/* ------------------------------------------------------------------ rng --- */
-/* xorshift32. The seed is the clock plus the tick count, because the RTC has
- * one-second resolution and two games started in the same second should not be
- * the same game. */
 static uint32_t rng_state = 2463534242u;
 static uint32_t rnd(void) {
     rng_state ^= rng_state << 13;
@@ -66,19 +56,13 @@ static void seed_rng(void) {
     uint32_t s = (uint32_t)pit_ticks();
     s ^= ((uint32_t)t.hour << 16) ^ ((uint32_t)t.min << 8) ^ t.sec ^ ((uint32_t)t.day << 24);
     rng_state = s ? s : 1;
-    for (int i = 0; i < 8; i++) rnd();       /* xorshift starts poorly */
+    for (int i = 0; i < 8; i++) rnd();
 }
 
-/* --------------------------------------------------------------- rules ---- */
 static int can_stack_tab(uint8_t card, uint8_t onto) {
-    if (onto == NOCARD) return RANK(card) == 12;             /* only a king */
+    if (onto == NOCARD) return RANK(card) == 12;
     return RED(card) != RED(onto) && RANK(card) + 1 == RANK(onto);
 }
-/* Foundation f belongs to suit f. It does not have to: any ace could claim
- * any empty one and the game plays identically, but the empty ones are drawn
- * with a ghost pip, and a hint that tells you where the hearts go had better be
- * telling the truth. The first version let the first ace take slot 0 and the
- * pips underneath were decoration. */
 static int can_stack_found(uint8_t card, int f, const game_t *g) {
     if (SUIT(card) != f) return 0;
     if (g->nfound[f] == 0) return RANK(card) == 0;
@@ -101,7 +85,7 @@ static void deal(void) {
 
     uint8_t deck[52];
     for (int i = 0; i < 52; i++) deck[i] = (uint8_t)i;
-    for (int i = 51; i > 0; i--) {                    /* Fisher-Yates */
+    for (int i = 51; i > 0; i--) {
         uint32_t j = rnd() % (uint32_t)(i + 1);
         uint8_t t = deck[i]; deck[i] = deck[j]; deck[j] = t;
     }
@@ -119,8 +103,6 @@ static void deal(void) {
     strlcpy(S.status, "Ace to the top, king to an empty column.", sizeof S.status);
 }
 
-/* Turn the stock over, honouring draw-1 / draw-3. An empty stock recycles the
- * waste: unlimited passes, which is the version everybody actually plays. */
 static void draw_stock(void) {
     snapshot();
     if (S.g.nstock == 0) {
@@ -134,8 +116,6 @@ static void draw_stock(void) {
     S.g.moves++;
 }
 
-/* Take `count` cards off the top of a source. The caller has already checked
- * the move is legal; this only moves bytes and turns the card underneath. */
 static void lift(int src, int pile, int idx, uint8_t *out, int *count) {
     if (src == SRC_WASTE) { out[0] = S.g.waste[--S.g.nwaste]; *count = 1; return; }
     if (src == SRC_FOUND) { out[0] = S.g.found[pile][--S.g.nfound[pile]]; *count = 1; return; }
@@ -144,9 +124,6 @@ static void lift(int src, int pile, int idx, uint8_t *out, int *count) {
     S.g.ntab[pile] = (uint8_t)idx;
     int left = (int)S.g.up[pile] - n;
     S.g.up[pile] = (uint8_t)(left < 0 ? 0 : left);
-    /* Taking the last face-up card turns the one underneath. This is the move
-     * the whole game turns on and it is one line, which is why it was wrong
-     * twice: the count is of face-up cards, not of cards. */
     if (S.g.ntab[pile] && !S.g.up[pile]) S.g.up[pile] = 1;
     *count = n;
 }
@@ -155,7 +132,7 @@ static int try_to_foundation(int src, int pile, int idx) {
     uint8_t card;
     if (src == SRC_WASTE) { if (!S.g.nwaste) return 0; card = S.g.waste[S.g.nwaste - 1]; }
     else if (src == SRC_TAB) {
-        if (!S.g.ntab[pile] || idx != S.g.ntab[pile] - 1) return 0;   /* only the top card */
+        if (!S.g.ntab[pile] || idx != S.g.ntab[pile] - 1) return 0;
         card = S.g.tab[pile][idx];
     } else return 0;
 
@@ -172,8 +149,6 @@ static int try_to_foundation(int src, int pile, int idx) {
     return 0;
 }
 
-/* Every face-up card is on a foundation-ready run: finish the game. Windows
- * pops a dialog; this just does it, one card per tick so you can watch. */
 static int auto_finishable(void) {
     if (S.g.nstock || S.g.nwaste) return 0;
     for (int c = 0; c < TABLEAUS; c++) if (S.g.up[c] != S.g.ntab[c]) return 0;
@@ -186,9 +161,6 @@ static void auto_step(void) {
     }
 }
 
-/* ------------------------------------------------------------- drawing ---- */
-/* Suit pips. Drawn rather than typed: the font has no card suits, and an
- * 'S'/'H'/'D'/'C' next to the rank reads as a two-letter word, not a card. */
 static void tri(int x, int y, int w, int h, int down, uint32_t col) {
     for (int r = 0; r < h; r++) {
         int half = down ? (w * (h - r)) / (2 * h) : (w * r) / (2 * h);
@@ -218,7 +190,7 @@ static void pip(int x, int y, int s, int suit, uint32_t col) {
           g_round(x + w - 2 * r, y + h / 2, 2 * r, 2 * r, r, col, 255); }
         g_fill(x + w / 2 - 1, y + h - h / 4, 3, h / 4, col);
         break;
-    default: {                                        /* club */
+    default: {
         int r = w / 4;
         g_round(x + w / 2 - r, y, 2 * r, 2 * r, r, col, 255);
         g_round(x, y + h / 3, 2 * r, 2 * r, r, col, 255);
@@ -229,14 +201,12 @@ static void pip(int x, int y, int s, int suit, uint32_t col) {
     }
 }
 
-/* The bottom bar. Every one of these has a keyboard shortcut too, but a game
- * whose only controls are undocumented letters is a game nobody plays twice. */
 #define BAR_H 24
 enum { BAR_NEW = 0, BAR_UNDO, BAR_DRAW, BAR_AUTO, NBAR };
 static const int   BAR_W[NBAR]     = { 48, 52, 56, 52 };
 static const char *BAR_LABEL[NBAR] = { "New", "Undo", "", "Auto" };
 static int bar_x(int i) {
-    int x = 12;                     /* clear of the window's rounded corner */
+    int x = 12;
     for (int k = 0; k < i && k < NBAR; k++) x += BAR_W[k] + 5;
     return x;
 }
@@ -249,7 +219,6 @@ static const char *rank_name(int r) {
 static void draw_back(int x, int y, int w, int h) {
     g_round(x, y, w, h, 5, 0x1E3A6E, 255);
     g_round(x + 3, y + 3, w - 6, h - 6, 4, 0x2E5AA8, 255);
-    /* a lattice, the way the blue Windows back looked */
     for (int r = 6; r < h - 6; r += 6)
         for (int c = 6; c < w - 6; c += 6)
             g_fill(x + c, y + r, 2, 2, 0x8FB6F0);
@@ -257,7 +226,7 @@ static void draw_back(int x, int y, int w, int h) {
 
 static void draw_card(int x, int y, int w, int h, uint8_t card, int selected) {
     uint32_t face = selected ? 0xFFF2C0 : 0xFAFAF6;
-    g_round(x, y, w, h, 5, 0x101018, 255);           /* the edge, as a shadow */
+    g_round(x, y, w, h, 5, 0x101018, 255);
     g_round(x + 1, y + 1, w - 2, h - 2, 5, face, 255);
     uint32_t col = RED(card) ? 0xC62828 : 0x1A1A1A;
 
@@ -265,13 +234,11 @@ static void draw_card(int x, int y, int w, int h, uint8_t card, int selected) {
     font_draw(FONT_SEMIBOLD, 13, x + 5, y + 15, r, -1, col, 255);
     pip(x + 5, y + 19, 9, SUIT(card), col);
 
-    /* The big centre pip only fits once the card is reasonably tall, and a
-     * squashed one looks like dirt. */
     if (h >= 46 && w >= 34) {
         int s = w / 2;
         pip(x + (w - s) / 2, y + (h - s) / 2, s, SUIT(card), col);
     }
-    if (h >= 56) {                                   /* mirrored corner */
+    if (h >= 56) {
         int rw = font_width(FONT_SEMIBOLD, 13, r, -1);
         font_draw(FONT_SEMIBOLD, 13, x + w - 5 - rw, y + h - 6, r, -1, col, 255);
     }
@@ -287,21 +254,18 @@ static void draw_slot(int x, int y, int w, int h, int suit_hint) {
     }
 }
 
-/* Layout is derived from the client rect every frame; the hit test reads the
- * same fields, so resizing can never desynchronise the two. */
 static void layout(int cw, int ch) {
     int gap = cw / 60;
     if (gap < 6) gap = 6;
     int cardw = (cw - gap * (TABLEAUS + 1)) / TABLEAUS;
     if (cardw < 28) cardw = 28;
-    int cardh = (cardw * 7) / 5;                       /* close enough to a real card */
+    int cardh = (cardw * 7) / 5;
     int maxh  = (ch - 24) / 3;
     if (cardh > maxh && maxh > 30) cardh = maxh;
 
     S.gap = gap; S.cardw = cardw; S.cardh = cardh;
     S.ox = (cw - (cardw * TABLEAUS + gap * (TABLEAUS - 1))) / 2;
     S.oy = 10;
-    /* how far down each face-up card in a column is offset */
     S.fanv = cardh / 4;
     int need = 20 * S.fanv + cardh;
     int avail = ch - (S.oy + cardh + gap) - BAR_H - 6;
@@ -316,24 +280,21 @@ static void sol_draw(window_t *w, int cx, int cy, int cw, int ch) {
     S.cw = cw; S.ch = ch;
     layout(cw, ch);
 
-    g_fill(cx, cy, cw, ch, 0x0B6E3C);                 /* the green baize */
+    g_fill(cx, cy, cw, ch, 0x0B6E3C);
 
     int cardw = S.cardw, cardh = S.cardh, gap = S.gap;
     int top = cy + S.oy, left = cx + S.ox;
 
-    /* --- stock and waste, top left ------------------------------------- */
     if (S.g.nstock) draw_back(left, top, cardw, cardh);
     else {
         draw_slot(left, top, cardw, cardh, -1);
-        if (S.g.nwaste) {                              /* the recycle arrow */
+        if (S.g.nwaste) {
             int mx = left + cardw / 2, my = top + cardh / 2;
             g_rect(mx - 8, my - 8, 16, 16, 0x2A7A50);
             g_fill(mx - 8, my - 8, 10, 2, 0x8FD6B0);
             g_fill(mx + 4, my - 10, 2, 8, 0x8FD6B0);
         }
     }
-    /* Draw-3 fans what it just dealt; draw-1 shows one card, because fanning
-     * three there would put two unplayable cards where a playable one goes. */
     int wx = left + cardw + gap;
     int fan = cardw / 4;
     int cap = S.draw3 ? 3 : 1;
@@ -345,21 +306,18 @@ static void sol_draw(window_t *w, int cx, int cy, int cw, int ch) {
     }
     if (!S.g.nwaste) draw_slot(wx, top, cardw, cardh, -1);
 
-    /* --- foundations, top right ----------------------------------------- */
     for (int f = 0; f < 4; f++) {
         int fx = left + (3 + f) * (cardw + gap);
         if (S.g.nfound[f]) draw_card(fx, top, cardw, cardh, S.g.found[f][S.g.nfound[f] - 1], 0);
         else               draw_slot(fx, top, cardw, cardh, f);
     }
 
-    /* --- the seven columns ----------------------------------------------- */
     int ty = top + cardh + gap + 6;
     for (int c = 0; c < TABLEAUS; c++) {
         int x = left + c * (cardw + gap);
         if (!S.g.ntab[c]) { draw_slot(x, ty, cardw, cardh, -1); continue; }
         int down = S.g.ntab[c] - S.g.up[c];
         int y = ty;
-        /* face-down cards stack tighter: they carry no information */
         for (int i = 0; i < down; i++) { draw_back(x, y, cardw, cardh); y += S.fanv / 2 + 1; }
         for (int i = down; i < S.g.ntab[c]; i++) {
             int held = (S.held_src == SRC_TAB && S.held_pile == c && i >= S.held_idx);
@@ -368,7 +326,6 @@ static void sol_draw(window_t *w, int cx, int cy, int cw, int ch) {
         }
     }
 
-    /* --- status strip ----------------------------------------------------- */
     g_blend(cx, cy + ch - BAR_H, cw, BAR_H, 0x000000, 110);
 
     for (int i = 0; i < NBAR; i++) {
@@ -396,15 +353,12 @@ static void sol_draw(window_t *w, int cx, int cy, int cw, int ch) {
         text_r(cx + cw - 14, cy + ch - BAR_H / 2, msg, FONT_REGULAR, 12, 0xB9F6CA);
 }
 
-/* --------------------------------------------------------------- input ---- */
-/* Which pile is at (lx, ly), and which card index within it. Returns SRC_NONE
- * when the click landed on baize. */
 static int hit(int lx, int ly, int *pile, int *idx) {
     int cardw = S.cardw, cardh = S.cardh, gap = S.gap;
     int top = S.oy, left = S.ox;
 
     if (ly >= top && ly < top + cardh) {
-        if (lx >= left && lx < left + cardw) { *pile = 0; *idx = 0; return -1; }   /* stock */
+        if (lx >= left && lx < left + cardw) { *pile = 0; *idx = 0; return -1; }
         int wx = left + cardw + gap;
         int cap = S.draw3 ? 3 : 1;
         int shown = S.g.nwaste < cap ? S.g.nwaste : cap;
@@ -427,8 +381,7 @@ static int hit(int lx, int ly, int *pile, int *idx) {
         if (!S.g.ntab[c]) { *idx = 0; return SRC_TAB; }
         int down = S.g.ntab[c] - S.g.up[c];
         int y = ty + down * (S.fanv / 2 + 1);
-        if (ly < y) { *idx = -1; return SRC_TAB; }        /* on a face-down card */
-        /* walk the face-up fan from the bottom so the topmost card wins */
+        if (ly < y) { *idx = -1; return SRC_TAB; }
         for (int i = S.g.ntab[c] - 1; i >= down; i--) {
             int cy2 = y + (i - down) * S.fanv;
             if (ly >= cy2 && ly < cy2 + cardh) { *idx = i; return SRC_TAB; }
@@ -439,7 +392,6 @@ static int hit(int lx, int ly, int *pile, int *idx) {
     return SRC_NONE;
 }
 
-/* Put what is held onto (src, pile). Returns 1 if the move happened. */
 static int drop_on(int src, int pile) {
     uint8_t buf[MAXPILE]; int n = 0;
 
@@ -487,10 +439,6 @@ static void do_undo(void) {
 }
 static void do_auto(void) {
     if (!auto_finishable()) { strlcpy(S.status, "Turn everything face up first.", sizeof S.status); return; }
-    /* Put down whatever was held first. Every drop_on path already refuses a
-     * held_idx that is out of range, so this is belt and braces, but "a card
-     * is highlighted and clicking anywhere does nothing" is a miserable thing
-     * to debug from a screenshot. */
     S.held_src = SRC_NONE;
     for (int i = 0; i < 52 && !S.g.won; i++) auto_step();
 }
@@ -519,16 +467,12 @@ static void sol_click(window_t *w, int lx, int ly) {
     int pile = 0, idx = 0;
     int src = hit(lx, ly, &pile, &idx);
 
-    /* Double-click: the WM does not report one, so time two clicks on the same
-     * card. 500ms, which is what Windows has defaulted to for thirty years:
-     * 400 was mine and it was noticeably mean on a slow compositor, where the
-     * two clicks are a frame apart rather than a millisecond. */
     uint64_t now = pit_ticks();
     int dbl = (now - S.last_click < 500 && src == S.last_src &&
                pile == S.last_pile && idx == S.last_idx && src > 0);
     S.last_click = now; S.last_src = src; S.last_pile = pile; S.last_idx = idx;
 
-    if (src == -1) {                                   /* the stock */
+    if (src == -1) {
         S.held_src = SRC_NONE;
         draw_stock();
         gui_request_redraw();
@@ -544,11 +488,10 @@ static void sol_click(window_t *w, int lx, int ly) {
     }
 
     if (S.held_src == SRC_NONE) {
-        /* pick up */
         if (src == SRC_TAB) {
             if (idx < 0 || !S.g.ntab[pile]) return;
             int down = S.g.ntab[pile] - S.g.up[pile];
-            if (idx < down) {                          /* a face-down card: turn it? */
+            if (idx < down) {
                 return;
             }
             S.held_src = SRC_TAB; S.held_pile = pile; S.held_idx = idx;
@@ -564,7 +507,6 @@ static void sol_click(window_t *w, int lx, int ly) {
         return;
     }
 
-    /* put down. Clicking the pile it came from just cancels. */
     if (src == S.held_src && pile == S.held_pile) { S.held_src = SRC_NONE; gui_request_redraw(); return; }
     if (!drop_on(src, pile)) strlcpy(S.status, "That card cannot go there.", sizeof S.status);
     else S.status[0] = 0;
@@ -572,7 +514,6 @@ static void sol_click(window_t *w, int lx, int ly) {
     gui_request_redraw();
 }
 
-/* Right-click is the shortcut everyone reaches for: send it home. */
 static void sol_rclick(window_t *w, int lx, int ly) {
     (void)w;
     int pile = 0, idx = 0;
@@ -597,7 +538,6 @@ static void sol_key(window_t *w, char c) {
     gui_request_redraw();
 }
 
-/* The clock in the status strip has to move on its own. */
 static void sol_tick(window_t *w) { (void)w; if (!S.g.won) gui_request_redraw(); }
 
 void solitaire_app_init(void) {

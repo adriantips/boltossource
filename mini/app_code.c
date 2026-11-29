@@ -1,4 +1,3 @@
-/* Code: write Python, C or C++ on the Pi and run it. Files live in /Code on the card. */
 #include <stdint.h>
 #include <stdarg.h>
 #include "ui.h"
@@ -15,7 +14,6 @@
 #define MAXFILES  200
 #define UNDO_MAX  4000
 
-/* ---- buffers --------------------------------------------------------------------------------------- */
 typedef struct {
     int pos;
     char *old; int olen;
@@ -27,30 +25,28 @@ typedef struct {
 typedef struct {
     char path[FS_PATH];
     char *t; int len, cap;
-    int cur, anc;                        /* the cursor, and where the selection began (== cur: none) */
-    int top, left;                       /* first line shown, first column shown                     */
-    int goal;                            /* the column up and down aim for, -1 none                  */
+    int cur, anc;
+    int top, left;
+    int goal;
     int dirty, lang, err_line;
-    int *ls; int nl, lcap, lines_ok;     /* where each line starts                                   */
-    uint8_t *lst;                        /* the colouring state each line starts in                  */
+    int *ls; int nl, lcap, lines_ok;
+    uint8_t *lst;
     undo_t *u; int nu, ucap, uat;
     uint32_t group; uint64_t last_ms; int last_kind, last_end;
 } buf_t;
 
 static buf_t *bufs[MAXBUF];
-static int nbufs, cb = -1;               /* the one in front */
+static int nbufs, cb = -1;
 
 enum { F_EDIT, F_FILES, F_PROMPT, F_FIND, F_INPUT };
 static int focus = F_EDIT;
 static int started, card_ok;
 static char card_why[96];
 
-/* the file list */
 static char dir[FS_PATH] = HOME_DIR;
 static fs_ent_t *files; static int nfiles, fsel, ftop;
 static int show_files = 1;
 
-/* the output panel */
 typedef struct { char *s; int n, cap; uint8_t col; } oline_t;
 #define OUT_LINES 2000
 static oline_t olines[OUT_LINES];
@@ -61,18 +57,17 @@ static int run_seen_state, was_running;
 static char inbuf[512]; static int in_len;
 enum { OC_TEXT, OC_ERR, OC_INFO, OC_OK };
 
-/* the prompt (a name, a line number, a yes/no) and find */
 enum { PR_NONE, PR_NEWFILE, PR_NEWDIR, PR_RENAME, PR_SAVEAS, PR_GOTO, PR_DELETE, PR_CLOSE };
 static int prompt_kind;
 static char prompt_text[FS_PATH]; static int prompt_len;
 static char prompt_label[160];
 static char find_q[128], repl_q[128]; static int find_len, repl_len, find_field, find_hits, find_idx;
 
-static int cw = 8, lh = 18, px = 14;     /* the mono font's cell, worked out when drawing */
-static int adv100 = 800;                 /* a hundred of its characters, in pixels: columns land on fractions */
+static int cw = 8, lh = 18, px = 14;
+static int adv100 = 800;
 static int colx(int col) { return col * adv100 / 100; }
 static int view_rows = 20, view_cols = 80;
-static int ed_x, ed_y, ed_h, gut_w;      /* where the text was last drawn (for the mouse)   */
+static int ed_x, ed_y, ed_h, gut_w;
 static int sb_x, sb_y, sb_w, tab_y, tab_h, out_y, run_bx, run_bw;
 static uint64_t blink0;
 static char status_msg[96]; static uint64_t status_at;
@@ -88,7 +83,6 @@ static void say(const char *fmt, ...) {
 
 static buf_t *B(void) { return cb >= 0 && cb < nbufs ? bufs[cb] : 0; }
 
-/* ---- lines and colours ---------------------------------------------------------------------------- */
 enum { ST_NORMAL, ST_BLOCK, ST_TRIPLE1, ST_TRIPLE2 };
 
 static void lines(buf_t *b) {
@@ -106,7 +100,6 @@ static void lines(buf_t *b) {
     int py = b->lang == LANG_PY;
     for (int i = 0; i < b->len; i++) {
         char c = b->t[i];
-        /* only what carries over a line matters here: block comments, triple quotes */
         if (st == ST_NORMAL) {
             if (py) {
                 if (c == '#') { while (i < b->len && b->t[i] != '\n') i++; if (i >= b->len) break; c = '\n'; }
@@ -149,7 +142,6 @@ static int line_of(buf_t *b, int pos) {
 static int line_start(buf_t *b, int l) { lines(b); return b->ls[l]; }
 static int line_end(buf_t *b, int l) { lines(b); return l + 1 < b->nl ? b->ls[l + 1] - 1 : b->len; }
 
-/* columns as shown: a tab goes to the next multiple of four */
 static int vcol(buf_t *b, int pos) {
     int s = line_start(b, line_of(b, pos)), c = 0;
     for (int i = s; i < pos; i++) c = b->t[i] == '\t' ? (c / 4 + 1) * 4 : c + 1;
@@ -165,7 +157,6 @@ static int pos_at_col(buf_t *b, int l, int col) {
     return i;
 }
 
-/* ---- syntax --------------------------------------------------------------------------------------- */
 enum { K_TEXT, K_KW, K_TYPE, K_STR, K_NUM, K_COM, K_PRE, K_FN, K_BUILTIN };
 
 static const char *const PY_KW[] = { "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class",
@@ -197,7 +188,6 @@ static int idch(int c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 
 typedef void (*tok_cb)(int start, int len, int kind, void *ctx);
 
-/* The tokens of one line, from the state it starts in. */
 static void tokens(buf_t *b, int l, tok_cb cb, void *ctx) {
     int s = line_start(b, l), e = line_end(b, l), st = b->lst[l], i = s;
     int py = b->lang == LANG_PY, c_ = b->lang == LANG_C || b->lang == LANG_CPP;
@@ -219,13 +209,11 @@ static void tokens(buf_t *b, int l, tok_cb cb, void *ctx) {
         if (j > e) j = e;
         cb(i, j - i, K_STR, ctx); i = j;
     }
-    /* a preprocessor line is one colour up to a comment */
     if (c_ && st == ST_NORMAL) {
         int k = s; while (k < e && (t[k] == ' ' || t[k] == '\t')) k++;
         if (k < e && t[k] == '#') {
             int j = k;
             while (j < e && !(t[j] == '/' && j + 1 < e && (t[j + 1] == '/' || t[j + 1] == '*'))) j++;
-            /* #include <x>: the header like a string */
             cb(s, j - s, K_PRE, ctx);
             i = j;
         }
@@ -255,7 +243,6 @@ static void tokens(buf_t *b, int l, tok_cb cb, void *ctx) {
                 if (j < e) j++;
                 if (j > e) j = e;
             }
-            /* a string prefix (f, r, b) is part of it */
             cb(i, j - i, K_STR, ctx); i = j; continue;
         }
         if ((c >= '0' && c <= '9') || (c == '.' && i + 1 < e && t[i + 1] >= '0' && t[i + 1] <= '9')) {
@@ -265,7 +252,6 @@ static void tokens(buf_t *b, int l, tok_cb cb, void *ctx) {
         if (idch((unsigned char)c)) {
             while (j < e && idch((unsigned char)t[j])) j++;
             int n = j - i, k = K_TEXT;
-            /* f"..." and friends */
             if (py && j < e && (t[j] == '"' || t[j] == '\'') && n <= 2) {
                 int pfx = 1;
                 for (int q = i; q < j; q++) if (!strchr("fFrRbBuU", t[q])) pfx = 0;
@@ -279,7 +265,6 @@ static void tokens(buf_t *b, int l, tok_cb cb, void *ctx) {
             if (k == K_TEXT) {
                 int q = j; while (q < e && t[q] == ' ') q++;
                 if (q < e && t[q] == '(') k = K_FN;
-                /* `class Name` / `def name`: the name stands out too */
                 if (i >= 4 + s && py && (!memcmp(t + i - 4, "def ", 4) || (i >= 6 + s && !memcmp(t + i - 6, "class ", 6)))) k = K_FN;
             }
             cb(i, n, k, ctx); i = j; continue;
@@ -304,7 +289,6 @@ static uint32_t kind_color(int k) {
     return th.text;
 }
 
-/* ---- editing ---------------------------------------------------------------------------------------- */
 static int sel_lo(buf_t *b) { return b->cur < b->anc ? b->cur : b->anc; }
 static int sel_hi(buf_t *b) { return b->cur > b->anc ? b->cur : b->anc; }
 static int has_sel(buf_t *b) { return b->cur != b->anc; }
@@ -328,13 +312,11 @@ static char *dup_text(const char *s, int n) {
 
 static void undo_free(undo_t *u) { kfree(u->old); kfree(u->new_); }
 
-/* Replace [pos, pos+del) with ins. The one place text changes; with `record`, undo can take it back. */
 static void replace(buf_t *b, int pos, int del, const char *ins, int nins, int record, int cur_after) {
     if (pos < 0) pos = 0;
     if (pos + del > b->len) del = b->len - pos;
     if (reserve(b, b->len - del + nins)) return;
     if (record) {
-        /* drop what could have been redone, then keep within the limit */
         for (int i = b->uat; i < b->nu; i++) undo_free(&b->u[i]);
         b->nu = b->uat;
         if (b->nu == UNDO_MAX) { undo_free(&b->u[0]); memmove(b->u, b->u + 1, sizeof(undo_t) * (UNDO_MAX - 1)); b->nu--; }
@@ -361,7 +343,6 @@ static void replace(buf_t *b, int pos, int del, const char *ins, int nins, int r
     b->goal = -1;
 }
 
-/* Typing joins the last edit's group when it follows on from it. */
 enum { E_TYPE = 1, E_DEL, E_OTHER };
 static void begin(buf_t *b, int kind, int at) {
     uint64_t t = now_ms();
@@ -413,7 +394,6 @@ static void buf_free(buf_t *b) {
     kfree(b);
 }
 
-/* ---- files ---------------------------------------------------------------------------------------- */
 static void list_files(void) {
     if (!files) files = kmalloc(sizeof(fs_ent_t) * MAXFILES);
     if (!files) return;
@@ -429,7 +409,6 @@ static int find_buf(const char *path) {
 
 static buf_t *new_buf(const char *path, const char *text, int len) {
     if (nbufs == MAXBUF) {
-        /* the oldest without unsaved changes makes room */
         int k = -1;
         for (int i = 0; i < nbufs && k < 0; i++) if (!bufs[i]->dirty && i != cb) k = i;
         if (k < 0) { say("Too many files open: close one (Ctrl+W)"); return 0; }
@@ -445,7 +424,6 @@ static buf_t *new_buf(const char *path, const char *text, int len) {
     b->lang = lang_of(path);
     b->goal = -1;
     if (reserve(b, len)) { kfree(b); return 0; }
-    /* \r\n read as \n */
     int o = 0;
     for (int i = 0; i < len; i++) { if (text[i] == '\r' && i + 1 < len && text[i + 1] == '\n') continue; b->t[o++] = text[i]; }
     b->t[o] = 0; b->len = o;
@@ -491,7 +469,6 @@ static void close_buf(int i) {
     remember_open();
 }
 
-/* The examples a new card starts with. */
 static const char EX_PY[] =
     "# Python on BoltOS Mini. F5 runs it; the output is below.\n"
     "\n"
@@ -608,12 +585,10 @@ static void first_open(void) {
         if (open_path(HOME_DIR "/hello.py") == 0) return;
         for (int i = 0; i < nfiles; i++) if (!files[i].dir) { char p[FS_PATH]; snprintf(p, sizeof p, "%s/%s", dir, files[i].name); if (!open_path(p)) return; }
     }
-    /* no card: a scratch buffer that can still run */
     new_buf(HOME_DIR "/scratch.py", EX_PY, sizeof EX_PY - 1);
     bufs[cb]->dirty = 0;
 }
 
-/* ---- the output panel ------------------------------------------------------------------------------- */
 static oline_t *oline_new(int col) {
     int i = (ohead + ocount) % OUT_LINES;
     if (ocount == OUT_LINES) { kfree(olines[ohead].s); olines[ohead].s = 0; ohead = (ohead + 1) % OUT_LINES; i = (ohead + ocount - 1) % OUT_LINES; }
@@ -623,7 +598,7 @@ static oline_t *oline_new(int col) {
     return o;
 }
 static oline_t *oline_last(void) { return ocount ? &olines[(ohead + ocount - 1) % OUT_LINES] : 0; }
-static int out_partial;                  /* the last line hasn't ended */
+static int out_partial;
 
 static void oline_add(oline_t *o, const char *s, int n) {
     if (o->n + n > 4000) n = 4000 - o->n;
@@ -650,7 +625,7 @@ static void out_text(const char *s, int n, int col) {
         if (j >= n) break;
         if (s[j] == '\n') out_partial = 0;
         else if (s[j] == '\r') { if (j + 1 < n && s[j + 1] == '\n') { j++; out_partial = 0; } else o->n = 0; }
-        else {                                       /* ESC [ ... letter: colours we don't do */
+        else {
             j++;
             if (j < n && s[j] == '[') { j++; while (j < n && !((s[j] >= 'a' && s[j] <= 'z') || (s[j] >= 'A' && s[j] <= 'Z'))) j++; }
         }
@@ -674,7 +649,6 @@ static void out_clear(void) {
     ohead = ocount = 0; out_partial = 0; oscroll = 0;
 }
 
-/* ---- running ------------------------------------------------------------------------------------------ */
 static int running(void) { int s = run_state(); return s == RUN_STARTING || s == RUN_RUNNING || s == RUN_INPUT; }
 
 static void run_current(void) {
@@ -695,7 +669,6 @@ static void run_current(void) {
     blink0 = now_ms();
 }
 
-/* Called every loop while the app is open, and from the shell's poll. */
 static int run_follow(void) {
     int news = run_poll();
     char buf[2048];
@@ -731,7 +704,6 @@ static int run_follow(void) {
     return news;
 }
 
-/* ---- the view follows the cursor --------------------------------------------------------------------- */
 static void follow(buf_t *b) {
     int l = line_of(b, b->cur);
     if (l < b->top) b->top = l;
@@ -744,10 +716,8 @@ static void follow(buf_t *b) {
     if (b->left < 0) b->left = 0;
 }
 
-/* ---- commands -------------------------------------------------------------------------------------------- */
 static void copy_sel(buf_t *b, int cut) {
     if (!has_sel(b)) {
-        /* nothing chosen: the whole line, as editors do */
         int l = line_of(b, b->cur), s = line_start(b, l), e = line_end(b, l);
         char *tmp = kmalloc((size_t)(e - s + 2));
         if (!tmp) return;
@@ -782,16 +752,14 @@ static void newline(buf_t *b) {
     int l = line_of(b, sel_lo(b)), s = line_start(b, l);
     int ind = indent_of(b, l);
     int at = sel_lo(b);
-    /* what's before the cursor on this line, without trailing blanks */
     int k = at - 1;
     while (k >= s && (b->t[k] == ' ' || b->t[k] == '\t')) k--;
     char last = k >= s ? b->t[k] : 0;
-    if (ind > at - s) ind = at - s;                   /* Enter inside the indentation */
+    if (ind > at - s) ind = at - s;
     int more = 0, between = 0;
     if (b->lang == LANG_PY && last == ':') more = 4;
     if ((b->lang == LANG_C || b->lang == LANG_CPP) && (last == '{' || last == '(' || last == '[')) more = 4;
     if (b->lang == LANG_PY && last != ':') {
-        /* after return / pass / break / continue / raise, the next line comes back out */
         int ws = s; while (ws < at && (b->t[ws] == ' ' || b->t[ws] == '\t')) ws++;
         static const char *const outs[] = { "return", "pass", "break", "continue", "raise", 0 };
         for (int i = 0; outs[i]; i++) {
@@ -812,7 +780,6 @@ static void newline(buf_t *b) {
     b->group++;
 }
 
-/* Lines [l0, l1]: indent (dir 1) or take an indent off (dir -1). */
 static void shift_lines(buf_t *b, int l0, int l1, int dir) {
     begin(b, E_OTHER, 0);
     int cur_l = line_of(b, b->cur), anc_l = line_of(b, b->anc);
@@ -840,7 +807,6 @@ static void toggle_comment(buf_t *b) {
     int ml = (int)strlen(mark);
     int l0 = line_of(b, sel_lo(b)), l1 = line_of(b, sel_hi(b));
     if (l1 > l0 && sel_hi(b) == line_start(b, l1)) l1--;
-    /* all of them commented: take it off; else put it on, at the shallowest indent */
     int all = 1, minind = 1 << 30;
     for (int l = l0; l <= l1; l++) {
         int s = line_start(b, l), e = line_end(b, l), i = s;
@@ -894,7 +860,7 @@ static void move_line(buf_t *b, int dir) {
     lines(b);
     int other = l + dir;
     if (other < 0 || other >= b->nl) return;
-    int a = dir < 0 ? other : l, c = a + 1;            /* swap lines a and c */
+    int a = dir < 0 ? other : l, c = a + 1;
     int as = line_start(b, a), ae = line_end(b, a), cs = line_start(b, c), ce = line_end(b, c);
     int col = b->cur - line_start(b, l);
     int la = ae - as, lc = ce - cs;
@@ -908,7 +874,6 @@ static void move_line(buf_t *b, int dir) {
     b->group++;
 }
 
-/* The bracket matching the one at (or just before) the cursor. */
 static int match_bracket(buf_t *b, int *at) {
     static const char open_[] = "([{", close_[] = ")]}";
     for (int k = 0; k < 2; k++) {
@@ -927,7 +892,6 @@ static int match_bracket(buf_t *b, int *at) {
     return 0;
 }
 
-/* ---- find ------------------------------------------------------------------------------------------------ */
 static int smart_eq(char a, char b, int exact) { if (exact) return a == b; return (a | 32) == (b | 32) && ((a | 32) >= 'a' && (a | 32) <= 'z') ? 1 : a == b; }
 static int find_exact(void) { for (int i = 0; i < find_len; i++) if (find_q[i] >= 'A' && find_q[i] <= 'Z') return 1; return 0; }
 static int match_at(buf_t *b, int p) {
@@ -953,7 +917,6 @@ static int find_next(buf_t *b, int dir, int from) {
     return 0;
 }
 
-/* ---- prompts -------------------------------------------------------------------------------------------- */
 static void ask(int kind, const char *label, const char *init) {
     prompt_kind = kind;
     snprintf(prompt_label, sizeof prompt_label, "%s", label);
@@ -994,7 +957,6 @@ static void prompt_done(int ok) {
             if (fs_write(path, start, (uint32_t)strlen(start))) { say("Couldn't make it: %s", fs_why()); return; }
             list_files();
             if (open_path(path) == 0 && (b = B()) && b->len) {
-                /* the cursor inside main */
                 char *q = strstr(b->t, "    \n");
                 if (q) b->cur = b->anc = (int)(q - b->t) + 4;
             }
@@ -1058,7 +1020,6 @@ static int line_edit(char *s, int *n, int cap, const input_ev_t *e) {
     return 0;
 }
 
-/* ---- keys ---------------------------------------------------------------------------------------------- */
 static int is_cmd(const input_ev_t *e) { return (e->mods & (MOD_CTRL | MOD_SUPER)) != 0; }
 
 static void move_to(buf_t *b, int pos, int extend) {
@@ -1069,7 +1030,7 @@ static void move_to(buf_t *b, int pos, int extend) {
 }
 
 static void files_key(const input_ev_t *e) {
-    int n = nfiles + 1;                    /* row 0 is ".." */
+    int n = nfiles + 1;
     char p[FS_PATH];
     switch (e->key) {
     case KEY_UP: if (fsel > 0) fsel--; break;
@@ -1141,7 +1102,6 @@ static void edit_key(buf_t *b, const input_ev_t *e) {
         }
         if (ch < 32) return;
         char c = (char)ch;
-        /* a closing brace on a blank line comes out one level */
         if ((c == '}' || c == ']' || c == ')') && (b->lang == LANG_C || b->lang == LANG_CPP) && !has_sel(b)) {
             int s = line_start(b, l), blank = 1;
             for (int i = s; i < b->cur; i++) if (b->t[i] != ' ') blank = 0;
@@ -1163,7 +1123,6 @@ static void edit_key(buf_t *b, const input_ev_t *e) {
         if (has_sel(b)) { erase(b, sel_lo(b), sel_hi(b)); break; }
         if (cmd || alt) { int p = b->cur; while (p > 0 && !idch((unsigned char)b->t[p - 1]) && b->t[p - 1] != '\n') p--; while (p > 0 && idch((unsigned char)b->t[p - 1])) p--; if (p == b->cur && p > 0) p--; erase(b, p, b->cur); break; }
         {
-            /* in the indentation: back to the last multiple of four */
             int s = line_start(b, l), blank = 1;
             for (int i = s; i < b->cur; i++) if (b->t[i] != ' ') blank = 0;
             int c = b->cur - s;
@@ -1217,7 +1176,6 @@ static void edit_key(buf_t *b, const input_ev_t *e) {
     case KEY_HOME:
         if (cmd) { move_to(b, 0, shift); break; }
         {
-            /* the first non-blank, then the line's start */
             int s = line_start(b, l), k = s;
             while (k < line_end(b, l) && (b->t[k] == ' ' || b->t[k] == '\t')) k++;
             move_to(b, b->cur == k ? s : k, shift);
@@ -1239,7 +1197,6 @@ static void c_key(const input_ev_t *e) {
     buf_t *b = B();
     blink0 = now_ms();
     int cmd = is_cmd(e), shift = (e->mods & MOD_SHIFT) != 0;
-    /* everywhere in the app */
     if (e->key == KEY_F5 || (cmd && e->key == KEY_CHAR && (e->ch | 32) == 'r')) {
         if (shift || running()) { if (running()) { run_stop(); say("Stopping"); } }
         else run_current();
@@ -1296,7 +1253,6 @@ static void c_key(const input_ev_t *e) {
         if (e->key == KEY_ENTER) {
             if (find_field == 1 && has_sel(b) && match_at(b, sel_lo(b)) && sel_hi(b) - sel_lo(b) == find_len) {
                 if (cmd) {
-                    /* every one of them */
                     int n = 0;
                     begin(b, E_OTHER, 0);
                     for (int p = 0; p + find_len <= b->len; ) {
@@ -1326,7 +1282,6 @@ static void c_key(const input_ev_t *e) {
     if (b) edit_key(b, e);
 }
 
-/* Esc: closes what's open, stops a program, comes back from the files; else Home. */
 static int c_esc(void) {
     if (focus == F_PROMPT) { prompt_done(0); return 1; }
     if (focus == F_FIND) { focus = F_EDIT; return 1; }
@@ -1337,7 +1292,6 @@ static int c_esc(void) {
     return 0;
 }
 
-/* ---- the mouse ----------------------------------------------------------------------------------------- */
 static int mouse_down, drag_sel;
 static uint64_t last_click; static int last_cx, last_cy, clicks;
 
@@ -1373,7 +1327,6 @@ static void c_pointer(const input_ev_t *e, int ax, int ay, int aw, int ah) {
     clicks = (t - last_click < 400 && abs(x - last_cx) < 6 && abs(y - last_cy) < 6) ? clicks + 1 : 1;
     last_click = t; last_cx = x; last_cy = y;
     blink0 = t;
-    /* the run button, the tabs */
     if (y >= tab_y && y < tab_y + tab_h) {
         if (x >= run_bx && x < run_bx + run_bw) { if (running()) run_stop(); else run_current(); return; }
         int tx = ed_x;
@@ -1418,13 +1371,11 @@ static void c_pointer(const input_ev_t *e, int ax, int ay, int aw, int ah) {
     b->goal = -1;
 }
 
-/* ---- drawing ---------------------------------------------------------------------------------------------- */
 typedef struct { buf_t *b; int y, base, x0; int lo, hi; } draw_ctx;
 
 static void draw_tok(int start, int len, int kind, void *vctx) {
     draw_ctx *c = vctx;
     buf_t *b = c->b;
-    /* its columns, tabs worked out */
     int ls = line_start(b, line_of(b, start)), col = 0;
     for (int i = ls; i < start; i++) col = b->t[i] == '\t' ? (col / 4 + 1) * 4 : col + 1;
     uint32_t color = kind_color(kind);
@@ -1515,7 +1466,6 @@ static void draw_output(int x, int y, int w, int h) {
     } else m[0] = 0;
     text_l(x + pad + font_width(FONT_SEMIBOLD, S(12), label, -1) + S(12), y + hh / 2, m, FONT_REGULAR, S(12), mc);
     text_r(x + w - pad, y + hh / 2, running() ? "Esc stop   Ctrl+J hide" : "F5 run   Ctrl+L clear   Ctrl+J hide", FONT_REGULAR, S(10), th.faint);
-    /* the text, wrapped, newest at the bottom */
     int top = y + hh, bottom = y + h - S(6);
     int cols = (w - 2 * pad) * 100 / adv100;
     if (cols < 10) cols = 10;
@@ -1531,7 +1481,6 @@ static void draw_output(int x, int y, int w, int h) {
         o = &olines[(ohead + k) % OUT_LINES];
         int n = o->n;
         int is_last = k == ocount - 1;
-        /* the line input() is typed into: the prompt, then what's typed */
         char tmp[4600];
         const char *s = o->s ? o->s : "";
         if (is_last && input_here && out_partial) {
@@ -1552,7 +1501,6 @@ static void draw_output(int x, int y, int w, int h) {
         }
     }
     if (input_here && !out_partial) {
-        /* input() with no prompt: a line of its own */
         int iy = bottom - lh;
         font_draw(FONT_MONO, px, x + pad, iy + font_ascent(FONT_MONO, px) + S(2), inbuf, in_len, th.text, 255);
         if (((now_ms() - blink0) / 530) % 2 == 0) gfx_fill(x + pad + colx(in_len), iy + S(3), S(2), lh - S(4), th.accent);
@@ -1577,7 +1525,6 @@ static void c_draw(int x, int y, int w, int h) {
     if (show_files) draw_files(x, y, fw, h);
     else sb_w = 0;
     int ex = x + fw, ew = w - fw;
-    /* the tabs, and on the right the run button and where the cursor is */
     tab_y = y; tab_h = S(30);
     gfx_fill(ex, y, ew, tab_h, th.bar);
     gfx_fill(ex, y + tab_h - 1, ew, 1, th.line);
@@ -1594,7 +1541,6 @@ static void c_draw(int x, int y, int w, int h) {
         else if (on) ui_glyph(G_CLOSE, tx + tw - S(13), y + tab_h / 2, S(14), th.faint);
         tx += tw;
     }
-    /* run / stop */
     int run_on = running();
     run_bw = S(64);
     run_bx = ex + ew - run_bw - S(8);
@@ -1631,7 +1577,6 @@ static void c_draw(int x, int y, int w, int h) {
         text_c(ex + ew / 2, ed_y + ed_h / 2, "No file open. Ctrl+N makes one; Ctrl+O shows the files.", FONT_REGULAR, S(13), th.faint);
         return;
     }
-    /* the text */
     view_rows = (ed_h - S(8)) / lh;
     if (view_rows < 1) view_rows = 1;
     int digits = b->nl >= 1000 ? 4 : 3;
@@ -1655,7 +1600,6 @@ static void c_draw(int x, int y, int w, int h) {
             gfx_fill(ex, yy, ew, lh, gfx_lerp(th.bg, 0xE5534B, 50, 255));
             gfx_fill(ex, yy, S(3), lh, 0xE5534B);
         }
-        /* the selection on this line */
         if (lo < hi && lo <= e && hi >= s) {
             int a = lo > s ? lo : s, z = hi < e ? hi : e;
             int ca = vcol(b, a) - b->left, cz = vcol(b, z) - b->left + (hi > e ? 1 : 0);
@@ -1684,7 +1628,6 @@ static void c_draw(int x, int y, int w, int h) {
         }
     }
     gfx_fill(ex + gut_w - S(8), ed_y, 1, ed_h, th.line);
-    /* where we are in the file */
     if (b->nl > view_rows) {
         int th_h = ed_h * view_rows / b->nl; if (th_h < S(16)) th_h = S(16);
         int ty2 = ed_y + (ed_h - th_h) * b->top / (b->nl - view_rows > 0 ? b->nl - view_rows : 1);
@@ -1693,7 +1636,6 @@ static void c_draw(int x, int y, int w, int h) {
     gfx_clip_pop();
 }
 
-/* ---- the app's life ------------------------------------------------------------------------------------- */
 static void c_open(void) {
     if (!started) { started = 1; first_open(); }
     else if (card_ok) list_files();
@@ -1707,18 +1649,16 @@ static int c_tick(void) {
     if (p != phase) { phase = p; news = 1; }
     if (running()) {
         static uint64_t last;
-        if (now_ms() - last >= 100) { last = now_ms(); news = 1; }      /* the running time */
+        if (now_ms() - last >= 100) { last = now_ms(); news = 1; }
     }
     if (status_msg[0] && now_ms() - status_at >= 2500 && now_ms() - status_at < 2600) news = 1;
     return news;
 }
 
-/* The Terminal's `edit` and `run`. */
 int code_open_path(const char *path, int run) {
     shell_open(&app_code);
     fs_ent_t st;
     if (fs_stat(path, &st) != 0) {
-        /* a new one */
         if (fs_write(path, "", 0)) return -1;
         list_files();
     } else if (st.dir) {
@@ -1726,7 +1666,6 @@ int code_open_path(const char *path, int run) {
         return 0;
     }
     if (open_path(path)) return -1;
-    /* the list shows the file's folder */
     snprintf(dir, sizeof dir, "%s", path);
     char *sl = strrchr(dir, '/');
     if (sl && sl != dir) *sl = 0; else strcpy(dir, "/");
@@ -1735,11 +1674,10 @@ int code_open_path(const char *path, int run) {
     return 0;
 }
 
-/* Programs keep going while the app isn't in front: their output still gathers. */
 int code_background(void);
 int code_background(void) {
     if (shell_current() == &app_code) return 0;
-    if (!was_running) { run_poll(); return 0; }      /* someone else's run (the web page's): its files */
+    if (!was_running) { run_poll(); return 0; }
     run_follow();
     return 0;
 }

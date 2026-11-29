@@ -53,7 +53,7 @@ export function CodeBlock({ label, text, className }: { label?: string; text: st
       await navigator.clipboard.writeText(text)
       setCopied(true)
       setTimeout(() => setCopied(false), 1400)
-    } catch { /* clipboard blocked; nothing to do */ }
+    } catch {   }
   }
   return (
     <div className={cn('overflow-hidden rounded-xl border border-line bg-ash', className)}>
@@ -93,7 +93,6 @@ export function Button({ to, children, variant = 'solid', className, download }:
     className,
   )
   if (to.startsWith('http')) return <a href={to} className={cls} target={download ? undefined : '_blank'} rel="noreferrer">{children}</a>
-  // /dl/* is served by the Worker, not the client router
   if (download || to.startsWith('/dl/')) return <a href={to} className={cls}>{children}</a>
   return <Link to={to} className={cls}>{children}</Link>
 }

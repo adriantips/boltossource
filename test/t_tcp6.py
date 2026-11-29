@@ -72,7 +72,7 @@ def main():
                  mac="52:54:00:12:34:57")
     srv.start()
     try:
-        time.sleep(1.0)              # the listener has to be up before the dial
+        time.sleep(1.0)
         cli.start()
         try:
             reach_shell(srv)
@@ -83,13 +83,10 @@ def main():
             assert srv6 != cli6, "two machines claimed the same address: " + srv6
             print("  ok: both machines addressed themselves (%s, %s)" % (srv6, cli6))
 
-            # Neighbour Discovery between two real implementations, rather than
-            # against slirp's router. ARP's job, on the other side.
             o = run(cli, "ping6 " + srv6, "statistics", timeout=90)
             assert "0% loss" in o, "the machines cannot reach each other:\n" + o[-800:]
             print("  ok: they reach each other with no configuration at all")
 
-            # A file with known contents, served from a directory of its own.
             run(srv, "mkdir /srv", "", timeout=30)
             run(srv, 'write /srv/hello.txt "%s"' % BODY, "", timeout=30)
 
@@ -99,8 +96,6 @@ def main():
             srv.expect("[%s]:%d" % (srv6, PORT), timeout=60)
             print("  ok: the server says where it can be reached over v6")
 
-            # The fetch. Everything between here and the assert is TCP over
-            # IPv6: SYN, SYN|ACK, the request, the response, the close.
             url = "http://[%s]:%d/hello.txt" % (srv6, PORT)
             o = run(cli, "download %s /got.txt" % url, "downloaded", timeout=120)
             assert "HTTP 200" in o, "the fetch did not succeed:\n" + o[-900:]
@@ -109,18 +104,14 @@ def main():
             o = run(cli, "cat /got.txt", BODY, timeout=30)
             print("  ok: the bytes that arrived are the bytes that were served")
 
-            # The server's own log of it. Before the peer became a netaddr this
-            # said 0.0.0.0, because a v6 peer has no uint32_t form.
             srv_log = srv.serial()
             assert cli6 in srv_log, \
                 "the server did not report its peer as an IPv6 address:\n" + srv_log[-900:]
             print("  ok: the server logged the peer as %s" % cli6)
 
-            srv.type(" \n")          # any key stops it
+            srv.type(" \n")
             srv.expect("stopped after", timeout=60)
 
-            # Nobody holds this one. It should give up on the neighbour
-            # lookup rather than sit there until the shell's patience runs out.
             gone = srv6.rsplit(":", 1)[0] + ":dead"
             t0 = time.time()
             o = run(cli, "download http://[%s]:%d/hello.txt /no.txt" % (gone, PORT),

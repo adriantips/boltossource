@@ -1,10 +1,8 @@
-/* GPT-2 style byte-level BPE, which all these models share. */
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
 #include "llm_int.h"
 
-/* ---- GPT-2's byte <-> character mapping --------------------------------------------- */
 static int printable(int b) { return (b >= 33 && b <= 126) || (b >= 161 && b <= 172) || (b >= 174 && b <= 255); }
 static int byte_cp(int b) {
     if (printable(b)) return b;
@@ -34,7 +32,6 @@ static uint32_t u8dec(const uint8_t *s, int n, int *used) {
     return v;
 }
 
-/* ---- hashing ---------------------------------------------------------------------------- */
 static uint32_t hash_bytes(const uint8_t *s, int n) {
     uint32_t h = 2166136261u;
     for (int i = 0; i < n; i++) h = (h ^ s[i]) * 16777619u;
@@ -51,7 +48,6 @@ static int vocab_find(const vocab_t *v, const uint8_t *s, int n) {
     }
 }
 
-/* rank of merging a then b, and what it makes; -1 if they don't merge */
 static int merge_find(const vocab_t *v, int a, int b, int *res) {
     uint64_t key = (uint64_t)(uint32_t)a << 32 | (uint32_t)b;
     for (uint32_t h = hash64(key) & v->mmask;; h = (h + 1) & v->mmask) {
@@ -60,7 +56,6 @@ static int merge_find(const vocab_t *v, int a, int b, int *res) {
     }
 }
 
-/* ---- the GGUF arrays ---------------------------------------------------------------------- */
 const uint8_t *gguf_array(const uint8_t *file, uint64_t len, const char *key, uint32_t *etype, uint64_t *n);
 const uint8_t *gguf_value(const uint8_t *file, uint64_t len, const char *key, uint32_t *type);
 
@@ -134,7 +129,7 @@ int vocab_load(llm_t *m, const uint8_t *file, uint64_t len, arena_t *a, char *er
         uint64_t key = (uint64_t)(uint32_t)left << 32 | (uint32_t)right;
         uint32_t h = hash64(key) & v->mmask;
         while (v->mv[h]) { if (v->mk[h] == key) break; h = (h + 1) & v->mmask; }
-        if (v->mv[h]) continue;                                 /* the earlier rank wins */
+        if (v->mv[h]) continue;
         v->mk[h] = key; v->mv[h] = (uint32_t)i + 1; v->mres[i] = (uint32_t)res;
         nmerge++;
     }
@@ -142,7 +137,6 @@ int vocab_load(llm_t *m, const uint8_t *file, uint64_t len, arena_t *a, char *er
     return 0;
 }
 
-/* ---- classes ------------------------------------------------------------------------------- */
 static int is_space(uint32_t c) {
     return c == ' ' || (c >= 9 && c <= 13) || c == 0x85 || c == 0xA0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200A) ||
            c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000;
@@ -158,32 +152,31 @@ static int is_letter(uint32_t c) {
     if (c < 0x80) return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     if (c < 0xC0) return c == 0xAA || c == 0xB5 || c == 0xBA;
     if (c == 0xD7 || c == 0xF7) return 0;
-    if (c < 0x2B0) return 1;                                     /* Latin */
-    if (c >= 0x300 && c < 0x370) return 0;                       /* combining marks */
+    if (c < 0x2B0) return 1;
+    if (c >= 0x300 && c < 0x370) return 0;
     if (is_space(c) || is_num(c)) return 0;
     if (c >= 0x2000 && c < 0x2C00) return (c >= 0x2090 && c <= 0x209C) || c == 0x2102 || c == 0x2107 ||
                                           (c >= 0x210A && c <= 0x2113) || c == 0x2115 || (c >= 0x2119 && c <= 0x211D) ||
                                           c == 0x2124 || c == 0x2126 || c == 0x2128 || (c >= 0x212A && c <= 0x212D) ||
                                           (c >= 0x212F && c <= 0x2139);
     if (c >= 0x3000 && c < 0x3040) return c == 0x3005 || c == 0x3006;
-    if (c >= 0xFE00 && c < 0xFE10) return 0;                     /* variation selectors */
+    if (c >= 0xFE00 && c < 0xFE10) return 0;
     if (c >= 0xFF00 && c < 0xFF66) return (c >= 0xFF21 && c <= 0xFF3A) || (c >= 0xFF41 && c <= 0xFF5A);
-    if (c >= 0x1F000 && c < 0x1FB00) return 0;                   /* emoji, symbols */
-    if (c >= 0xE000 && c < 0xF900) return 0;                     /* private use */
+    if (c >= 0x1F000 && c < 0x1FB00) return 0;
+    if (c >= 0xE000 && c < 0xF900) return 0;
     if ((c >= 0x5B0 && c <= 0x5C7) || (c >= 0x610 && c <= 0x61A) || (c >= 0x64B && c <= 0x65F) ||
         (c >= 0x900 && c <= 0x903) || (c >= 0x93A && c <= 0x94F) || (c >= 0xE31 && c <= 0xE3A) ||
-        (c >= 0xE47 && c <= 0xE4E) || c == 0x200D) return 0;     /* marks in common scripts */
+        (c >= 0xE47 && c <= 0xE4E) || c == 0x200D) return 0;
     if (c == 0x60C || c == 0x61B || c == 0x61F || c == 0x6D4 || c == 0x964 || c == 0x965 || c == 0x5BE ||
         c == 0x5C0 || c == 0x5C3 || c == 0x5F3 || c == 0x5F4 || c == 0x37E || c == 0x387 || c == 0x55A ||
-        (c >= 0x55B && c <= 0x55F) || c == 0x589) return 0;     /* punctuation in common scripts */
+        (c >= 0x55B && c <= 0x55F) || c == 0x589) return 0;
     return 1;
 }
 
-/* ---- cutting text into words ---------------------------------------------------------------- */
 typedef struct { const uint8_t *s; int n; } span_t;
 static uint32_t cp_at(const uint8_t *s, int n, int i, int *k) { if (i >= n) { *k = 0; return 0; } return u8dec(s + i, n - i, k); }
 
-static int contraction(const uint8_t *s, int n, int i) {     /* (?i:'s|'t|'re|'ve|'m|'ll|'d) */
+static int contraction(const uint8_t *s, int n, int i) {
     if (i >= n || s[i] != '\'') return 0;
     int c1 = i + 1 < n ? (s[i + 1] | 32) : 0, c2 = i + 2 < n ? (s[i + 2] | 32) : 0;
     if (c1 == 's' || c1 == 't' || c1 == 'm' || c1 == 'd') return 2;
@@ -191,7 +184,6 @@ static int contraction(const uint8_t *s, int n, int i) {     /* (?i:'s|'t|'re|'v
     return 0;
 }
 
-/* The length of the run of characters from i that pass `f`. */
 static int run(const uint8_t *s, int n, int i, int (*f)(uint32_t)) {
     int j = i, k;
     while (j < n) { uint32_t c = cp_at(s, n, j, &k); if (!f(c)) break; j += k; }
@@ -199,8 +191,6 @@ static int run(const uint8_t *s, int n, int i, int (*f)(uint32_t)) {
 }
 static int not_slnr(uint32_t c) { return !is_space(c) && !is_letter(c) && !is_num(c); }
 
-/* Whitespace: \s+(?!\S) then \s+: all of it at the end or before more
- * space, else all but the last character, which goes with the next word. */
 static int ws_run(const uint8_t *s, int n, int i) {
     int len = run(s, n, i, is_space);
     if (!len) return 0;
@@ -210,19 +200,16 @@ static int ws_run(const uint8_t *s, int n, int i) {
     return last > i ? last - i : len;
 }
 
-/* Qwen2's pattern, one match from i. */
 static int match_qwen2(const uint8_t *s, int n, int i) {
     int k, c0len, m = contraction(s, n, i);
     if (m) return m;
     uint32_t c0 = cp_at(s, n, i, &c0len);
-    /* [^\r\n\p{L}\p{N}]?\p{L}+ */
     if (is_letter(c0)) return run(s, n, i, is_letter);
     if (c0 != '\r' && c0 != '\n' && !is_num(c0)) {
         int l = run(s, n, i + c0len, is_letter);
         if (l) return c0len + l;
     }
-    if (is_num(c0)) return c0len;                                /* \p{N} */
-    /* ` ?[^\s\p{L}\p{N}]+[\r\n]*` */
+    if (is_num(c0)) return c0len;
     int j = i;
     if (c0 == ' ') j += 1;
     int p = run(s, n, j, not_slnr);
@@ -231,7 +218,6 @@ static int match_qwen2(const uint8_t *s, int n, int i) {
         while (j < n && (s[j] == '\r' || s[j] == '\n')) j++;
         return j - i;
     }
-    /* \s*[\r\n]+ : the longest run of space that ends in a line break */
     int sp = run(s, n, i, is_space), end = 0;
     for (int q = i; q < i + sp; q += k) { cp_at(s, n, q, &k); if (s[q] == '\r' || s[q] == '\n') end = q + 1 - i; }
     if (end) return end;
@@ -239,8 +225,6 @@ static int match_qwen2(const uint8_t *s, int n, int i) {
     return m ? m : c0len;
 }
 
-/* GPT-2's: 's|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+
- * (SmolLM's and the others': SmolLM with digits apart, done before). */
 static int match_gpt2(const uint8_t *s, int n, int i, int digits_alone) {
     int k, c0len, m = contraction(s, n, i);
     if (m) return m;
@@ -254,11 +238,10 @@ static int match_gpt2(const uint8_t *s, int n, int i, int digits_alone) {
     return m ? m : c0len;
 }
 
-/* ---- one word through BPE ----------------------------------------------------------------------- */
 static int bpe_word(const vocab_t *v, const uint8_t *w, int n, int *out, int cap) {
     enum { MAXW = 512 };
     int sym[MAXW], cnt = 0;
-    for (int i = 0; i < n && cnt < MAXW; i++) sym[cnt++] = v->byte_tok[w[i]];   /* llm_encode keeps n <= MAXW */
+    for (int i = 0; i < n && cnt < MAXW; i++) sym[cnt++] = v->byte_tok[w[i]];
     for (;;) {
         int best = -1, best_rank = 0x7fffffff, best_res = 0;
         for (int i = 0; i + 1 < cnt; i++) {
@@ -284,7 +267,6 @@ int llm_encode(llm_t *m, const char *text, int len, int *out, int cap) {
         if (v->pre == PRE_QWEN2) l = match_qwen2(s, n, i);
         else l = match_gpt2(s, n, i, v->pre == PRE_SMOLLM);
         if (l <= 0) l = 1;
-        /* words longer than BPE's buffer go in pieces */
         for (int a = 0; a < l && o < cap; a += 512) {
             int k = l - a < 512 ? l - a : 512;
             o += bpe_word(v, s + i + a, k, out + o, cap - o);
@@ -299,8 +281,8 @@ int llm_piece(llm_t *m, int tok, char *out, int cap) {
     if (tok < 0 || tok >= v->n || cap < 1) return 0;
     const uint8_t *s = v->str[tok];
     int n = v->len[tok], o = 0;
-    if (v->type[tok] == 3) return 0;                             /* control: nothing to show */
-    if (v->type[tok] == 4) {                                     /* user-defined: as written */
+    if (v->type[tok] == 3) return 0;
+    if (v->type[tok] == 4) {
         if (n > cap) n = cap;
         memcpy(out, s, (size_t)n);
         return n;

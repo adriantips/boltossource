@@ -2,8 +2,6 @@
 #include "firmware.h"
 #include "string.h"
 
-/* In-RAM firmware registry. Empty for now, so firmware_request() returns -1 and a driver
- * that needs firmware fails its probe. */
 #define FW_MAX 8
 
 static struct fw_entry { const char *name; struct firmware fw; } table[FW_MAX];

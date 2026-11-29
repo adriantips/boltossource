@@ -64,10 +64,6 @@ def host_tests():
     assert "CAT out.txt ALPHAbeta" in out, out
     print("  ok: an edited prerequisite rebuilds what depends on it")
 
-    # A recipe indented with spaces. make(1) says "missing separator" here;
-    # this one accepts it, because `write` takes no escapes and the shell reads
-    # a typed Tab as a completion request, so a makefile authored on the
-    # machine cannot contain a tab at all.
     spaces = ("file a.txt alpha\n"
               "file Makefile all: out\\nout: a.txt\\n    gen $@ $<\\n\n"
               "make\ncat out\n")
@@ -76,8 +72,6 @@ def host_tests():
     assert "CAT out alpha" in out, out
     print("  ok: a recipe indented with spaces is a recipe, not a missing separator")
 
-    # The case this design exists for. `tick 5` is a reboot: the clock restarts
-    # while the files keep the large mtimes they were persisted with.
     out = drive(exe, simple + "make\ntick 5\nmake\n")
     assert out.count("RUN gen") == 1, \
         "a reboot alone caused a rebuild, so the stamps are not surviving it:\n" + out
@@ -100,7 +94,7 @@ def host_tests():
     print("  ok: a pattern rule with a stem, and += on a variable")
 
     out = drive(exe, proj + "make\nfile lib.src LIBv2\nmake\ncat prog\n")
-    tail = out.split("FILE lib.src")[-1]   # after the edit, not after the setup
+    tail = out.split("FILE lib.src")[-1]
     assert ran(tail, "gen lib.obj"), "the changed source was not recompiled:\n" + tail
     assert not ran(tail, "gen main.obj"), \
         "an unchanged source was recompiled anyway:\n" + tail
@@ -113,17 +107,12 @@ def host_tests():
         "a .PHONY target did not run every time:\n" + out
     print("  ok: a .PHONY target runs every time it is asked for")
 
-    # `a b: dep` really is one recipe for two targets.
     out = drive(exe, "file dep x\n"
                      "file Makefile all: a b\\na b: dep\\n    gen $@ dep\\n\n"
                      "make\ncat a\ncat b\n")
     assert "CAT a x" in out and "CAT b x" in out, \
         "two targets on one line did not both get the recipe:\n" + out
 
-    # And two rules that merely look alike are not. The first version of this
-    # worked out the sharing afterwards by comparing prerequisite lists, which
-    # cannot tell these apart: `all` inherited install's recipe and `make`
-    # with no arguments installed things.
     out = drive(exe, "file prog x\n"
                      "file Makefile all: prog\\ninstall: prog\\n    gen installed prog\\n\n"
                      "make\ncat installed\n")
@@ -145,8 +134,6 @@ def host_tests():
         "a cycle was not reported as one:\n" + out
     print("  ok: a failing recipe, a missing rule and a cycle are each named")
 
-
-# ---- and on the machine ----------------------------------------------------
 
 MAIN_ASM = """bits 64
 section .text
@@ -202,9 +189,6 @@ def qemu_tests():
         write_file(vm, "/p/main.asm", MAIN_ASM)
         write_file(vm, "/p/lib.asm", LIB_ASM)
 
-        # The recipes are indented with spaces, not a tab: `write` takes no
-        # escapes and a typed Tab is a completion request, so a tab cannot get
-        # into a file from here at all. kernel/make.c accepts either.
         for line in MAKEFILE.strip("\n").split("\n"):
             vm.run('write -a /p/Makefile "%s"' % line)
 

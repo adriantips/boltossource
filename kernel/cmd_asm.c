@@ -6,18 +6,6 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* `as FILE.asm [-c] [-o OUT]`: assemble.
- *
- * Without -c the output is an ordinary ELF64 that `run` executes and `pkg` can
- * ship, so what comes out of here is a program in the same sense as anything
- * else on the machine. With -c it is a relocatable object instead: the names
- * it does not define are left for `ld`, which is how a program stops having to
- * fit in one file.
- *
- * Without -o the name is the source with its extension replaced, or with .o
- * put on, which is what every assembler has done since the seventies and
- * what nobody wants to type twice. */
-
 static void default_out(const char *src, const char *ext, char *out, uint32_t cap) {
     strlcpy(out, src, cap);
     char *dot = strrchr(out, '.');

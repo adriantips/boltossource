@@ -31,27 +31,21 @@ def main():
     with BoltVM(name="sched", net=False) as vm:
         reach_shell(vm)
 
-        # `ps` reports the real scheduler threads, including the watchdog.
         vm.clear()
         shell(vm, "ps", "scheduler threads", timeout=40)
-        vm.expect("watchdog", timeout=30)      # the table streams a row at a time
+        vm.expect("watchdog", timeout=30)
         log = vm.serial()
         assert "demoA" in log and "demoB" in log, "demo threads missing from ps"
         print("  ok: ps lists the real scheduler threads, watchdog included")
 
         before = free_kib(vm)
 
-        # Run a short-lived ring-3 program repeatedly. Each run allocates a
-        # kernel stack, an address space and its pages; each exit must give
-        # them all back.
         for i in range(RUNS):
             vm.clear()
             shell(vm, "crash ring3 null", "[fault] killed pid=", timeout=60)
 
         after = free_kib(vm)
         lost = before - after
-        # Each leaked process would cost 64 KiB of stack plus its page tables
-        # and pages: well over 100 KiB. Twenty of them would be megabytes.
         print("  free memory: %d kB before, %d kB after %d processes (delta %d kB)"
               % (before, after, RUNS, lost))
         assert lost < 512, \

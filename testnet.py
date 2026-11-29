@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-# Boot BoltOS headless to the SERIAL shell (-vga none), type a command via QMP
-# key events, capture serial output to a log. Deterministic network test.
-# Usage: python testnet.py "command line" [boot_wait_s] [run_wait_s]
 import socket, json, subprocess, sys, time, os
 
 ROOT = os.path.dirname(os.path.abspath(__file__))

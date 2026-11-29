@@ -1,5 +1,3 @@
-/* Netflix and friends need a browser with Widevine, so they run in Firefox on another
- * computer and get streamed here. */
 #include <stdint.h>
 #include "tv.h"
 #include "engine.h"
@@ -23,7 +21,7 @@
 #define FRAME_MAX    (2u << 20)
 #define SMALL_CAP    (20 * 1024)
 #define OUT_CAP      4096
-#define AUDIO_MAX_MS 220                    /* more queued than this: drop, to stay in step */
+#define AUDIO_MAX_MS 220
 
 enum { C_HELLO = 0x01, C_NAV, C_BACK, C_FORWARD, C_RELOAD, C_STOP,
        C_MOUSE = 0x10, C_WHEEL, C_KEY, C_ACK = 0x20, C_KEYFRAME };
@@ -33,32 +31,25 @@ enum { HELLO_SOUND = 1 };
 static char cfg_addr[96];
 static int  cfg_loaded;
 
-/* ---- what the thread and the shell share -------------------------------- */
 static struct {
     volatile int state;
     char     msg[160];
     volatile int quit, alive;
     int      w, h;
     char     start_url[512];
-    /* the frames: the thread fills [wr], the shell decodes [rd] */
     uint8_t *buf[QN]; uint32_t cap[QN], len[QN], no[QN];
     volatile uint32_t wr, rd;
-    uint8_t *cfgbuf; volatile int cfglen, cfg_new;   /* a new avcC, for the shell */
-    volatile uint32_t cfg_at;                         /* frames before this are the old stream's */
-    /* the page */
+    uint8_t *cfgbuf; volatile int cfglen, cfg_new;
+    volatile uint32_t cfg_at;
     char     url[1024], title[200];
     volatile int loading, back, fwd, page_new;
     char     version[48];
-    /* the pointer's picture */
     uint32_t *cur; int cw, ch, chx, chy; volatile uint32_t cgen;
-    /* outgoing, from the shell */
     uint8_t  out[OUT_CAP]; volatile int on;
-    /* numbers */
     uint32_t frames, dropped, audio_ms_dropped;
     uint64_t bytes;
 } E;
 
-/* the shell's */
 static h264 *dec;
 static int   dec_err, key_asked;
 static surface_t page;
@@ -66,7 +57,6 @@ static int   have_pic;
 static uint32_t shown, decoded;
 static uint64_t dec_us;
 
-/* ---- settings ------------------------------------------------------------ */
 static void load_cfg(void) {
     if (cfg_loaded || !sysupd_prefs_loaded()) return;
     cfg_loaded = 1;
@@ -81,7 +71,6 @@ void engine_get_address(char *out, int cap) {
     snprintf(out, (size_t)cap, "%s", cfg_addr);
 }
 
-/* "host", "host:port", or "key@host:port" */
 void engine_set_address(const char *s) {
     load_cfg();
     while (*s == ' ') s++;
@@ -90,7 +79,6 @@ void engine_set_address(const char *s) {
     while (n && cfg_addr[n - 1] == ' ') cfg_addr[--n] = 0;
     char p[512], keep[512] = "";
     sysupd_prefs_get(p, sizeof p);
-    /* every other line as it was */
     for (char *line = p; line && *line; ) {
         char *nl = strchr(line, '\n');
         if (nl) *nl = 0;
@@ -105,7 +93,6 @@ void engine_set_address(const char *s) {
 
 int engine_configured(void) { load_cfg(); return cfg_addr[0] != 0; }
 
-/* ---- sending (shell side) --------------------------------------------------- */
 static void put(int type, const void *p, int n) {
     uint64_t f = irq_save();
     if (E.state == ENG_LIVE && E.on + 5 + n <= OUT_CAP) {
@@ -117,7 +104,6 @@ static void put(int type, const void *p, int n) {
     irq_restore(f);
 }
 
-/* ---- the thread ------------------------------------------------------------- */
 static void say(int state, const char *fmt, const char *a) {
     E.state = state;
     snprintf(E.msg, sizeof E.msg, fmt, a ? a : "");
@@ -126,7 +112,7 @@ static void say(int state, const char *fmt, const char *a) {
 }
 
 static struct { uint8_t hdr[5]; int hn; int type; uint32_t len, have; uint8_t *dst; int slot; uint8_t *small; uint8_t head[5]; } R;
-static int lost;                 /* a frame was dropped: skip to the next keyframe */
+static int lost;
 
 static void begin_msg(void) {
     R.type = R.hdr[0];
@@ -134,7 +120,7 @@ static void begin_msg(void) {
     R.have = 0; R.dst = 0; R.slot = -1;
     if (R.type == S_FRAME) {
         uint32_t wr = E.wr;
-        if (R.len > FRAME_MAX + 5 || wr - E.rd >= QN) { E.dropped++; return; }   /* the shell is behind: skip */
+        if (R.len > FRAME_MAX + 5 || wr - E.rd >= QN) { E.dropped++; return; }
         int k = (int)(wr % QN);
         if (E.cap[k] < R.len) {
             if (E.buf[k]) kfree(E.buf[k]);
@@ -164,7 +150,6 @@ static void got_cursor(const uint8_t *p, int n) {
     if (w < 1 || h < 1 || w > 64 || h > 64 || n < 8 + w * h * 4) return;
     if (!E.cur && !(E.cur = kmalloc(64 * 64 * 4))) return;
     memcpy(E.cur, p + 8, (size_t)w * h * 4);
-    /* premultiply, for gfx_image */
     for (int i = 0; i < w * h; i++) {
         uint32_t c = E.cur[i], a = c >> 24;
         E.cur[i] = a << 24 | ((c >> 16 & 255) * a / 255) << 16 | ((c >> 8 & 255) * a / 255) << 8 | (c & 255) * a / 255;
@@ -177,8 +162,6 @@ static int sound_on;
 static void got_audio(const uint8_t *p, int n) {
     if (!sound_on) { if (audio_ring_open() != 0) return; sound_on = 1; }
     uint32_t frames = (uint32_t)n / 4;
-    /* behind by more than a fifth of a second: drop this block, so the sound
-     * catches up with the picture rather than trailing it forever */
     if (audio_ring_queued() > AUDIO_RATE * AUDIO_MAX_MS / 1000) { E.audio_ms_dropped += frames * 1000 / AUDIO_RATE; return; }
     audio_ring_write((const int16_t *)p, frames);
 }
@@ -203,8 +186,6 @@ static void end_msg(void) {
         const uint8_t *h = p ? p : R.head;
         uint32_t no = (uint32_t)h[0] | (uint32_t)h[1] << 8 | (uint32_t)h[2] << 16 | (uint32_t)h[3] << 24;
         if (!p || (lost && !h[4])) {
-            /* Dropped (the shell is behind), or a picture that needs one that was:
-             * acknowledged, so the engine keeps sending, and a keyframe asked for. */
             uint8_t a[4] = { h[0], h[1], h[2], h[3] };
             put(C_ACK, a, 4);
             if (!lost) put(C_KEYFRAME, 0, 0);
@@ -241,7 +222,7 @@ static void feed(const uint8_t *p, int n) {
         uint32_t take = R.len - R.have;
         if (take > (uint32_t)n) take = (uint32_t)n;
         if (R.dst) memcpy(R.dst + R.have, p, take);
-        for (uint32_t i = 0; R.have + i < 5 && i < take; i++) R.head[R.have + i] = p[i];   /* a dropped frame's number */
+        for (uint32_t i = 0; R.have + i < 5 && i < take; i++) R.head[R.have + i] = p[i];
         R.have += take; p += take; n -= (int)take;
         if (R.have == R.len) { end_msg(); R.hn = 0; }
     }
@@ -288,7 +269,6 @@ static void thread_main(void) {
             memcpy(m + 5, E.start_url, (size_t)l);
             tcp_send(c, m, (uint32_t)(5 + l));
         }
-        /* what the shell queued */
         uint8_t out[OUT_CAP]; int on;
         uint64_t f = irq_save();
         on = E.on; memcpy(out, E.out, (size_t)on); E.on = 0;
@@ -302,11 +282,10 @@ static void thread_main(void) {
     for (;;) __asm__ volatile("hlt");
 }
 
-/* ---- the shell's side --------------------------------------------------------- */
 int engine_start(const char *url, int w, int h) {
     load_cfg();
     if (!cfg_addr[0]) return -1;
-    if (E.alive) {                                  /* already up: just go there */
+    if (E.alive) {
         engine_go(url);
         return 0;
     }
@@ -344,7 +323,6 @@ void engine_stop(void) {
 int engine_state(void) { return E.state; }
 const char *engine_message(void) { return E.msg; }
 
-/* BT.601, limited range: what x264 is fed. */
 static inline int clamp8(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
 static void to_page(const h264_pic *p) {
     int w = p->w < page.w ? p->w : page.w, h = p->h < page.h ? p->h : page.h;
@@ -368,14 +346,13 @@ int engine_tick(void) {
     if (E.state != ENG_LIVE) return r;
     if (E.cfg_new) {
         E.cfg_new = 0;
-        if ((int32_t)(E.cfg_at - E.rd) > 0) E.rd = E.cfg_at;   /* queued before it: the old stream's */
+        if ((int32_t)(E.cfg_at - E.rd) > 0) E.rd = E.cfg_at;
         if (dec) h264_close(dec);
         dec = h264_open(E.cfgbuf, E.cfglen);
         dec_err = !dec;
         key_asked = 0;
         if (!dec) kprintf("[engine] the stream's parameters can't be decoded here\n");
     }
-    /* decode what's queued, newest picture shown; at most ~25 ms of it a turn */
     uint64_t t0 = now_us();
     while (E.rd != __atomic_load_n(&E.wr, __ATOMIC_ACQUIRE) && now_us() - t0 < 25000) {
         int k = (int)(E.rd % QN);

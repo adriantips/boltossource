@@ -4,7 +4,6 @@ import os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
 
-# A program with a genuine bug: the loop runs one past the end of the array.
 BUGGY = [
     'int at(int a[], int i) { return a[i]; }',
     'int main() {',
@@ -17,7 +16,6 @@ BUGGY = [
     '}',
 ]
 
-# A correct program, for stepping through.
 GOOD = [
     'int twice(int n) { return n * 2; }',
     'int main() {',
@@ -44,7 +42,6 @@ def main():
         reach_shell(vm)
         vm.run("mkdir /d")
 
-        # --- a runtime error says where, and how it got there ---------------
         write_file(vm, "/d/bug.c", BUGGY)
         out = vm.run("cc /d/bug.c", timeout=120)
         assert "out of range" in out, "the out-of-bounds read was not caught:\n" + out
@@ -54,14 +51,12 @@ def main():
         assert "at()" in out, "the failing function is not named in the stack:\n" + out
         print("  ok: a runtime error reports its line and the call stack")
 
-        # --- the debugger stops, prints a local, and continues ---------------
         write_file(vm, "/d/good.c", GOOD)
         vm.clear()
         vm.type("cc -g /d/good.c\n")
         vm.expect("stopped at line", timeout=90)
         print("  ok: cc -g stops before the first line runs")
 
-        # Step until x has been assigned, then read it back by name.
         found = False
         for _ in range(12):
             vm.clear()
@@ -76,14 +71,12 @@ def main():
         assert found, "the debugger never showed x = 21:\n" + vm.serial()[-1200:]
         print("  ok: `p NAME` prints a local by name")
 
-        # A backtrace names the function we are in.
         vm.clear()
         vm.type("bt\n")
         time.sleep(1.0)
         assert "main()" in vm.serial(), "backtrace does not name main:\n" + vm.serial()[-600:]
         print("  ok: `bt` shows the call stack")
 
-        # `locals` lists the frame, and `c` runs to completion.
         vm.clear()
         vm.type("locals\n")
         time.sleep(1.0)

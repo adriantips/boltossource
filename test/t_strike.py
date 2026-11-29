@@ -21,8 +21,6 @@ def host_tests():
         raise RuntimeError("host C compiler missing (set BOLTOS_HOST_CC)")
     OUT.mkdir(parents=True, exist_ok=True)
     exe = OUT / ("strike-host.exe" if os.name == "nt" else "strike-host")
-    # include/math.h and include/stdlib.h redefine things the host's own
-    # headers already have; the kernel build never sees both.
     subprocess.run([cc, "-std=c11", "-O1", "-g", "-Wall", "-Wextra",
                     "-Wno-inconsistent-dllimport", "-Wno-macro-redefined",
                     "-iquote", str(Path(ROOT) / "include"),
@@ -34,18 +32,11 @@ def host_tests():
 def gui_test():
     with BoltVM("strike", net=False) as vm:
         vm.sign_in("user", "bolt")
-        # probe=False: the probe types a marker at a shell prompt, which only
-        # the Terminal has.
         vm.open_app("BoltStrike", probe=False)
 
-        # The app paints a "Loading" notice, then blocks the desktop loop
-        # while it generates every texture and sprite. Give it that, then a
-        # few frames of the game actually running.
         time.sleep(4)
         vm.screenshot("strike-freeze")
 
-        # Freeze time is seven seconds; wait it out so the shot below is
-        # of a live round with bots on their way to a site.
         time.sleep(9)
         for _ in range(6):
             vm.nudge(8, 0)

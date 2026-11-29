@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-# Boot BoltOS headless, drive via QMP, screendump to PPM->PNG.
-# Usage: python shot.py out.ppm [boot_wait_s] [extra clicks...]
 import socket, json, subprocess, sys, time, os
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -39,13 +37,12 @@ def cmd(d): f.write((json.dumps(d)+"\n").encode());
 def rd():
     line = f.readline()
     return json.loads(line) if line else None
-rd()  # greeting
+rd()
 cmd({"execute":"qmp_capabilities"}); rd()
 
 print(f"booting, waiting {WAIT}s..."); time.sleep(WAIT)
 
-# optional clicks: pairs of x,y passed as further argv
-pos = [512, 384]   # PS/2 cursor starts at screen center
+pos = [512, 384]
 def move(x,y):
     dx, dy = x - pos[0], y - pos[1]
     cmd({"execute":"input-send-event","arguments":{"events":[
@@ -68,13 +65,12 @@ def dblclick(x,y):
           {"type":"btn","data":{"button":"left","down":False}}]}}); rd(); time.sleep(0.12)
     time.sleep(0.5)
 
-# argv items: "x,y" single click, "d:x,y" double click, "k:text" type, "s:secs" sleep
 for a in sys.argv[3:]:
     if a.startswith("d:"):
         x,y = a[2:].split(","); dblclick(int(x),int(y))
     elif a.startswith("s:"):
         time.sleep(float(a[2:]))
-    elif a.startswith("q:"):                       # raw qcode key tap, e.g. q:f12
+    elif a.startswith("q:"):
         qc = a[2:]
         cmd({"execute":"input-send-event","arguments":{"events":[
           {"type":"key","data":{"down":True,"key":{"type":"qcode","data":qc}}}]}}); rd()

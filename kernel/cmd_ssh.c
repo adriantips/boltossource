@@ -8,9 +8,6 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* sshd (the server, in the foreground until you press a key) and sshkey (the host key
- * fingerprint). */
-
 int cmd_sshd(int argc, char **argv) {
     uint16_t port = SSH_PORT;
     if (argc > 1) {
@@ -20,9 +17,6 @@ int cmd_sshd(int argc, char **argv) {
         port = (uint16_t)v;
     }
 
-    /* Port 22 is privileged like every other well-known port: an account that
-     * could bind it would be able to impersonate the ssh server to anyone who
-     * connected, and collect their password while doing it. */
     if (port < 1024 && !users_is_root()) {
         kprintf("sshd: port %u is privileged -- run it under sudo\n", port);
         return 1;
@@ -30,10 +24,6 @@ int cmd_sshd(int argc, char **argv) {
     return ssh_server_run(port) == 0 ? 0 : 1;
 }
 
-/* `sshkey selftest` signs and verifies with a throwaway key. It exists because
- * a wrong signature and a wrong exchange hash look identical from the client's
- * side (both come back as "incorrect signature") and this tells them apart
- * without needing a client at all. */
 static int selftest(void) {
     uint8_t priv[32], pub[65], nonce[32], h[32], r[32], sg[32];
     crypto_rand_bytes(priv, 32);
@@ -86,17 +76,6 @@ int cmd_sshkey(int argc, char **argv) {
     return 0;
 }
 
-/* ---------------------------------------------------------------------------
- *  `ssh`: the other direction. The machine can be administered from
- *  somewhere else; this is how it administers somewhere else.
- *
- *      ssh [-p PORT] [-w PASSWORD] [USER@]HOST [COMMAND...]
- *
- *  With a command it runs that one command and exits with its status, which is
- *  what a script wants. Without one it is a shell, and the keyboard goes to the
- *  far end until Ctrl+D. -w takes the password on the command line for scripts
- *  and tests; otherwise it is asked for, the way `passwd` asks.
- * ------------------------------------------------------------------------- */
 int cmd_ssh(int argc, char **argv) {
     uint16_t port = SSH_PORT;
     const char *password = 0;
@@ -116,7 +95,6 @@ int cmd_ssh(int argc, char **argv) {
         return 1;
     }
 
-    /* USER@HOST, or just a host and whoever is signed in here. */
     char user[USER_NAME_MAX], host[80];
     const char *at = strchr(argv[i], '@');
     if (at) {
@@ -136,9 +114,6 @@ int cmd_ssh(int argc, char **argv) {
     if (!host[0]) { kprintf("ssh: no host\n"); return 1; }
     i++;
 
-    /* The rest of the line is the remote command, put back together with the
-     * single spaces the shell split it on: any quoting the user typed is
-     * long gone by this point, so `ssh host echo "a  b"` arrives as "a b". */
     char command[256];
     command[0] = 0;
     for (int k = i; k < argc; k++) {

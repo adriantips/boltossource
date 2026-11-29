@@ -6,10 +6,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
 
-# Everything the native backend claims: recursion, a loop with a backward jump,
-# nested calls, arithmetic that has to use idiv, comparisons, and each printf
-# conversion the emitted runtime implements. The values are chosen so a wrong
-# answer is a different answer rather than a coincidentally equal one.
 PROG = [
     "int fact(int n) { if (n < 2) return 1; return n * fact(n - 1); }",
     "int euclid(int a, int b) { while (b != 0) { int t = a % b; a = b; b = t; } return a; }",
@@ -72,8 +68,6 @@ def main():
         vm.run("mkdir /n")
         write_file(vm, "/n/p.c", PROG)
 
-        # The oracle: the same source on the backend that has been right for
-        # every other test in this directory.
         vm_out = vm.run("cc -q /n/p.c", timeout=120)
         want = program_output(vm_out, "cc -q /n/p.c")
         assert any("sum=55" in l for l in want), \
@@ -101,7 +95,6 @@ def main():
             "main's return value did not become the exit status:\n" + run_out[-500:]
         print("  ok: main's return value is the program's exit status")
 
-        # A refusal has to name what it cannot take.
         write_file(vm, "/n/arr.c", ARRAYS)
         out = vm.run("cc -N /n/arr.c -o /n/arr", timeout=120)
         assert "arrays" in out, "arrays were not named as the reason:\n" + out[-500:]
@@ -114,8 +107,6 @@ def main():
             "a string used as a value was not named as the reason:\n" + out[-500:]
         print("  ok: a string used as a value is refused by name")
 
-        # And the program it refused still runs, because -N is an option and
-        # not a replacement.
         out = vm.run("cc -q /n/sv.c", timeout=120)
         assert "hello" in out, \
             "the VM should still run what -N would not take:\n" + out[-500:]

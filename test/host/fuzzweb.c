@@ -1,15 +1,12 @@
-/* Fuzz the HTML, DOM, layout and JS code with bytes nobody would write on purpose. */
 #include <stdint.h>
 
-#include "fuzz.h"        /* kmalloc/kfree/the mutator/the runner: first, it defines the heap */
+#include "fuzz.h"
 
 #include "html.h"
 #include "dom.h"
 #include "layout.h"
 #include "js.h"
 
-/* kprintf: parsers reach for it on their error paths, and a fuzzer that prints
- * a line per input is a fuzzer you cannot watch. Counted, not printed. */
 static uint64_t kmsgs;
 void kputc(char c) { (void)c; }
 void kprintf(const char *fmt, ...) { (void)fmt; kmsgs++; }
@@ -18,10 +15,6 @@ void panic(const char *msg) {
     abort();
 }
 
-/* The input arrives as bytes and most of these want a C string. Copying it
- * into a NUL-terminated buffer is not cheating: html_parse takes an explicit
- * length and is fuzzed with it, but css_color and the selector engine take a
- * `const char *` from a caller that has already terminated it. */
 static char strbuf[FZ_MAXLEN + 1];
 static const char *as_string(const uint8_t *d, uint32_t n) {
     if (n > FZ_MAXLEN) n = FZ_MAXLEN;
@@ -30,10 +23,6 @@ static const char *as_string(const uint8_t *d, uint32_t n) {
     return strbuf;
 }
 
-/* -------------------------------------------------------------- the corpus --
- * Small, and each entry is here because it reaches a different part of the
- * code rather than because it looks like a web page. The mutator does the
- * rest; what it cannot do is invent a construct that appears in none of these. */
 #define S(x) { (const uint8_t *)(x), (uint32_t)(sizeof(x) - 1) }
 
 static const fz_seed html_corpus[] = {
@@ -107,18 +96,11 @@ static const fz_seed color_corpus[] = {
     S("rgb(999999999999,2,3)"), S("hsl(-1,-1%,-1%)"), S(""),
 };
 
-/* ------------------------------------------------------------- the targets --*/
-
-/* The flattener. Both entry points: html_parse_ext takes an external
- * stylesheet as well, and the split point comes out of the input so the
- * mutator gets to move it. */
 static void t_html(const uint8_t *d, uint32_t n) {
     uint32_t cut = n ? (uint32_t)(d[0] * 257u) % (n + 1) : 0;
     html_doc *doc = html_parse_ext((const char *)d, n - cut,
                                    (const char *)d + (n - cut), cut);
     if (!doc) return;
-    /* Read everything the browser would read, so a run pointing at freed or
-     * uninitialised arena memory is touched rather than merely allocated. */
     volatile uint32_t sink = 0;
     for (int i = 0; i < doc->nruns; i++) {
         html_run *r = &doc->runs[i];
@@ -127,10 +109,6 @@ static void t_html(const uint8_t *d, uint32_t n) {
         if (r->elid) sink += (uint32_t)strlen(r->elid);
         if (r->link >= 0 && r->link < doc->nhrefs && doc->hrefs[r->link])
             sink += (uint32_t)strlen(doc->hrefs[r->link]);
-        /* Only HRUN_IMG indexes doc->imgs. On an HRUN_INPUT the same field is
-         * the control's subtype (html.h says so), and following it as an index
-         * reads an imgs[] slot nothing has filled in, which is how this
-         * harness segfaulted before it had fuzzed anything at all. */
         if (r->kind == HRUN_IMG && r->img >= 0 && r->img < doc->nimgs && doc->imgs[r->img])
             sink += (uint32_t)strlen(doc->imgs[r->img]);
         sink += r->style + r->color + r->bg + r->fscale;
@@ -142,16 +120,11 @@ static void t_html(const uint8_t *d, uint32_t n) {
     html_free(doc);
 }
 
-/* Plain text through the same allocator: the browser calls this for anything
- * that is not text/html, so a 4 GB file of newlines goes through it. */
 static void t_text(const uint8_t *d, uint32_t n) {
     html_doc *doc = html_parse_text((const char *)d, n);
     if (doc) html_free(doc);
 }
 
-/* The tree builder, plus the two serializers, which are where a tree that is
- * legal but strange (an element that is its own ancestor's sibling, an
- * attribute with no name) turns into a buffer write. */
 static void t_dom(const uint8_t *d, uint32_t n) {
     dom_document *doc = dom_parse((const char *)d, n);
     if (!doc) return;
@@ -165,7 +138,6 @@ static void t_dom(const uint8_t *d, uint32_t n) {
     dom_free(doc);
 }
 
-/* The cascade and the box model, with the input as the stylesheet. */
 static const char SAMPLE_DOC[] =
     "<html><body><div id=main class=\"card row\"><h1>T</h1>"
     "<p class=warn>text <b>b</b> <a href=/x>l</a></p>"
@@ -180,8 +152,6 @@ static void t_css(const uint8_t *d, uint32_t n) {
     dom_free(doc);
 }
 
-/* The other half: the input is the markup and the stylesheet is fixed, so
- * layout runs over shapes the tree builder produced rather than over one tree. */
 static const char SAMPLE_CSS[] =
     "body{margin:8px;color:#222;background:#fff}h1{font-size:24px}"
     ".card{padding:6px;border:1px solid #ccc;width:400px}"
@@ -198,13 +168,7 @@ static void t_layout(const uint8_t *d, uint32_t n) {
     dom_free(doc);
 }
 
-/* The selector engine, against a tree it did not build. dom_specificity has no
- * tree at all and is the one that walks a string with no bounds but its NUL. */
 static void t_select(const uint8_t *d, uint32_t n) {
-    /* Rebuilt every iteration rather than kept: the guarded heap is wiped
-     * between inputs, so a tree held across them would be read after free by
-     * the fuzzer itself, and a fuzzer that reports its own bug is worse than
-     * no fuzzer. It is a fixed 200-byte parse. */
     dom_document *doc = dom_parse(SAMPLE_DOC, (uint32_t)(sizeof SAMPLE_DOC - 1));
     if (!doc) return;
     const char *sel = as_string(d, n);
@@ -216,17 +180,10 @@ static void t_select(const uint8_t *d, uint32_t n) {
     dom_free(doc);
 }
 
-/* A colour is a string a stylesheet handed us, and css_color parses six
- * different syntaxes out of it with no length anywhere. */
 static void t_color(const uint8_t *d, uint32_t n) {
     css_color(as_string(d, n));
 }
 
-/* ---------------------------------------------------------- the JS engine ---
- * The host side is real: a DOM the script can actually reach, so
- * getElementById returns something, innerHTML re-parses, and appendChild links
- * nodes. A host that answers NULL to everything would leave most of the
- * binding code unreached. */
 static dom_document *jsdoc;
 
 static js_dom_node h_get_by_id(void *ud, const char *id) { (void)ud; return jsdoc ? dom_get_by_id(jsdoc, id) : NULL; }
@@ -274,7 +231,6 @@ static int h_get_attr(void *ud, js_dom_node nd, const char *k, char *out, uint32
     memcpy(out, v, l); out[l] = 0;
     return (int)l;
 }
-/* One key, so a script that stores and loads gets its value back. */
 static char ls_key[64], ls_val[256];
 static int h_ls_get(void *ud, const char *k, char *out, uint32_t cap) {
     (void)ud;
@@ -297,9 +253,6 @@ static int h_cookie_get(void *ud, char *out, uint32_t cap) {
     return (int)strlen(out);
 }
 static void h_cookie_set(void *ud, const char *kv) { (void)ud; written += strlen(kv); }
-/* No network in a fuzzer: a fetch that reached one would make every run
- * different. The body is fixed and the status varies, which is what a script
- * branches on. */
 static int h_fetch(void *ud, const char *url, char *out, uint32_t cap, int *status) {
     (void)ud;
     if (status) *status = strlen(url) & 1 ? 200 : 404;
@@ -322,9 +275,6 @@ static void t_js(const uint8_t *d, uint32_t n) {
     if (jsdoc) { dom_free(jsdoc); jsdoc = NULL; }
 }
 
-/* The persistent VM, which is the harder half: the heap outlives the script,
- * timers fire after it returned, and a listener registered by a script that
- * then failed to parse still has to be reachable or freed. */
 static void t_jsvm(const uint8_t *d, uint32_t n) {
     char err[256];
     jsdoc = dom_parse(SAMPLE_DOC, (uint32_t)(sizeof SAMPLE_DOC - 1));
@@ -341,9 +291,6 @@ static void t_jsvm(const uint8_t *d, uint32_t n) {
     if (jsdoc) { dom_free(jsdoc); jsdoc = NULL; }
 }
 
-/* Proof that each target reaches the parser it names, before any fuzzing
- * happens. Known input, known answer: see the note on fz_selftest in
- * test/host/fuzz.h for why this is not optional. */
 static char self_log[256];
 static void self_log_sink(void *ud, const char *m) { (void)ud; snprintf(self_log, sizeof self_log, "%s", m); }
 
@@ -381,13 +328,6 @@ int fz_selftest(void) {
     FZ_CHECK(rc == 0);
     FZ_CHECK(!strcmp(self_log, "7"));
 
-    /* The recursion guard in kernel/js.c has to stop a runaway script rather
-     * than let the process die the way it used to, and it has to leave room
-     * for one that is merely recursive. Twelve frames is more than the
-     * fibonacci in the corpus needs, and this is the tighter of the two builds
-     * the file is compiled for: the host frames are fatter than the kernel's.
-     * If this ever starts failing, JS_STACK_BUDGET is too small or somebody
-     * has put a large local back into eval(). */
     rc = js_run("function f(n){ return f(n+1); } f(0);", 36, &h, err, sizeof err);
     FZ_CHECK(rc == -1);
     FZ_CHECK(!strcmp(err, "too much recursion"));
@@ -416,6 +356,6 @@ int main(int argc, char **argv) {
         { "jsvm",   t_jsvm,   js_corpus,    (int)(sizeof js_corpus    / sizeof *js_corpus),    1 },
     };
     int rc = fz_main(argc, argv, targets, (int)(sizeof targets / sizeof *targets));
-    if (kmsgs > (1ull << 40)) fprintf(stderr, "%llu\n", (unsigned long long)kmsgs);  /* never; keeps kmsgs live */
+    if (kmsgs > (1ull << 40)) fprintf(stderr, "%llu\n", (unsigned long long)kmsgs);
     return rc;
 }

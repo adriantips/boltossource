@@ -1,4 +1,3 @@
-/* Linux arm64 system calls: number in x8, arguments in x0..x5. */
 #include <stdint.h>
 #include "mini.h"
 #include "lxint.h"
@@ -6,7 +5,7 @@
 #include "stdio.h"
 
 uint64_t lx_brk_lo, lx_brk_cur, lx_brk_hi;
-static uint8_t  told[64];                      /* unknown syscalls already logged */
+static uint8_t  told[64];
 static uint64_t sigmask;
 static uint8_t  sigact[65][32];
 static uint64_t t_start;
@@ -30,7 +29,6 @@ static void once(int nr, const char *what) {
 #define UOK(p, n) do { if (!lx_uok((uint64_t)(p), (uint64_t)(n))) return -L_EFAULT; } while (0)
 #define U8(p) ((uint8_t *)(uintptr_t)(p))
 
-/* ---- descriptors ---------------------------------------------------------------------------- */
 static lxfd_t *fdp(int64_t fd) {
     if (fd < 0 || fd >= LX_MAXFD || lx_fd[fd].kind == FD_NONE) return 0;
     return &lx_fd[fd];
@@ -77,14 +75,13 @@ static int64_t path_arg(int64_t dirfd, uint64_t up, char *out) {
     return lxfs_path((int)dirfd, in, out);
 }
 
-/* ---- memory ------------------------------------------------------------------------------------- */
 #define PG(x) (((x) + 4095) & ~4095ull)
 
 static int64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, int64_t fd, uint64_t off) {
     if (!len) return -L_EINVAL;
     len = PG(len);
     lxfd_t *f = 0;
-    if (!(flags & 0x20)) {                                   /* not MAP_ANONYMOUS: a file */
+    if (!(flags & 0x20)) {
         f = fdp(fd);
         if (!f) return -L_EBADF;
         if (f->kind == FD_FB) { uint64_t l; return (int64_t)lxdev_fb_addr(&l); }
@@ -92,7 +89,7 @@ static int64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t fla
         if (off & 4095) return -L_EINVAL;
     }
     uint64_t p;
-    if (flags & (0x10 | 0x100000)) {                         /* MAP_FIXED, MAP_FIXED_NOREPLACE */
+    if (flags & (0x10 | 0x100000)) {
         if (addr & 4095 || !lx_uok(addr, len)) return -L_ENOMEM;
         if (flags & 0x100000) { if (lx_pages_at(addr, len)) return -L_EEXIST; }
         else if (lx_pages_force(addr, len)) return -L_ENOMEM;
@@ -143,10 +140,9 @@ static int64_t sys_brk(uint64_t want) {
     return (int64_t)lx_brk_cur;
 }
 
-/* ---- time --------------------------------------------------------------------------------------- */
 static uint64_t clock_ns(int clk) {
-    if (clk == 0 || clk == 5 || clk == 8) return lx_real_ns();       /* REALTIME, _COARSE, _ALARM */
-    if (clk == 2 || clk == 3) return lx_now_ns() - t_start;          /* the process's and thread's CPU */
+    if (clk == 0 || clk == 5 || clk == 8) return lx_real_ns();
+    if (clk == 2 || clk == 3) return lx_now_ns() - t_start;
     return lx_now_ns();
 }
 static void put_ts(uint64_t p, uint64_t ns) {
@@ -162,7 +158,6 @@ static int64_t get_ts(uint64_t p, uint64_t *ns) {
     return 0;
 }
 
-/* ---- waiting on several descriptors ---------------------------------------------------------------- */
 static int readable(lxfd_t *f) {
     if (!f) return 0;
     if (f->kind == FD_SOCK) return lxnet_ready(f->sock);
@@ -185,10 +180,10 @@ static int64_t sys_ppoll(uint64_t fds, uint64_t n, uint64_t tsp) {
             memcpy(&fd, p, 4); memcpy(&ev, p + 4, 2);
             if (fd >= 0) {
                 lxfd_t *f = fdp(fd);
-                if (!f) re = 0x20;                                           /* POLLNVAL */
+                if (!f) re = 0x20;
                 else {
-                    if ((ev & 1) && readable(f)) re |= 1;                     /* POLLIN   */
-                    if ((ev & 4) && writable(f)) re |= 4;                     /* POLLOUT  */
+                    if ((ev & 1) && readable(f)) re |= 1;
+                    if ((ev & 4) && writable(f)) re |= 4;
                 }
             }
             memcpy(p + 6, &re, 2);
@@ -231,7 +226,6 @@ static int64_t sys_pselect(int64_t nfds, uint64_t rd, uint64_t wr, uint64_t ex, 
     }
 }
 
-/* ---- the rest ------------------------------------------------------------------------------------- */
 static int64_t sys_uname(uint64_t p) {
     UOK(p, 390);
     static const char *const f[6] = { "Linux", "boltos-mini", "6.1.0-boltos", "#1 SMP BoltOS Mini", "aarch64", "(none)" };
@@ -276,9 +270,9 @@ static int64_t sys_prlimit(int64_t res, uint64_t nw, uint64_t old) {
     if (!old) return 0;
     UOK(old, 16);
     uint64_t v[2] = { ~0ull, ~0ull };
-    if (res == 3) { v[0] = 8u << 20; }                        /* RLIMIT_STACK  */
-    if (res == 7) { v[0] = v[1] = LX_MAXFD; }                 /* RLIMIT_NOFILE */
-    if (res == 4) { v[0] = 0; }                               /* RLIMIT_CORE   */
+    if (res == 3) { v[0] = 8u << 20; }
+    if (res == 7) { v[0] = v[1] = LX_MAXFD; }
+    if (res == 4) { v[0] = 0; }
     memcpy(U8(old), v, 16);
     return 0;
 }
@@ -296,7 +290,7 @@ static int64_t sys_kill(int64_t sig) {
 
 static int64_t sys_futex(uint64_t uaddr, int64_t op, uint64_t val, uint64_t tsp) {
     int cmd = (int)(op & 0x7F);
-    if (cmd == 0 || cmd == 9) {                               /* WAIT, WAIT_BITSET */
+    if (cmd == 0 || cmd == 9) {
         UOK(uaddr, 4);
         if (*(volatile uint32_t *)(uintptr_t)uaddr != (uint32_t)val) return -L_EAGAIN;
         if (tsp) {
@@ -308,7 +302,7 @@ static int64_t sys_futex(uint64_t uaddr, int64_t op, uint64_t val, uint64_t tsp)
         once(98, "waits with nobody to wake it (one thread)");
         return -L_EAGAIN;
     }
-    return 0;                                                 /* WAKE, REQUEUE: nobody else */
+    return 0;
 }
 
 int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5) {
@@ -317,8 +311,7 @@ int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t 
     char path[256], path2[256];
     int64_t r;
     switch (nr) {
-    /* ---- files ---- */
-    case 56: {                                                /* openat */
+    case 56: {
         if ((r = path_arg((int64_t)a0, a1, path))) return r;
         int fd = fd_alloc(0);
         if (fd < 0) return fd;
@@ -326,19 +319,19 @@ int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t 
         if (r) { memset(&lx_fd[fd], 0, sizeof lx_fd[fd]); return r; }
         return fd;
     }
-    case 57: return fd_close((int)a0);                        /* close */
-    case 436:                                                 /* close_range */
+    case 57: return fd_close((int)a0);
+    case 436:
         for (uint64_t i = a0; i <= a1 && i < LX_MAXFD; i++) if (fdp((int64_t)i)) fd_close((int)i);
         return 0;
-    case 63:                                                  /* read */
+    case 63:
         if (!(f = fdp((int64_t)a0))) return -L_EBADF;
         UOK(a1, a2);
         return do_read(f, U8(a1), a2);
-    case 64:                                                  /* write */
+    case 64:
         if (!(f = fdp((int64_t)a0))) return -L_EBADF;
         UOK(a1, a2);
         return do_write(f, U8(a1), a2);
-    case 65: case 66: {                                       /* readv, writev */
+    case 65: case 66: {
         if (!(f = fdp((int64_t)a0))) return -L_EBADF;
         if (a2 > 1024) return -L_EINVAL;
         UOK(a1, a2 * 16);
@@ -355,12 +348,12 @@ int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t 
         }
         return total;
     }
-    case 67: case 68:                                         /* pread64, pwrite64 */
+    case 67: case 68:
         if (!(f = fdp((int64_t)a0))) return -L_EBADF;
         if (!is_file(f)) return -L_ESPIPE;
         UOK(a1, a2);
         return nr == 67 ? lxfs_read(f, U8(a1), a2, a3) : lxfs_write(f, U8(a1), a2, a3);
-    case 62: {                                                /* lseek */
+    case 62: {
         if (!(f = fdp((int64_t)a0))) return -L_EBADF;
         if (!is_file(f) && f->kind != FD_FB) return -L_ESPIPE;
         int64_t base = a2 == 0 ? 0 : a2 == 1 ? (int64_t)f->pos : a2 == 2 ? (int64_t)lxfs_size(f) : -1;
@@ -370,11 +363,11 @@ int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t 
         f->pos = (uint64_t)np;
         return np;
     }
-    case 80:                                                  /* fstat */
+    case 80:
         if (!(f = fdp((int64_t)a0))) return -L_EBADF;
         UOK(a1, 128);
         return lxfs_fstat(f, U8(a1));
-    case 79: {                                                /* newfstatat */
+    case 79: {
         char in[256];
         UOK(a2, 128);
         if ((r = lx_ustr(a1, in, sizeof in))) return r;
@@ -387,11 +380,11 @@ int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t 
         return lxfs_stat(path, U8(a2));
     }
     case 291: return sys_statx((int64_t)a0, a1, (int64_t)a2, a4);
-    case 61:                                                  /* getdents64 */
+    case 61:
         if (!(f = fdp((int64_t)a0))) return -L_EBADF;
         UOK(a1, a2);
         return lxfs_getdents(f, U8(a1), a2);
-    case 17: {                                                /* getcwd */
+    case 17: {
         const char *c = lxfs_cwd();
         uint64_t n = strlen(c) + 1;
         if (a1 < n) return -L_ERANGE;
@@ -399,34 +392,34 @@ int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t 
         memcpy(U8(a0), c, n);
         return (int64_t)n;
     }
-    case 49:                                                  /* chdir */
+    case 49:
         if ((r = path_arg(L_AT_FDCWD, a0, path))) return r;
         return lxfs_chdir(path);
-    case 50:                                                  /* fchdir */
+    case 50:
         if (!(f = fdp((int64_t)a0))) return -L_EBADF;
         return lxfs_chdir(f->path);
-    case 34:                                                  /* mkdirat */
+    case 34:
         if ((r = path_arg((int64_t)a0, a1, path))) return r;
         return lxfs_mkdir(path);
-    case 35:                                                  /* unlinkat */
+    case 35:
         if ((r = path_arg((int64_t)a0, a1, path))) return r;
         return lxfs_unlink(path, (a2 & L_AT_REMOVEDIR) != 0);
-    case 38: case 276:                                        /* renameat, renameat2 */
+    case 38: case 276:
         if ((r = path_arg((int64_t)a0, a1, path))) return r;
         if ((r = path_arg((int64_t)a2, a3, path2))) return r;
         return lxfs_rename(path, path2);
-    case 48: case 439:                                        /* faccessat, faccessat2 */
+    case 48: case 439:
         if ((r = path_arg((int64_t)a0, a1, path))) return r;
         return lxfs_access(path);
-    case 78: {                                                /* readlinkat */
+    case 78: {
         if ((r = path_arg((int64_t)a0, a1, path))) return r;
         UOK(a2, a3);
         return lxfs_readlink(path, (char *)U8(a2), (int)a3);
     }
-    case 46:                                                  /* ftruncate */
+    case 46:
         if (!(f = fdp((int64_t)a0))) return -L_EBADF;
         return lxfs_truncate(f, a1);
-    case 45: {                                                /* truncate */
+    case 45: {
         if ((r = path_arg(L_AT_FDCWD, a0, path))) return r;
         lxfd_t t;
         if ((r = lxfs_open(path, L_O_WRONLY, 0, &t))) return r;
@@ -434,24 +427,24 @@ int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t 
         lxfs_close(&t);
         return r;
     }
-    case 82: case 83:                                         /* fsync, fdatasync */
+    case 82: case 83:
         if (!(f = fdp((int64_t)a0))) return -L_EBADF;
         return lxfs_sync(f);
-    case 81: lxfs_flush_all(); return 0;                      /* sync */
-    case 23: case 24: case 25: {                              /* dup, dup3, fcntl */
+    case 81: lxfs_flush_all(); return 0;
+    case 23: case 24: case 25: {
         if (!(f = fdp((int64_t)a0))) return -L_EBADF;
         int to;
         if (nr == 25) {
             switch (a1) {
-            case 1: return f->cloexec;                        /* F_GETFD */
-            case 2: f->cloexec = a2 & 1; return 0;            /* F_SETFD */
-            case 3: return f->flags;                          /* F_GETFL */
+            case 1: return f->cloexec;
+            case 2: f->cloexec = a2 & 1; return 0;
+            case 3: return f->flags;
             case 4:
                 f->flags = (f->flags & ~(uint32_t)(L_O_NONBLOCK | L_O_APPEND)) | ((uint32_t)a2 & (L_O_NONBLOCK | L_O_APPEND));
                 if (f->kind == FD_SOCK) lxnet_set_nonblock(f->sock, (f->flags & L_O_NONBLOCK) != 0);
                 return 0;
-            case 5: case 6: case 7: return 0;                 /* locks: there's only us */
-            case 0: case 1030: break;                         /* F_DUPFD(_CLOEXEC) */
+            case 5: case 6: case 7: return 0;
+            case 0: case 1030: break;
             default: return -L_EINVAL;
             }
             to = fd_alloc((int)a2);
@@ -463,22 +456,22 @@ int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t 
             if (fdp(to)) fd_close(to);
         }
         if (to < 0) return to;
-        if (f->kind == FD_SOCK) return -L_EMFILE;              /* a socket stays one descriptor */
+        if (f->kind == FD_SOCK) return -L_EMFILE;
         lxfs_dup(f, &lx_fd[to]);
         lx_fd[to].cloexec = (nr == 25 && a1 == 1030) || (nr == 24 && (a2 & L_O_CLOEXEC));
         return to;
     }
-    case 29:                                                  /* ioctl: the request is an int (musl sign-extends it) */
+    case 29:
         if (!(f = fdp((int64_t)a0))) return -L_EBADF;
         a1 &= 0xFFFFFFFFull;
-        if (a1 == 0x5421) {                                   /* FIONBIO */
+        if (a1 == 0x5421) {
             UOK(a2, 4);
             int on; memcpy(&on, U8(a2), 4);
             if (on) f->flags |= L_O_NONBLOCK; else f->flags &= ~(uint32_t)L_O_NONBLOCK;
             if (f->kind == FD_SOCK) lxnet_set_nonblock(f->sock, on != 0);
             return 0;
         }
-        if (a1 == 0x541B) {                                   /* FIONREAD */
+        if (a1 == 0x541B) {
             UOK(a2, 4);
             int n = f->kind == FD_SOCK ? (lxnet_ready(f->sock) ? 1472 : 0) : 0;
             memcpy(U8(a2), &n, 4);
@@ -486,22 +479,21 @@ int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t 
         }
         if (is_file(f) || f->kind == FD_SOCK) return -L_ENOTTY;
         return lxdev_ioctl(f, a1, a2);
-    case 59: return -L_EMFILE;                                /* pipe2 */
+    case 59: return -L_EMFILE;
     case 73: return sys_ppoll(a0, a1, a2);
     case 72: return sys_pselect((int64_t)a0, a1, a2, a3, a4);
-    case 43: case 44: {                                       /* statfs, fstatfs */
+    case 43: case 44: {
         UOK(a1, 120);
         uint64_t s[15] = { 0x4d44, 4096, 1u << 20, 1u << 19, 1u << 19, 1u << 16, 1u << 15, 0, 255, 4096, 0, 0, 0, 0, 0 };
         memcpy(U8(a1), s, 120);
         return 0;
     }
     case 88: case 52: case 53: case 54: case 55: case 223: case 47: case 32:
-        return 0;                                             /* utimensat, chmod/chown, fadvise, fallocate, flock */
-    case 36: case 37: return -L_EPERM;                        /* symlinkat, linkat */
+        return 0;
+    case 36: case 37: return -L_EPERM;
 
-    /* ---- memory ---- */
     case 222: return sys_mmap(a0, a1, a2, a3, (int64_t)a4, a5);
-    case 215: {                                               /* munmap */
+    case 215: {
         uint64_t fbl, fba = lxdev_fb_addr(&fbl);
         if (a0 & 4095) return -L_EINVAL;
         if (fba && a0 >= fba && a0 < fba + fbl) return 0;
@@ -510,22 +502,21 @@ int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t 
     }
     case 216: return sys_mremap(a0, a1, a2, a3);
     case 214: return sys_brk(a0);
-    case 226: return 0;                                       /* mprotect: every page is RWX */
-    case 233:                                                 /* madvise */
-        if (a2 == 4 && lx_uok(a0, a1)) memset(U8(a0), 0, PG(a1));   /* MADV_DONTNEED reads back zeros */
+    case 226: return 0;
+    case 233:
+        if (a2 == 4 && lx_uok(a0, a1)) memset(U8(a0), 0, PG(a1));
         return 0;
-    case 227: case 228: case 229: case 230: case 231: return 0;   /* msync, mlock... */
-    case 283: return 0;                                       /* membarrier: one core */
+    case 227: case 228: case 229: case 230: case 231: return 0;
+    case 283: return 0;
 
-    /* ---- time ---- */
-    case 113:                                                 /* clock_gettime */
+    case 113:
         UOK(a1, 16);
         put_ts(a1, clock_ns((int)a0));
         return 0;
-    case 114:                                                 /* clock_getres */
+    case 114:
         if (a1) { UOK(a1, 16); put_ts(a1, 1); }
         return 0;
-    case 169: {                                               /* gettimeofday */
+    case 169: {
         if (a0) {
             UOK(a0, 16);
             uint64_t ns = lx_real_ns();
@@ -534,19 +525,19 @@ int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t 
         }
         return 0;
     }
-    case 101: case 115: {                                     /* nanosleep, clock_nanosleep */
+    case 101: case 115: {
         uint64_t ns, clk = nr == 115 ? a0 : 1, fl = nr == 115 ? a1 : 0, req = nr == 115 ? a2 : a0;
         if ((r = get_ts(req, &ns))) return r;
         uint64_t end = (fl & 1) ? (clk == 0 ? lx_now_ns() + (ns > lx_real_ns() ? ns - lx_real_ns() : 0) : ns) : lx_now_ns() + ns;
         lx_wait_until(end);
         return lx_stopping() ? -L_EINTR : 0;
     }
-    case 153: {                                               /* times */
+    case 153: {
         uint64_t t = (lx_now_ns() - t_start) / 10000000ull;
         if (a0) { UOK(a0, 32); uint64_t v[4] = { t, 0, 0, 0 }; memcpy(U8(a0), v, 32); }
         return (int64_t)(lx_now_ns() / 10000000ull);
     }
-    case 165: {                                               /* getrusage */
+    case 165: {
         UOK(a1, 144);
         memset(U8(a1), 0, 144);
         uint64_t us = (lx_now_ns() - t_start) / 1000;
@@ -554,39 +545,38 @@ int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t 
         memcpy(U8(a1), tv, 16);
         return 0;
     }
-    case 102: case 103: return 0;                             /* getitimer, setitimer */
-    case 107: return -L_ENOSYS;                               /* timer_create */
+    case 102: case 103: return 0;
+    case 107: return -L_ENOSYS;
 
-    /* ---- the process ---- */
-    case 93: case 94: lx_exit((int)(a0 & 0xFF));               /* exit, exit_group */
-    case 96: return PID;                                      /* set_tid_address */
-    case 99: return 0;                                        /* set_robust_list */
-    case 293: return -L_ENOSYS;                               /* rseq */
-    case 172: case 178: case 155: case 157: return PID;      /* getpid, gettid, getpgid, setsid */
-    case 173: return 1;                                       /* getppid */
-    case 174: case 175: case 176: case 177: return 0;         /* uid, euid, gid, egid */
-    case 158: return 0;                                       /* getgroups */
+    case 93: case 94: lx_exit((int)(a0 & 0xFF));
+    case 96: return PID;
+    case 99: return 0;
+    case 293: return -L_ENOSYS;
+    case 172: case 178: case 155: case 157: return PID;
+    case 173: return 1;
+    case 174: case 175: case 176: case 177: return 0;
+    case 158: return 0;
     case 160: return sys_uname(a0);
-    case 278: {                                               /* getrandom */
+    case 278: {
         UOK(a0, a1);
         lxfd_t t = { .kind = FD_RANDOM };
         return lxdev_read(&t, U8(a0), a1);
     }
     case 261: return sys_prlimit((int64_t)a1, a2, a3);
-    case 163: return sys_prlimit((int64_t)a0, 0, a1);         /* getrlimit */
-    case 164: return 0;                                       /* setrlimit */
-    case 123:                                                 /* sched_getaffinity */
+    case 163: return sys_prlimit((int64_t)a0, 0, a1);
+    case 164: return 0;
+    case 123:
         if (a1 < 8) return -L_EINVAL;
         UOK(a2, 8);
         { uint64_t m = 1; memcpy(U8(a2), &m, 8); }
         return 8;
     case 122: case 124: case 118: case 119: case 120: case 121: case 125: case 126: case 140: case 141: case 92:
-        return 0;                                             /* scheduling, priorities, personality */
-    case 168:                                                 /* getcpu */
+        return 0;
+    case 168:
         if (a0) { UOK(a0, 4); memset(U8(a0), 0, 4); }
         if (a1) { UOK(a1, 4); memset(U8(a1), 0, 4); }
         return 0;
-    case 179: {                                               /* sysinfo */
+    case 179: {
         UOK(a0, 112);
         uint8_t *s = U8(a0);
         memset(s, 0, 112);
@@ -596,44 +586,43 @@ int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t 
         memcpy(s, &up, 8); memcpy(s + 32, &tot, 8); memcpy(s + 40, &fr, 8); memcpy(s + 80, &procs, 2); memcpy(s + 104, &unit, 4);
         return 0;
     }
-    case 166: return 022;                                     /* umask */
-    case 167:                                                 /* prctl */
-        if (a0 == 16 && a1) {                                 /* PR_GET_NAME: the program's file name */
+    case 166: return 022;
+    case 167:
+        if (a0 == 16 && a1) {
             UOK(a1, 16);
             const char *b = strrchr(lx_exe, '/');
             snprintf((char *)U8(a1), 16, "%s", b ? b + 1 : lx_exe);
         }
         return 0;
-    case 134:                                                 /* rt_sigaction */
+    case 134:
         if (a0 < 1 || a0 > 64) return -L_EINVAL;
         if (a2) { UOK(a2, 32); memcpy(U8(a2), sigact[a0], 32); }
         if (a1) { UOK(a1, 32); memcpy(sigact[a0], U8(a1), 32); }
         return 0;
-    case 135:                                                 /* rt_sigprocmask */
+    case 135:
         if (a2) { UOK(a2, 8); memcpy(U8(a2), &sigmask, 8); }
         if (a1) {
             uint64_t s; UOK(a1, 8); memcpy(&s, U8(a1), 8);
             if (a0 == 0) sigmask |= s; else if (a0 == 1) sigmask &= ~s; else sigmask = s;
         }
         return 0;
-    case 132:                                                 /* sigaltstack */
+    case 132:
         if (a1) { UOK(a1, 24); memset(U8(a1), 0, 24); int dis = 2; memcpy(U8(a1) + 8, &dis, 4); }
         return 0;
-    case 136: if (a0) { UOK(a0, 8); memset(U8(a0), 0, 8); } return 0;   /* rt_sigpending */
-    case 133: return -L_EINTR;                                /* rt_sigsuspend */
-    case 137: return -L_EAGAIN;                               /* rt_sigtimedwait */
-    case 129: return (int64_t)a0 == PID || (int64_t)a0 == 0 ? sys_kill((int64_t)a1) : -3;   /* kill: ESRCH */
-    case 130: return sys_kill((int64_t)a1);                   /* tkill */
-    case 131: return sys_kill((int64_t)a2);                   /* tgkill */
+    case 136: if (a0) { UOK(a0, 8); memset(U8(a0), 0, 8); } return 0;
+    case 133: return -L_EINTR;
+    case 137: return -L_EAGAIN;
+    case 129: return (int64_t)a0 == PID || (int64_t)a0 == 0 ? sys_kill((int64_t)a1) : -3;
+    case 130: return sys_kill((int64_t)a1);
+    case 131: return sys_kill((int64_t)a2);
     case 98: return sys_futex(a0, (int64_t)a1, a2, a3);
-    case 220: case 435:                                       /* clone, clone3 */
+    case 220: case 435:
         once((int)nr, "(a new thread): one thread only, said EAGAIN");
         return -L_EAGAIN;
     case 221: once(221, "(execve): can't start another program"); return -L_ENOSYS;
-    case 260: return -10;                                     /* wait4: ECHILD */
+    case 260: return -10;
 
-    /* ---- sockets ---- */
-    case 198: {                                               /* socket */
+    case 198: {
         int s = lxnet_socket((int)a0, (int)a1, (int)a2);
         if (s < 0) return s;
         int fd = fd_alloc(0);
@@ -645,12 +634,12 @@ int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t 
         lxnet_set_nonblock(s, (a1 & 04000) != 0);
         return fd;
     }
-    case 200: case 203: {                                     /* bind, connect */
+    case 200: case 203: {
         if (!(f = fdp((int64_t)a0)) || f->kind != FD_SOCK) return f ? -L_ENOTSOCK : -L_EBADF;
         UOK(a1, a2);
         return nr == 200 ? lxnet_bind(f->sock, U8(a1), (int)a2) : lxnet_connect(f->sock, U8(a1), (int)a2);
     }
-    case 204: case 205: {                                     /* getsockname, getpeername */
+    case 204: case 205: {
         if (!(f = fdp((int64_t)a0)) || f->kind != FD_SOCK) return f ? -L_ENOTSOCK : -L_EBADF;
         UOK(a2, 4);
         uint32_t len; memcpy(&len, U8(a2), 4);
@@ -659,12 +648,12 @@ int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t 
         memcpy(U8(a2), &len, 4);
         return r;
     }
-    case 206:                                                 /* sendto */
+    case 206:
         if (!(f = fdp((int64_t)a0)) || f->kind != FD_SOCK) return f ? -L_ENOTSOCK : -L_EBADF;
         UOK(a1, a2);
         if (a4) UOK(a4, a5);
         return lxnet_sendto(f->sock, U8(a1), a2, a4 ? U8(a4) : 0, (int)a5, (f->flags & L_O_NONBLOCK) || (a3 & 0x40));
-    case 207: {                                               /* recvfrom */
+    case 207: {
         if (!(f = fdp((int64_t)a0)) || f->kind != FD_SOCK) return f ? -L_ENOTSOCK : -L_EBADF;
         UOK(a1, a2);
         uint32_t len = 0;
@@ -673,7 +662,7 @@ int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t 
         if (a4 && r >= 0) memcpy(U8(a5), &len, 4);
         return r;
     }
-    case 211: case 212: {                                     /* sendmsg, recvmsg: one buffer at a time */
+    case 211: case 212: {
         if (!(f = fdp((int64_t)a0)) || f->kind != FD_SOCK) return f ? -L_ENOTSOCK : -L_EBADF;
         UOK(a1, 56);
         uint8_t *m = U8(a1);
@@ -689,15 +678,15 @@ int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t 
         if (nr == 211) return lxnet_sendto(f->sock, U8(base), len, name ? U8(name) : 0, (int)namelen, nb);
         r = lxnet_recvfrom(f->sock, U8(base), len, name ? U8(name) : 0, name ? &namelen : 0, nb, (a2 & 2) != 0);
         if (r >= 0 && name) memcpy(m + 8, &namelen, 4);
-        if (r >= 0) { uint64_t z = 0; memcpy(m + 40, &z, 8); memset(m + 48, 0, 4); }    /* no control data, no flags */
+        if (r >= 0) { uint64_t z = 0; memcpy(m + 40, &z, 8); memset(m + 48, 0, 4); }
         return r;
     }
-    case 208: {                                               /* setsockopt */
+    case 208: {
         if (!(f = fdp((int64_t)a0)) || f->kind != FD_SOCK) return f ? -L_ENOTSOCK : -L_EBADF;
         if (a4) UOK(a3, a4);
         return lxnet_setsockopt(f->sock, (int)a1, (int)a2, U8(a3), (int)a4);
     }
-    case 209: {                                               /* getsockopt */
+    case 209: {
         if (!(f = fdp((int64_t)a0)) || f->kind != FD_SOCK) return f ? -L_ENOTSOCK : -L_EBADF;
         UOK(a4, 4);
         uint32_t len; memcpy(&len, U8(a4), 4);
@@ -706,8 +695,8 @@ int64_t lx_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t 
         memcpy(U8(a4), &len, 4);
         return r;
     }
-    case 210: return 0;                                       /* shutdown */
-    case 199: case 201: case 202: case 242: return -L_EOPNOTSUPP;   /* socketpair, listen, accept(4) */
+    case 210: return 0;
+    case 199: case 201: case 202: case 242: return -L_EOPNOTSUPP;
 
     case 19: case 20: case 26: case 74: case 85: case 279: case 437:
         once((int)nr, "(eventfd/epoll/inotify/signalfd/timerfd/memfd/openat2) isn't here");

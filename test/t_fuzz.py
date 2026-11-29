@@ -13,13 +13,6 @@ OUT = ROOT / "test" / "out"
 HOST = ROOT / "test" / "host"
 CORPUS = ROOT / "test" / "corpus"
 
-# -fno-builtin so libc/string.c's own memcpy is not compiled into a call to
-# itself; no -ffreestanding, which on this toolchain quietly removes the CRT
-# hook that turns a hardware fault into SIGSEGV and leaves the harness unable
-# to report its own crashes.
-# -Wno-macro-redefined is the audio harness: kernel/mp3.c wants include/math.h
-# and the host's <math.h> is already in scope, and the two disagree about M_PI
-# to the last digit and about nothing else.
 CFLAGS = [
     "-std=c11", "-O1", "-gdwarf-4", "-Wall", "-Wextra",
     "-Wno-inconsistent-dllimport", "-Wno-macro-redefined", "-fno-builtin",
@@ -36,19 +29,10 @@ HARNESSES = {
             "net/crypto.c", "net/rsa.c", "net/p256.c", "net/p384.c",
             "net/inflate.c"] + LIBC,
     "tcp": ["test/host/fuzztcp.c", "net/tcp.c", "net/netaddr.c"] + LIBC,
-    # kernel/mp3.c is missing on purpose: fuzzaudio.c #includes it, the way
-    # test/host/mp3.c does, so the selftest can reach the tables it builds.
     "audio": ["test/host/fuzzaudio.c", "kernel/wav.c", "kernel/sound.c"] + LIBC,
-    # kernel/image.c is #included by the harness, same as mp3.c above.
     "image": ["test/host/fuzzimage.c"] + LIBC,
 }
 
-# The default budget is picked so the whole thing is about a minute: the JS
-# engine and the TLS handshake are two orders of magnitude slower per input
-# than a colour parser, so a flat count would spend all its time in two targets.
-# Audio is the slowest of the lot: five of its seven targets decode real
-# frames, and an MPEG frame is 576 lines of arithmetic times two granules:
-# so it gets the smallest count and still takes the longest.
 BUDGET = {"web": 4000, "net": 4000, "tcp": 8000, "audio": 800, "image": 1500}
 
 
@@ -86,16 +70,10 @@ def run(exe, name, target, seed, iters):
     if cases:
         print("     %-10s %d saved case%s replayed" % (target, len(cases), "" if len(cases) == 1 else "s"))
     for case in cases:
-        # The filename may carry the allocation count the crash needed:
-        # <anything>.oom<N>.bin.
         args = [str(exe), "--target", target, "--case", str(case)]
         stem = case.name
         if ".oom" in stem:
             args += ["--oom", stem.split(".oom")[1].split(".")[0]]
-        # A leash, because not every bug here is a crash. One of the saved
-        # cases is eight bytes of JPEG that used to spin kernel/image.c
-        # forever; a fuzzer cannot report a hang (the target never returns)
-        # so the only thing that can is the clock out here.
         try:
             r = subprocess.run(args, capture_output=True, text=True, cwd=str(ROOT), timeout=120)
         except subprocess.TimeoutExpired:
@@ -138,8 +116,6 @@ def main(argv):
         if only and name not in only:
             continue
         exe = build(cc, name)
-        # Always: the selftest runs on startup, so this also proves the
-        # harness is wired to the code it claims to be fuzzing.
         r = subprocess.run([str(exe), "--selftest"], capture_output=True, text=True, cwd=str(ROOT))
         sys.stdout.write(r.stdout)
         if r.returncode != 0:

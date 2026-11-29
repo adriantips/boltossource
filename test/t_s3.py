@@ -40,8 +40,6 @@ def main():
             "a freshly booted machine has not resumed from anything:\n" + out[-500:]
         print("  ok: S3 is available and nothing has resumed yet")
 
-        # `write` prints nothing at all on success, so there is no output to
-        # wait for: reading it back is the confirmation.
         vm.clear()
         vm.type('write %s "the machine was here before it slept"\n' % NOTE)
         time.sleep(1.5)
@@ -49,7 +47,6 @@ def main():
         before = uptime_ticks(vm)
         print("  ok: wrote a file and noted the tick count (%d)" % before)
 
-        # Everything after this point in the serial log belongs to the suspend.
         mark = os.path.getsize(vm.serial_path)
 
         vm.clear()
@@ -57,8 +54,6 @@ def main():
         assert vm.wait_for("waking vector", timeout=90), \
             "the suspend never reached the ACPI write:\n" + vm.serial()[-900:]
 
-        # QEMU's own view. The VCPUs are stopped; there is nothing the guest
-        # could do to produce this.
         st = None
         for _ in range(40):
             time.sleep(0.5)
@@ -76,8 +71,6 @@ def main():
              + vm.serial()[-1500:])
         print("  ok: it woke, and came back through the resume path")
 
-        # What the serial line carries between the sleep and the resume line is
-        # the whole diagnosis, so it is asserted rather than merely printed.
         with open(vm.serial_path, "rb") as fh:
             fh.seek(mark)
             raw = fh.read()
@@ -107,7 +100,6 @@ def main():
              "dressed as a resume -- the firmware gave up and booted from disk")
         print("  ok: the kernel did not re-run kmain, so this was not a reboot")
 
-        # ---- and is it the same machine? --------------------------------
         time.sleep(1.0)
         out = run(vm, "power status", "power:")
         assert "resumed from S3 1 time" in out, \
@@ -124,15 +116,11 @@ def main():
         assert "the machine was here before it slept" in out, out[-400:]
         print("  ok: the file written before the nap is still there")
 
-        # The machine has to be usable, not merely alive. These touch the
-        # timer, the keyboard, the filesystem and the shell's own state.
         run(vm, "echo awake-and-working", "awake-and-working")
         run(vm, "ls /home/user", "before-the-nap.txt")
         run(vm, "mem", "kheap")
         print("  ok: it takes commands, reads the disk and reports its memory")
 
-        # Twice, because a resume that works once and corrupts something is a
-        # resume that fails the second time.
         vm.clear()
         vm.type("suspend\n")
         assert vm.wait_for("waking vector", timeout=90), vm.serial()[-700:]

@@ -1,13 +1,12 @@
-/* Snake. Eat, grow, don't bite yourself. */
 #include <stdint.h>
 #include "gui.h"
 #include "pit.h"
 #include "keyboard.h"
 #include "string.h"
-#include "commands.h"     /* sh_utoa */
+#include "commands.h"
 
-#define GW   20           /* grid width  (cells) */
-#define GH   18           /* grid height (cells) */
+#define GW   20
+#define GH   18
 #define CELL 18
 #define HEADH 36
 #define PAD  10
@@ -18,8 +17,8 @@ typedef struct { uint8_t x, y; } cell_t;
 typedef struct {
     cell_t   body[MAXLEN];
     int      len;
-    int      dx, dy;          /* current heading            */
-    int      ndx, ndy;        /* queued heading (applied on step) */
+    int      dx, dy;
+    int      ndx, ndy;
     cell_t   food;
     int      score, over, started;
     uint32_t rng;
@@ -57,7 +56,6 @@ static void step(void) {
     int nx = sn.body[0].x + sn.dx, ny = sn.body[0].y + sn.dy;
 
     if (nx < 0 || nx >= GW || ny < 0 || ny >= GH) { sn.over = 1; return; }
-    /* self-collision (ignore the tail cell, which moves away this step) */
     for (int i = 0; i < sn.len - 1; i++) if (sn.body[i].x == nx && sn.body[i].y == ny) { sn.over = 1; return; }
 
     int grow = (nx == sn.food.x && ny == sn.food.y);
@@ -69,7 +67,7 @@ static void step(void) {
 
     if (grow) {
         sn.score += 10;
-        if (sn.step_ms > 60) sn.step_ms -= 4;     /* speed up as you grow */
+        if (sn.step_ms > 60) sn.step_ms -= 4;
         place_food();
     }
 }
@@ -84,7 +82,7 @@ static void snake_tick(window_t *w) {
 }
 
 static void set_dir(int dx, int dy) {
-    if (sn.dx == -dx && sn.dy == -dy) return;     /* no 180-degree reversal */
+    if (sn.dx == -dx && sn.dy == -dy) return;
     sn.ndx = dx; sn.ndy = dy;
     sn.started = 1;
 }
@@ -105,7 +103,6 @@ static void snake_draw(window_t *w, int cx, int cy, int cw, int ch) {
     (void)w; (void)cw; (void)ch;
     g_fill(cx, cy, cw, ch, COL_PANEL);
 
-    /* header: score + hint */
     g_fill(cx, cy, cw, HEADH, COL_PANEL_2);
     g_text(cx + PAD, cy + 11, "Score", COL_TEXT_DIM, 1);
     char sc[8]; sh_utoa((uint64_t)sn.score, sc);
@@ -114,16 +111,13 @@ static void snake_draw(window_t *w, int cx, int cy, int cw, int ch) {
                        !sn.started ? "Arrow keys / WASD to start" : "";
     if (hint[0]) g_text(cx + cw - g_text_width(hint, 1) - PAD, cy + 12, hint, COL_TEXT_DIM, 1);
 
-    /* play field */
     int fx = cx + PAD, fy = cy + HEADH + PAD;
     int fw = GW * CELL, fh = GH * CELL;
     g_round(fx - 2, fy - 2, fw + 4, fh + 4, 6, 0x0C0C12, 255);
 
-    /* food */
     g_round(fx + sn.food.x * CELL + 3, fy + sn.food.y * CELL + 3, CELL - 6, CELL - 6,
             (CELL - 6) / 2, COL_BAD, 255);
 
-    /* snake: brighter head, gradient body */
     for (int i = 0; i < sn.len; i++) {
         int x = fx + sn.body[i].x * CELL, y = fy + sn.body[i].y * CELL;
         uint32_t col = (i == 0) ? 0x6FE38A : COL_GOOD;

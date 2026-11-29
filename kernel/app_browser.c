@@ -1,4 +1,3 @@
-/* The Browser window: fetch a page, lay it out, paint it. */
 #include <stdint.h>
 #include "gui.h"
 #include "font.h"
@@ -16,21 +15,21 @@
 #include "string.h"
 #include "kheap.h"
 #include "pit.h"
-#include "mouse.h"             /* mouse_x / mouse_y for hover */
-#include "commands.h"          /* sh_utoa */
+#include "mouse.h"
+#include "commands.h"
 
 #define TOOLBAR_H  36
 #define STATUS_H   26
 #define SBW        12
 #define MAXHIST    24
 #define HTTP_CAP   (256 * 1024)
-#define IMG_FETCH_CAP (1536 * 1024)   /* per-image download buffer            */
-#define IMG_BUDGET    (7 * 1024 * 1024) /* total resident decoded-image budget */
-#define IMG_TIME_BUDGET 14000           /* ms (PIT@1kHz) max spent fetching images */
+#define IMG_FETCH_CAP (1536 * 1024)
+#define IMG_BUDGET    (7 * 1024 * 1024)
+#define IMG_TIME_BUDGET 14000
 #define MAXIMG     256
 #define INDENT_STEP 22
 
-typedef struct { int x, y, w, h, link, run, kind; } hitrect;  /* kind: 0 link, 1 input */
+typedef struct { int x, y, w, h, link, run, kind; } hitrect;
 
 #define MAXFIELDS 32
 
@@ -47,33 +46,30 @@ typedef struct {
     int       nhits;
     char      history[MAXHIST][256];
     int       histlen;
-    image_t  *owned[MAXIMG];   /* decoded images backing the current doc */
+    image_t  *owned[MAXIMG];
     int       nowned;
-    /* form-field editing: a buffer per text input/textarea, keyed by run index */
     char      fld[MAXFIELDS][96];
     int       fld_run[MAXFIELDS];
     int       nfld;
-    int       focus_run;       /* run index of the focused field, or -1 */
-    char     *js_str[96];      /* strings allocated by page scripts (innerHTML=...) */
+    int       focus_run;
+    char     *js_str[96];
     int       njs;
-    /* ---- box-model render path (DOM tree + layout engine) ---- */
-    dom_document *bdom;        /* parsed DOM tree for the current page          */
-    layout_tree  *blt;         /* laid-out box tree (rebuilt on width change)   */
-    char         *html_src;    uint32_t html_len;   /* kept HTML for re-layout  */
-    char         *css_src;     uint32_t css_len;    /* concatenated stylesheets */
-    int           laid_w;      /* viewport width the box tree was laid out at   */
-    int           use_boxes;   /* 1 = render via layout engine, 0 = flat path   */
+    dom_document *bdom;
+    layout_tree  *blt;
+    char         *html_src;    uint32_t html_len;
+    char         *css_src;     uint32_t css_len;
+    int           laid_w;
+    int           use_boxes;
     char         *img_src[MAXIMG]; image_t *img_pix[MAXIMG]; int nimgcache;
-    const char   *hit_href[600];   /* resolved-on-click href per hitrect (box path) */
-    char          ls_key[48][48];  char ls_val[48][192];  int nls;   /* localStorage */
-    js_vm        *vm;              /* persistent JS VM (events/timers) for this page */
-    js_host       vmhost;          /* host bound to the VM (must outlive run_scripts) */
+    const char   *hit_href[600];
+    char          ls_key[48][48];  char ls_val[48][192];  int nls;
+    js_vm        *vm;
+    js_host       vmhost;
 } browser_t;
 
 static browser_t B;
 static window_t *BW;
 
-/* ---- small string helpers ---------------------------------------------- */
 static void scopy(char *d, const char *s, uint32_t cap) { strncpy(d, s, cap); d[cap - 1] = 0; }
 static void sappend(char *d, const char *s, uint32_t cap) {
     uint32_t n = (uint32_t)strlen(d);
@@ -82,14 +78,11 @@ static void sappend(char *d, const char *s, uint32_t cap) {
 }
 static void set_status(browser_t *st, const char *s) { scopy(st->status, s, sizeof(st->status)); }
 
-/* ---- form field edit buffers ------------------------------------------- */
 static void fields_reset(browser_t *st) { st->nfld = 0; st->focus_run = -1; }
-/* buffer for a field run, or 0 if none exists yet */
 static char *field_find(browser_t *st, int run) {
     for (int i = 0; i < st->nfld; i++) if (st->fld_run[i] == run) return st->fld[i];
     return 0;
 }
-/* buffer for a field run, allocating one (empty) on first use, or 0 if full */
 static char *field_get(browser_t *st, int run) {
     char *b = field_find(st, run);
     if (b) return b;
@@ -98,17 +91,13 @@ static char *field_get(browser_t *st, int run) {
     return st->fld[st->nfld++];
 }
 
-/* ---- page palette ------------------------------------------------------ *
- * Web pages are authored for a white canvas with dark text, so the body is
- * painted light regardless of the (dark) OS window chrome. */
-#define WEB_BG    0xFFFFFF      /* page background                          */
-#define WEB_TEXT  0x202124      /* body text (Google near-black grey)       */
-#define WEB_DIM   0x5F6368      /* secondary / italic grey                  */
-#define WEB_LINK  0x1A73E8      /* anchor blue                              */
-#define WEB_CODE  0x0B7D3E      /* monospace / preformatted green           */
-#define WEB_PLACE 0xE8E8EC      /* missing-image placeholder fill           */
+#define WEB_BG    0xFFFFFF
+#define WEB_TEXT  0x202124
+#define WEB_DIM   0x5F6368
+#define WEB_LINK  0x1A73E8
+#define WEB_CODE  0x0B7D3E
+#define WEB_PLACE 0xE8E8EC
 
-/* ---- style metrics ----------------------------------------------------- */
 static void metrics(uint8_t style, int *scale, int *lh, uint32_t *col, int *italic) {
     *italic = 0;
     switch (style) {
@@ -124,22 +113,16 @@ static void metrics(uint8_t style, int *scale, int *lh, uint32_t *col, int *ital
     }
 }
 
-/* ---- layout + paint of the page body ----------------------------------- *
- * Line-based: words and images accumulate into a line buffer, then each line is
- * flushed with its alignment (left/center/right) and indent applied. Supports
- * per-run colour, headings, links and inline/block images. When draw is 0 it
- * only measures (to learn total height); when 1 it paints + records hit rects.
- * Coordinates are client-relative; cx/cy add the window origin. */
 typedef struct {
     int      x, w, scale, lh;
     uint32_t color;
     int      link;
-    const char *text; int len;     /* text item */
-    int      is_img; image_t *pix; int dw, dh; /* image item */
+    const char *text; int len;
+    int      is_img; image_t *pix; int dw, dh;
     int      italic;
-    int      is_input, subtype;    /* form control: 0 field,1 button,2 area,3 select */
-    uint32_t bg;                   /* element background: HCOL_NONE or 0x1RRGGBB */
-    int      run;                  /* source run index (for input focus/hit) */
+    int      is_input, subtype;
+    uint32_t bg;
+    int      run;
 } litem;
 
 #define MAXLINE 320
@@ -155,7 +138,7 @@ static void emit_line(browser_t *st, int cx, int cy, int draw, int *pen_y,
         else if (align == HALIGN_RIGHT)  off = avail - linew;
         if (off < 0) off = 0;
         if (draw && py + line_h >= Y0 && py <= Yb) {
-            uint32_t lbg = LINE[0].bg;          /* block background band for the line */
+            uint32_t lbg = LINE[0].bg;
             if (lbg & 0x1000000) g_fill(cx + xstart, cy + py, avail, line_h, lbg & 0xFFFFFF);
             for (int k = 0; k < n; k++) {
                 litem *it = &LINE[k];
@@ -167,12 +150,12 @@ static void emit_line(browser_t *st, int cx, int cy, int draw, int *pen_y,
                     g_round(ax, cy + py, it->dw, it->dh, 5, fill, 255);
                     g_rect(ax, cy + py, it->dw, it->dh, brd);
                     int ty = cy + py + (it->dh - 8) / 2;
-                    if (it->subtype == 1) {                    /* button: centred label */
+                    if (it->subtype == 1) {
                         int tw = g_text_width_pn(it->text, it->len, 1);
                         g_text_pn(ax + (it->dw - tw) / 2, ty, it->text, it->len, WEB_LINK, 1, 0);
-                    } else {                                   /* field / textarea / select */
+                    } else {
                         int tyo = it->subtype == 2 ? cy + py + 5 : ty;
-                        char *val = field_find(st, it->run);   /* typed text, if any */
+                        char *val = field_find(st, it->run);
                         if (val && val[0]) {
                             int vl = (int)strlen(val);
                             g_text_pn(ax + 6, tyo, val, vl, WEB_TEXT, 1, 0);
@@ -197,8 +180,6 @@ static void emit_line(browser_t *st, int cx, int cy, int draw, int *pen_y,
                     if (it->link >= 0 && st->nhits < (int)(sizeof(st->hits)/sizeof(st->hits[0])))
                         st->hits[st->nhits++] = (hitrect){ xstart+off+it->x, py, it->dw, it->dh, it->link, it->run, 0 };
                 } else {
-                    /* inline background highlight (e.g. <code>, <mark>) when the
-                     * line has no full-width block band of the same colour */
                     if ((it->bg & 0x1000000) && it->bg != lbg)
                         g_fill(ax - 2, cy + py, it->w + 4, line_h, it->bg & 0xFFFFFF);
                     g_text_pn(ax, cy + py, it->text, it->len, it->color, it->scale, it->italic);
@@ -231,7 +212,6 @@ static void layout(browser_t *st, int cx, int cy, int draw) {
         int scale, lh, italic; uint32_t dcol;
         metrics(r->style, &scale, &lh, &dcol, &italic);
         if (r->fscale) { scale = r->fscale; lh = scale == 3 ? 40 : scale == 2 ? 30 : 18; }
-        /* dark-theme support: default body text follows the page text colour */
         if (dcol == WEB_TEXT && st->doc && (st->doc->page_fg & 0x1000000)) dcol = st->doc->page_fg & 0xFFFFFF;
         uint32_t color = (r->color & 0x1000000) ? (r->color & 0xFFFFFF) : dcol;
 
@@ -313,23 +293,20 @@ static void layout(browser_t *st, int cx, int cy, int draw) {
     st->content_h = (pen_y + st->scroll) - Y0;
 }
 
-/* ---- URL / link resolution --------------------------------------------- */
 static int is_http(const char *u)  { return strncmp(u, "http://", 7) == 0; }
 static int is_https(const char *u) { return strncmp(u, "https://", 8) == 0; }
 static int is_remote(const char *u) { return is_http(u) || is_https(u); }
 static uint32_t scheme_len(const char *u) { return is_https(u) ? 8 : (is_http(u) ? 7 : 0); }
 
-/* extract "host" (and optional port) from a remote url into out */
 static void url_host(const char *url, char *out, uint32_t cap) {
     const char *s = url + scheme_len(url);
     uint32_t i = 0; while (*s && *s != '/' && i < cap - 1) out[i++] = *s++;
     out[i] = 0;
 }
 
-/* resolve href (possibly relative) against the current page url */
 static void resolve_link(browser_t *st, const char *href, char *out, uint32_t cap) {
     if (is_remote(href)) { scopy(out, href, cap); return; }
-    if (href[0] == '/' && href[1] == '/') {            /* protocol-relative //host/path */
+    if (href[0] == '/' && href[1] == '/') {
         out[0] = 0;
         sappend(out, is_https(st->url) ? "https:" : "http:", cap);
         sappend(out, href, cap);
@@ -341,9 +318,8 @@ static void resolve_link(browser_t *st, const char *href, char *out, uint32_t ca
         char host[160]; url_host(st->url, host, sizeof(host));
         out[0] = 0; sappend(out, is_https(st->url) ? "https://" : "http://", cap); sappend(out, host, cap);
         if (href[0] == '/') { sappend(out, href, cap); return; }
-        /* relative to current directory */
         const char *path = st->url + scheme_len(st->url); const char *slash = strrchr(path, '/');
-        if (slash && slash > path) { /* copy dir part after host */
+        if (slash && slash > path) {
             char dir[256]; uint32_t n = 0; const char *p = strchr(path, '/');
             for (; p && p <= slash && n < sizeof(dir) - 1; p++) dir[n++] = *p;
             dir[n] = 0; sappend(out, dir, cap);
@@ -351,7 +327,6 @@ static void resolve_link(browser_t *st, const char *href, char *out, uint32_t ca
         sappend(out, href, cap);
         return;
     }
-    /* local file base */
     if (href[0] == '/') { scopy(out, href, cap); return; }
     char dir[256]; scopy(dir, st->url, sizeof(dir));
     char *slash = strrchr(dir, '/');
@@ -359,7 +334,6 @@ static void resolve_link(browser_t *st, const char *href, char *out, uint32_t ca
     out[0] = 0; sappend(out, dir, cap); sappend(out, href, cap);
 }
 
-/* ---- loading ----------------------------------------------------------- */
 static int ends_with(const char *s, const char *suf) {
     uint32_t ls = strlen(s), lf = strlen(suf);
     return ls >= lf && strcmp(s + ls - lf, suf) == 0;
@@ -367,15 +341,11 @@ static int ends_with(const char *s, const char *suf) {
 
 static void load_url(browser_t *st, const char *url, int depth);
 
-/* ---- image fetching ---------------------------------------------------- */
 static void free_images(browser_t *st) {
     for (int i = 0; i < st->nowned; i++) if (st->owned[i]) image_free(st->owned[i]);
     st->nowned = 0;
 }
 
-/* Fetch+decode one image into the shared buffer. `psess` holds a keep-alive
- * connection reused across same-host images so a page's images cost a single
- * TLS handshake instead of one per image. */
 static image_t *fetch_one(browser_t *st, const char *src,
                           uint8_t *buf, uint32_t bufcap, struct http_conn **psess) {
     char url[300]; resolve_link(st, src, url, sizeof(url));
@@ -386,12 +356,12 @@ static image_t *fetch_one(browser_t *st, const char *src,
         if (!*psess) return 0;
         int code = 0; char loc[256];
         int blen = http_fetch(*psess, url, (char *)buf, bufcap, &code, loc, sizeof(loc));
-        if (blen < 0) {                                /* stale connection: one retry */
+        if (blen < 0) {
             http_close_conn(*psess); *psess = 0;
             int c2; *psess = http_open(url, &c2);
             if (*psess) blen = http_fetch(*psess, url, (char *)buf, bufcap, &code, loc, sizeof(loc));
         }
-        if (code >= 300 && code < 400 && loc[0]) {     /* one redirect hop */
+        if (code >= 300 && code < 400 && loc[0]) {
             char rurl[300]; resolve_link(st, loc, rurl, sizeof(rurl));
             if (!*psess || !http_conn_can_reuse(*psess, rurl)) {
                 if (*psess) http_close_conn(*psess);
@@ -409,12 +379,11 @@ static image_t *fetch_one(browser_t *st, const char *src,
     return im;
 }
 
-/* Page scripts: run <script> bodies through BoltJS with a DOM host bound to this page. */
 static void js_free_strings(browser_t *st) {
     for (int i = 0; i < st->njs; i++) if (st->js_str[i]) kfree(st->js_str[i]);
     st->njs = 0;
 }
-static char *js_keep(browser_t *st, const char *s) {        /* own a copy for a run->text */
+static char *js_keep(browser_t *st, const char *s) {
     uint32_t n = (uint32_t)strlen(s);
     char *p = (char *)kmalloc(n + 1);
     if (!p) return 0;
@@ -422,7 +391,6 @@ static char *js_keep(browser_t *st, const char *s) {        /* own a copy for a 
     if (st->njs < 96) st->js_str[st->njs++] = p;
     return p;
 }
-/* strip HTML tags + decode nothing fancy: innerHTML -> visible plain text */
 static void strip_tags(const char *in, char *out, uint32_t cap) {
     uint32_t o = 0; int intag = 0;
     for (const char *p = in; *p && o < cap - 1; p++) {
@@ -459,8 +427,8 @@ static void jh_set_node(browser_t *st, js_dom_node n, const char *text) {
     if (!d || idx < 0 || idx >= d->nruns) return;
     const char *eid = d->runs[idx].elid;
     char *keep = js_keep(st, text); if (!keep) return;
-    d->runs[idx].text = keep;                       /* first run gets the new text */
-    if (eid) for (int i = idx + 1; i < d->nruns; i++)/* blank the rest of the element */
+    d->runs[idx].text = keep;
+    if (eid) for (int i = idx + 1; i < d->nruns; i++)
         if (d->runs[i].elid && strcmp(d->runs[i].elid, eid) == 0) d->runs[i].text = "";
 }
 static void jh_set_inner(void *ud, js_dom_node n, const char *html) {
@@ -470,7 +438,7 @@ static void jh_set_inner(void *ud, js_dom_node n, const char *html) {
 static void jh_set_text(void *ud, js_dom_node n, const char *text) {
     jh_set_node((browser_t *)ud, n, text);
 }
-static void jh_write(void *ud, const char *html) {          /* document.write -> append a run */
+static void jh_write(void *ud, const char *html) {
     browser_t *st = (browser_t *)ud; html_doc *d = st->doc;
     if (!d || d->nruns >= d->runs_cap) return;
     char plain[2048]; strip_tags(html, plain, sizeof plain);
@@ -487,7 +455,6 @@ static void jh_log(void *ud, const char *m) {
     browser_t *st = (browser_t *)ud; char s[120]; s[0]=0;
     sappend(s, "console: ", sizeof s); sappend(s, m, sizeof s); set_status(st, s);
 }
-/* ---- DOM-tree-backed JS host callbacks (used when st->bdom exists) ------- */
 static js_dom_node jd_by_id(void *ud, const char *id) {
     browser_t *st=(browser_t*)ud; return st->bdom ? (js_dom_node)dom_get_by_id(st->bdom, id) : 0;
 }
@@ -529,7 +496,6 @@ static void jd_write(void *ud, const char *html) {
     dom_node *p=dom_create_element(st->bdom,"p"); dom_node *t=dom_create_text(st->bdom,plain);
     if(p&&t){ dom_append_child(p,t); dom_append_child(body,p); st->laid_w=-1; }
 }
-/* localStorage (in-RAM, session-scoped) */
 static int jd_ls_get(void *ud, const char *key, char *out, uint32_t cap) {
     browser_t *st=(browser_t*)ud; if(cap)out[0]=0;
     for(int i=0;i<st->nls;i++) if(strcmp(st->ls_key[i],key)==0){ scopy(out,st->ls_val[i],cap); return 1; }
@@ -552,8 +518,6 @@ static void jd_cookie_set(void *ud, const char *kv) {
     browser_t *st=(browser_t*)ud; char host[160]; url_host(st->url,host,sizeof host);
     http_cookie_set(host[0]?host:"localhost", kv);
 }
-/* JS fetch(): synchronous GET over the http stack (or a local file). Resolves
- * the promise immediately on the engine side. One redirect hop, one retry. */
 static int jd_fetch(void *ud, const char *url, char *out, uint32_t cap, int *status) {
     browser_t *st=(browser_t*)ud; if(status)*status=0; if(cap)out[0]=0;
     char full[300]; resolve_link(st, url, full, sizeof full);
@@ -584,8 +548,6 @@ static void run_scripts(browser_t *st) {
     html_doc *d = st->doc;
     if (!d || d->nscripts == 0) return;
     if (st->vm) { js_vm_destroy(st->vm); st->vm = 0; }
-    /* prefer DOM-tree bindings when the box path built a tree; else flat host.
-     * vmhost is stored on `st` so it outlives this call (the VM keeps using it). */
     if (st->bdom)
         st->vmhost = (js_host){ st, jd_by_id, jd_by_tag, jd_set_inner, jd_get_inner,
                           jd_set_text, jd_write, jh_title, jh_log,
@@ -604,10 +566,6 @@ static void run_scripts(browser_t *st) {
     }
 }
 
-/* Resolve, download and decode every <img> in the current doc; wire decoded
- * pixels back onto the runs. Bounded by a count, a resident-memory budget and
- * a wall-clock budget so an image-heavy page can't freeze the UI for minutes.
- * Same-host images share one keep-alive connection. */
 static void fetch_images(browser_t *st) {
     html_doc *d = st->doc;
     if (!d || d->nimgs == 0) return;
@@ -622,9 +580,9 @@ static void fetch_images(browser_t *st) {
     uint64_t t0 = pit_ticks();
     for (int i = 0; i < d->nimgs; i++) {
         if (st->nowned >= MAXIMG || budget >= IMG_BUDGET) break;
-        if (pit_ticks() - t0 > IMG_TIME_BUDGET) break;   /* keep the page responsive */
+        if (pit_ticks() - t0 > IMG_TIME_BUDGET) break;
         set_status(st, "Loading images...");
-        gui_pump();                                   /* keep the UI alive */
+        gui_pump();
         image_t *im = fetch_one(st, d->imgs[i], buf, IMG_FETCH_CAP, &sess);
         if (im) {
             cache[i] = im;
@@ -640,8 +598,6 @@ static void fetch_images(browser_t *st) {
     kfree(cache);
 }
 
-/* YouTube: the page is JavaScript, but it carries its data as ytInitialData JSON, so we
- * scrape that and draw our own results page. */
 static int is_youtube(const char *url) {
     const char *h = url;
     if (strncmp(h,"http://",7)==0) h+=7; else if (strncmp(h,"https://",8)==0) h+=8;
@@ -653,7 +609,6 @@ static const char *find_sub(const char *h, const char *end, const char *needle) 
     for (const char *p=h; p+nl<=end; p++) { uint32_t k=0; for(;k<nl;k++) if(p[k]!=needle[k])break; if(k==nl)return p; }
     return 0;
 }
-/* copy a JSON string value (p at first char after the opening quote) into out */
 static const char *json_str(const char *p, const char *end, char *out, uint32_t cap) {
     uint32_t o=0;
     while (p<end && *p!='"' && o<cap-1) {
@@ -671,16 +626,6 @@ static const char *json_str(const char *p, const char *end, char *out, uint32_t 
     out[o]=0;
     return p;
 }
-/* Build a plain-HTML page from YouTube's embedded JSON. Returns length.
- *
- * this took a while to get working and it is still held together with tape:
- * there's no real JSON parser here, just find_sub() hunting for known key
- * strings inside ytInitialData and a scan window (the +2500/+4000/+8000
- * offsets below) picked by looking at how far a title/description actually
- * sits from its videoId/videoDetails marker in real page captures. YouTube
- * changes this blob's shape without warning, so when search results come back
- * empty first check whether the marker strings still exist before assuming
- * the network path broke. */
 static int youtube_build(const char *raw, uint32_t len, char *out, uint32_t outcap, const char *url) {
     const char *end = raw + len; uint32_t o = 0;
     #define YPUT(s) do { for (const char *q=(s); *q && o<outcap-1; ) out[o++]=*q++; } while(0)
@@ -690,7 +635,6 @@ static int youtube_build(const char *raw, uint32_t len, char *out, uint32_t outc
     YPUT("<h1>YouTube</h1>");
 
     if (is_watch) {
-        /* watch page: show title + description from videoDetails */
         const char *vd = find_sub(raw, end, "\"videoDetails\":{");
         char title[256]=""; char desc[1024]="";
         if (vd) {
@@ -736,10 +680,6 @@ static int youtube_build(const char *raw, uint32_t len, char *out, uint32_t outc
     return (int)o;
 }
 
-/* Fetch every <link rel=stylesheet> collected by the parser, concatenate the
- * CSS, and re-parse the HTML with those author styles seeded in. Without this,
- * only inline <style> applies and real sites (whose CSS lives in .css files)
- * render almost entirely unstyled. Bounded by buffers + a keep-alive session. */
 #define CSS_TOTAL_CAP (256 * 1024)
 #define CSS_ONE_CAP   (96 * 1024)
 static void load_external_css(browser_t *st, const char *html, uint32_t hlen) {
@@ -759,7 +699,7 @@ static void load_external_css(browser_t *st, const char *html, uint32_t hlen) {
             if (sess) {
                 int code = 0; char loc[256];
                 n = http_fetch(sess, url, tmp, CSS_ONE_CAP, &code, loc, sizeof(loc));
-                if (code >= 300 && code < 400 && loc[0]) {           /* one redirect hop */
+                if (code >= 300 && code < 400 && loc[0]) {
                     char r[300]; resolve_link(st, loc, r, sizeof(r));
                     if (!sess || !http_conn_can_reuse(sess, r)) { if (sess) http_close_conn(sess); int c2; sess = http_open(r, &c2); }
                     if (sess) n = http_fetch(sess, r, tmp, CSS_ONE_CAP, &code, loc, sizeof(loc));
@@ -775,7 +715,7 @@ static void load_external_css(browser_t *st, const char *html, uint32_t hlen) {
             if (clen + cp > CSS_TOTAL_CAP - 2) cp = CSS_TOTAL_CAP - 2 - clen;
             memcpy(css + clen, tmp, cp); clen += cp; css[clen++] = '\n';
         }
-        gui_pump();                                                  /* keep UI alive */
+        gui_pump();
     }
     if (sess) http_close_conn(sess);
     kfree(tmp);
@@ -786,7 +726,6 @@ static void load_external_css(browser_t *st, const char *html, uint32_t hlen) {
     kfree(css);
 }
 
-/* The box-model renderer: DOM, cascade, block/flex/grid layout, then paint the box tree. */
 static int box_measure(const char *s, int len, int scale) { return g_text_width_pn(s, len, scale); }
 static int box_lh(int fs) { return layout_line_height(fs ? fs : 1); }
 
@@ -797,18 +736,15 @@ static void free_layout(browser_t *st) {
     if (st->html_src) { kfree(st->html_src); st->html_src = 0; } st->html_len = 0;
     if (st->css_src) { kfree(st->css_src); st->css_src = 0; } st->css_len = 0;
     st->laid_w = -1;
-    /* img cache images are owned via st->owned (freed by free_images) */
     for (int i = 0; i < st->nimgcache; i++) st->img_src[i] = 0;
     st->nimgcache = 0;
 }
 
-/* gather inline <style> blocks (from html) + external <link> CSS (already
- * recorded on the flat doc) into st->css_src */
 static void collect_css(browser_t *st, const char *html, uint32_t hlen) {
     uint32_t cap = CSS_TOTAL_CAP;
     char *css = (char *)kmalloc(cap); if (!css) return;
     uint32_t clen = 0;
-    for (uint32_t i = 0; i + 7 < hlen && clen < cap - 2; i++) {       /* inline <style> */
+    for (uint32_t i = 0; i + 7 < hlen && clen < cap - 2; i++) {
         if (html[i]=='<' && (html[i+1]=='s'||html[i+1]=='S') &&
             (strncmp(html+i,"<style",6)==0 || strncmp(html+i,"<STYLE",6)==0)) {
             uint32_t j=i+6; while(j<hlen&&html[j]!='>')j++; j++;
@@ -816,7 +752,6 @@ static void collect_css(browser_t *st, const char *html, uint32_t hlen) {
             uint32_t n=j-s0; if(clen+n<cap-2){memcpy(css+clen,html+s0,n);clen+=n;css[clen++]='\n';} i=j;
         }
     }
-    /* external stylesheets via the flat doc's collected <link> hrefs */
     if (st->doc && st->doc->ncsslinks) {
         char *tmp=(char*)kmalloc(CSS_ONE_CAP);
         if (tmp) {
@@ -840,7 +775,6 @@ static void collect_css(browser_t *st, const char *html, uint32_t hlen) {
     css[clen]=0; st->css_src=css; st->css_len=clen;
 }
 
-/* fetch+decode (cached) the image for an <img src>, return decoded image or 0 */
 static image_t *box_image(browser_t *st, const char *src) {
     char url[300]; resolve_link(st, src, url, sizeof url);
     for (int i=0;i<st->nimgcache;i++) if (st->img_src[i] && strcmp(st->img_src[i],url)==0) return st->img_pix[i];
@@ -850,12 +784,11 @@ static image_t *box_image(browser_t *st, const char *src) {
     image_t *im=fetch_one(st, src, buf, IMG_FETCH_CAP, &sess);
     if(sess)http_close_conn(sess);
     kfree(buf);
-    char *k=js_keep(st,url);                                   /* own the key string */
+    char *k=js_keep(st,url);
     st->img_src[st->nimgcache]=k; st->img_pix[st->nimgcache]=im; st->nimgcache++;
-    if(im && st->nowned<MAXIMG) st->owned[st->nowned++]=im;     /* track for free */
+    if(im && st->nowned<MAXIMG) st->owned[st->nowned++]=im;
     return im;
 }
-/* walk the box tree; for <img> boxes fetch the image and stash on box->pix */
 static void assign_images(browser_t *st, layout_box *b) {
     for (layout_box *c=b->first_child;c;c=c->next) {
         if (c->node && c->node->tag && strcmp(c->node->tag,"img")==0) {
@@ -866,7 +799,6 @@ static void assign_images(browser_t *st, layout_box *b) {
     }
 }
 
-/* (re)build the box tree at content width `cw` if needed */
 static void ensure_layout(browser_t *st, int cw) {
     if (!st->bdom) return;
     if (st->blt && st->laid_w == cw) return;
@@ -876,8 +808,6 @@ static void ensure_layout(browser_t *st, int cw) {
     if (st->blt) assign_images(st, st->blt->root);
 }
 
-/* build the DOM tree + collect CSS for `html`; returns 1 if the box path is
- * usable. Called from the loaders alongside the flat parse. */
 static int build_boxes(browser_t *st, const char *html, uint32_t hlen) {
     free_layout(st);
     st->html_src = (char *)kmalloc(hlen + 1);
@@ -890,7 +820,6 @@ static int build_boxes(browser_t *st, const char *html, uint32_t hlen) {
     return 1;
 }
 
-/* nearest ancestor <a href> of a box, or 0 */
 static const char *box_link(layout_box *b) {
     for (layout_box *p=b; p; p=p->parent)
         if (p->node && p->node->tag && strcmp(p->node->tag,"a")==0) {
@@ -898,15 +827,13 @@ static const char *box_link(layout_box *b) {
         }
     return 0;
 }
-static int PAINT_CX, PAINT_CY;     /* window origin during box paint, to store client-relative hits */
+static int PAINT_CX, PAINT_CY;
 static void add_hit(browser_t *st, int x, int y, int w, int h, const char *href, int run, int kind) {
     if (st->nhits >= (int)(sizeof(st->hits)/sizeof(st->hits[0]))) return;
     st->hits[st->nhits] = (hitrect){ x - PAINT_CX, y - PAINT_CY, w, h, -1, run, kind };
     st->hit_href[st->nhits] = href; st->nhits++;
 }
 
-/* paint one text box's content, word-wrapped within [cl,cr], mirroring the
- * engine's inline layout so on-screen positions match computed geometry. */
 static void paint_text_box(browser_t *st, layout_box *b, int ox, int oy, int cl, int cr, int clipT, int clipB) {
     computed_style *s=&b->st;
     int scale = s->fscale?s->fscale:1, lh=box_lh(scale);
@@ -965,8 +892,6 @@ static void paint_box(browser_t *st, layout_box *b, int ox, int oy, int cl, int 
     for (layout_box *c=b->first_child; c; c=c->next) paint_box(st, c, ox, oy, content_l, content_r, clipT, clipB);
 }
 
-/* deepest element box's DOM node containing client point (lx,ly); x0/y0 = client
- * origin of the box tree. For dispatching JS click events. */
 static dom_node *box_node_at(layout_box *b, int lx, int ly, int x0, int y0) {
     dom_node *found = 0;
     int bx = x0 + b->x, by = y0 + b->y;
@@ -978,9 +903,6 @@ static dom_node *box_node_at(layout_box *b, int lx, int ly, int x0, int y0) {
 static int load_http(browser_t *st, const char *url, int depth) {
     set_status(st, "Connecting...");
     int yt = is_youtube(url);
-    /* YouTube pages are ~2 MB; the ytInitialData result list runs through the
-     * first ~1.2 MB (≈20 videos). Cap the read there so a slow link finishes
-     * in reasonable time instead of pulling the whole bundle. */
     uint32_t cap = yt ? (1200u*1024) : HTTP_CAP;
     char *buf = (char *)kmalloc(cap);
     if (!buf) { set_status(st, "out of memory"); return 0; }
@@ -1005,8 +927,8 @@ static int load_http(browser_t *st, const char *url, int depth) {
     free_images(st);
     js_free_strings(st);
     if (st->doc) { html_free(st->doc); st->doc = 0; }
-    if (yt) {                                  /* scrape YouTube's embedded data */
-        free_layout(st); st->use_boxes = 0;    /* synthetic page: flat path */
+    if (yt) {
+        free_layout(st); st->use_boxes = 0;
         char *page = (char *)kmalloc(128 * 1024);
         if (page) {
             int n = youtube_build(buf, (uint32_t)blen, page, 128 * 1024, url);
@@ -1015,8 +937,8 @@ static int load_http(browser_t *st, const char *url, int depth) {
         } else st->doc = html_parse(buf, (uint32_t)blen);
     } else {
         st->doc = html_parse(buf, (uint32_t)blen);
-        load_external_css(st, buf, (uint32_t)blen);   /* fetch <link> CSS + re-parse */
-        build_boxes(st, buf, (uint32_t)blen);         /* DOM tree + layout engine */
+        load_external_css(st, buf, (uint32_t)blen);
+        build_boxes(st, buf, (uint32_t)blen);
     }
     kfree(buf);
     st->scroll = 0;
@@ -1068,9 +990,6 @@ static int load_fs(browser_t *st, const char *path) {
     return 1;
 }
 
-/* Percent-encode a query into a DuckDuckGo HTML search URL. DDG's html
- * endpoint returns plain markup (no JS), so its results render natively:
- * this is what makes typing a search term in the address bar actually work. */
 static void build_search_url(const char *q, char *out, uint32_t cap) {
     static const char hex[] = "0123456789ABCDEF";
     const char *pre = "https://html.duckduckgo.com/html/?q=";
@@ -1087,17 +1006,10 @@ static void build_search_url(const char *q, char *out, uint32_t cap) {
     out[o] = 0;
 }
 
-/* Google and Bing build their results with JavaScript: a non-JS client gets a
- * "please enable JavaScript" shell with no result links. So when the user
- * submits the Google/Bing search box (or navigates such a results URL), pull
- * the q= term out and re-issue the search against DuckDuckGo's html endpoint,
- * which returns plain markup we render. This is what makes "Google search"
- * actually produce results here: same query, a backend that works without JS. */
 static int rewrite_serp(const char *url, char *out, uint32_t cap) {
     const char *h = url;
     if (strncmp(h, "http://", 7) == 0)  h += 7;
     else if (strncmp(h, "https://", 8) == 0) h += 8;
-    /* host must be a google.* or bing.* results path */
     int is_g = (strncmp(h, "www.google.", 11) == 0 || strncmp(h, "google.", 7) == 0);
     int is_b = (strncmp(h, "www.bing.", 9) == 0 || strncmp(h, "bing.", 5) == 0);
     if (!is_g && !is_b) return 0;
@@ -1105,7 +1017,6 @@ static int rewrite_serp(const char *url, char *out, uint32_t cap) {
     if (!slash || strncmp(slash, "/search", 7) != 0) return 0;
     const char *qs = strchr(slash, '?');
     if (!qs) return 0;
-    /* find the q= parameter */
     const char *q = 0;
     for (const char *p = qs + 1; *p; ) {
         if ((p[0]=='q'||p[0]=='Q') && p[1]=='=') { q = p + 2; break; }
@@ -1116,15 +1027,11 @@ static int rewrite_serp(const char *url, char *out, uint32_t cap) {
     uint32_t o = 0;
     const char *pre = "https://html.duckduckgo.com/html/?q=";
     for (const char *p = pre; *p && o < cap - 1; ) out[o++] = *p++;
-    for (const char *p = q; *p && *p != '&' && o < cap - 1; p++) out[o++] = *p;   /* q is already URL-encoded */
+    for (const char *p = q; *p && *p != '&' && o < cap - 1; p++) out[o++] = *p;
     out[o] = 0;
     return 1;
 }
 
-/* DuckDuckGo wraps every result link as duckduckgo.com/l/?uddg=<encoded-target>
- * &rut=...: a click-tracking redirect that answers with a 200 + client-side
- * redirect (not an HTTP 30x we follow), so it renders blank. Unwrap it: pull
- * uddg=, percent-decode it, and navigate straight to the real destination. */
 static int hexv(char c) {
     if (c >= '0' && c <= '9') return c - '0';
     if (c >= 'a' && c <= 'f') return c - 'a' + 10;
@@ -1156,15 +1063,12 @@ static int unwrap_ddg_link(const char *url, char *out, uint32_t cap) {
 }
 
 static void load_url(browser_t *st, const char *url, int depth) {
-    /* trim leading spaces */
     while (*url == ' ') url++;
     if (!*url) return;
 
-    /* transparent Google/Bing -> renderable-search rewrite (see rewrite_serp) */
     char serp[420];
     if (depth == 0 && rewrite_serp(url, serp, sizeof(serp))) url = serp;
 
-    /* unwrap a DuckDuckGo result-link redirect to its real destination */
     char unwrapped[420];
     if (depth < 4 && unwrap_ddg_link(url, unwrapped, sizeof(unwrapped))) url = unwrapped;
 
@@ -1174,10 +1078,6 @@ static void load_url(browser_t *st, const char *url, int depth) {
     } else if (url[0] == '/' || strncmp(url, "file:", 5) == 0) {
         ok = load_fs(st, url);
     } else {
-        /* Decide between a host to open, a local file, and a web search.
-         * host-looking = a dot before any slash and no spaces. A bare token
-         * that names an existing local file opens it; anything else (a phrase,
-         * or a word with no matching file) becomes a web search. */
         const char *slash = strchr(url, '/');
         const char *dot   = strchr(url, '.');
         int spaced = (strchr(url, ' ') != 0);
@@ -1205,9 +1105,6 @@ static void go_back(browser_t *st) {
     load_url(st, prev, 0);
 }
 
-/* Build a GET query from the form's text fields and navigate to it. `run` is
- * the focused field or the clicked submit button; its run->link points at the
- * enclosing <form action> (or -1 to submit to the current page). */
 static void submit_form(browser_t *st, int run) {
     html_doc *d = st->doc;
     if (!d || run < 0 || run >= d->nruns) return;
@@ -1217,19 +1114,19 @@ static void submit_form(browser_t *st, int run) {
         resolve_link(st, d->hrefs[action_link], base, sizeof(base));
     else
         scopy(base, st->url, sizeof(base));
-    for (char *p = base; *p; p++) if (*p == '?') { *p = 0; break; }   /* drop old query */
+    for (char *p = base; *p; p++) if (*p == '?') { *p = 0; break; }
 
     char url[512]; scopy(url, base, sizeof(url));
     int first = 1;
     for (int i = 0; i < d->nruns; i++) {
         html_run *r = &d->runs[i];
         if (r->kind != HRUN_INPUT || !r->name) continue;
-        if (r->img != 0 && r->img != 2) continue;       /* text fields / textareas only */
+        if (r->img != 0 && r->img != 2) continue;
         char *val = field_find(st, i);
         sappend(url, first ? "?" : "&", sizeof(url)); first = 0;
         sappend(url, r->name, sizeof(url));
         sappend(url, "=", sizeof(url));
-        for (char *v = val; v && *v; v++) {             /* minimal urlencode */
+        for (char *v = val; v && *v; v++) {
             char c = *v;
             if (c == ' ') sappend(url, "+", sizeof(url));
             else if ((c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='-'||c=='_'||c=='.'||c=='~') {
@@ -1244,7 +1141,6 @@ static void submit_form(browser_t *st, int run) {
     navigate(st, url);
 }
 
-/* ---- drawing ----------------------------------------------------------- */
 static void draw_button(int x, int y, int w, int h, const char *label, int hot, uint32_t accent) {
     (void)accent;
     g_round(x, y, w, h, 7, hot ? COL_PANEL_3 : COL_PANEL_2, 255);
@@ -1257,7 +1153,6 @@ static void browser_draw(window_t *w, int cx, int cy, int cw, int ch) {
 
     uint32_t pbg = (st->doc && (st->doc->page_bg & 0x1000000)) ? st->doc->page_bg & 0xFFFFFF : WEB_BG;
     g_fill(cx, cy, cw, ch, pbg);
-    /* toolbar */
     g_fill(cx, cy, cw, TOOLBAR_H, COL_TITLEBAR);
     g_hline(cx, cy + TOOLBAR_H, cw, COL_SEP);
 
@@ -1275,7 +1170,6 @@ static void browser_draw(window_t *w, int cx, int cy, int cw, int ch) {
     if (!st->editing && slen > 8 && !strncmp(shown, "https://", 8))
         glyph_draw_c(GLYPH_LOCK, cx + addr_x + 14, cy + 18, 14, COL_TEXT_MUTE, 255);
     int tx0 = cx + addr_x + 28, room = addr_w - 28 - 10;
-    /* while typing, keep the end of the text (and the caret) in view */
     int off = 0;
     if (st->editing)
         while (off < slen && font_width(FONT_REGULAR, 13, shown + off, -1) > room) off++;
@@ -1289,7 +1183,6 @@ static void browser_draw(window_t *w, int cx, int cy, int cw, int ch) {
     int go_hot = mxp >= go_x && mxp < go_x + 56 && myp >= 7 && myp < 29;
     draw_button(cx + go_x, cy + 7, 56, 22, "Go", go_hot, w->accent);
 
-    /* page body (clipped to the content rect) */
     int Y0 = TOOLBAR_H, Yb = ch - STATUS_H;
     g_set_clip(cx, cy + Y0, cw, Yb - Y0);
     if (st->use_boxes && st->bdom) {
@@ -1302,12 +1195,11 @@ static void browser_draw(window_t *w, int cx, int cy, int cw, int ch) {
             paint_box(st, st->blt->root, ox, oy, ox, ox + contentW, cy + Y0, cy + Yb);
             st->content_h = st->blt->doc_h + 8;
         }
-        if (st->vm) js_vm_pump(st->vm, pit_ticks());     /* fire due timers */
+        if (st->vm) js_vm_pump(st->vm, pit_ticks());
     } else if (st->doc) layout(st, cx, cy, 1);
     else g_text(cx + 14, cy + Y0 + 12, "No page loaded.", WEB_DIM, 1);
     g_set_clip(cx, cy, cw, ch);
 
-    /* scrollbar */
     int track_y = cy + Y0, track_h = Yb - Y0;
     int vh = Yb - Y0;
     g_fill(cx + cw - SBW - 4, track_y, SBW, track_h, 0xF1F1F3);
@@ -1318,14 +1210,12 @@ static void browser_draw(window_t *w, int cx, int cy, int cw, int ch) {
         g_round(cx + cw - SBW - 3, thumb_y, SBW - 2, thumb_h, 3, 0xC1C1C7, 255);
     }
 
-    /* status bar */
     g_fill(cx, cy + ch - STATUS_H, cw, STATUS_H, COL_TITLEBAR);
     g_hline(cx, cy + ch - STATUS_H, cw, COL_SEP);
     struct netif *nif = netif_default();
     char link[40]; link[0] = 0;
     sappend(link, nif ? (nif->link_up ? "online" : "link down") : "no NIC", sizeof(link));
 
-    /* hovering a link previews its resolved target on the left, like a browser */
     char hov[300]; hov[0] = 0;
     if (st->doc && myp >= Y0 && myp < Yb && mxp < cw - SBW - 4) {
         for (int i = 0; i < st->nhits; i++) {
@@ -1345,7 +1235,6 @@ static void browser_draw(window_t *w, int cx, int cy, int cw, int ch) {
     text_r(cx + cw - 12, cy + ch - STATUS_H / 2, link, FONT_MEDIUM, 11, COL_TEXT_DIM);
 }
 
-/* ---- input ------------------------------------------------------------- */
 static void browser_key(window_t *w, char c) {
     (void)w;
     browser_t *st = &B;
@@ -1358,7 +1247,7 @@ static void browser_key(window_t *w, char c) {
         }
         return;
     }
-    if (st->focus_run >= 0) {                          /* typing into a form field */
+    if (st->focus_run >= 0) {
         char *b = field_get(st, st->focus_run);
         if (!b)             st->focus_run = -1;
         else if (c == '\n') submit_form(st, st->focus_run);
@@ -1383,7 +1272,7 @@ static void browser_scroll(window_t *w, int delta) {
     browser_t *st = &B;
     int vh = st->ch - TOOLBAR_H - STATUS_H;
     int maxscroll = st->content_h - vh; if (maxscroll < 0) maxscroll = 0;
-    st->scroll += delta * 40;          /* wheel down (positive) moves the page down */
+    st->scroll += delta * 40;
     if (st->scroll < 0) st->scroll = 0;
     if (st->scroll > maxscroll) st->scroll = maxscroll;
 }
@@ -1393,7 +1282,7 @@ static void browser_click(window_t *w, int lx, int ly) {
     browser_t *st = &B;
     int cw = st->cw, ch = st->ch;
 
-    if (ly < TOOLBAR_H) {                              /* toolbar */
+    if (ly < TOOLBAR_H) {
         if (lx >= 8 && lx < 38) { go_back(st); return; }
         int go_x = cw - 64;
         if (lx >= go_x && lx < go_x + 56) { navigate(st, st->addr); return; }
@@ -1405,18 +1294,15 @@ static void browser_click(window_t *w, int lx, int ly) {
     }
 
     int Y0 = TOOLBAR_H, Yb = ch - STATUS_H, vh = Yb - Y0;
-    if (lx >= cw - SBW - 4) {                          /* scrollbar: jump */
+    if (lx >= cw - SBW - 4) {
         int maxscroll = st->content_h - vh; if (maxscroll < 0) maxscroll = 0;
         int rel = ly - Y0; if (rel < 0) rel = 0; if (rel > vh) rel = vh;
         st->scroll = maxscroll * rel / (vh ? vh : 1);
         return;
     }
 
-    st->editing = 0;                                   /* click in body */
+    st->editing = 0;
 
-    /* box render path: fire a JS 'click' on the DOM node under the cursor first
-     * (a handler may mutate the page), then perform the default link navigation
-     * unless the href is a fragment (#...) or a javascript: URL. */
     if (st->use_boxes && st->blt && st->vm) {
         int x0 = 10, y0 = TOOLBAR_H + 4 - st->scroll;
         dom_node *node = box_node_at(st->blt->root, lx, ly, x0, y0);
@@ -1426,17 +1312,17 @@ static void browser_click(window_t *w, int lx, int ly) {
     for (int i = 0; i < st->nhits; i++) {
         hitrect *h = &st->hits[i];
         if (lx >= h->x && lx < h->x + h->w && ly >= h->y && ly < h->y + h->h) {
-            if (st->use_boxes) {                       /* box path: navigate via resolved href */
+            if (st->use_boxes) {
                 const char *href = st->hit_href[i];
                 if (href && href[0] && href[0] != '#' && strncmp(href, "javascript:", 11) != 0) {
                     char rurl[300]; resolve_link(st, href, rurl, sizeof(rurl)); navigate(st, rurl);
                 }
                 return;
             }
-            if (h->kind == 1) {                        /* form control */
+            if (h->kind == 1) {
                 int sub = (st->doc && h->run < st->doc->nruns) ? st->doc->runs[h->run].img : 0;
-                if (sub == 1) submit_form(st, h->run);       /* button: submit */
-                else { st->focus_run = h->run; field_get(st, h->run); }  /* field: focus */
+                if (sub == 1) submit_form(st, h->run);
+                else { st->focus_run = h->run; field_get(st, h->run); }
                 return;
             }
             if (st->doc && h->link >= 0 && h->link < st->doc->nhrefs) {
@@ -1446,10 +1332,9 @@ static void browser_click(window_t *w, int lx, int ly) {
             return;
         }
     }
-    st->focus_run = -1;                                /* clicked empty space: unfocus */
+    st->focus_run = -1;
 }
 
-/* ---- a built-in start page + a sample local file ----------------------- */
 static const char WELCOME[] =
     "<title>BoltOS Browser</title>"
     "<style>"
@@ -1512,7 +1397,6 @@ static const char SAMPLE[] =
     "<p>Back to the <a href=\"/web/index.html\">start</a> or visit "
     "<a href=\"http://example.com\">example.com</a>.</p>";
 
-/* generate a small 24-bit BMP so the sample page has a real image to decode */
 static void seed_logo(void) {
     if (fs_lookup("/web/logo.bmp")) return;
     int w = 160, h = 70;
@@ -1531,10 +1415,10 @@ static void seed_logo(void) {
     for (int y = 0; y < h; y++) {
         uint8_t *row = bmp + 54 + (uint32_t)y * rowsz;
         for (int x = 0; x < w; x++) {
-            uint8_t *p = row + x * 3;        /* BGR, bottom-up */
-            p[0] = (uint8_t)(60 + x * 160 / w);   /* B */
-            p[1] = (uint8_t)(y * 200 / h);        /* G */
-            p[2] = (uint8_t)(200 - x * 120 / w);  /* R */
+            uint8_t *p = row + x * 3;
+            p[0] = (uint8_t)(60 + x * 160 / w);
+            p[1] = (uint8_t)(y * 200 / h);
+            p[2] = (uint8_t)(200 - x * 120 / w);
         }
     }
     fs_node *f = fs_create("/web/logo.bmp", 0);
@@ -1551,8 +1435,6 @@ static void seed_sample_file(void) {
         fs_node *f = fs_create("/web/index.html", 0);
         if (f) fs_write(f, SAMPLE, (uint32_t)(sizeof(SAMPLE) - 1));
     }
-    /* a page that pulls its styling from a separate .css file, to exercise the
-     * external <link rel=stylesheet> loader */
     if (!fs_lookup("/web/site.css")) {
         static const char CSS[] =
             "h1 { color: rgb(26,115,232); text-align: center; font-size: 32px; }\n"

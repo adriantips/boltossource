@@ -1,35 +1,23 @@
 #pragma once
 #include <stdint.h>
 
-/* Local APIC, IO-APIC, the APIC timer and MSI. apic_init() masks the old 8259s and routes
- * the ISA IRQs we use through the IO-APIC. */
+int  apic_init(void);
+int  apic_active(void);
+void lapic_eoi(void);
+void lapic_enable_ap(void);
+uint8_t lapic_id(void);
 
-int  apic_init(void);            /* 0 on success, <0 if no APIC */
-int  apic_active(void);          /* 1 once the APIC owns interrupt delivery */
-void lapic_eoi(void);            /* end-of-interrupt to the local APIC */
-void lapic_enable_ap(void);      /* enable the calling AP's local APIC */
-uint8_t lapic_id(void);          /* this CPU's local APIC id */
-
-/* Route a legacy ISA IRQ (0..15) to an IDT vector on the boot CPU via the
- * IO-APIC, unmasked. Applies MADT interrupt-source overrides. */
 uint32_t ioapic_read_entry_lo(uint8_t irq);
 uint32_t ioapic_read_entry_hi(uint8_t irq);
 void ioapic_route_irq(uint8_t irq, uint8_t vector);
-/* The same, for a legacy PCI INTx line: level-triggered and active low, which
- * is not what the MADT's absence of an entry would imply. */
 void ioapic_route_pci_irq(uint8_t irq, uint8_t vector);
 void ioapic_mask_irq(uint8_t irq, int masked);
 
-/* Inter-processor interrupts (used by the SMP bring-up + TLB shootdown). */
 void lapic_send_init(uint8_t apic_id);
 void lapic_send_sipi(uint8_t apic_id, uint8_t vector);
 void lapic_send_ipi(uint8_t apic_id, uint8_t vector);
-void lapic_broadcast_ipi(uint8_t vector);     /* all-excluding-self */
+void lapic_broadcast_ipi(uint8_t vector);
 
-/* Compose an MSI (address,data) pair targeting the boot CPU + given vector.
- * Edge-triggered, fixed delivery. Lets PCI devices raise MSI instead of a
- * shared legacy line. */
 void apic_msi_compose(uint8_t vector, uint32_t *addr_lo, uint32_t *data);
 
-/* Local-APIC timer period in nanoseconds-per-tick, for reference. */
 uint64_t lapic_timer_hz(void);

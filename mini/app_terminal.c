@@ -1,4 +1,3 @@
-/* A terminal with a small shell. Enough for a little board. */
 #include <stdint.h>
 #include "ui.h"
 #include "fs.h"
@@ -14,8 +13,8 @@ enum { C_TEXT, C_DIM, C_ACC, C_OK, C_WARN };
 
 static char lines[NL][NC];
 static uint8_t colour[NL];
-static int head, count;                  /* ring of lines                         */
-static int scroll;                       /* lines scrolled back                   */
+static int head, count;
+static int scroll;
 static char in[128]; static int in_len, in_cur;
 static char hist[16][128]; static int hist_n, hist_i;
 static int started;
@@ -33,7 +32,6 @@ static void put_line(const char *s, int c) {
     colour[i] = (uint8_t)c;
 }
 
-/* Print with \n splitting and wrapping at the visible width. */
 static void out(int c, const char *fmt, ...) {
     char buf[4096];
     va_list ap; va_start(ap, fmt);
@@ -58,7 +56,6 @@ static void out(int c, const char *fmt, ...) {
     }
 }
 
-/* ---- commands ------------------------------------------------------------------------- */
 static void cmd_about(void) {
     char up[32]; mini_uptime_str(up, sizeof up);
     uint64_t used, total; kheap_usage(&used, &total);
@@ -111,13 +108,12 @@ static void cmd_help(void) {
     out(C_DIM, "Up and down recall earlier commands. Esc on an empty line goes home.");
 }
 
-/* ---- pictures: `img --name` shows one full screen (imgview.c) ------------------------------- */
 int imgview_show(const char *name, char *msg, int cap);
 int pictures_list(char *out, int cap);
 
 static void cmd_img(const char *arg) {
     char name[FS_NAME];
-    while (*arg == '-') arg++;                            /* img --cat, img -cat, img cat */
+    while (*arg == '-') arg++;
     snprintf(name, sizeof name, "%s", arg);
     for (int i = (int)strlen(name) - 1; i >= 0 && name[i] == ' '; i--) name[i] = 0;
     if (!name[0] || !strcmp(name, "list") || !strcmp(name, "l")) {
@@ -132,10 +128,9 @@ static void cmd_img(const char *arg) {
     char msg[700];
     out(C_DIM, "Showing %s full screen. Press Ctrl+C to come back here (Esc works too).", name);
     if (imgview_show(name, msg, sizeof msg)) out(C_WARN, "%s", msg);
-    else out(C_OK, "Closed %s.", name);                  /* read once you're back */
+    else out(C_OK, "Closed %s.", name);
 }
 
-/* ---- the SD card's files -------------------------------------------------------------------- */
 static int path_of(const char *arg, char *dst) {
     if (!*arg) { out(C_WARN, "Which one?"); return -1; }
     if (fs_join(cwd, arg, dst, FS_PATH)) { out(C_WARN, "That path is too long."); return -1; }
@@ -177,7 +172,6 @@ static int two_paths(const char *arg, char *a, char *b) {
     char x[FS_PATH], y[FS_PATH];
     if (sscanf(arg, "%255s %255s", x, y) != 2) { out(C_WARN, "Two names, please: the one there and the new one."); return -1; }
     if (fs_join(cwd, x, a, FS_PATH) || fs_join(cwd, y, b, FS_PATH)) return -1;
-    /* Into a folder that's there: keep the name. */
     fs_ent_t st;
     if (fs_stat(b, &st) == 0 && st.dir) {
         int n = (int)strlen(b);
@@ -232,7 +226,6 @@ static int files_cmd(const char *line, const char *arg) {
     return 1;
 }
 
-/* Tab: the word under the cursor, completed from the names in its folder. */
 static void complete(void) {
     int s = in_cur;
     while (s > 0 && in[s - 1] != ' ') s--;
@@ -291,7 +284,7 @@ static void run(char *line) {
         if (sscanf(arg, "%d:%d", &h, &m) == 2 && h >= 0 && h < 24 && m >= 0 && m < 60) {
             uint64_t t = clock_unix() + (uint64_t)((int64_t)clock_tz_minutes() * 60);
             uint64_t day = t / 86400 * 86400;
-            if (!clock_known()) day = 1798761600ull;       /* 2027-01-01: some day, at least */
+            if (!clock_known()) day = 1798761600ull;
             clock_set_unix(day + (uint64_t)(h * 3600 + m * 60) - (uint64_t)((int64_t)clock_tz_minutes() * 60));
             out(C_OK, "Clock set to %d:%02d.", h, m);
         } else out(C_WARN, "usage: time HH:MM");
@@ -346,15 +339,12 @@ static void run(char *line) {
     else out(C_WARN, "%s: not a command here. Try help.", line);
 }
 
-/* The shell asks before Esc takes us home: a line being typed is cleared
- * instead, and only an empty prompt lets Esc through. */
 int terminal_esc(void) {
     if (!in_len) return 0;
     in[0] = 0; in_len = in_cur = 0;
     return 1;
 }
 
-/* ---- the app --------------------------------------------------------------------------------- */
 static void t_open(void) {
     if (started) return;
     started = 1;
@@ -422,7 +412,6 @@ static void t_draw(int x, int y, int w, int h) {
         font_draw(FONT_MONO, px, x + pad, yy + font_ascent(FONT_MONO, px), lines[k], -1, cols[colour[k]], 255);
         yy += lh;
     }
-    /* the prompt */
     int base = yy + font_ascent(FONT_MONO, px);
     char pr[FS_PATH + 8]; prompt(pr, sizeof pr);
     int pw = font_draw(FONT_MONO_BOLD, px, x + pad, base, pr, -1, th.accent, 255);

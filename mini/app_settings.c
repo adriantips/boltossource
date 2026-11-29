@@ -1,4 +1,3 @@
-/* Settings, all nine pages of it. */
 #include <stdint.h>
 #include "ui.h"
 #include "kheap.h"
@@ -20,11 +19,10 @@ static const int page_glyph[NPAGES] = { G_GLOBE, G_BLUETOOTH, G_DOT, G_MONITOR, 
 static int page, in_page, item, confirm;
 static char pw_edit[9]; static int pw_editing, pw_len;
 
-/* Bluetooth's scroll, and work for the next tick. */
 static int btop;
 enum { DO_NONE, DO_DISPLAY, DO_BT_ON, DO_BT_OFF, DO_BT_SCAN, DO_BT_PAIR, DO_BT_FORGET, DO_BT_CANCEL, DO_LCD };
 static int todo, todo_arg;
-static int dpick = -1;                   /* Display: the size Left/Right reached, not yet Return'd */
+static int dpick = -1;
 static uint64_t bt_last_scan;
 #define WROW S(42)
 static void toggle(int x, int y, int on, int busy);
@@ -36,7 +34,7 @@ static int items(void) {
     case P_NET:  return 0;
     case P_BT:   return 1 + (bt_state() >= BT_READY ? bt_device_count() : 0);
     case P_LOOK: return 2;
-    case P_DISPLAY:                          /* the size, screen sleep; on the Pi the SPI screen */
+    case P_DISPLAY:
         return g_plat == PLAT_H618 ? 4 + lcd_touch() : 2;
 #ifndef MINI_RELEASE
     case P_SHARE: return 1;
@@ -50,7 +48,7 @@ static int items(void) {
 
 static void nudge_time(int dh, int dm) {
     uint64_t t = clock_unix();
-    if (!clock_known()) t = 1798761600ull + now_ms() / 1000;   /* 2027-01-01, until told */
+    if (!clock_known()) t = 1798761600ull + now_ms() / 1000;
     t = (uint64_t)((int64_t)t + dh * 3600 + dm * 60);
     clock_set_unix(t);
 }
@@ -85,8 +83,6 @@ static void bt_activate(void) {
     else if (d->state != BTD_CONNECTED) { todo = DO_BT_PAIR; todo_arg = item - 1; }
 }
 
-/* Updates: the switch, then one row that does what fits: check, install,
- * or restart into what's installed. */
 static void update_activate(void) {
     const update_t *u = update_state();
     if (item == 0) { update_set_auto(!update_auto()); return; }
@@ -120,7 +116,6 @@ void settings_show_updates(void) {
     page = P_UPDATE; in_page = 1; item = 1; confirm = 0;
 }
 
-/* Esc: leave the password being typed (the shell asks this first). */
 int settings_esc(void) {
     if (pw_editing) { pw_editing = 0; return 1; }
     return 0;
@@ -144,7 +139,7 @@ static void s_key(const input_ev_t *e) {
     }
     if (page == P_BT && (e->key == KEY_DELETE || e->key == KEY_BACKSPACE) && item > 0) {
         const bt_device_t *d = bt_device(item - 1);
-        if (d && d->state >= BTD_PAIRED) {                  /* forget: press it twice */
+        if (d && d->state >= BTD_PAIRED) {
             if (confirm == item + 1) { todo = DO_BT_FORGET; todo_arg = item - 1; confirm = 0; } else confirm = item + 1;
             return;
         }
@@ -202,7 +197,6 @@ static void heading(int x, int y, const char *t, const char *sub) {
     if (sub) text_l(x, y + S(28), sub, FONT_REGULAR, S(13), th.sub);
 }
 
-/* The Ethernet socket: Mini's only way online (the Wi-Fi antenna is gone). */
 static void draw_net(int hy) {
     netif_t *e = eth_netif();
     int sp = eth_link();
@@ -222,7 +216,6 @@ static void draw_net(int hy) {
     }
 }
 
-/* An on/off switch, right-aligned in a row: a flat track and a square knob. */
 static void toggle(int x, int y, int on, int busy) {
     int w = S(38), hh = S(20), tx = x - w, ty = y + (S(36) - hh) / 2;
     gfx_rrect(tx, ty, w, hh, S(4), on ? th.accent : th.line, 255);
@@ -230,15 +223,13 @@ static void toggle(int x, int y, int on, int busy) {
     gfx_rrect(kx, ty + S(3), k, k, S(2), on ? 0xFFFFFF : th.faint, busy ? 150 : 255);
 }
 
-/* The rows below the switch: "My Devices", then "Other Devices", each with a small
- * heading. Paired ones come first in bt_device()'s order. */
 static int bt_npaired(void) {
     int n = 0;
     for (int i = 0; bt_device(i); i++) if (bt_device(i)->state >= BTD_PAIRING) n++;
     return n;
 }
 
-static int bt_row_y(int i, int ly, int np) {               /* device i's row, before scrolling */
+static int bt_row_y(int i, int ly, int np) {
     int y = ly + i * WROW + S(24);
     if (np && i >= np) y += S(30);
     return y;
@@ -254,7 +245,7 @@ static void draw_bt(int hy, int bottom, int sel) {
     if (st < BT_READY) return;
     int ly = pane_y + S(56), k = bt_device_count(), np = bt_npaired();
     int view = bottom - S(56) - ly;
-    if (sel > 0) {                                          /* keep the chosen one in view */
+    if (sel > 0) {
         int top = bt_row_y(btop, ly, np) - S(24), y = bt_row_y(sel - 1, ly, np);
         if (sel - 1 < btop) btop = sel - 1;
         else if (y + WROW - top > view) btop = sel - 1 - view / WROW + 1;
@@ -339,7 +330,6 @@ static void draw_update(int hy, int bottom, int sel) {
         gfx_fill(pane_x + S(14), ry + S(40), fw, S(3), th.accent);
     }
 
-    /* what's in it, or what's running */
     int ty = ry + S(70);
     if (u->have) {
         snprintf(b, sizeof b, "BoltOS Mini %s", u->version);
@@ -370,10 +360,9 @@ static void draw_update(int hy, int bottom, int sel) {
            FONT_REGULAR, S(12), th.faint);
 }
 
-static uint64_t drawn_at;                /* Settings drew lately: it's the app on screen */
+static uint64_t drawn_at;
 static int cur_is_settings(void) { return now_ms() - drawn_at < 3000; }
 
-/* Work that takes a while: after the frame that says it's happening. */
 static int s_tick(void) {
     static int shown, last_sig;
     if (todo && !shown) { shown = 1; return 1; }
@@ -407,7 +396,6 @@ static void s_draw(int x, int y, int w, int h) {
     (void)h;
     drawn_at = now_ms();
     char b[96];
-    /* the list */
     list_x = x + S(16); list_y = y + S(16); list_w = S(220); row_h = S(44);
     for (int i = 0; i < NPAGES; i++) {
         int ry = list_y + i * row_h;
@@ -421,7 +409,6 @@ static void s_draw(int x, int y, int w, int h) {
     }
     gfx_fill(list_x + list_w + S(16), y, 1, h, th.line);
 
-    /* the page */
     pane_x = list_x + list_w + S(40); pane_w = x + w - S(28) - pane_x;
     int hy = y + S(40);
     pane_y = hy + S(64);
@@ -434,10 +421,10 @@ static void s_draw(int x, int y, int w, int h) {
         heading(pane_x, hy, "Appearance", "The theme, and the colour that marks what is chosen.");
         ui_row(pane_x, pane_y, pane_w, "Theme", wallpaper_names[th.wallpaper], sel == 0);
         ui_row(pane_x, pane_y + S(46), pane_w, "Accent", accent_names[th.accent_i], sel == 1);
-        for (int i = 0; i < 3; i++) {                      /* little previews     */
+        for (int i = 0; i < 3; i++) {
             int px = pane_x + i * S(94), py = pane_y + S(120);
             static const uint32_t prev[3][3] = { { 0x17181B, 0x101113, 0x2C2E33 }, { 0xF2F3F5, 0xFFFFFF, 0xD7DAE0 },
-                                                 { 0x000000, 0x0B0B0C, 0x26272B } };    /* page, bar, line */
+                                                 { 0x000000, 0x0B0B0C, 0x26272B } };
             gfx_rrect(px, py, S(80), S(52), S(4), i == th.wallpaper ? th.accent : th.line, 255);
             gfx_rrect(px + 1, py + 1, S(80) - 2, S(52) - 2, S(3), prev[i][0], 255);
             gfx_fill(px + 1, py + 1, S(80) - 2, S(9), prev[i][1]);
@@ -460,7 +447,7 @@ static void s_draw(int x, int y, int w, int h) {
         ui_row(pane_x, pane_y, pane_w, "Resolution", v, sel == 0);
         char sl[32]; screen_sleep_label(sl, sizeof sl);
         ui_row(pane_x, pane_y + S(46), pane_w, "Screen off", sl, sel == 1);
-        if (g_plat == PLAT_H618) {                         /* the 3.5" screen on the header */
+        if (g_plat == PLAT_H618) {
             static const char *const lm[3] = { "Automatic", "On", "Off" };
             char lv[48];
             if (todo == DO_LCD) snprintf(lv, sizeof lv, "Switching" TXT_ELLIPSIS);

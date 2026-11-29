@@ -1,4 +1,3 @@
-/* Music: a little chiptune player that synthesises square waves on the fly. */
 #include <stdint.h>
 #include "gui.h"
 #include "audio.h"
@@ -7,24 +6,23 @@
 #include "string.h"
 
 #define SR     48000
-#define BATCH  48000               /* frames synthesised per push (~1 s)         */
+#define BATCH  48000
 
 typedef struct { uint16_t freq, ms; } note_t;
 
-/* note frequencies: C4 262 D4 294 E4 330 F4 349 G4 392 A4 440 B4 494 C5 523 */
-static const note_t ode[] = {       /* Ode to Joy (Beethoven) */
+static const note_t ode[] = {
     {330,360},{330,360},{349,360},{392,360}, {392,360},{349,360},{330,360},{294,360},
     {262,360},{262,360},{294,360},{330,360}, {330,540},{294,180},{294,720},
     {330,360},{330,360},{349,360},{392,360}, {392,360},{349,360},{330,360},{294,360},
     {262,360},{262,360},{294,360},{330,360}, {294,540},{262,180},{262,720},
 };
-static const note_t twinkle[] = {   /* Twinkle Twinkle Little Star */
+static const note_t twinkle[] = {
     {262,320},{262,320},{392,320},{392,320}, {440,320},{440,320},{392,640},
     {349,320},{349,320},{330,320},{330,320}, {294,320},{294,320},{262,640},
     {392,320},{392,320},{349,320},{349,320}, {330,320},{330,320},{294,640},
     {392,320},{392,320},{349,320},{349,320}, {330,320},{330,320},{294,640},
 };
-static const note_t scale[] = {     /* C-major scale up and down */
+static const note_t scale[] = {
     {262,240},{294,240},{330,240},{349,240}, {392,240},{440,240},{494,240},{523,360},
     {523,240},{494,240},{440,240},{392,240}, {349,240},{330,240},{294,240},{262,420},
 };
@@ -37,30 +35,26 @@ static const song_t songs[] = {
 };
 #define NSONGS ((int)(sizeof(songs) / sizeof(songs[0])))
 
-static int   cur = -1;          /* selected song, or -1                          */
-static int   note_idx;          /* next note to synthesise                       */
+static int   cur = -1;
+static int   note_idx;
 static int   playing;
 static int   loop = 1;
-static int   vis_phase;         /* visualiser animation counter                  */
-static int   vis_freq;          /* freq of the note currently feeding the buffer */
-static int16_t pcm[BATCH * 2];  /* synthesis scratch (stereo)                    */
+static int   vis_phase;
+static int   vis_freq;
+static int16_t pcm[BATCH * 2];
 
-/* hot rects (client-local) */
 enum { H_PLAY = 1, H_STOP, H_NEXT, H_SONG0 };
 typedef struct { int x, y, w, h, id; } mhot_t;
 static mhot_t mhots[12];
 static int    nmhot;
 
-/* ---- synthesis ---------------------------------------------------------- */
 static void synth_note(int freq, int frames, int off) {
-    if (freq <= 0) {                                 /* a rest */
+    if (freq <= 0) {
         for (int i = 0; i < frames; i++) { pcm[(off + i) * 2] = 0; pcm[(off + i) * 2 + 1] = 0; }
         return;
     }
     int half = SR / (freq * 2); if (half < 1) half = 1;
     int amp = 6500, lvl = amp, cnt = 0;
-    /* hack: a bare square wave pops at every note boundary without this ramp:
-     * found out the hard way with headphones on */
     int atk = frames / 16; if (atk < 1) atk = 1;
     for (int i = 0; i < frames; i++) {
         if (++cnt >= half) { cnt = 0; lvl = -lvl; }
@@ -72,8 +66,6 @@ static void synth_note(int freq, int frames, int off) {
     }
 }
 
-/* Fill pcm with whole upcoming notes until ~BATCH frames; returns frames filled
- * (0 only when the song ends and loop is off). */
 static int build_batch(void) {
     if (cur < 0) return 0;
     const song_t *s = &songs[cur];
@@ -83,8 +75,8 @@ static int build_batch(void) {
         note_t nt = s->notes[note_idx];
         int nf = SR * nt.ms / 1000;
         if (nf <= 0) { note_idx++; continue; }
-        if (filled == 0 && nf > BATCH) nf = BATCH;    /* clamp an over-long note  */
-        else if (filled + nf > BATCH) break;          /* defer to the next batch  */
+        if (filled == 0 && nf > BATCH) nf = BATCH;
+        else if (filled + nf > BATCH) break;
         synth_note(nt.freq, nf, filled);
         filled += nf;
         vis_freq = nt.freq;
@@ -93,10 +85,9 @@ static int build_batch(void) {
     return filled;
 }
 
-/* ---- transport ---------------------------------------------------------- */
 static void music_play(int song) {
     if (song < 0 || song >= NSONGS) return;
-    media_halt();                                     /* one codec, one stream */
+    media_halt();
     cur = song; note_idx = 0; playing = 1;
     audio_stop();
     int f = build_batch();
@@ -106,7 +97,7 @@ static void music_stop(void) { playing = 0; note_idx = 0; audio_stop(); }
 static void music_toggle(void) {
     if (cur < 0) { music_play(0); return; }
     if (playing) { playing = 0; audio_stop(); }
-    else         { media_halt(); playing = 1; }       /* tick resumes from note_idx */
+    else         { media_halt(); playing = 1; }
 }
 static void music_next(void) { music_play((cur < 0 ? 0 : (cur + 1) % NSONGS)); }
 
@@ -117,12 +108,11 @@ static void music_tick(window_t *w) {
     if (!audio_busy()) {
         int f = build_batch();
         if (f > 0) audio_play_async_ch(MIX_MEDIA, pcm, f);
-        else playing = 0;                             /* finished, loop off */
+        else playing = 0;
     }
     vis_phase++;
 }
 
-/* ---- input -------------------------------------------------------------- */
 static void music_key(window_t *w, char c) {
     (void)w;
     if (c == ' ')      music_toggle();
@@ -142,7 +132,6 @@ static void music_click(window_t *w, int lx, int ly) {
     }
 }
 
-/* ---- draw --------------------------------------------------------------- */
 static uint32_t lerp_demo(int i, int n);
 static int mox, moy;
 static void reg_hot(int x, int y, int w, int h, int id) {
@@ -162,7 +151,6 @@ static void music_draw(window_t *w, int cx, int cy, int cw, int ch) {
     nmhot = 0; mox = cx; moy = cy;
     g_fill(cx, cy, cw, ch, 0x0E0E16);
 
-    /* header */
     g_text(cx + 16, cy + 14, "Music", COL_TEXT, 2);
     if (!audio_pcm_ok())
         g_text(cx + 16, cy + 40, "No PCM audio device (launch QEMU with -device AC97).", COL_WARN, 1);
@@ -176,7 +164,6 @@ static void music_draw(window_t *w, int cx, int cy, int cw, int ch) {
         g_text(cx + 16, cy + 42, line, COL_ACCENT, 1);
     }
 
-    /* visualiser: bars that bounce while playing */
     int vy = cy + 66, vh = 54, bx0 = cx + 16, bw = cw - 32;
     g_fill(bx0, vy, bw, vh, 0x14141C);
     int bars = 24, gap = 3, w1 = (bw - (bars - 1) * gap) / bars;
@@ -188,13 +175,11 @@ static void music_draw(window_t *w, int cx, int cy, int cw, int ch) {
         g_fill(bx, vy + vh - amp, w1, amp, col);
     }
 
-    /* transport */
     int ty = vy + vh + 14, txp = cx + 16;
     txp += btn(txp, ty, playing ? "Pause" : "Play", H_PLAY, COL_ACCENT) + 8;
     txp += btn(txp, ty, "Stop", H_STOP, COL_PANEL_3) + 8;
     txp += btn(txp, ty, "Next", H_NEXT, COL_PANEL_3) + 8;
 
-    /* song list */
     int ly = ty + 40;
     g_text(cx + 16, ly, "Songs", COL_TEXT_DIM, 1); ly += 20;
     for (int i = 0; i < NSONGS; i++) {
@@ -208,7 +193,6 @@ static void music_draw(window_t *w, int cx, int cy, int cw, int ch) {
     }
 }
 
-/* a soft accent->panel gradient for the visualiser bars */
 static uint32_t lerp_demo(int i, int n) {
     uint32_t a = COL_ACCENT, b = 0x4060A0;
     int ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;
@@ -229,10 +213,6 @@ void music_app_init(void) {
     win->x = 300; win->y = 90;
 }
 
-/* Hand the codec back. The Media player calls this before it starts a file:
- * two programs pushing buffers at one DMA engine is two programs sounding
- * broken. The song and its position are kept, so Play resumes rather than
- * restarts. */
 void music_halt(void) {
     if (!playing) return;
     playing = 0;

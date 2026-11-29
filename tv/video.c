@@ -1,4 +1,3 @@
-/* The films: six 1080p loops, embedded in the kernel and decoded as MPEG-1. */
 #include <stdint.h>
 #include <stddef.h>
 #include "tv.h"
@@ -20,7 +19,6 @@ FILM(lofoten); FILM(lagoon); FILM(sunset); FILM(aurora); FILM(kauai); FILM(autum
 #define SRC(n) _binary_film_##n##_m1v_start, _binary_film_##n##_m1v_end, \
                _binary_film_##n##_jpg_start, _binary_film_##n##_jpg_end
 
-/* Filmed by the people named, published on Pexels under the Pexels licence. */
 const film_t tv_films[] = {
     { "lofoten", "Lofoten Islands",  "Reine, Norway",          "Fjords",
       "Granite peaks and a fishing village at the edge of the Arctic.",
@@ -43,14 +41,11 @@ const film_t tv_films[] = {
 };
 const int tv_nfilms = (int)(sizeof tv_films / sizeof tv_films[0]);
 
-/* ---- players ------------------------------------------------------------- */
 int player_open(player_t *p, int film) {
     if (film < 0 || film >= tv_nfilms) return -1;
     if (p->v && p->film == film) return 0;
     if (p->v) { plm_video_destroy(p->v); p->v = 0; p->buf = 0; }
     const film_t *f = &tv_films[film];
-    /* The buffer points straight at the bytes in the kernel image: nothing is
-     * copied, and free_when_done is 0 because they were never allocated. */
     p->buf = plm_buffer_create_with_memory((uint8_t *)f->m1v, (size_t)(f->m1v_end - f->m1v), 0);
     if (!p->buf) return -1;
     p->v = plm_video_create_with_buffer(p->buf, 1);
@@ -67,9 +62,6 @@ int player_open(player_t *p, int film) {
     }
     uint32_t need = (uint32_t)(p->w * p->h);
     if (need > p->cap) {
-        /* 8 MiB at 1080p: from the page allocator, not the heap, because two
-         * of these plus pl_mpeg's own reference frames would take a third of
-         * the kernel heap for something that never moves. */
         uint64_t pages = ((uint64_t)need * 4 + 4095) / 4096;
         uint64_t pa = pmm_alloc_contig(pages);
         if (!pa) { player_close(p); return -1; }
@@ -84,10 +76,8 @@ int player_open(player_t *p, int film) {
 }
 
 void player_close(player_t *p) {
-    if (p->v) plm_video_destroy(p->v);       /* destroys the buffer too */
+    if (p->v) plm_video_destroy(p->v);
     p->v = 0; p->buf = 0; p->film = -1; p->have = 0;
-    /* rgb is kept for the next film: the page allocator gets it back never,
-     * which for two buffers over the life of a television is fine. */
 }
 
 static void to_rgb(plm_frame_t *fr, uint32_t *dst, int w) {
@@ -101,7 +91,7 @@ int player_tick(player_t *p, uint64_t now) {
     if (p->have && p->shown > due) return 0;
     uint64_t t0 = now_us();
     plm_frame_t *fr = plm_video_decode(p->v);
-    if (!fr) {                                 /* end of the loop: round again */
+    if (!fr) {
         plm_video_rewind(p->v);
         fr = plm_video_decode(p->v);
         if (!fr) return 0;
@@ -111,17 +101,12 @@ int player_tick(player_t *p, uint64_t now) {
     p->decoded++;
     p->have = 1;
     p->shown++;
-    /* More than half a second behind: this machine is slower than the film.
-     * Re-anchor instead of racing, so it plays smoothly at its own pace. */
     if (due > p->shown + (uint64_t)(p->fps / 2)) {
         p->t0 = now - (uint64_t)((double)p->shown * 1000.0 / p->fps);
     }
     return 1;
 }
 
-/* Copy (or crossfade) the frame over the canvas rectangle, scaled to cover
- * it. The common case (a 1920x1080 frame onto a 1920x1080 canvas) is a
- * row copy. */
 void player_draw(const player_t *p, int x, int y, int w, int h, int alpha) {
     if (!p->have || alpha <= 0 || w <= 0 || h <= 0) return;
     int ox, oy;
@@ -142,8 +127,6 @@ void player_draw(const player_t *p, int x, int y, int w, int h, int alpha) {
         }
         return;
     }
-    /* Scale to cover: crop whichever axis overflows, nearest-neighbour. A
-     * film under a television's menus is not where anyone inspects pixels. */
     int64_t sw = p->w, sh = p->h;
     int64_t cw = sw, ch = sw * h / w;
     if (ch > sh) { ch = sh; cw = sh * w / h; }
@@ -177,7 +160,6 @@ uint32_t player_average(const player_t *p) {
     return (uint32_t)(((r / n) << 16) | ((g / n) << 8) | (b / n));
 }
 
-/* ---- guide stills -------------------------------------------------------- */
 static image_t *stills[8];
 static int      still_tried[8];
 
@@ -187,7 +169,7 @@ const uint32_t *film_still(int film, int *w, int *h) {
         still_tried[film] = 1;
         const film_t *f = &tv_films[film];
         stills[film] = image_decode(f->jpg, (uint32_t)(f->jpg_end - f->jpg));
-        if (stills[film])                       /* opaque: premultiplied as is */
+        if (stills[film])
             for (int i = 0; i < stills[film]->w * stills[film]->h; i++)
                 stills[film]->px[i] |= 0xFF000000u;
     }

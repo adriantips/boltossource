@@ -1,27 +1,7 @@
 @echo off
-REM ===========================================================================
-REM  Boot BoltOS in QEMU on Windows. run.sh / run-uefi.sh do the same job under
-REM  msys2 bash; this is the version you can double-click.
-REM
-REM    run.bat              legacy BIOS, boots iso\os.img off the IDE disk
-REM    run.bat uefi         OVMF firmware, runs esp\EFI\BOOT\BOOTX64.EFI
-REM    run.bat usb          legacy BIOS, boots iso\boltusb.img as a USB stick
-REM    run.bat usb-uefi     OVMF, same image, in through its FAT32 ESP
-REM
-REM  Anything after the mode goes straight to QEMU, so "run.bat uefi -display
-REM  none" and "run.bat -s -S" both work.
-REM
-REM  Serial lands in this console window. The e1000 sits on slirp NAT, which
-REM  hands out 10.0.2.15/24, gateway 10.0.2.2, DNS 10.0.2.3 -- the addresses
-REM  the kernel already expects, so the browser gets real internet.
-REM
-REM  8 GiB on purpose: the UEFI loader only ever allocated below 4 GiB by
-REM  accident of a small VM, and a 4G run cannot see that class of bug.
-REM ===========================================================================
 setlocal enabledelayedexpansion
 set "ROOT=%~dp0"
 
-REM -- Find QEMU. BOLTOS_QEMU wins; otherwise the two places it installs to.
 set "QEMU=%BOLTOS_QEMU%"
 if not defined QEMU if exist "C:\msys64\ucrt64\bin\qemu-system-x86_64.exe" set "QEMU=C:\msys64\ucrt64\bin\qemu-system-x86_64.exe"
 if not defined QEMU if exist "C:\Program Files\qemu\qemu-system-x86_64.exe" set "QEMU=C:\Program Files\qemu\qemu-system-x86_64.exe"
@@ -31,7 +11,6 @@ if not defined QEMU (
     exit /b 1
 )
 
-REM -- Mode, then whatever is left over for QEMU.
 set "MODE=bios"
 set "ARG1=%~1"
 if /i "%ARG1%"=="bios"     ( set "MODE=bios"     & shift )
@@ -46,7 +25,6 @@ shift
 goto collect
 :collected
 
-REM -- The UEFI modes need firmware plus a writable copy of its variable store.
 set "FW="
 if /i "%MODE:~-4%"=="uefi" (
     set "CODE=%BOLTOS_OVMF_CODE%"
@@ -64,8 +42,6 @@ if /i "%MODE:~-4%"=="uefi" (
     if exist "%ROOT%iso\OVMF_VARS.fd" set FW=!FW! -drive if=pflash,format=raw,unit=1,file="%ROOT%iso\OVMF_VARS.fd"
 )
 
-REM -- What we boot off, and how it is plugged in. The xHCI has to be created
-REM -- before anything says bus=xhci.0, so it lives here rather than below.
 set XHCI=-device qemu-xhci,id=xhci
 set BOOT=
 if "%MODE%"=="bios" (
@@ -74,7 +50,6 @@ if "%MODE%"=="bios" (
 )
 if "%MODE%"=="uefi" (
     if not exist "%ROOT%esp\EFI\BOOT\BOOTX64.EFI" ( echo ERROR: esp\ not staged -- run build.sh first. & exit /b 1 )
-    REM QEMU serves esp\ as a FAT volume, so there is no ESP image to keep in sync.
     set BOOT=-drive id=esp,file=fat:rw:"%ROOT%esp",format=raw,if=none -device ide-hd,drive=esp,bus=ide.0,unit=0
 )
 if "%MODE:~0,3%"=="usb" (

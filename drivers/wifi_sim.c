@@ -8,9 +8,6 @@
 #include "kprintf.h"
 #include "pit.h"
 
-/* A simulated radio plus the access point on the other end, for testing the 802.11 stack.
- * QEMU has no Wi-Fi device and neither does my machine, so this is what we test against. */
-
 #define SIM_CHANNEL   6
 #define SIM_QUEUE     24
 #define BEACON_MS     100
@@ -21,17 +18,15 @@ static const char *const default_psk  = "boltos-test-key";
 static struct {
     struct wifi_radio radio;
     int               up;
-    int               tuned;                  /* the channel the STA is on */
+    int               tuned;
 
-    struct netif     *uplink;                 /* the wire the AP bridges to */
+    struct netif     *uplink;
     char              ssid[33];
     char              psk[64];
     uint8_t           bssid[6];
     uint8_t           pmk[WPA_PMK_LEN];
     uint8_t           gtk[WPA_TK_LEN];
 
-    /* The one associated station. A second one would need a table; there is
-     * exactly one 802.11 station on this machine, so there is no table. */
     uint8_t  sta[6];
     int      authed, assoced, keyed;
     uint8_t  anonce[WPA_NONCE_LEN], snonce[WPA_NONCE_LEN];
@@ -45,11 +40,6 @@ static struct {
     int qhead, qtail, qdrop;
 } AP;
 
-/* ------------------------------------------------------------- the air ---- */
-
-/* Put a frame on the air towards the station. It is only heard if the station
- * is tuned to this channel, which is what makes a scan a scan rather than a
- * formality. */
 static void air_tx(const uint8_t *frame, uint16_t len) {
     if (AP.tuned != SIM_CHANNEL) return;
     int next = (AP.qtail + 1) % SIM_QUEUE;
@@ -63,8 +53,6 @@ static void air_tx(const uint8_t *frame, uint16_t len) {
 static uint8_t apbuf[WIFI_FRAME_MAX];
 static uint8_t apenc[WIFI_FRAME_MAX];
 
-/* Wrap an Ethernet frame for the station: FromDS, and under the pairwise key
- * if it is addressed to it or the group key if it is addressed to everyone. */
 static void air_tx_eth(const uint8_t *eth, uint16_t len) {
     if (len < ETH_HDR_LEN) return;
     int n = ieee80211_eth_to_data(eth, len, AP.bssid, AP.seq++, 0, apbuf, sizeof apbuf);
@@ -88,15 +76,11 @@ static void ap_send_eapol(const uint8_t *body, uint16_t len) {
     e->type = htons(0x888E);
     memcpy(eapframe + ETH_HDR_LEN, body, len);
 
-    /* EAPOL is never protected, even after the keys exist: the station has not
-     * installed them until message 4 is sent. */
     int keyed = AP.keyed;
     AP.keyed = 0;
     air_tx_eth(eapframe, (uint16_t)(ETH_HDR_LEN + len));
     AP.keyed = keyed;
 }
-
-/* ------------------------------------------------ the authenticator half --- */
 
 static void bump_replay(void) {
     for (int i = 7; i >= 0; i--) if (++AP.replay[i]) break;
@@ -122,18 +106,15 @@ static void send_msg1(void) {
     ap_send_eapol(buf, sizeof buf);
 }
 
-/* Message 3 carries the group key, wrapped under the KEK. */
 static void send_msg3(void) {
-    uint8_t kde[8 + WPA_TK_LEN];              /* KDE header + the GTK       */
+    uint8_t kde[8 + WPA_TK_LEN];
     kde[0] = 0xDD;
     kde[1] = (uint8_t)(6 + WPA_TK_LEN);
-    kde[2] = 0x00; kde[3] = 0x0F; kde[4] = 0xAC; kde[5] = 1;   /* GTK KDE   */
-    kde[6] = 1;                                                 /* key id 1 */
+    kde[2] = 0x00; kde[3] = 0x0F; kde[4] = 0xAC; kde[5] = 1;
+    kde[6] = 1;
     kde[7] = 0;
     memcpy(kde + 8, AP.gtk, WPA_TK_LEN);
 
-    /* Key wrap grows by 8 and needs a multiple of 8 going in; the KDE above is
-     * 24 bytes, which is why there is no padding here. */
     uint8_t wrapped[sizeof kde + 8];
     aes_key_wrap(AP.ptk + 16, kde, sizeof kde, wrapped);
 
@@ -164,16 +145,12 @@ static void ap_eapol_input(const uint8_t *body, uint16_t len) {
     if (len < 4 + EAPOL_KEY_FIXED) return;
     const struct eapol_key *k = (const struct eapol_key *)(body + 4);
     uint16_t ki = ntohs(k->key_info);
-    if (!(ki & KI_MIC)) return;                   /* only a station sends those */
+    if (!(ki & KI_MIC)) return;
 
-    if (!(ki & KI_SECURE)) {                      /* message 2 */
+    if (!(ki & KI_SECURE)) {
         memcpy(AP.snonce, k->nonce, WPA_NONCE_LEN);
         wpa_ptk(AP.pmk, AP.bssid, AP.sta, AP.anonce, AP.snonce, AP.ptk);
         if (!wpa_eapol_mic_ok(AP.ptk, ki & KI_DESC_VER, body, len)) {
-            /* The station proved it does not have the passphrase. Saying
-             * nothing is the correct answer: there is no "wrong password"
-             * frame in 802.11, which is why a wrong key looks like a timeout
-             * from the other end. */
             kprintf("[wifi-ap] message 2 MIC failed: wrong passphrase\n");
             return;
         }
@@ -181,16 +158,12 @@ static void ap_eapol_input(const uint8_t *body, uint16_t len) {
         return;
     }
 
-    /* Message 4. Once it verifies, both ends have the same PTK and everything
-     * after this point is encrypted. */
     if (!wpa_eapol_mic_ok(AP.ptk, ki & KI_DESC_VER, body, len)) return;
     AP.keyed  = 1;
     AP.tx_pn  = 0;
     AP.gtk_pn = 0;
     kprintf("[wifi-ap] %s: four-way handshake complete, CCMP up\n", AP.ssid);
 }
-
-/* --------------------------------------------------- frames from the STA --- */
 
 static uint8_t rxplain[WIFI_FRAME_MAX];
 
@@ -217,10 +190,6 @@ static void ap_data(const uint8_t *frame, uint16_t len) {
     }
     if (!AP.assoced || !AP.uplink) return;
 
-    /* Out the wire, unchanged. The station's MAC is the wire's MAC, so what
-     * leaves here is byte for byte what would have left without any of this,
-     * which is the point: slirp, the DHCP server and every host on the other
-     * side see an ordinary Ethernet machine. */
     uint8_t eth[ETH_FRAME_MAX];
     int n = ieee80211_data_to_eth(use, uselen, eth, sizeof eth);
     if (n > 0) netif_send(AP.uplink, eth, (uint16_t)n);
@@ -248,9 +217,6 @@ static void ap_mgmt(const uint8_t *frame, uint16_t len) {
     }
     if (st == MGMT_ASSOC_REQ) {
         if (!AP.authed || memcmp(h->addr2, AP.sta, 6) != 0) {
-            /* 802.11 status 1: unspecified failure. An association from a
-             * station that never authenticated is refused rather than ignored,
-             * so the other end gets an error instead of a timeout. */
             n = ieee80211_build_mgmt_resp(out, MGMT_ASSOC_RESP, AP.bssid, h->addr2, 1, 0);
             air_tx(out, (uint16_t)n);
             return;
@@ -268,10 +234,6 @@ static void ap_mgmt(const uint8_t *frame, uint16_t len) {
     }
 }
 
-/* ------------------------------------------------------------ the bridge --- */
-
-/* Installed on the wired interface while a station is associated: a frame for
- * the station goes over the air instead of up the wired stack. */
 static int uplink_hook(struct netif *nif, const uint8_t *frame, uint16_t len) {
     (void)nif;
     if (!AP.assoced || !AP.keyed || len < ETH_HDR_LEN) return 0;
@@ -280,8 +242,6 @@ static int uplink_hook(struct netif *nif, const uint8_t *frame, uint16_t len) {
     air_tx_eth(frame, len);
     return 1;
 }
-
-/* ---------------------------------------------------------- struct wifi_ops */
 
 static int sim_start(struct wifi_radio *r) {
     (void)r;
@@ -299,7 +259,7 @@ static int sim_set_channel(struct wifi_radio *r, int channel) {
 static int sim_tx(struct wifi_radio *r, const void *frame, uint16_t len) {
     (void)r;
     if (!AP.up || len < sizeof(struct ieee80211_hdr)) return -1;
-    if (AP.tuned != SIM_CHANNEL) return 0;         /* transmitted into the void */
+    if (AP.tuned != SIM_CHANNEL) return 0;
     const uint8_t *f = (const uint8_t *)frame;
     uint16_t fc = (uint16_t)(f[0] | (f[1] << 8));
     if ((fc & FC_TYPE_MASK) == FC_TYPE_MGMT)      ap_mgmt(f, len);
@@ -318,9 +278,6 @@ static void sim_poll(struct wifi_radio *r) {
         air_tx(b, (uint16_t)n);
     }
 
-    /* Drain what is on the air. The queue is emptied by index rather than
-     * while(head!=tail) on purpose: wifi_rx can transmit, which can queue, and
-     * a self-feeding loop here would never return to the scheduler. */
     int budget = SIM_QUEUE;
     while (AP.qhead != AP.qtail && budget-- > 0) {
         int i = AP.qhead;
@@ -328,8 +285,6 @@ static void sim_poll(struct wifi_radio *r) {
         wifi_rx(r, AP.q[i].buf, AP.q[i].len, -42);
     }
 
-    /* Follow the wire: the bridge is only in the way while there is a station
-     * to bridge to. */
     if (AP.uplink) AP.uplink->rx_hook = (AP.assoced && AP.keyed) ? uplink_hook : 0;
 }
 
@@ -341,18 +296,16 @@ static const struct wifi_ops sim_ops = {
     .stop        = 0,
 };
 
-/* ------------------------------------------------------------------ setup --- */
-
 const char *wifi_sim_ssid(void) { return AP.ssid; }
 
 int wifi_sim_start(const char *ssid, const char *psk) {
     if (AP.up) return 0;
     struct wifi_radio *bound = wifi_radio_get();
-    if (bound && bound != &AP.radio) return -1;      /* a real radio is bound */
+    if (bound && bound != &AP.radio) return -1;
 
     struct netif *wire = 0;
     for (struct netif *n = netif_list(); n; n = n->next)
-        if (n->send && n->name[0] == 'e') wire = n;   /* eth0, whichever driver */
+        if (n->send && n->name[0] == 'e') wire = n;
     if (!wire) return -2;
     AP.uplink = wire;
 
@@ -361,13 +314,10 @@ int wifi_sim_start(const char *ssid, const char *psk) {
     wpa_pmk(AP.psk, AP.ssid, AP.pmk);
     crypto_rand_bytes(AP.gtk, WPA_TK_LEN);
 
-    /* A locally-administered BSSID, so it cannot collide with a real vendor's.
-     * The station's own MAC is the wire's, which is what keeps the far side of
-     * the bridge none the wiser. */
     AP.bssid[0] = 0x02; AP.bssid[1] = 0x00; AP.bssid[2] = 0x00;
-    AP.bssid[3] = 0x62; AP.bssid[4] = 0x6F; AP.bssid[5] = 0x6C;   /* "bol" */
+    AP.bssid[3] = 0x62; AP.bssid[4] = 0x6F; AP.bssid[5] = 0x6C;
 
-    if (bound == &AP.radio) {                        /* stopped earlier; re-arm */
+    if (bound == &AP.radio) {
         AP.up = 1;
         AP.tuned = SIM_CHANNEL;
         return 0;

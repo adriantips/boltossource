@@ -1,9 +1,7 @@
-/* Game Boy bus, cartridge, timer and joypad. Everything goes through gb_rd/gb_wr. */
 #include <stdint.h>
 #include "gb.h"
 #include "string.h"
 
-/* ---- cartridge ----------------------------------------------------------- */
 static const struct { uint8_t id; int mbc; int battery; } carts[] = {
     { 0x00, MBC_NONE, 0 }, { 0x08, MBC_NONE, 0 }, { 0x09, MBC_NONE, 1 },
     { 0x01, MBC1, 0 }, { 0x02, MBC1, 0 }, { 0x03, MBC1, 1 },
@@ -14,8 +12,6 @@ static const struct { uint8_t id; int mbc; int battery; } carts[] = {
     { 0x1C, MBC5, 0 }, { 0x1D, MBC5, 0 }, { 0x1E, MBC5, 1 },
 };
 
-/* Header byte 0x149. MBC2 is the odd one: its RAM is on the mapper, 512
- * nibbles, and the header says none. */
 static const int ram_sizes[6] = { 0, 2048, 8192, 32768, 131072, 65536 };
 
 int gb_load(gb_t *gb, uint8_t *rom, uint32_t len) {
@@ -45,9 +41,6 @@ int gb_load(gb_t *gb, uint8_t *rom, uint32_t len) {
     gb->xram_len = (uint32_t)want;
     gb->xram_banks = want > 8192 ? want / 8192 : 1;
 
-    /* The header checksum covers 0x134..0x14C and the boot ROM refuses the
-     * cartridge if it does not match. Worth reporting rather than enforcing:
-     * plenty of homebrew has it wrong and runs perfectly. */
     uint8_t sum = 0;
     for (int i = 0x134; i <= 0x14C; i++) sum = (uint8_t)(sum - rom[i] - 1);
     if (sum != rom[0x14D]) gb->err = "header checksum is wrong (running it anyway)";
@@ -57,9 +50,6 @@ int gb_load(gb_t *gb, uint8_t *rom, uint32_t len) {
 }
 
 void gb_reset(gb_t *gb) {
-    /* Post-boot-ROM state. There is no boot ROM here, so these are the values
-     * it would have left behind: including the ones nothing documents as
-     * mattering and several games read anyway. */
     gb->a = 0x01; gb->f = 0xB0;
     gb->b = 0x00; gb->c = 0x13;
     gb->d = 0x00; gb->e = 0xD8;
@@ -96,24 +86,17 @@ void gb_reset(gb_t *gb) {
     gb->apu.ch4.lfsr = 0x7FFF;
 }
 
-void gb_free(gb_t *gb) { (void)gb; }   /* the app owns rom and xram */
+void gb_free(gb_t *gb) { (void)gb; }
 
 void gb_irq(gb_t *gb, int bit) { gb->io[R_IF] |= (uint8_t)(1 << bit); }
 
-/* ---- the mapper ---------------------------------------------------------- */
 static uint32_t rom_off(gb_t *gb, uint16_t addr) {
     int bank;
     if (addr < 0x4000) {
-        /* MBC1 in "advanced" mode banks the low region too, which is how the
-         * 1 MiB multi-carts reach their upper halves. */
         bank = (gb->mbc == MBC1 && gb->mbc1_mode) ? (gb->ram_bank << 5) : 0;
     } else {
         bank = gb->rom_bank;
         if (gb->mbc == MBC1) bank = (bank & 0x1F) | (gb->mbc1_mode ? 0 : (gb->ram_bank << 5));
-        /* MBC5 is the one that can really put bank 0 in the high window; on
-         * the others the register's zero means one, which is why bank 0 is
-         * unreachable there and why a game with 0x20/0x40/0x60 in it is
-         * relying on exactly this. */
         if (bank == 0 && gb->mbc != MBC5) bank = 1;
     }
     if (gb->rom_banks > 0) bank %= gb->rom_banks;
@@ -132,7 +115,6 @@ static void mbc_write(gb_t *gb, uint16_t addr, uint8_t v) {
         else                    gb->mbc1_mode = v & 1;
         break;
     case MBC2:
-        /* The mapper's two jobs are selected by address bit 8, not by range. */
         if (addr < 0x4000) {
             if (addr & 0x0100) gb->rom_bank = (v & 0x0F) ? (v & 0x0F) : 1;
             else               gb->xram_on = (v & 0x0F) == 0x0A;
@@ -141,10 +123,7 @@ static void mbc_write(gb_t *gb, uint16_t addr, uint8_t v) {
     case MBC3:
         if (addr < 0x2000)      gb->xram_on = (v & 0x0F) == 0x0A;
         else if (addr < 0x4000) gb->rom_bank = (v & 0x7F) ? (v & 0x7F) : 1;
-        else if (addr < 0x6000) gb->ram_bank = v;        /* >=8 selects the RTC */
-        /* The clock is not emulated: latching it does nothing and reading it
-         * gives zeroes. Games that show a time show midnight; games that gate
-         * on elapsed time never advance. Better than refusing to run them. */
+        else if (addr < 0x6000) gb->ram_bank = v;
         break;
     case MBC5:
         if (addr < 0x2000)      gb->xram_on = (v & 0x0F) == 0x0A;
@@ -162,7 +141,6 @@ static uint32_t xram_off(gb_t *gb, uint16_t addr) {
     return bank * 0x2000 + (addr & 0x1FFF);
 }
 
-/* ---- the bus ------------------------------------------------------------- */
 uint8_t gb_rd(gb_t *gb, uint16_t addr) {
     if (addr < 0x8000) return gb->rom ? gb->rom[rom_off(gb, addr)] : 0xFF;
     if (addr < 0xA000) return gb->vram[addr - 0x8000];
@@ -170,19 +148,15 @@ uint8_t gb_rd(gb_t *gb, uint16_t addr) {
         if (!gb->xram_on || !gb->xram || !gb->xram_len) return 0xFF;
         uint32_t o = xram_off(gb, addr);
         if (o >= gb->xram_len) return 0xFF;
-        /* MBC2's RAM is four bits wide and reads back with the top nibble set. */
         return gb->mbc == MBC2 ? (uint8_t)(gb->xram[o] | 0xF0) : gb->xram[o];
     }
     if (addr < 0xE000) return gb->wram[addr - 0xC000];
-    if (addr < 0xFE00) return gb->wram[addr - 0xE000];      /* echo            */
+    if (addr < 0xFE00) return gb->wram[addr - 0xE000];
     if (addr < 0xFEA0) return gb->oam[addr - 0xFE00];
-    if (addr < 0xFF00) return 0xFF;                          /* unusable        */
+    if (addr < 0xFF00) return 0xFF;
     if (addr < 0xFF80) {
         uint8_t r = (uint8_t)(addr & 0x7F);
         if (r == R_P1) {
-            /* Zero means pressed, and the two halves are selected by bits 4/5.
-             * Both selected means both halves are wired together, which is how
-             * the STOP-key check works. */
             uint8_t sel = gb->io[R_P1] & 0x30;
             uint8_t out = 0x0F;
             if (!(sel & 0x10)) out &= (uint8_t)~(gb->buttons & 0x0F);
@@ -215,14 +189,10 @@ void gb_wr(gb_t *gb, uint16_t addr, uint8_t v) {
         uint8_t r = (uint8_t)(addr & 0x7F);
         switch (r) {
         case R_P1:  gb->io[r] = (uint8_t)(v & 0x30); return;
-        case R_DIV: gb->io[R_DIV] = 0; gb->div_t = 0; return;   /* any write resets */
-        case R_LY:  return;                                      /* read-only       */
+        case R_DIV: gb->io[R_DIV] = 0; gb->div_t = 0; return;
+        case R_LY:  return;
         case R_STAT: gb->io[r] = (uint8_t)((v & 0x78) | (gb->io[r] & 0x07)); return;
         case R_DMA: {
-            /* 160 bytes from XX00 into OAM. The real thing takes 640 T-states
-             * and locks most of the bus; doing it instantly is wrong in a way
-             * no game has ever been able to see, because they all spin in HRAM
-             * for exactly that long afterwards. */
             uint16_t src = (uint16_t)v << 8;
             for (int i = 0; i < 0xA0; i++) gb->oam[i] = gb_rd(gb, (uint16_t)(src + i));
             gb->io[r] = v;
@@ -238,10 +208,7 @@ void gb_wr(gb_t *gb, uint16_t addr, uint8_t v) {
     gb->ie = v;
 }
 
-/* ---- divider and timer --------------------------------------------------- */
 void gb_timer_step(gb_t *gb, int t) {
-    /* DIV is the top eight bits of a 16-bit counter running at the master
-     * clock, so it increments every 256 T-states and nothing can stop it. */
     gb->div_t += t;
     while (gb->div_t >= 256) { gb->div_t -= 256; gb->io[R_DIV]++; }
 
@@ -253,16 +220,12 @@ void gb_timer_step(gb_t *gb, int t) {
     while (gb->tima_t >= p) {
         gb->tima_t -= p;
         if (++gb->io[R_TIMA] == 0) {
-            /* An overflow reloads from TMA and raises the interrupt. The real
-             * hardware leaves TIMA at zero for four T-states first; nothing
-             * here can observe the difference. */
             gb->io[R_TIMA] = gb->io[R_TMA];
             gb_irq(gb, 2);
         }
     }
 }
 
-/* -------------------------------------------------------------------------- */
 void gb_run_frame(gb_t *gb, int max_t) {
     gb->frame_ready = 0;
     int spent = 0;

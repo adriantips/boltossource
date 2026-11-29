@@ -1,39 +1,30 @@
 #pragma once
 #include <stdint.h>
 
-/* A Game Boy (DMG only) in about 1500 lines: SM83, scanline PPU, four sound channels,
- * timer, and the usual MBCs. Everything counts T-states. */
-
 #define GB_W 160
 #define GB_H 144
 
-/* 4.194304 MHz. One frame is 154 scanlines of 456 T-states. */
 #define GB_HZ       4194304
 #define GB_LINE_T   456
 #define GB_FRAME_T  (GB_LINE_T * 154)
 
-/* Buttons, in the order the joypad register wants them. */
 enum {
     GB_RIGHT = 0x01, GB_LEFT = 0x02, GB_UP = 0x04, GB_DOWN = 0x08,
     GB_A = 0x10, GB_B = 0x20, GB_SELECT = 0x40, GB_START = 0x80
 };
 
-/* Which mapper the header asked for. Anything else is refused by name rather
- * than run as if it were an MBC1, which produces a black screen and no clue. */
 enum { MBC_NONE = 0, MBC1, MBC2, MBC3, MBC5 };
 
 typedef struct {
-    /* ---- cpu ---- */
     uint8_t  a, f, b, c, d, e, h, l;
     uint16_t sp, pc;
     int      ime, ime_pending, halted, stopped;
-    int64_t  cyc;                    /* T-states since power on               */
+    int64_t  cyc;
 
-    /* ---- memory ---- */
     uint8_t *rom;
     uint32_t rom_len;
     int      rom_banks;
-    uint8_t *xram;                   /* cartridge RAM, battery-backed         */
+    uint8_t *xram;
     uint32_t xram_len;
     int      xram_banks;
     uint8_t  vram[0x2000];
@@ -43,26 +34,21 @@ typedef struct {
     uint8_t  io[0x80];
     uint8_t  ie;
 
-    /* ---- mapper ---- */
     int      mbc, has_battery, xram_on, xram_dirty;
     int      rom_bank, ram_bank, mbc1_mode;
 
-    /* ---- ppu ---- */
-    int      line_t;                 /* T-states into the current scanline    */
-    uint8_t  fb[GB_W * GB_H];        /* 0..3, before any palette is applied   */
+    int      line_t;
+    uint8_t  fb[GB_W * GB_H];
     int      frame_ready;
-    int      win_line;               /* the window has its own line counter   */
+    int      win_line;
 
-    /* ---- timer ---- */
     int      div_t, tima_t;
 
-    /* ---- input ---- */
-    uint8_t  buttons;                /* GB_* bitmap, 1 = pressed              */
+    uint8_t  buttons;
 
-    /* ---- apu ---- */
     struct {
         int      on;
-        int      seq, seq_t;         /* the 512 Hz frame sequencer            */
+        int      seq, seq_t;
         struct {
             int on, dac, freq, timer, duty, dpos;
             int len, len_on;
@@ -72,41 +58,33 @@ typedef struct {
         struct { int on, dac, freq, timer, pos, len, len_on, level; uint8_t ram[16]; } ch3;
         struct { int on, dac, timer, div, sh, width, lfsr, len, len_on,
                      vol, env_dir, env_per, env_t; } ch4;
-        int      samp_t;             /* T-states towards the next output frame*/
+        int      samp_t;
     } apu;
 
     char     title[17];
     const char *err;
 } gb_t;
 
-/* ---- lifecycle ----------------------------------------------------------- */
-/* Takes ownership of neither pointer; `rom` must outlive the gb_t. Returns 0,
- * or -1 with gb->err naming what was wrong with the cartridge. */
 int  gb_load(gb_t *gb, uint8_t *rom, uint32_t len);
 void gb_reset(gb_t *gb);
 void gb_free(gb_t *gb);
 
-/* Run until the PPU finishes a frame (or `max_t` T-states have gone by, so a
- * ROM that never enables the LCD cannot wedge the caller). */
 void gb_run_frame(gb_t *gb, int max_t);
 
-/* ---- the parts, for the emulator's own use ------------------------------- */
 uint8_t gb_rd(gb_t *gb, uint16_t addr);
 void    gb_wr(gb_t *gb, uint16_t addr, uint8_t v);
-int     gb_step(gb_t *gb);              /* one instruction; returns T-states  */
+int     gb_step(gb_t *gb);
 void    gb_ppu_step(gb_t *gb, int t);
 void    gb_timer_step(gb_t *gb, int t);
 void    gb_apu_step(gb_t *gb, int t);
 void    gb_apu_write(gb_t *gb, uint16_t addr, uint8_t v);
 uint8_t gb_apu_read(gb_t *gb, uint16_t addr);
-void    gb_irq(gb_t *gb, int bit);      /* 0 vblank, 1 stat, 2 timer, 4 joypad*/
+void    gb_irq(gb_t *gb, int bit);
 
-/* Audio: the emulator fills a ring at 48 kHz; the app drains it. */
 #define GB_AUDIO_RING 8192
 extern int16_t gb_audio[GB_AUDIO_RING * 2];
 extern volatile int gb_audio_w, gb_audio_r;
 
-/* IO register names, used in more than one file. */
 #define R_P1   0x00
 #define R_DIV  0x04
 #define R_TIMA 0x05

@@ -4,8 +4,6 @@
 #include "netif.h"
 #include "string.h"
 
-/* host config: defaults to QEMU/VBox user-net (10.0.2.15/24 via 10.0.2.2,
- * DNS proxy at 10.0.2.3). slirp NATs these straight onto the host network. */
 uint32_t net_ip   = ip4(10, 0, 2, 15);
 uint32_t net_mask = ip4(255, 255, 255, 0);
 uint32_t net_gw   = ip4(10, 0, 2, 2);
@@ -39,7 +37,6 @@ bad:
     return 0;
 }
 
-/* one TX scratch frame; sends are serialized (shell-driven) for now */
 static uint8_t txframe[ETH_FRAME_MAX];
 
 int eth_send(struct netif *nif, const uint8_t dst[6], uint16_t ethertype,
@@ -54,7 +51,7 @@ int eth_send(struct netif *nif, const uint8_t dst[6], uint16_t ethertype,
     e->type = htons(ethertype);
     memcpy(txframe + ETH_HDR_LEN, payload, len);
 
-    if (total < ETH_MIN_FRAME) {                 /* pad runt frames */
+    if (total < ETH_MIN_FRAME) {
         memset(txframe + total, 0, ETH_MIN_FRAME - total);
         total = ETH_MIN_FRAME;
     }

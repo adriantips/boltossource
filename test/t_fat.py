@@ -33,9 +33,6 @@ def shell(vm, line, expect=None, timeout=60):
 
 
 def qemu_tests():
-    # The FAT volume lives on the AHCI disk, which the default device set does
-    # not attach, and its controller has to be on the command line before the
-    # disk that plugs into it, so both go in `extra` rather than data_disks.
     fat = os.path.join(ROOT, "iso", "disk-fat.img")
     if not os.path.exists(fat):
         print("SKIP fat: iso/disk-fat.img missing -- run build.sh first")
@@ -58,15 +55,11 @@ def qemu_tests():
         shell(vm, "fat ls /T_FATDIR", "INNER.TXT")
         print("  ok: file, directory and nested file all round-trip")
 
-        # An overwrite changes one directory entry. Reading the file back has
-        # to show the new contents and nothing of the old ones, and the other
-        # entries in the same directory have to still be there.
         shell(vm, "fat write /T_FAT.TXT round-trip-two", "wrote")
         shell(vm, "fat cat /T_FAT.TXT", "round-trip-two")
         shell(vm, "fat ls /", "T_FATDIR")
         print("  ok: overwriting a file leaves its neighbours alone")
 
-        # Errors are reported, not papered over.
         shell(vm, "fat cat /NOSUCH.TXT", "cannot read")
         shell(vm, "fat ls /T_FAT.TXT", "cannot list")
         print("  ok: a missing file and a file listed as a directory both fail")

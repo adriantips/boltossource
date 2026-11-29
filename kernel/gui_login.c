@@ -1,4 +1,3 @@
-/* Sign-in and lock screen, plus the startup animation in front of them. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui_int.h"
@@ -15,34 +14,33 @@
 #include "boltmark.h"
 
 int login_active;
-static int  login_locked;         /* 1 = locking a live session, not signing in */
+static int  login_locked;
 static char login_user[USER_NAME_MAX];
 static int  login_ulen;
 static char login_pass[40];
 static int  login_plen;
-static int  login_field;          /* 0 = username, 1 = password */
+static int  login_field;
 static int  login_err;
 static char login_msg[64];
 uint64_t    gui_last_input_tick;
 
-/* Minutes of idleness before the session locks itself. 0 disables it. */
 static int lock_idle_minutes = 10;
 
-static uint64_t t_splash;         /* the startup's clock, 0 once it is over */
-static int      splash_frames;    /* frames of it drawn so far              */
-static uint64_t t_reveal;         /* the sign-in UI fading in                */
-static uint64_t t_shake;          /* a wrong password                        */
-static uint64_t t_out;            /* fading out over the desktop             */
-static uint64_t t_in;             /* fading in over the desktop (locking)    */
-static int      need;             /* redraw wanted                           */
+static uint64_t t_splash;
+static int      splash_frames;
+static uint64_t t_reveal;
+static uint64_t t_shake;
+static uint64_t t_out;
+static uint64_t t_in;
+static int      need;
 static int      last_min = -1;
-static int      hot_btn = -1;     /* 0 submit, 1 restart, 2 shut down        */
+static int      hot_btn = -1;
 static backdrop_t bgblur;
 static int      bg_for_w, bg_for_h, bg_for_ver = -1;
 static int      caret_phase = -1;
 
-#define SPLASH_MS 2500             /* the startup, before the sign-in fades in */
-#define SPLASH_REDUCED_MS 900      /* with Reduce motion: the finished mark      */
+#define SPLASH_MS 2500
+#define SPLASH_REDUCED_MS 900
 #define REVEAL_MS 420
 #define OUT_MS    360
 #define IN_MS     320
@@ -62,27 +60,23 @@ void login_begin(void) {
     reset_fields();
     uint64_t now = gui_now();
     static int booted;
-    if (!booted) { booted = 1; t_splash = now ? now : 1; splash_frames = 0; gui_cursor_show(0); }  /* from boot */
-    else t_in = now;                                                         /* sign out */
+    if (!booted) { booted = 1; t_splash = now ? now : 1; splash_frames = 0; gui_cursor_show(0); }
+    else t_in = now;
     t_out = 0;
     need = 1;
 }
 
-/* Lock the running session: the desktop stays exactly as it is behind the
- * panel, and the password of the *current* user unlocks it. */
 void gui_lock(void) {
     if (login_active) return;
     const char *who = users_current();
-    if (!who[0]) return;                     /* nobody signed in; nothing to lock */
-    /* Locking the screen is the moment somebody walks away from the machine,
-     * which is exactly the moment an open vault should stop being open. */
+    if (!who[0]) return;
     vault_lock_all();
     login_active = 1; login_locked = 1;
     strncpy(login_user, who, sizeof login_user - 1);
     login_user[sizeof login_user - 1] = 0;
     login_ulen = (int)strlen(login_user);
     login_plen = 0; login_pass[0] = 0;
-    login_field = 1;                          /* the username is not in question */
+    login_field = 1;
     login_err = 0; login_msg[0] = 0;
     t_in = gui_now();
     t_out = 0;
@@ -98,9 +92,6 @@ void gui_logout(void) {
 
 static void login_submit(void) {
     login_user[login_ulen] = 0; login_pass[login_plen] = 0;
-    /* Guessing is throttled here exactly as it is at the shell: a wrong
-     * password costs an escalating delay, so an unattended machine cannot be
-     * brute-forced at keyboard speed. */
     uint64_t wait = users_lockout_ms();
     if (wait) {
         login_err = 1;
@@ -112,12 +103,9 @@ static void login_submit(void) {
     int uid = users_auth(login_user, login_pass);
     if (uid >= 0) {
         users_note_success();
-        /* Signing in at the desktop is logged the way sshd logs its own: so
-         * `logs` can say who was on the machine, and so a test can tell a
-         * login that worked from one still waiting to be typed. */
         kprintf("[gui] %s signed in%s\n", login_user,
                 login_locked ? " (session unlocked)" : "");
-        if (!login_locked) users_login(uid);   /* unlocking resumes the session */
+        if (!login_locked) users_login(uid);
         login_active = 0; login_locked = 0;
         login_msg[0] = 0;
         login_plen = 0; login_pass[0] = 0;
@@ -141,7 +129,6 @@ static void login_submit(void) {
 void login_key(char c) {
     unsigned char u = (unsigned char)c;
     need = 1;
-    /* On the lock screen the account is fixed, so Tab has nothing to move to. */
     if (u == '\t') { if (!login_locked) login_field ^= 1; login_err = 0; return; }
     if (u == '\n') { if (login_field == 0 && login_ulen > 0) login_field = 1; else login_submit(); return; }
     if (u == '\b') {
@@ -157,7 +144,6 @@ void login_key(char c) {
     }
 }
 
-/* ---- layout ---------------------------------------------------------------- */
 #define FIELD_W 300
 #define FIELD_H 42
 static int ui_cy(void) { int H = gui_screen_h(); return H * 54 / 100; }
@@ -201,7 +187,6 @@ void login_mouse(int x, int y, int down) {
     }
 }
 
-/* ---- drawing ---------------------------------------------------------------- */
 static void ensure_bg(void) {
     uint32_t *wp = gui_wallpaper_px();
     int W = gui_screen_w(), H = gui_screen_h();
@@ -249,24 +234,20 @@ static void draw_field(int k, int a, int dx) {
         font_draw(FONT_REGULAR, 15, tx, cy + 5, login_locked ? "Enter Password" : "Password", -1, 0xFFFFFF, 140 * a / 255);
         if (active && (gui_now() / 530) % 2 == 0) gfx_fill_a(tx, cy - 9, 2, 18, 0xFFFFFF, a);
     }
-    /* the arrow that submits */
     int sx = fx + FIELD_W - FIELD_H / 2, sy = cy;
     int on = login_plen > 0 || hot_btn == 0;
     gfx_circle((float)sx, (float)sy, 15.0f, 0xFFFFFF, (on ? 220 : 60) * a / 255);
     glyph_draw_c(GLYPH_ARROW_R, sx, sy, 16, on ? 0x1C1C24 : 0xFFFFFF, a);
 }
 
-/* The whole sign-in screen at opacity `a`, over whatever is in the target. */
 static void draw_screen(int a, int ui_a) {
     int W = gui_screen_w(), H = gui_screen_h();
     ensure_bg();
     if (bgblur.valid) gfx_backdrop_draw(&bgblur, 0, 0, W, H, 0, a);
     else              gfx_fill_a(0, 0, W, H, 0x0B0D14, a);
-    /* a soft vignette, darker toward the bottom where the text sits */
     for (int i = 0; i < 6; i++) gfx_fill_a(0, H - (6 - i) * H / 12, W, H / 12, 0x000000, (10 + i * 6) * a / 255);
     int ua = ui_a * a / 255;
     if (ua <= 0) return;
-    /* clock and date */
     struct rtc_time t; rtc_now(&t);
     static const char *WD[7] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
     static const char *MO[13] = { "", "January", "February", "March", "April", "May", "June", "July",
@@ -284,7 +265,6 @@ static void draw_screen(int a, int ui_a) {
     shadowed(FONT_SEMIBOLD, 20, W / 2, cbase - clock_px + 2, date, ua);
     shadowed(FONT_DISPLAY, clock_px, W / 2, cbase + 6, hm, ua);
 
-    /* who */
     int dx = 0;
     if (t_shake) {
         float st = anim_t(gui_now(), t_shake, 460);
@@ -322,39 +302,24 @@ static void draw_screen(int a, int ui_a) {
         int hw = font_width(FONT_REGULAR, 12, hint, -1);
         font_draw(FONT_REGULAR, 12, W / 2 - hw / 2, fy + FIELD_H + 30, hint, -1, 0xFFFFFF, 150 * ua / 255);
     }
-    /* restart / shut down */
     for (int k = 0; k < 2; k++) {
         int bx, by, bw, bh; power_rect(k, &bx, &by, &bw, &bh);
         int hot = hot_btn == 1 + k;
         gfx_circle((float)(bx + bw / 2), (float)(by + bh / 2), 21.0f, 0xFFFFFF, (hot ? 60 : 26) * ua / 255);
         glyph_draw_c(k ? GLYPH_POWER : GLYPH_REFRESH, bx + bw / 2, by + bh / 2, 20, 0xFFFFFF, ua);
     }
-    /* bottom left: the mark and the name */
     { int lx, ly; boltmark_center(36, H - 39, 22, &lx, &ly);
       boltmark_draw(lx, ly, 22, 0xFFFFFF, 200 * ua / 255); }
     font_draw(FONT_SEMIBOLD, 13, 54, H - 34, "BoltOS", -1, 0xFFFFFF, 200 * ua / 255);
 }
 
-/* ---- the startup -------------------------------------------------------------
- * The boot screen (console.c) left the BoltOS mark unlit in the middle of a
- * black screen. This lights it. The two arcs of the ring sweep round into
- * place; the bolt strikes down through the gap between them, its front
- * white-hot; where it lands the mark flashes and a blue glow spreads out and
- * settles; a band of light crosses it; the name comes up underneath. Then
- * the sign-in screen fades in over the top.
- *
- * Times are ms from the first frame the main loop draws, not from gui_run's
- * first one: the apps are set up in between, and the clock starting before
- * that would skip the beginning on a slow machine. */
 static int splash_t(uint64_t now) {
-    if (g_settings.motion == MOTION_REDUCED) return 100000;      /* where it all ends */
+    if (g_settings.motion == MOTION_REDUCED) return 100000;
     return splash_frames < 2 ? 0 : (int)(now - t_splash);
 }
 
 static int word_px(int H) { int px = H * 42 / 1000; return px < 22 ? 22 : px; }
 
-/* Draws the startup at time t. Returns the rectangle that changes while it
- * runs (the mark, its glow and the name), for gui_present_rect. */
 static void draw_splash_at(int t, int *rx, int *ry, int *rw, int *rh) {
     int W = gui_screen_w(), H = gui_screen_h();
     int mx, my, ms;
@@ -366,11 +331,10 @@ static void draw_splash_at(int t, int *rx, int *ry, int *rw, int *rh) {
     p.ring = ring;
     p.spin = -120.0f * (1.0f - ring);
     float b = bm_span(ft, 640.0f, 880.0f);
-    p.bolt = b * b;                                         /* falling, faster and faster */
+    p.bolt = b * b;
     p.stroke = bm_stroke_for(ms);
     p.glow = 15.0f;
     p.sheen = (ft >= 1050.0f && ft < 1900.0f) ? bm_span(ft, 1050.0f, 1900.0f) : -1.0f;
-    /* the flash where it lands, settling to a low steady glow */
     float fl = ft < 880.0f ? 0.0f : ft < 1000.0f ? (ft - 880.0f) / 120.0f
              : 1.0f - 0.72f * bm_ease_out(bm_span(ft, 1000.0f, 2100.0f));
     int hot = p.sheen >= 0.0f || (p.bolt > 0.0f && p.bolt < 1.0f);
@@ -378,11 +342,11 @@ static void draw_splash_at(int t, int *rx, int *ry, int *rw, int *rh) {
 
     int pad = (int)(p.glow * (float)ms / 76.0f) + 3;
     int px = word_px(H);
-    int base = my + ms * 66 / 76 + H * 7 / 100;             /* under the bolt's lower point */
+    int base = my + ms * 66 / 76 + H * 7 / 100;
     int x0 = mx - pad, y0 = my - pad, x1 = mx + ms + pad, y1 = base + px / 2 + 16;
     gfx_fill(x0, y0, x1 - x0, y1 - y0, BOOT_BG);
 
-    boltmark_draw(mx, my, ms, 0xFFFFFF, BOOT_GHOST);        /* unlit, as the boot screen left it */
+    boltmark_draw(mx, my, ms, 0xFFFFFF, BOOT_GHOST);
     boltmark_draw_pose(mx, my, ms, &p, 0xFFFFFF, ma, 0xFFFFFF, hot ? 255 : 0, 0x4C74FF, (int)(165.0f * fl));
 
     float w = bm_ease_out(bm_span(ft, 1100.0f, 1650.0f));
@@ -407,10 +371,10 @@ int login_frame(uint64_t now) {
     struct rtc_time t; rtc_now(&t);
     if (t.min != last_min) { last_min = t.min; need = 1; }
     int cp = (int)((now / 530) % 2);
-    if (cp != caret_phase) { caret_phase = cp; need = 1; }          /* caret */
+    if (cp != caret_phase) { caret_phase = cp; need = 1; }
     gfx_bind(bb, 0, 0, 0, 0, W, H);
     if (t_splash) {
-        if (splash_frames == 1) t_splash = now ? now : 1;     /* the main loop's first frame */
+        if (splash_frames == 1) t_splash = now ? now : 1;
         splash_frames++;
         int dur = g_settings.motion == MOTION_REDUCED ? SPLASH_REDUCED_MS : SPLASH_MS;
         if (splash_frames <= 2 || now < t_splash + (uint64_t)dur) {
@@ -434,9 +398,6 @@ int login_frame(uint64_t now) {
     }
     if (t_reveal) { t_reveal = 0; need = 1; gui_cursor_show(1); boltmark_release(); }
     if (t_in) {
-        /* fading in over the desktop: blend a little more of the lock screen
-         * over what is already there each frame. Converges, and needs no copy
-         * of the desktop to fade from. */
         float r = anim_t(now, t_in, IN_MS);
         if (r < 1.0f) {
             draw_screen(70, 255);
@@ -460,8 +421,6 @@ int login_transition(uint64_t now, int *alpha) {
     if (!t_out) return 0;
     float r = anim_t(now, t_out, OUT_MS);
     if (r >= 1.0f) {
-        /* The last frame of a fade still had some of the lock screen in it;
-         * one clean repaint, or whatever nothing else redraws keeps it. */
         t_out = 0;
         gui_damage_all();
         return 0;

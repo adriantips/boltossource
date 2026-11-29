@@ -1,11 +1,9 @@
-/* H.264 intra and inter prediction, and the inverse transforms. */
 #include <stdint.h>
 #include "h264int.h"
 #include "string.h"
 
 void h264_mc_init(void) { }
 
-/* ---- the inverse transform --------------------------------------------------------------- */
 void h264_idct4_add(uint8_t *dst, int stride, int16_t *c) {
     int t[16];
     for (int i = 0; i < 4; i++) {
@@ -25,8 +23,6 @@ void h264_dc_add(uint8_t *dst, int stride, int dc) {
     for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) dst[y * stride + x] = clip1(dst[y * stride + x] + v);
 }
 
-/* ---- intra (8.3) ------------------------------------------------------------------------------- */
-/* Is the MB holding (relative 4x4) position (x, y) usable for intra prediction? */
 static int intra_ok(h264 *d, mbinfo *cur, int x, int y, int b) {
     int mx = d->mbx, my = d->mby;
     if (x >= 0 && x < 4 && y >= 0 && y < 4) return blk_at[y][x] < b;
@@ -189,8 +185,6 @@ void h264_intra_chroma(h264 *d, mbinfo *m, int mode, uint8_t *u, uint8_t *v, int
     chroma_pred(d, mode, v, s);
 }
 
-/* ---- inter (8.4.2) ------------------------------------------------------------------------------ */
-/* The (w+5) x (h+5) window around (x, y), edges repeated (8.4.2.2.1's clipping). */
 static void fetch(const uint8_t *pl, int stride, int pw, int ph, int x, int y, int w, int h, uint8_t *out, int os) {
     if (x >= 0 && y >= 0 && x + w <= pw && y + h <= ph) {
         for (int j = 0; j < h; j++) memcpy(out + j * os, pl + (y + j) * stride + x, (size_t)w);
@@ -204,16 +198,13 @@ static void fetch(const uint8_t *pl, int stride, int pw, int ph, int x, int y, i
 
 #define TAP(a, b, c, d, e, f) ((a) - 5 * (b) + 20 * (c) + 20 * (d) - 5 * (e) + (f))
 
-/* Luma at quarter-sample position (qx, qy) (picture coordinates, 1/4 units), w x h into out. */
 static void luma_mc(const picture *ref, int pw, int ph, int qx, int qy, int w, int h, uint8_t *out) {
     uint8_t win[21 * 21];
     int fx = qx & 3, fy = qy & 3, x = qx >> 2, y = qy >> 2;
     fetch(ref->y, ref->ystride, pw, ph, x - 2, y - 2, w + 5, h + 5, win, 21);
-    const uint8_t *W = win + 2 * 21 + 2;                        /* W[j*21+i] = sample (x+i, y+j) */
+    const uint8_t *W = win + 2 * 21 + 2;
     if (!fx && !fy) { for (int j = 0; j < h; j++) memcpy(out + j * 16, W + j * 21, (size_t)w); return; }
     uint8_t hb[2][16 * 16], vb[2][16 * 16], jb[16 * 16];
-    /* which half-sample planes this position averages (bit 0/1 horizontal halves on rows
-     * y, y+1; 2/3 vertical halves on columns x, x+1; 4 the centre) */
     static const uint8_t needs[16] = { 0, 1, 1, 1, 4, 5, 17, 9, 4, 20, 16, 24, 4, 6, 18, 10 };
     int nd = needs[fy * 4 + fx];
     int need_h0 = nd & 1, need_h1 = nd >> 1 & 1, need_v0 = nd >> 2 & 1, need_v1 = nd >> 3 & 1, need_j = nd >> 4 & 1;
@@ -232,7 +223,7 @@ static void luma_mc(const picture *ref, int pw, int ph, int qx, int qy, int w, i
         }
     }
     if (need_j) {
-        int mid[21 * 16];                                          /* unrounded horizontal halves, rows -2..h+2 */
+        int mid[21 * 16];
         for (int j = -2; j < h + 3; j++) for (int i = 0; i < w; i++) {
             const uint8_t *p = W + j * 21 + i;
             mid[(j + 2) * 16 + i] = TAP(p[-2], p[-1], p[0], p[1], p[2], p[3]);
@@ -245,21 +236,21 @@ static void luma_mc(const picture *ref, int pw, int ph, int qx, int qy, int w, i
     for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
         int G = W[j * 21 + i], o = j * 16 + i, v;
         switch (fy * 4 + fx) {
-        case 1:  v = (G + hb[0][o] + 1) >> 1; break;                    /* a */
-        case 2:  v = hb[0][o]; break;                                    /* b */
-        case 3:  v = (W[j * 21 + i + 1] + hb[0][o] + 1) >> 1; break;     /* c */
-        case 4:  v = (G + vb[0][o] + 1) >> 1; break;                     /* d */
-        case 5:  v = (hb[0][o] + vb[0][o] + 1) >> 1; break;              /* e */
-        case 6:  v = (hb[0][o] + jb[o] + 1) >> 1; break;                 /* f */
-        case 7:  v = (hb[0][o] + vb[1][o] + 1) >> 1; break;              /* g */
-        case 8:  v = vb[0][o]; break;                                    /* h */
-        case 9:  v = (vb[0][o] + jb[o] + 1) >> 1; break;                 /* i */
-        case 10: v = jb[o]; break;                                       /* j */
-        case 11: v = (jb[o] + vb[1][o] + 1) >> 1; break;                 /* k */
-        case 12: v = (W[(j + 1) * 21 + i] + vb[0][o] + 1) >> 1; break;   /* n */
-        case 13: v = (vb[0][o] + hb[1][o] + 1) >> 1; break;              /* p */
-        case 14: v = (jb[o] + hb[1][o] + 1) >> 1; break;                 /* q */
-        default: v = (vb[1][o] + hb[1][o] + 1) >> 1; break;              /* r */
+        case 1:  v = (G + hb[0][o] + 1) >> 1; break;
+        case 2:  v = hb[0][o]; break;
+        case 3:  v = (W[j * 21 + i + 1] + hb[0][o] + 1) >> 1; break;
+        case 4:  v = (G + vb[0][o] + 1) >> 1; break;
+        case 5:  v = (hb[0][o] + vb[0][o] + 1) >> 1; break;
+        case 6:  v = (hb[0][o] + jb[o] + 1) >> 1; break;
+        case 7:  v = (hb[0][o] + vb[1][o] + 1) >> 1; break;
+        case 8:  v = vb[0][o]; break;
+        case 9:  v = (vb[0][o] + jb[o] + 1) >> 1; break;
+        case 10: v = jb[o]; break;
+        case 11: v = (jb[o] + vb[1][o] + 1) >> 1; break;
+        case 12: v = (W[(j + 1) * 21 + i] + vb[0][o] + 1) >> 1; break;
+        case 13: v = (vb[0][o] + hb[1][o] + 1) >> 1; break;
+        case 14: v = (jb[o] + hb[1][o] + 1) >> 1; break;
+        default: v = (vb[1][o] + hb[1][o] + 1) >> 1; break;
         }
         out[o] = (uint8_t)v;
     }
@@ -276,7 +267,6 @@ static void chroma_mc(const uint8_t *pl, int stride, int pw, int ph, int ex, int
     }
 }
 
-/* One block of w x h luma (4x4 units at bx, by): both lists, weighted, written in. */
 static void predict(h264 *d, mbinfo *m, int bx, int by, int w4, int h4) {
     slice_t *sl = &d->sl;
     picture *c = d->cur;
@@ -289,7 +279,7 @@ static void predict(h264 *d, mbinfo *m, int bx, int by, int w4, int h4) {
         const picture *ref = sl->list[l][r[l]];
         int mvx = m->mv[l][b][0], mvy = m->mv[l][b][1];
         luma_mc(ref, d->w, d->h, px * 4 + mvx, py * 4 + mvy, w, h, L[l]);
-        int cx = px * 4 + mvx, cy = py * 4 + mvy;                 /* chroma: same numbers, eighths of a chroma sample */
+        int cx = px * 4 + mvx, cy = py * 4 + mvy;
         chroma_mc(ref->u, ref->cstride, d->w / 2, d->h / 2, cx, cy, w / 2, h / 2, U[l]);
         chroma_mc(ref->v, ref->cstride, d->w / 2, d->h / 2, cx, cy, w / 2, h / 2, V[l]);
     }

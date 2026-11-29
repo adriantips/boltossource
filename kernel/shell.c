@@ -14,9 +14,6 @@
 #define LINESZ  256
 #define MAXARG  24
 
-/* ===========================================================================
- *  Shared helpers (declared in commands.h)
- * ===========================================================================*/
 void sh_utoa(uint64_t v, char *out) {
     char tmp[24]; int i = 0;
     if (!v) { out[0] = '0'; out[1] = 0; return; }
@@ -53,15 +50,12 @@ uint64_t sh_uptime_ms(void) {
 int sh_readline(char *buf, int cap) {
     int len = 0;
     for (;;) {
-        xhci_poll();                          /* pump USB HID keyboard, if any */
+        xhci_poll();
         int ci = kbd_trygetc();
         if (ci < 0) { __asm__ volatile("hlt"); continue; }
         char c = (char)ci;
         if (c == '\n') { kputc('\n'); buf[len] = 0; return len; }
         if (c == '\b') { if (len) { len--; kputc('\b'); } continue; }
-        /* Text only: the key ring also carries navigation codes, and putting
-         * a KEY_UP into a password prompt is never what was meant. See
-         * kbd_is_text(), which is where "text" is decided for the whole OS. */
         if (kbd_is_text((unsigned char)c) && len < cap - 1)
             { buf[len++] = c; kputc(c); }
     }
@@ -74,9 +68,6 @@ int sh_yesno(const char *question) {
     return b[0] == 'y' || b[0] == 'Y';
 }
 
-/* ===========================================================================
- *  Core command handlers
- * ===========================================================================*/
 int cmd_echo(int argc, char **argv) {
     for (int i = 1; i < argc; i++) { if (i > 1) kputc(' '); kprintf("%s", argv[i]); }
     kputc('\n');
@@ -100,11 +91,7 @@ int cmd_help(int argc, char **argv) {
     return 0;
 }
 
-/* ===========================================================================
- *  Command table (grouped by category for help output)
- * ===========================================================================*/
 const command_t commands[] = {
-    /* File & Directory */
     { "ls",       "File & Directory", "list directory contents",            cmd_ls },
     { "tree",     "File & Directory", "show directory tree",                cmd_tree },
     { "cd",       "File & Directory", "change directory",                   cmd_cd },
@@ -120,7 +107,6 @@ const command_t commands[] = {
     { "trash",    "File & Directory", "move file to trash",                 cmd_trash },
     { "recover",  "File & Directory", "restore trashed file",               cmd_recover },
 
-    /* File Inspection */
     { "cat",      "File Inspection",  "print file contents",                cmd_cat },
     { "head",     "File Inspection",  "first lines of file ([-N])",         cmd_head },
     { "tail",     "File Inspection",  "last lines of file ([-N])",          cmd_tail },
@@ -132,7 +118,6 @@ const command_t commands[] = {
     { "preview",  "File Inspection",  "quick file preview",                 cmd_preview },
     { "count",    "File Inspection",  "count lines/words/chars",            cmd_count },
 
-    /* System Information */
     { "sysinfo",  "System",           "system overview",                    cmd_sysinfo },
     { "cpuinfo",  "System",           "CPU details (CPUID)",                cmd_cpuinfo },
     { "meminfo",  "System",           "memory usage",                       cmd_meminfo },
@@ -157,7 +142,6 @@ const command_t commands[] = {
     { "version",  "System",           "OS version information",             cmd_version },
     { "health",   "System",           "system health report",              cmd_health },
 
-    /* Process Management */
     { "ps",       "Process",          "list kernel tasks",                  cmd_ps },
     { "kill",     "Process",          "terminate a task",                   cmd_kill },
     { "top",      "Process",          "live task monitor",                  cmd_top },
@@ -169,7 +153,6 @@ const command_t commands[] = {
     { "priority", "Process",          "change task priority",               cmd_priority },
     { "monitor",  "Process",          "track resource usage",               cmd_monitor },
 
-    /* Networking */
     { "netinfo",  "Network",          "network configuration",              cmd_netinfo },
     { "ifconfig", "Network",          "show/set the interface, saved to /etc",cmd_ifconfig },
     { "hosts",    "Network",          "local name table: hosts add NAME IP", cmd_hosts },
@@ -194,7 +177,6 @@ const command_t commands[] = {
     { "share",    "Network",          "share files over network",           cmd_share },
     { "scan",     "Network",          "discover nearby devices",            cmd_scan },
 
-    /* Bonus / Unique */
     { "focus",    "Bonus",            "block distractions",                 cmd_focus },
     { "snapshot", "Bonus",            "save/restore fs snapshot",           cmd_snapshot },
     { "timeline", "Bonus",            "show activity history",              cmd_timeline },
@@ -205,7 +187,6 @@ const command_t commands[] = {
     { "panic",    "Bonus",            "halt and secure the system",         cmd_panic },
     { "story",    "Bonus",            "narrative log of events",            cmd_story },
 
-    /* Hardware / Platform */
     { "fat",      "Hardware",         "FAT32 volume: fat ls|cat|write|mkdir", cmd_fat },
     { "power",    "Hardware",         "power off / reboot (ACPI)",          cmd_power },
     { "cpus",     "Hardware",         "list CPUs / SMP status",             cmd_cpus },
@@ -231,7 +212,6 @@ const command_t commands[] = {
     { "pkg",      "System",           "packages: list|install|remove|run",  cmd_pkg },
     { "ext2",     "Hardware",         "read an ext2 volume: ext2 ls|cat",   cmd_ext2 },
 
-    /* Core */
     { "run",      "Core",             "run an ELF64 program: run PATH [args]", cmd_run },
     { "as",       "Core",             "assemble x86-64: as [-c] FILE.asm",   cmd_as },
     { "ld",       "Core",             "link objects: ld [-o OUT] FILE.o...",  cmd_ld },
@@ -278,12 +258,6 @@ const command_t *cmd_lookup(const char *name) {
     return 0;
 }
 
-/* ===========================================================================
- *  Line editor / REPL
- * ===========================================================================*/
-/* Expand into separate storage: expansion may be longer than its source, and
- * a loop must be able to evaluate the same source again on its next iteration.
- * Operator metadata keeps a quoted ">" or "|" an ordinary argument. */
 int sh_words(const char *text, char *buf, int cap, char **argv, int maxarg,
              unsigned char *operators) {
     int ac = 0, o = 0;
@@ -311,12 +285,6 @@ int sh_words(const char *text, char *buf, int cap, char **argv, int maxarg,
                     (operators && (c == '>' || c == '|')))) break;
                 if (!quote && (c == '"' || c == '\'')) { quote = c; p++; continue; }
                 if (quote && c == quote) { quote = 0; p++; continue; }
-                /* Backslash escapes everything outside quotes and inside "",
-                 * but only the four characters that mean something inside "":
-                 * an unescaped backslash before an ordinary letter in ""
-                 * is meant to survive literally. Got this backwards once and
-                 * every Windows-style path typed in double quotes lost its
-                 * backslashes. */
                 if (c == '\\' && p[1] && quote != '\'' &&
                     (quote != '"' || p[1] == '"' || p[1] == '\\' || p[1] == '$')) {
                     p++; c = *p;
@@ -340,8 +308,6 @@ overflow:
     return -1;
 }
 
-/* Each invocation owns its capture buffer. `sh inner.sh > out` can execute
- * another redirection without overwriting the outer command's captured text. */
 typedef struct { char buf[32768]; uint32_t len; int overflow; } capture_t;
 static capture_t *capture;
 static void redir_sink(char c) {
@@ -380,7 +346,6 @@ static int exec_argv(char **argv, unsigned char *ops, int argc,
     if (!c) { kprintf("unknown command: %s  (try 'help')\n", av[0]); return 127; }
     if (!out) return c->fn(ac, av);
 
-    /* Refuse an unwritable destination before executing the command. */
     if (!output_file(out)) { kprintf("sh: cannot write %s\n", out); return 1; }
     capture_t *buf = (capture_t *)kmalloc(sizeof *buf);
     if (!buf) { kprintf("sh: out of memory\n"); return 1; }
@@ -390,8 +355,6 @@ static int exec_argv(char **argv, unsigned char *ops, int argc,
     capture = buf; console_set_sink(redir_sink);
     int rc = c->fn(ac, av);
     console_set_sink(prev); capture = saved;
-    /* The command may have removed its output file; never keep a borrowed
-     * fs_node pointer across a callback. */
     fs_node *f = output_file(out);
     if (buf->overflow) { kprintf("sh: output exceeds 32768 bytes\n"); rc = 1; }
     else if (!f || (append ? fs_append(f, buf->buf, buf->len) :
@@ -408,8 +371,6 @@ int sh_exec_simple(char *seg) {
     char *av[MAXARG]; unsigned char ops[MAXARG];
     int ac = sh_words(seg, buf, 4096, av, MAXARG, ops), rc = 0;
     if (ac < 0) { kfree(buf); return 2; }
-    /* Pipes retain BoltShell's file-operand convention. A private temporary
-     * for each invocation also makes nested scripts safe to redirect. */
     static unsigned pipe_id;
     char path[64]; path[0] = 0;
     const char *input = 0;
@@ -420,7 +381,6 @@ int sh_exec_simple(char *seg) {
             kprintf("sh: missing pipeline command\n"); rc = 2; break;
         }
         if (end < ac && !path[0]) {
-            /* Never reuse an existing file belonging to an earlier run. */
             do { snprintf(path, sizeof path, "/tmp/.pipe-%u", ++pipe_id); }
             while (fs_lookup(path));
         }

@@ -1,4 +1,3 @@
-/* The web as Firefox draws it, streamed from the BoltOS Web Engine on another computer. */
 #include <stdint.h>
 #include "ui.h"
 #include "engine.h"
@@ -11,9 +10,9 @@
 #include "stdlib.h"
 
 #define DEFAULT_PORT 7310
-#define QN         6                       /* frames in, not yet decoded       */
+#define QN         6
 #define FRAME_MAX  (2u << 20)
-#define SMALL_CAP  (20 * 1024)              /* everything that isn't a frame    */
+#define SMALL_CAP  (20 * 1024)
 #define OUT_CAP    4096
 #define TILE       16
 
@@ -30,55 +29,46 @@ static struct {
     char     msg[160];
     tcb_t   *c;
     uint64_t t0, failed_at;
-    int      w, h;                          /* the page asked for               */
+    int      w, h;
     int      sent_hello;
-    /* reading */
     uint8_t  hdr[5]; int hn;
     int      mtype; uint32_t mlen, mhave;
     uint8_t *mdst; int mslot;
     uint8_t *small;
-    /* writing */
     uint8_t  out[OUT_CAP]; int on;
-    /* the page */
     char     url[1024], title[200];
     int      loading, back, fwd;
     char     version[48];
-    surface_t page;                         /* what is on screen: this core's   */
+    surface_t page;
     int      have_pic, changed;
-    /* the pointer */
     int      px, py, pb, moved;
     uint64_t moved_at;
     uint32_t *cur; int cw, ch, chx, chy; uint32_t cgen;
     int      key_asked;
-    /* numbers */
     uint32_t frames, shown, dropped;
     uint64_t bytes;
 } E;
 
-/* What the decoding core shares. Each counter one side writes is on its own
- * cache line (see player.c: an atomic on a line the other core writes never
- * finishes). */
 static struct {
     uint8_t *buf[QN]; uint32_t cap[QN], len[QN], no[QN];
-    volatile uint32_t wr __attribute__((aligned(64)));      /* this core        */
-    volatile uint32_t rd __attribute__((aligned(64)));      /* core 1           */
+    volatile uint32_t wr __attribute__((aligned(64)));
+    volatile uint32_t rd __attribute__((aligned(64)));
 } Q;
 
 static struct {
     volatile int run, quit, started, solo, err;
-    volatile uint32_t req  __attribute__((aligned(64)));    /* pause: this core */
-    volatile uint32_t ack  __attribute__((aligned(64)));    /*        core 1    */
-    volatile uint32_t pub  __attribute__((aligned(64)));    /* pictures: core 1 */
-    volatile uint32_t took __attribute__((aligned(64)));    /*   this core      */
+    volatile uint32_t req  __attribute__((aligned(64)));
+    volatile uint32_t ack  __attribute__((aligned(64)));
+    volatile uint32_t pub  __attribute__((aligned(64)));
+    volatile uint32_t took __attribute__((aligned(64)));
     uint8_t  pad_ __attribute__((aligned(64)));
-    int      dx, dy, dw, dh; uint32_t pic_no; /* the picture published         */
+    int      dx, dy, dw, dh; uint32_t pic_no;
     h264    *dec;
-    surface_t rgb;                            /* core 1's, written while took == pub */
-    uint8_t *py, *pu, *pv; int have_prev;     /* the last picture, as decoded   */
+    surface_t rgb;
+    uint8_t *py, *pu, *pv; int have_prev;
     uint64_t dec_us; uint32_t decoded;
 } W;
 
-/* ---- settings ---------------------------------------------------------------- */
 static void load_cfg(void) {
     if (cfg_loaded) return;
     cfg_loaded = 1;
@@ -104,7 +94,6 @@ void engine_get_config(char *addr, int acap, char *key, int kcap, int *on) {
     if (on) *on = cfg.on;
 }
 
-/* ---- sending ------------------------------------------------------------------ */
 static void put(int type, const void *p, int n) {
     if (!E.c || E.on + 5 + n > OUT_CAP) return;
     uint8_t *o = E.out + E.on;
@@ -125,7 +114,6 @@ static void put_mouse(void) {
     E.moved = 0; E.moved_at = now_ms();
 }
 
-/* ---- the decoding core --------------------------------------------------------- */
 static inline int clamp8(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
 
 static int same_tile(const h264_pic *p, int x, int y, int w, int h) {
@@ -139,7 +127,6 @@ static int same_tile(const h264_pic *p, int x, int y, int w, int h) {
     return 1;
 }
 
-/* BT.601, limited range: what x264 is fed (swscale's default). */
 static void convert_tile(const h264_pic *p, int x, int y, int w, int h) {
     int s = W.rgb.w, cs = W.rgb.w / 2;
     for (int j = 0; j < h; j++) memcpy(W.py + (y + j) * s + x, p->y + (y + j) * p->stride + x, (size_t)w);
@@ -163,7 +150,6 @@ static void convert_tile(const h264_pic *p, int x, int y, int w, int h) {
     }
 }
 
-/* The picture into rgb, the tiles that changed only; the box around them is published. */
 static void publish(const h264_pic *p) {
     int w = p->w < W.rgb.w ? p->w : W.rgb.w, h = p->h < W.rgb.h ? p->h : W.rgb.h;
     int x0 = w, y0 = h, x1 = 0, y1 = 0;
@@ -184,8 +170,6 @@ static void publish(const h264_pic *p) {
     __atomic_store_n(&W.pub, W.pub + 1, __ATOMIC_RELEASE);
 }
 
-/* One frame from the queue, decoded and published. 0 if there's nothing to do
- * now (no frame, or the last picture isn't on screen yet). */
 static int decode_step(void) {
     uint32_t rd = Q.rd, wr = __atomic_load_n(&Q.wr, __ATOMIC_ACQUIRE);
     if (rd == wr) return 0;
@@ -210,7 +194,7 @@ static void worker(void *arg) {
     (void)arg;
     for (;;) {
         while (!__atomic_load_n(&W.run, __ATOMIC_ACQUIRE)) {
-            if (__atomic_load_n(&W.quit, __ATOMIC_ACQUIRE)) return;    /* core 1 goes back to the pool */
+            if (__atomic_load_n(&W.quit, __ATOMIC_ACQUIRE)) return;
             uint32_t q = __atomic_load_n(&W.req, __ATOMIC_ACQUIRE);
             if (__atomic_load_n(&W.ack, __ATOMIC_RELAXED) != q) __atomic_store_n(&W.ack, q, __ATOMIC_RELEASE);
             for (int i = 0; i < 64; i++) __asm__ volatile("yield");
@@ -219,7 +203,6 @@ static void worker(void *arg) {
     }
 }
 
-/* Stop core 1 between frames, so what it uses can be changed. */
 static void pause_worker(void) {
     if (!W.started || W.solo) { W.run = 0; return; }
     __atomic_store_n(&W.run, 0, __ATOMIC_RELEASE);
@@ -251,7 +234,6 @@ static int alloc_surface(surface_t *s, int w, int h) {
     return 0;
 }
 
-/* The page's size is known: everything both cores need, allocated here. */
 static int setup_pictures(int w, int h) {
     pause_worker();
     if (W.py) { kfree(W.py); W.py = 0; }
@@ -269,8 +251,6 @@ static int setup_pictures(int w, int h) {
     return 0;
 }
 
-/* New parameter sets come before every keyframe: a new decoder for them.
- * Frames still queued belong to the old stream. */
 static void apply_config(const uint8_t *avcc, int len) {
     pause_worker();
     Q.rd = Q.wr;
@@ -287,7 +267,6 @@ static void apply_config(const uint8_t *avcc, int len) {
     resume_worker();
 }
 
-/* ---- the connection ------------------------------------------------------------- */
 static void hang_up(void) {
     if (E.c) { tcp_abort(E.c); E.c = 0; }
     pause_worker();
@@ -340,7 +319,6 @@ void engine_stop(void) {
 int engine_state(void) { return E.state; }
 const char *engine_message(void) { return E.msg; }
 
-/* ---- reading -------------------------------------------------------------------- */
 static void begin_msg(void) {
     E.mtype = E.hdr[0];
     E.mlen = (uint32_t)E.hdr[1] | (uint32_t)E.hdr[2] << 8 | (uint32_t)E.hdr[3] << 16 | (uint32_t)E.hdr[4] << 24;
@@ -348,7 +326,7 @@ static void begin_msg(void) {
     if (E.mtype == S_FRAME) {
         uint32_t wr = Q.wr;
         if (E.mlen > FRAME_MAX + 5 || wr - __atomic_load_n(&Q.rd, __ATOMIC_ACQUIRE) >= QN) { E.dropped++; W.err = 1; return; }
-        int k = (int)(wr % QN);                    /* not in [rd, wr): core 1 isn't using it */
+        int k = (int)(wr % QN);
         if (Q.cap[k] < E.mlen) {
             if (Q.buf[k]) kfree(Q.buf[k]);
             Q.cap[k] = E.mlen + 64 * 1024;
@@ -428,8 +406,6 @@ static void feed(const uint8_t *p, int n) {
     }
 }
 
-/* ---- each turn -------------------------------------------------------------------- */
-/* A picture core 1 published: onto the page, and acknowledged. */
 static int take_picture(int *x, int *y, int *w, int *h) {
     uint32_t pub = __atomic_load_n(&W.pub, __ATOMIC_ACQUIRE);
     if (pub == W.took) return 0;
@@ -510,7 +486,6 @@ void engine_forward(void) { put(C_FORWARD, 0, 0); flush(); }
 void engine_reload(void)  { put(C_RELOAD, 0, 0); flush(); }
 void engine_halt(void)    { put(C_STOP, 0, 0); flush(); }
 
-/* ---- input ----------------------------------------------------------------------- */
 void engine_pointer(int x, int y, int buttons, int wheel) {
     if (E.state != ENG_LIVE) return;
     if (x < 0) x = 0;
@@ -521,13 +496,12 @@ void engine_pointer(int x, int y, int buttons, int wheel) {
     E.px = x; E.py = y;
     if (buttons != E.pb || wheel) {
         E.pb = buttons;
-        put_mouse();                          /* where the click or the wheel happens */
+        put_mouse();
         if (wheel) { int8_t wv[2] = { (int8_t)wheel, 0 }; put(C_WHEEL, wv, 2); }
         flush();
     } else if (moved) E.moved = 1;
 }
 
-/* Mini's keys as X keysyms, which is what the engine types with. */
 static uint32_t keysym(int key, int ch) {
     switch (key) {
     case KEY_CHAR:      return ch < 0x100 ? (uint32_t)ch : 0x01000000u | (uint32_t)ch;
@@ -566,7 +540,6 @@ const uint32_t *engine_cursor(int *w, int *h, int *hx, int *hy, uint32_t *gen) {
     return E.state == ENG_LIVE && E.cw ? E.cur : 0;
 }
 
-/* ---- the dev page ------------------------------------------------------------------ */
 static int qparam(const char *q, const char *name, char *out, int cap) {
     int n = (int)strlen(name);
     for (const char *p = q; p && *p; ) {

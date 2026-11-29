@@ -1,4 +1,3 @@
-/* Services on the USB link, so the Mac needs nothing installed: DHCP, mDNS and friends. */
 #include <stdint.h>
 #include "mini.h"
 #include "fs.h"
@@ -15,19 +14,18 @@
 #include "stdlib.h"
 #include "update.h"
 
-#define PI_IP     0x0A4D0001u          /* 10.77.0.1                            */
-#define MAC_IP    0x0A4D0002u          /* 10.77.0.2: what the Mac is given     */
+#define PI_IP     0x0A4D0001u
+#define MAC_IP    0x0A4D0002u
 #define MASK24    0xFFFFFF00u
-#define MDNS_IP   0xE00000FBu          /* 224.0.0.251                          */
+#define MDNS_IP   0xE00000FBu
 
 static void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
 static void put32(uint8_t *p, uint32_t v) { put16(p, (uint16_t)(v >> 16)); put16(p + 2, (uint16_t)v); }
 
-/* ---- DHCP server --------------------------------------------------------------- */
 static int dhcp_leases;
 static char job_url[300];
 
-static int job_wifi;                     /* 1 start, 2 scan */
+static int job_wifi;
 void netsvc_jobs(void) {
     if (job_wifi) {
         int j = job_wifi;
@@ -50,7 +48,7 @@ static void dhcp_rx(const udp_meta_t *m, const uint8_t *d, int len) {
     if (len < 240 || d[0] != 1 || d[1] != 1 || d[2] != 6) return;
     if (d[236] != 99 || d[237] != 130 || d[238] != 83 || d[239] != 99) return;
     netif_t *nif = m->nif;
-    if (nif->ip != PI_IP) return;              /* only on the USB link         */
+    if (nif->ip != PI_IP) return;
     int type = 0;
     for (int o = 240; o + 1 < len && d[o] != 255; ) {
         if (d[o] == 0) { o++; continue; }
@@ -58,20 +56,20 @@ static void dhcp_rx(const udp_meta_t *m, const uint8_t *d, int len) {
         o += 2 + d[o + 1];
     }
     int reply;
-    if (type == 1) reply = 2;                  /* DISCOVER -> OFFER           */
-    else if (type == 3) reply = 5;             /* REQUEST  -> ACK             */
-    else if (type == 8) reply = 5;             /* INFORM   -> ACK             */
+    if (type == 1) reply = 2;
+    else if (type == 3) reply = 5;
+    else if (type == 8) reply = 5;
     else return;
 
     uint8_t r[300];
     memset(r, 0, sizeof r);
     r[0] = 2; r[1] = 1; r[2] = 6;
-    memcpy(r + 4, d + 4, 4);                   /* xid                          */
-    memcpy(r + 10, d + 10, 2);                 /* flags                        */
-    if (type != 8) put32(r + 16, MAC_IP);      /* yiaddr                       */
+    memcpy(r + 4, d + 4, 4);
+    memcpy(r + 10, d + 10, 2);
+    if (type != 8) put32(r + 16, MAC_IP);
     else memcpy(r + 12, d + 12, 4);
-    put32(r + 20, PI_IP);                      /* siaddr                       */
-    memcpy(r + 28, d + 28, 16);                /* chaddr                       */
+    put32(r + 20, PI_IP);
+    memcpy(r + 28, d + 28, 16);
     r[236] = 99; r[237] = 130; r[238] = 83; r[239] = 99;
     int o = 240;
     r[o++] = 53; r[o++] = 1; r[o++] = (uint8_t)reply;
@@ -87,7 +85,6 @@ static void dhcp_rx(const udp_meta_t *m, const uint8_t *d, int len) {
     }
 }
 
-/* ---- mDNS ------------------------------------------------------------------------ */
 static const char *host_labels[] = { "boltos", "local", 0 };
 static const char *svc_labels[]  = { "_rfb", "_tcp", "local", 0 };
 static const char *inst_labels[] = { "BoltOS Mini", "_rfb", "_tcp", "local", 0 };
@@ -104,7 +101,6 @@ static int put_name(uint8_t *p, const char **labels) {
     return o;
 }
 
-/* Compare a (possibly compressed) name in a packet against labels. */
 static int name_is(const uint8_t *pkt, int len, int off, const char **labels, int *end) {
     int i = 0, jumped = 0, guard = 0;
     *end = -1;
@@ -174,11 +170,9 @@ static int rr_txt(uint8_t *p, const char **inst) {
     return o + 3;
 }
 
-/* Everything we are, in one answer. Small enough that sending all of it
- * whatever was asked is simpler than working out the minimum. */
 static int mdns_full(uint8_t *p, uint32_t ip) {
     memset(p, 0, 12);
-    put16(p + 2, 0x8400);                      /* response, authoritative      */
+    put16(p + 2, 0x8400);
     int o = 12, n = 0;
     o += rr_a(p + o, ip); n++;
     o += rr_ptr(p + o, svc_labels, inst_labels); n++;
@@ -192,7 +186,7 @@ static int mdns_full(uint8_t *p, uint32_t ip) {
 }
 
 static void mdns_rx(const udp_meta_t *m, const uint8_t *d, int len) {
-    if (len < 12 || (d[2] & 0x80) || !m->nif->ip) return;     /* queries only */
+    if (len < 12 || (d[2] & 0x80) || !m->nif->ip) return;
     int qd = (d[4] << 8) | d[5];
     int off = 12, hit = 0, end;
     for (int q = 0; q < qd && off < len; q++) {
@@ -219,7 +213,6 @@ static void mdns_announce(void) {
     }
 }
 
-/* ---- HTTP -------------------------------------------------------------------------- */
 #define HTTP_N 4
 static struct { tcb_t *c; char req[2048]; int len; int done; uint64_t t0; } http[HTTP_N];
 static uint64_t reboot_at;
@@ -274,14 +267,12 @@ static void http_text(tcb_t *c, int code, const char *text) {
     tcp_write(c, text, n);
 }
 
-/* /screen.bmp: the front buffer as a 24-bit BMP, bottom-up, streamed out a
- * band at a time as the send ring empties. */
 static struct { tcb_t *c; int row, w, h; } shot;
 
 static void shot_pump(void) {
     if (!shot.c) return;
     if (!tcp_open(shot.c)) { shot.c = 0; return; }
-    if (shot.w != scr_w || shot.h != scr_h) { tcp_close(shot.c); shot.c = 0; return; }   /* resized under it */
+    if (shot.w != scr_w || shot.h != scr_h) { tcp_close(shot.c); shot.c = 0; return; }
     int rowbytes = scr_w * 3;
     while (shot.row >= 0 && tcp_space(shot.c) >= rowbytes) {
         uint8_t line[4096 * 3];
@@ -311,22 +302,15 @@ static void http_shot(tcb_t *c) {
     shot.c = c; shot.row = scr_h - 1; shot.w = scr_w; shot.h = scr_h;
 }
 
-/* ---- uploads (development) --------------------------------------------------------
- *  POST /pkg: a .bpk, installed as if it had come from boltos.dev.
- *  POST /store?name=<name>: a file straight into the SD card's store (a
- *  language model, say, over the Mac's link instead of Wi-Fi).
- *  The body comes over many polls; the reply says how it went.            */
 static struct {
-    tcb_t *c; int kind;                   /* 1 a package, 2 a store file, 3 a file on the card,
-                                             4 boot firmware for the card's boot area */
+    tcb_t *c; int kind;
     uint64_t len, got, written;
     uint8_t *buf; uint32_t blen, cap;
     const store_entry_t *e; char name[48];
-    sha256_ctx sha; uint64_t t0, last;    /* last: when bytes last came */
+    sha256_ctx sha; uint64_t t0, last;
     char fpath[256];
 } up;
 
-/* %xx and + in a query */
 static void url_decode(const char *q, char *out, int cap) {
     int k = 0;
     for (; *q && *q != '&' && k < cap - 1; q++) {
@@ -346,12 +330,6 @@ static void up_finish(const char *msg) {
     memset(&up, 0, sizeof up);
 }
 
-/* ---- the card's boot area (POST /firmware, pi.py firmware) -----------------
- *  What the H618's boot ROM runs sits 8 KiB into the card, in front of the
- *  FAT partition at 1 MiB: BoltBoot (mini/boot/), or U-Boot before it. This
- *  writes a new one there: only an image the ROM would accept (eGON magic,
- *  a length that is a multiple of 512, the right sum), only sectors 16-2047,
- *  then reads it all back. The files on the card are never touched.        */
 int sd_read(uint64_t lba, void *buf, uint32_t n);
 int sd_write(uint64_t lba, const void *buf, uint32_t n);
 
@@ -405,8 +383,6 @@ static void up_pump(void) {
         up_take(b, (uint32_t)n);
         if (!up.c) return;
     }
-    /* A link that went away mid-upload (a cable out) never says so: after 30 s
-     * of nothing, the upload is given up, so the next one isn't "busy". */
     if (up.got < up.len && now_ms() - up.last > 30000) {
         kprintf("[http] upload stalled at %lu of %lu bytes: given up\n", (unsigned long)up.got, (unsigned long)up.len);
         tcp_abort(up.c);
@@ -439,7 +415,6 @@ static void up_pump(void) {
     if (!tcp_open(up.c)) { kprintf("[http] upload cut off at %lu bytes\n", (unsigned long)up.got); tcp_abort(up.c); if (up.buf) kfree(up.buf); memset(&up, 0, sizeof up); }
 }
 
-/* The request's headers are in; what's after them is the body's start. */
 static int up_begin(int i, const char *path) {
     char *r = http[i].req;
     const char *cl = strcasestr(r, "\r\nContent-Length:");
@@ -459,7 +434,7 @@ static int up_begin(int i, const char *path) {
         up.kind = 1; up.cap = (uint32_t)up.len;
         if (up.len > (16u << 20) || !(up.buf = kmalloc(up.cap + 1))) { up_finish("too big"); return 0; }
     } else {
-        up.kind = 2; up.cap = 256u << 10;              /* a short write: the link keeps up */
+        up.kind = 2; up.cap = 256u << 10;
         snprintf(up.name, sizeof up.name, "%s", path + 12);
         if (store_open(1) != 0) { up_finish(store_why()); return 0; }
         up.e = store_create(up.name, up.len);
@@ -512,9 +487,6 @@ static void http_handle(int i) {
         if (up_begin(i, path) == 0) return;
         http_text(c, 503, "busy, or no Content-Length\n");
     } else if (!strncmp(path, "/regs?", 6)) {
-        /* Development: read-only MMIO words, /regs?a=0x3001000&n=64: to see
-         * what the firmware left in a block. The SoC's register space only,
-         * 4 KiB at most; a block with its bus clock off can still hang. */
         const char *pa = strstr(path, "a="), *pn = strstr(path, "n=");
         uint64_t a = pa ? strtoull(pa + 2, 0, 0) : 0;
         long n = pn ? strtol(pn + 2, 0, 0) : 16;
@@ -536,10 +508,6 @@ static void http_handle(int i) {
             }
         }
     } else if (strncmp(path, "/keys?", 6) == 0) {
-        /* Development: type at the shell. Text as it is, and {enter} {tab} {esc}
-         * {bs} {up} {down} {left} {right} {pgdn} {pgup} {home} {end} {s-tab}
-         * {s-left} {s-right} {s-up} {s-down} {del} {c-x} {c-s-x} {a-up} {f1}..{f8},
-         * %XX and + as in a URL. */
         char t[300]; int n = 0;
         for (const char *p = path + 6; *p && n < (int)sizeof t - 1; p++) {
             if (*p == '%' && p[1] && p[2]) { char h[3] = { p[1], p[2], 0 }; t[n++] = (char)strtol(h, 0, 16); p += 2; }
@@ -562,7 +530,6 @@ static void http_handle(int i) {
                 char *e = strchr(p, '}');
                 if (e) {
                     *e = 0;
-                    /* {c-x}, {c-s-x}: a letter with Ctrl (and Shift); {s-up} and friends */
                     if (!strncmp(p + 1, "c-s-", 4) && p[5] && !p[6]) input_key(KEY_CHAR, (unsigned char)p[5], MOD_CTRL | MOD_SHIFT, SRC_SERIAL);
                     else if (!strncmp(p + 1, "c-", 2) && p[3] && !p[4]) input_key(KEY_CHAR, (unsigned char)p[3], MOD_CTRL, SRC_SERIAL);
                     else if (!strncmp(p + 1, "a-", 2) && !strcmp(p + 3, "up")) input_key(KEY_UP, 0, MOD_ALT, SRC_SERIAL);
@@ -577,13 +544,9 @@ static void http_handle(int i) {
         }
         http_text(c, 200, "ok\n");
     } else if (strncmp(path, "/fetch?", 7) == 0) {
-        /* Development: fetch a URL with the browser's HTTP stack and log what came
-         * back. Done from the main loop (netsvc_jobs), not in here: a fetch waits,
-         * and this handler is part of what keeps turning while it does. */
         snprintf(job_url, sizeof job_url, "%s", path + 7);
         http_text(c, 200, "queued: see /log\n");
     } else if (strncmp(path, "/bt", 3) == 0) {
-        /* Development: Bluetooth. /bt?up, /bt?scan, /bt?pair=N; /bt lists what it found. */
         if (!strcmp(path, "/bt?up")) job_wifi = 3;
         else if (!strcmp(path, "/bt?scan")) job_wifi = 4;
         else if (!strncmp(path, "/bt?pair=", 9)) job_wifi = 100 + atoi(path + 9);
@@ -599,8 +562,6 @@ static void http_handle(int i) {
             kfree(buf);
         }
     } else if (strncmp(path, "/wifi", 5) == 0) {
-        /* Development: Wi-Fi. /wifi?up starts it, /wifi?scan scans (both from the main
-         * loop, like /fetch); /wifi says where it is and what it found. */
         if (!strcmp(path, "/wifi?up")) job_wifi = 1;
         else if (!strcmp(path, "/wifi?scan")) job_wifi = 2;
         char *buf = kmalloc(8192);
@@ -632,17 +593,14 @@ static void http_handle(int i) {
         char *buf = kmalloc(16384);
         if (buf) { pkg_debug(buf, 16384); http_text(c, 200, buf); kfree(buf); }
     } else if (!strncmp(path, "/vm", 3)) {
-        /* the Firefox machine (vm.c): ?start, ?stop, ?con for its console */
         int vm_dev(const char *q, char *out, int cap);
         char *buf = kmalloc(8192);
         if (buf) { vm_dev(path + 3, buf, 8192); http_text(c, 200, buf); kfree(buf); }
     } else if (!strncmp(path, "/lx", 3)) {
-        /* a Linux program (lx.c): ?run=/path+arg&packs=a.pak,b.pak, ?stop, ?status, ?con */
         int lx_dev(const char *q, char *out, int cap);
         char *buf = kmalloc(32768);
         if (buf) { lx_dev(path + 3, buf, 32768); http_text(c, 200, buf); kfree(buf); }
     } else if (!strncmp(path, "/app?", 5)) {
-        /* /app?<id>&<cmd>: the package's own dev hook; %20 and + are spaces */
         char id[32] = "", cmd[256] = "";
         const char *a = path + 5, *amp = strchr(a, '&');
         snprintf(id, sizeof id, "%.*s", amp ? (int)(amp - a) : (int)strlen(a), a);
@@ -656,8 +614,6 @@ static void http_handle(int i) {
         char *buf = kmalloc(65536);
         if (buf) { pkg_dev(id, cmd, buf, 65536); http_text(c, 200, buf); kfree(buf); }
     } else if (!strncmp(path, "/fs?", 4)) {
-        /* the card's files: ?path=/Code lists a folder or sends a file, ?rm=... removes,
-         * POST ?path=... writes (above), ?df the room */
         char p[256];
         if (!strncmp(path + 4, "rm=", 3)) { url_decode(path + 7, p, sizeof p); http_text(c, 200, fs_remove(p) ? fs_why() : "removed\n"); }
         else if (!strcmp(path + 4, "df")) {
@@ -691,10 +647,8 @@ static void http_handle(int i) {
     } else if (!strncmp(path, "/run?", 5)) {
         char cmd[256], *buf = kmalloc(32768);
         url_decode(path + 5, cmd, sizeof cmd);
-        /* url_decode stops at '&': keep "file=..." whole */
         if (buf) { run_dev(cmd, buf, 32768); http_text(c, 200, buf); kfree(buf); }
     } else if (!strncmp(path, "/update", 7)) {
-        /* /update: where updates stand; ?check, ?install, ?auto=0|1 */
         char buf[1024];
         update_dev(path[7] == '?' ? path + 8 : "", buf, sizeof buf);
         http_text(c, 200, buf);
@@ -725,13 +679,12 @@ static void http_handle(int i) {
         char *buf = kmalloc(4096);
         if (buf) { hdmi_debug(path, buf, 4096); http_text(c, 200, buf); kfree(buf); }
     } else if (strncmp(path, "/lcd", 4) == 0 && (path[4] == 0 || path[4] == '?')) {
-        /* the SPI screen (lcd.c): state, touch readings, ?mode= ?flip= ?inv= ?rgb= ?madctl= ?mhz= ?fill= ?cal */
         int lcd_debug(const char *path, char *out, int cap);
         char *buf = kmalloc(4096);
         if (buf) { lcd_debug(path, buf, 4096); http_text(c, 200, buf); kfree(buf); }
     } else if (strcmp(path, "/screen.bmp") == 0) {
         http_shot(c);
-        http[i].c = 0;                         /* the pump owns it now         */
+        http[i].c = 0;
         return;
     } else http_text(c, 404, "not here\n");
     tcp_close(c);
@@ -739,9 +692,6 @@ static void http_handle(int i) {
 }
 
 static void http_poll(void) {
-    /* A handler that waits (an /app command, a fetch) keeps the network
-     * turning, which comes back here: the same request would be handled
-     * again inside itself. While one is running, the others wait. */
     static int busy;
     if (busy) { shot_pump(); return; }
     busy = 1;
@@ -765,11 +715,10 @@ static void http_poll(void) {
     busy = 0;
 }
 
-/* ---- the services, together --------------------------------------------------------- */
 void netsvc_init(void) {
     for (int i = 0; net_if(i); i++) {
         netif_t *nif = net_if(i);
-        if (strcmp(nif->name, "usb0") != 0) continue;            /* the others ask DHCP (inet.c) */
+        if (strcmp(nif->name, "usb0") != 0) continue;
         nif->ip = PI_IP; nif->mask = MASK24;
         char ip[16]; net_fmt_ip(nif->ip, ip);
         kprintf("[net] %s is %s\n", nif->name, ip);
@@ -784,7 +733,6 @@ void netsvc_init(void) {
 void netsvc_poll(void) {
     http_poll();
     vnc_poll();
-    /* Announce a few times after the link comes up, then only answer. */
     if (announces < 4 && now_ms() >= next_announce) {
         mdns_announce();
         announces++;
@@ -793,6 +741,4 @@ void netsvc_poll(void) {
     if (reboot_at && now_ms() >= reboot_at) board_reboot();
 }
 
-/* The link went down and up again (the Mac re-enumerated us): start the
- * announcements over, the Mac has forgotten us. */
 void netsvc_link_up(void) { announces = 0; next_announce = now_ms() + 500; }

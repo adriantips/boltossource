@@ -3,13 +3,10 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* man: a usage line and a few sentences for every command. */
-
 typedef struct { const char *name, *usage, *body; } manpage_t;
 
 static const manpage_t MAN[] = {
 
-/* ------------------------------------------------------- files & folders -- */
 { "ls", "ls [-l] [PATH]",
   "Lists PATH, or the working directory. -l adds each entry's mode string,\n"
   "owner and size -- which is how you see what chmod and chown did." },
@@ -55,7 +52,6 @@ static const manpage_t MAN[] = {
 { "chown", "chown USER PATH...",
   "Change a file's owner. Only root may give a file away." },
 
-/* ------------------------------------------------------- file inspection -- */
 { "cat", "cat FILE...",
   "Print files, in order. For anything binary, use `hex`." },
 { "head", "head [-N] FILE",
@@ -81,7 +77,6 @@ static const manpage_t MAN[] = {
 { "count", "count FILE",
   "Lines, words and characters." },
 
-/* --------------------------------------------------------------- system --- */
 { "sysinfo", "sysinfo",
   "One screen of everything: CPU, memory, disks, filesystem, network and\n"
   "uptime. The place to start when something is wrong." },
@@ -394,7 +389,6 @@ static const manpage_t MAN[] = {
   "is exactly the one whose log is otherwise lost. `crashlog` is the separate\n"
   "record of faults and panics." },
 
-/* -------------------------------------------------------------- process --- */
 { "ps", "ps",
   "Every thread: its slot, name, state, CPU time and, for ring-3 programs,\n"
   "the pid you would pass to `kill`." },
@@ -419,7 +413,6 @@ static const manpage_t MAN[] = {
 { "monitor", "monitor [SECONDS]",
   "Sample CPU and memory use over time and print what moved." },
 
-/* -------------------------------------------------------------- network --- */
 { "netinfo", "netinfo",
   "The interface, its address, netmask, gateway and DNS servers, plus the\n"
   "counters the driver keeps." },
@@ -520,7 +513,6 @@ static const manpage_t MAN[] = {
   "lays out and runs JavaScript entirely outside the kernel, and gives the\n"
   "screen back when you press q." },
 
-/* ------------------------------------------------------------- hardware --- */
 { "fat", "fat ls|cat|write|mkdir ...",
   "Read and write a FAT32 volume -- the filesystem every other operating\n"
   "system can also read." },
@@ -590,7 +582,6 @@ static const manpage_t MAN[] = {
   "it leaves a core dump for `core show`. Without `ring3` it panics the\n"
   "kernel, which is exactly as drastic as it sounds." },
 
-/* ------------------------------------------------------------ languages --- */
 { "python", "python [FILE.py]",
   "The BoltPython interpreter: a REPL, or run a file." },
 { "cc", "cc [-E] [-g] [-S] [-N] [-o OUT] [-I DIR] [-D NAME[=VAL]] FILE...",
@@ -705,7 +696,6 @@ static const manpage_t MAN[] = {
   "Self-test the ported NetSurf libraries (nsurl, libwapcaplet, libhubbub,\n"
   "libcss, libdom)." },
 
-/* ----------------------------------------------------------------- bonus -- */
 { "focus", "focus [on|off]",
   "Toggle the focus flag and record the event. No notification service is connected yet." },
 { "snapshot", "snapshot [save NAME | restore NAME | list]",
@@ -748,7 +738,6 @@ static int contains(const char *hay, const char *needle) {
     return 0;
 }
 
-/* One page: the command's own summary from the table, then usage and body. */
 static void show(const manpage_t *m) {
     const command_t *c = cmd_lookup(m->name);
     kprintf("%s - %s\n\n", m->name, c ? c->help : "");

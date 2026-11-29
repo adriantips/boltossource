@@ -1,4 +1,3 @@
-/* The browser window state machine, plus back/forward history. */
 #include "oldbrowser.h"
 #include "string.h"
 #include "kheap.h"
@@ -14,11 +13,10 @@ struct browser_window {
     int      loading;
     char     status[160];
     char     title[160];
-    /* local history (browser_history) */
     nsurl   *hist[HIST_MAX];
     char     hist_title[HIST_MAX][120];
     int      hist_len;
-    int      hist_pos;       /* index of the current entry, -1 if empty */
+    int      hist_pos;
 };
 
 static void scopy(char *d, const char *s, uint32_t cap) {
@@ -36,9 +34,7 @@ browser_window *browser_window_create(void) {
     return bw;
 }
 
-/* ------------------------------ history --------------------------------- */
 static void history_push(browser_window *bw, nsurl *url, const char *title) {
-    /* drop any forward entries */
     for (int i = bw->hist_pos + 1; i < bw->hist_len; i++) { nsurl_unref(bw->hist[i]); bw->hist[i] = 0; }
     bw->hist_len = bw->hist_pos + 1;
     if (bw->hist_len >= HIST_MAX) {
@@ -53,7 +49,6 @@ static void history_push(browser_window *bw, nsurl *url, const char *title) {
     bw->hist_len++;
 }
 
-/* ------------------------------ navigate -------------------------------- */
 int browser_window_navigate(browser_window *bw, nsurl *url, int add_to_hist) {
     if (!bw || !url) return -1;
     bw->loading = 1;
@@ -104,11 +99,9 @@ int browser_window_navigate(browser_window *bw, nsurl *url, int add_to_hist) {
     return 0;
 }
 
-/* ---------------------- typed-address handling -------------------------- */
 static int is_url_like(const char *s) {
     if (ob_strstr(s, "://")) return 1;
     if (strncmp(s, "about:", 6) == 0) return 1;
-    /* must have no spaces, a dot before any slash, and look host-ish */
     for (const char *p = s; *p; p++) if (*p == ' ') return 0;
     const char *slash = strchr(s, '/');
     const char *dot = strchr(s, '.');
@@ -147,7 +140,6 @@ void browser_window_go(browser_window *bw, const char *addr) {
     nsurl_unref(u);
 }
 
-/* ------------------------------ gestures -------------------------------- */
 void browser_window_reformat(browser_window *bw, int width) {
     if (!bw) return;
     bw->view_w = width;

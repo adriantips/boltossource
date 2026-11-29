@@ -1,5 +1,3 @@
-/* The compositor and window manager: windows, focus, desktops, dragging, tiling
- * and the main loop. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"
@@ -28,12 +26,12 @@
 #include "keymap.h"
 #include "timeout.h"
 
-#define MAX_PW     3840            /* largest panel we allocate backbuffers for */
-#define MAX_PH     2160            /* (4K): res changes reuse these buffers   */
-#define RS_BORDER  6               /* window edge resize grab band, in px       */
+#define MAX_PW     3840
+#define MAX_PH     2160
+#define RS_BORDER  6
 enum { RS_L = 1, RS_R = 2, RS_T = 4, RS_B = 8 };
 
-static int hires_ok;               /* big backbuffers allocated -> res switch allowed */
+static int hires_ok;
 
 static inline uint64_t rdtsc(void) {
     uint32_t lo, hi;
@@ -44,23 +42,19 @@ static inline uint64_t rdtsc(void) {
 static int imin(int a, int b) { return a < b ? a : b; }
 static int imax(int a, int b) { return a > b ? a : b; }
 static int iabs(int v) { return v < 0 ? -v : v; }
-/* sqrtss. The procedural wallpaper used to count its way up to the root, a
- * thousand iterations a pixel at the far corner of a 4K panel, and two of
- * those per pixel kept the desktop off the screen for four seconds at boot. */
 static int isqrt(int v) {
     float f = (float)v, r;
     __asm__("sqrtss %1, %0" : "=x"(r) : "x"(f));
     return (int)r;
 }
 
-/* ---- the screen ------------------------------------------------------------ */
-static uint32_t *BB;            /* compositor backbuffer (alloc MAX, use W*H)   */
-static uint32_t *BG;            /* the wallpaper, prerendered at W*H            */
-static surface_t BBS;           /* BB as a surface                              */
-static image_t  *wall_img;      /* user-chosen image wallpaper, or 0            */
+static uint32_t *BB;
+static uint32_t *BG;
+static surface_t BBS;
+static image_t  *wall_img;
 static char      wall_img_path[FS_PATH_MAX];
-static int       PW, PH;        /* physical panel size                          */
-static int       W, H;          /* logical desktop size                         */
+static int       PW, PH;
+static int       W, H;
 static int       out_x, out_y, out_w, out_h;
 
 int  gui_screen_w(void) { return W; }
@@ -72,8 +66,6 @@ uint64_t gui_now(void)  { return pit_ticks(); }
 static int cpu_load;
 int gui_cpu_load(void) { return cpu_load; }
 
-/* The pointer reports physical panel pixels; map it into the logical desktop so
- * every hit-test and the cursor stay aligned when the desktop is scaled. */
 static int mlx(void) {
     int v = mouse_x() - out_x;
     if (out_w > 0) v = v * W / out_w;
@@ -93,14 +85,11 @@ int gui_my(void) { return mly(); }
 int gui_mouse_x(void) { return mlx(); }
 int gui_mouse_y(void) { return mly(); }
 
-/* ===========================================================================
- *  Damage
- * ===========================================================================*/
 #define MAX_DMG 32
 typedef struct { int x, y, w, h, layer; } dmg_t;
 static dmg_t dmg[MAX_DMG];
 static int   ndmg;
-static int   any_anim;            /* something animated this frame */
+static int   any_anim;
 
 void gui_animating(void) { any_anim = 1; }
 
@@ -114,7 +103,6 @@ void gui_damage(int x, int y, int w, int h, int layer) {
     if (x + w > W) w = W - x;
     if (y + h > H) h = H - y;
     if (w <= 0 || h <= 0) return;
-    /* absorbed by, or absorbing, one we already have */
     for (int i = 0; i < ndmg; i++) {
         dmg_t *d = &dmg[i];
         if (x >= d->x && y >= d->y && x + w <= d->x + d->w && y + h <= d->y + d->h) {
@@ -128,7 +116,6 @@ void gui_damage(int x, int y, int w, int h, int layer) {
         }
     }
     if (ndmg == MAX_DMG) {
-        /* full: fold everything into one box. Rare, and always correct. */
         int x0 = x, y0 = y, x1 = x + w, y1 = y + h, l = layer;
         for (int i = 0; i < ndmg; i++) {
             x0 = imin(x0, dmg[i].x); y0 = imin(y0, dmg[i].y);
@@ -144,8 +131,6 @@ void gui_damage(int x, int y, int w, int h, int layer) {
 }
 void gui_damage_all(void) { gui_damage(0, 0, W, H, L_DESK); }
 
-/* Overlapping rectangles become their union when that is not much bigger
- * than the two were: the classic damage-region tradeoff, kept simple. */
 static void dmg_coalesce(void) {
     int changed = 1;
     while (changed) {
@@ -169,16 +154,12 @@ static void dmg_coalesce(void) {
     }
 }
 
-/* Is any damage below `layer` touching this rectangle? (Glass invalidation.) */
 int gui_damage_under(int x, int y, int w, int h, int layer) {
     for (int i = 0; i < ndmg; i++)
         if (dmg[i].layer < layer && rect_hit(&dmg[i], x, y, w, h)) return 1;
     return 0;
 }
 
-/* ===========================================================================
- *  Desktop wallpaper
- * ===========================================================================*/
 static uint32_t add_clamp(uint32_t c, int dr, int dg, int db) {
     int r = (int)(c >> 16 & 0xFF) + dr, g = (int)(c >> 8 & 0xFF) + dg, b = (int)(c & 0xFF) + db;
     if (r > 255) r = 255;
@@ -190,11 +171,9 @@ static uint32_t add_clamp(uint32_t c, int dr, int dg, int db) {
     return (uint32_t)(r << 16 | g << 8 | b);
 }
 
-/* Render the desktop background per the current wallpaper style + base colour.
- * dst is a packed W*H image. */
 static void render_wallpaper(uint32_t *dst) {
     if (wall_img && wall_img->px && wall_img->w > 0 && wall_img->h > 0) {
-        int iw = wall_img->w, ih = wall_img->h;        /* stretch image to fill */
+        int iw = wall_img->w, ih = wall_img->h;
         for (int y = 0; y < H; y++) {
             const uint32_t *srow = &wall_img->px[(y * ih / H) * iw];
             if (iw == W) { for (int x = 0; x < W; x++) dst[x] = srow[x] & 0x00FFFFFF; }
@@ -203,8 +182,6 @@ static void render_wallpaper(uint32_t *dst) {
         }
         return;
     }
-    /* The procedural styles: a deep field with two soft lights in it. They are
-     * the fallback when no image is set, so they had better look deliberate. */
     uint32_t base   = g_settings.wall_color;
     uint32_t bottom = add_clamp(base, 10, 16, 30);
     uint32_t glow   = add_clamp(base, 40, 58, 104);
@@ -236,16 +213,9 @@ static void render_wallpaper(uint32_t *dst) {
     }
 }
 
-#define WALL_PREF "/home/.wallpaper"   /* remembers the image path across reboots */
-/* Until the glass desktop, the boot restore wrote the default back to the
- * preference file on every boot, so every machine that ever booted "chose"
- * the mountain. A preference naming the old default set is therefore not a
- * choice anybody made, and is not honoured over the new default. One the
- * user makes in Settings from now on goes through the same file, so picking
- * the mountain deliberately still sticks: it is only the *boot* restore that
- * no longer writes anything back. */
+#define WALL_PREF "/home/.wallpaper"
 #define WALL_DIR  "/usr/share/wallpapers"
-#define WALL_DEF  "aurora"              /* the default set kernel/main.c seeds */
+#define WALL_DEF  "aurora"
 
 static int wall_version;
 int gui_wallpaper_version(void) { return wall_version; }
@@ -257,17 +227,12 @@ static void wallpaper_changed(void) {
     shell_theme_changed();
 }
 
-/* Load `path` as the wallpaper. `announce` is off for the loads the user did
- * not ask for: the boot restore, and the swap that follows a resolution
- * change, because a toast for something nobody clicked is just noise. */
 static void wallpaper_load(const char *path, int announce) {
     if (wall_img) { image_free(wall_img); wall_img = 0; }
     wall_img_path[0] = 0;
     if (path && path[0]) {
         fs_node *n = fs_lookup(path);
         if (n && !n->is_dir && n->data && n->size) {
-            /* Decode at panel size, not the browser's 640px: these renders are
-             * cut for this exact mode and shrinking one here would undo that. */
             int fit = W > H ? W : H;
             wall_img = image_decode_upto(n->data, n->size, fit);
             if (wall_img) {
@@ -276,11 +241,10 @@ static void wallpaper_load(const char *path, int announce) {
             }
         }
     }
-    if (announce) {                     /* a choice: remember it */
+    if (announce) {
         fs_node *w = fs_lookup(WALL_PREF);
         if (!w) w = fs_create(WALL_PREF, 0);
         if (w) fs_write(w, wall_img_path, (uint32_t)strlen(wall_img_path));
-        /* and mark that it was one, so the migration below leaves it alone */
         fs_node *m = fs_lookup(WALL_PREF ".chosen");
         if (!m) m = fs_create(WALL_PREF ".chosen", 0);
         if (m) fs_write(m, "1", 1);
@@ -296,23 +260,17 @@ uint32_t *gui_wallpaper_px(void) { return BG; }
 int  gui_wallpaper_is_image(void) { return wall_img_path[0] != 0; }
 const char *gui_wallpaper_path(void) { return wall_img_path; }
 
-/* Build WALL_DIR/<stem>-<W>x<H>.jpg. A wallpaper shipped as a set has one file
- * per mode in the resolution table, and the name is how they are tied together. */
 static void wallpaper_variant(char *dst, uint32_t cap, const char *stem, int w, int h) {
     snprintf(dst, cap, "%s/%s-%dx%d.jpg", WALL_DIR, stem, w, h);
 }
 
-/* If the live wallpaper came from a per-resolution set, pull out its stem:
- * "/usr/share/wallpapers/mountain-1920x1080.jpg" -> "mountain". Returns 0 when
- * the current wallpaper is a one-off the user picked themselves, which must be
- * left exactly where it is. */
 static int wallpaper_stem(char *dst, uint32_t cap) {
     const char *p = wall_img_path;
     uint32_t dlen = (uint32_t)strlen(WALL_DIR "/");
     if (strncmp(p, WALL_DIR "/", dlen) != 0) return 0;
     p += dlen;
     const char *dash = 0;
-    for (const char *q = p; *q; q++) if (*q == '-') dash = q;   /* last dash */
+    for (const char *q = p; *q; q++) if (*q == '-') dash = q;
     if (!dash || dash == p) return 0;
     uint32_t n = (uint32_t)(dash - p);
     if (n >= cap) return 0;
@@ -320,31 +278,22 @@ static int wallpaper_stem(char *dst, uint32_t cap) {
     return 1;
 }
 
-/* After a mode change, swap to the render cut for the new panel. The compositor
- * stretches whatever it is given with a nearest-neighbour sampler, and that is
- * brutal on a photograph: 1024x768 blown up to 4K is a mess of stair-stepped
- * ridgelines. Swapping the file keeps the stretch loop a straight 1:1 copy. */
 static void wallpaper_follow_res(void) {
     char stem[64], path[FS_PATH_MAX];
     if (!wall_img_path[0] || !wallpaper_stem(stem, sizeof(stem))) return;
     wallpaper_variant(path, sizeof(path), stem, W, H);
-    if (strcmp(path, wall_img_path) == 0) return;      /* already the right one */
+    if (strcmp(path, wall_img_path) == 0) return;
     fs_node *n = fs_lookup(path);
-    if (!n || n->is_dir || !n->data || !n->size) return;   /* no sibling: keep */
+    if (!n || n->is_dir || !n->data || !n->size) return;
     wallpaper_load(path, 0);
 }
 
-/* On boot, restore a previously chosen image wallpaper. A machine that has
- * never had one gets the shipped default at whatever mode it came up in:
- * BoltOS renders one per resolution, so there is always a match. */
 static void wallpaper_restore(void) {
     char path[FS_PATH_MAX];
     fs_node *n = fs_lookup(WALL_PREF);
     if (n && !n->is_dir && n->data && n->size) {
         uint32_t len = n->size; if (len > sizeof(path) - 1) len = sizeof(path) - 1;
         memcpy(path, n->data, len); path[len] = 0;
-        /* An empty pref file is a deliberate "no image": the user cleared it
-         * in Settings, and must not be second-guessed back to the default. */
         int chosen = fs_lookup(WALL_PREF ".chosen") != 0;
         int olddef = strncmp(path, "/usr/share/wallpapers/mountain-", 31) == 0;
         if (chosen || !olddef) {
@@ -356,9 +305,6 @@ static void wallpaper_restore(void) {
     if (fs_lookup(path)) wallpaper_load(path, 0);
 }
 
-/* ===========================================================================
- *  Window registry + stacking
- * ===========================================================================*/
 window_t wm_wins[MAX_WIN];
 int      wm_nwin;
 int      wm_ztop;
@@ -378,8 +324,6 @@ static uint8_t prev_btns;
 
 int gui_snap_hint(void) { return snap_hint; }
 
-/* gui_focus sits above the surface bookkeeping in this file; it reaches the
- * title-bar invalidation through this pointer, set once the state exists. */
 static void (*ws_stale_title)(int i);
 static void ws_reset_hot(int i);
 
@@ -391,10 +335,6 @@ window_t *gui_add_window(const char *title, int w, int h, uint32_t accent, int i
     win->w = w; win->h = h;
     win->min_w = 260; win->min_h = 160;
     win->accent = accent; win->icon = icon;
-    /* Cascade initial placement so windows don't perfectly overlap, and wrap
-     * it back to the top left when it runs off the panel. Forty-odd apps at a
-     * step of 48 by 40 put everything after the fifteenth off the side of a
-     * 1024x768 screen, where clicking its launcher appeared to do nothing. */
     win->x = 80 + nwin * 48;
     win->y = 50 + nwin * 40;
     if (W > 0 && win->x + w > W) win->x = 40 + (win->x % 200);
@@ -410,26 +350,17 @@ int wm_index(const window_t *w) {
     return -1;
 }
 
-/* ---- virtual desktops ------------------------------------------------------ *
- *  Four of them. A window belongs to the desktop it was opened on and is
- *  invisible (and unclickable) from the others; closed-but-pinned dock
- *  launchers appear on all of them.                                           */
 int wm_on_desk(const window_t *w) { return w->desk == wm_desk; }
 #define on_desk wm_on_desk
 
-/* The slide between desktops: windows of the old one leave to one side while
- * the new one's come in from the other. */
 static int      desk_from = -1, desk_dir;
 static uint64_t desk_t0;
 #define DESK_MS 320
 
-/* ---- reduce motion ---------------------------------------------------------- */
 int gui_motion_off;
-static int copy_us;             /* one 1024x768 frame copied, measured at boot */
-static int blend_us;            /* a 128x128 alpha fill, the same            */
+static int copy_us;
+static int blend_us;
 
-/* Time a full-frame copy and a small blend, best of three, to decide whether the machine
- * can afford animations. (Under TCG it can't.) */
 static void motion_calibrate(void) {
     if (!BB || !BG) return;
     uint64_t best = ~0ull, bbest = ~0ull;
@@ -447,8 +378,8 @@ static void motion_calibrate(void) {
     blend_us = (int)bbest;
 }
 
-#define MOTION_SLOW_COPY_US  2500    /* WHPX 300, TCG 7300 */
-#define MOTION_SLOW_BLEND_US  250    /* WHPX <50, TCG  700 */
+#define MOTION_SLOW_COPY_US  2500
+#define MOTION_SLOW_BLEND_US  250
 void gui_motion_apply(void) {
     int m = g_settings.motion;
     int slow = copy_us > MOTION_SLOW_COPY_US || blend_us > MOTION_SLOW_BLEND_US;
@@ -461,7 +392,6 @@ int gui_blend_us(void)       { return blend_us; }
 
 int gui_window_focused(window_t *win) { return wm_focus >= 0 && &wins[wm_focus] == win; }
 
-/* topmost open, non-minimised window index on this desktop, or -1 */
 int wm_topmost(void) {
     int best = -1, bz = -1;
     for (int i = 0; i < nwin; i++)
@@ -483,13 +413,6 @@ void gui_focus(window_t *win) {
     gui_damage(win->x, win->y, win->w, win->h, L_WIN);
 }
 
-/* Show a window without taking the keyboard from whatever has it. The `media`
- * command opens the player from a Terminal you are still typing in, and a
- * window that takes the caret out from under a shell prompt eats your next
- * command: in the player's case, reading the space in it as Pause.
- *
- * Which is also why this does not raise the window: keys go to the topmost
- * window here, so raising one *is* focusing it. */
 void gui_show_unfocused(window_t *win) {
     if (!win) return;
     if (!win->open) { win->desk = wm_desk; win->open = 1; }
@@ -504,7 +427,6 @@ void wm_desk_goto(int d) {
     desk_dir = d > wm_desk ? 1 : -1;
     desk_t0 = gui_now();
     wm_desk = d;
-    /* Focus follows: whatever was frontmost over there is frontmost again. */
     wm_focus = -1;
     int best = -1, bz = -1;
     for (int i = 0; i < nwin; i++)
@@ -516,8 +438,6 @@ void wm_desk_goto(int d) {
 }
 
 void gui_open(window_t *win) {
-    /* Already open somewhere else? Go to it rather than dragging it here: the
-     * window is where the user left it, and they asked to see it, not move it. */
     if (win->open && win->desk != wm_desk) wm_desk_goto(win->desk);
     else if (!win->open) win->desk = wm_desk;
     int was_open = win->open;
@@ -526,8 +446,6 @@ void gui_open(window_t *win) {
     if (!was_open) shell_launched(wm_index(win));
 }
 
-/* Send the focused window to another desktop and follow it: following is the
- * point, otherwise you have thrown a window somewhere you cannot see. */
 static void desk_send(int d) {
     if (d < 0 || d >= NDESK || d == wm_desk) return;
     int t = wm_focus;
@@ -537,8 +455,6 @@ static void desk_send(int d) {
     gui_focus(&wins[t]);
 }
 
-/* Reachable from the shell (`desk`), so the desktops can be driven from a
- * terminal, over SSH, and by a test that cannot press Win+2. */
 int gui_desk_count(void)   { return NDESK; }
 int gui_desk_current(void) { return wm_desk; }
 
@@ -595,12 +511,10 @@ void wm_toggle_from_dock(int i) {
     if (!w->open)            gui_open(w);
     else if (w->desk != wm_desk) { wm_desk_goto(w->desk); w->minimized = 0; gui_focus(w); }
     else if (w->minimized) { w->minimized = 0; gui_focus(w); }
-    else if (i == top)       wm_minimize(i);          /* focused -> minimise */
+    else if (i == top)       wm_minimize(i);
     else                     gui_focus(w);
 }
 
-/* Win+D: minimise every open window; press again to restore the ones we hid.
- * Per desktop, so showing the desktop on one does not disturb another. */
 static void gui_show_desktop(void) {
     static uint8_t hidden[NDESK][MAX_WIN];
     uint8_t *hid = hidden[wm_desk];
@@ -621,23 +535,20 @@ static void gui_show_desktop(void) {
     }
 }
 
-/* ===========================================================================
- *  Window surfaces and animation
- * ===========================================================================*/
 enum { WA_NONE = 0, WA_OPEN, WA_CLOSE, WA_MIN, WA_RESTORE, WA_GEOM };
 typedef struct {
     surface_t s;
-    int       cap;                 /* pixels allocated                         */
-    int       stale;               /* 0 fresh, 1 title bar only, 2 everything  */
+    int       cap;
+    int       stale;
     int       open_prev, min_prev, focus_prev, desk_prev;
-    int       gx, gy, gw, gh;      /* geometry as of last frame                */
+    int       gx, gy, gw, gh;
     int       anim;
     uint64_t  t0;
     int       dur;
     rect_t    from, to;
-    rect_t    foot;                /* screen footprint drawn last frame         */
+    rect_t    foot;
     int       foot_ok;
-    int       hot;                 /* traffic light under the pointer           */
+    int       hot;
 } wstate_t;
 static wstate_t ws[MAX_WIN];
 
@@ -645,7 +556,6 @@ void gui_window_stale(int i) {
     if (i < 0 || i >= nwin) return;
     ws[i].stale = 2;
 }
-/* 0 would mean "over the close button" */
 static void ws_reset_hot(int i) { if (i >= 0 && i < MAX_WIN) ws[i].hot = -1; }
 static void stale_title(int i) {
     if (i >= 0 && i < nwin && ws[i].stale < 1) ws[i].stale = 1;
@@ -691,9 +601,6 @@ static void surface_drop(wstate_t *s) {
 
 static int win_tiled(const window_t *w) { return w->maximized || w->snapped; }
 
-/* Draw window i into its surface: the chrome, then the app's client area,
- * then the edge highlight over both. `full` 0 redraws only the title bar:
- * the traffic lights lighting up should not cost the app a redraw. */
 static void render_window(int i, int full) {
     window_t *w = &wins[i];
     wstate_t *s = &ws[i];
@@ -713,8 +620,6 @@ static void render_window(int i, int full) {
     s->stale = 0;
 }
 
-/* Where window i is drawn this frame: its own rect, or wherever its
- * animation has it, and how opaque. 0: not drawn at all. */
 int wm_visual(int i, rect_t *r, int *alpha) {
     window_t *w = &wins[i];
     wstate_t *s = &ws[i];
@@ -775,16 +680,12 @@ int wm_visual(int i, rect_t *r, int *alpha) {
     return 1;
 }
 
-#define SH_EXT 64       /* how far a window's shadow reaches past its edges */
+#define SH_EXT 64
 static void foot_of(const rect_t *r, rect_t *f) {
     f->x = r->x - SH_EXT; f->y = r->y - SH_EXT + 8;
     f->w = r->w + 2 * SH_EXT; f->h = r->h + 2 * SH_EXT + 8;
 }
 
-/* Watch every window for the transitions the animations hang off: opened,
- * closed, minimised, restored, moved by something other than a drag. Doing
- * it by comparing with last frame means none of the forty places that set
- * win->open or win->minimized had to learn about animation. */
 static void wm_track(uint64_t now) {
     for (int i = 0; i < nwin; i++) {
         window_t *w = &wins[i];
@@ -833,7 +734,6 @@ static void wm_track(uint64_t now) {
                 s->anim = WA_NONE;
             }
         }
-        /* damage: where it was drawn last frame and where it is now */
         rect_t r; int a;
         int vis = wm_visual(i, &r, &a);
         rect_t f;
@@ -845,13 +745,6 @@ static void wm_track(uint64_t now) {
             if (vis) gui_damage(f.x, f.y, f.w, f.h, L_WIN);
         } else if (vis && s->stale) {
             gui_damage(r.x, r.y, r.w, s->stale == 1 ? TITLE_H : r.h, L_WIN);
-            /* Focus changes the shadow too: the focused window casts a
-             * bigger, darker one, and damaging only the title bar left the
-             * old shadow on screen until something else happened to repaint
-             * that patch of wallpaper (a window that lost focus to a snapped
-             * neighbour kept a dark band under it, cut square where the dock
-             * had redrawn its corner). So the ring around the window, and the
-             * bottom corners, which show what is under them. */
             if (refocus) {
                 gui_damage(f.x, f.y, f.w, r.y - f.y, L_WIN);
                 gui_damage(f.x, r.y + r.h - WIN_R, f.w, f.y + f.h - (r.y + r.h - WIN_R), L_WIN);
@@ -869,8 +762,6 @@ static void wm_track(uint64_t now) {
     }
 }
 
-/* Tiling: halves, quarters and maximise. One rect function for the drag preview and the
- * final placement, so they always agree. */
 static void snap_rect(int zone, int *rx, int *ry, int *rw, int *rh) {
     int avail = H - SHELF_H;
     int hw = W / 2, hh = avail / 2;
@@ -882,7 +773,7 @@ static void snap_rect(int zone, int *rx, int *ry, int *rw, int *rh) {
     case SNAP_TR: x = hw; w = W - hw; h = hh; break;
     case SNAP_BL: w = hw; y = hh; h = avail - hh; break;
     case SNAP_BR: x = hw; w = W - hw; y = hh; h = avail - hh; break;
-    default: break;                                    /* SNAP_MAX: all of it */
+    default: break;
     }
     *rx = x; *ry = y; *rw = w; *rh = h;
 }
@@ -891,15 +782,12 @@ void gui_snap_rect(int zone, rect_t *r) { snap_rect(zone, &r->x, &r->y, &r->w, &
 static int snap_zone_of(const window_t *w) { return w->maximized ? SNAP_MAX : w->snapped; }
 
 static void snap_apply(window_t *w, int zone) {
-    if (!w->maximized && !w->snapped) {                /* remember the float rect */
+    if (!w->maximized && !w->snapped) {
         w->rx = w->x; w->ry = w->y; w->rw = w->w; w->rh = w->h;
     }
     if (zone == SNAP_NONE) {
         w->x = w->rx; w->y = w->ry; w->w = w->rw; w->h = w->rh;
         w->maximized = 0; w->snapped = SNAP_NONE;
-        /* The desktop can have shrunk since that rect was saved: a scale
-         * change does exactly that, and a window restored wider than the
-         * screen puts its own controls past the edge. */
         if (w->w > W)             w->w = W;
         if (w->h > H - SHELF_H)   w->h = H - SHELF_H;
         if (w->x + w->w > W)      w->x = W - w->w;
@@ -917,27 +805,23 @@ void wm_maximize_toggle(window_t *w) {
     snap_apply(w, (w->maximized || w->snapped) ? SNAP_NONE : SNAP_MAX);
 }
 
-/* Where the next arrow takes a window that is already in `cur`. This is the
- * Windows table and it is a table on purpose: every attempt to derive it from
- * the current rect got the two-step cases (half, then quarter, then back out)
- * subtly wrong. -1 means minimise. */
 static int snap_next(int cur, int dir) {
     switch (dir) {
-    case 0:  /* left  */
+    case 0:
         switch (cur) {
         case SNAP_R: case SNAP_TL: case SNAP_BL: return SNAP_NONE;
         case SNAP_TR: return SNAP_TL;
         case SNAP_BR: return SNAP_BL;
         default:      return SNAP_L;
         }
-    case 1:  /* right */
+    case 1:
         switch (cur) {
         case SNAP_L: case SNAP_TR: case SNAP_BR: return SNAP_NONE;
         case SNAP_TL: return SNAP_TR;
         case SNAP_BL: return SNAP_BR;
         default:      return SNAP_R;
         }
-    case 2:  /* up    */
+    case 2:
         switch (cur) {
         case SNAP_L:  return SNAP_TL;
         case SNAP_R:  return SNAP_TR;
@@ -945,7 +829,7 @@ static int snap_next(int cur, int dir) {
         case SNAP_BR: return SNAP_R;
         default:      return SNAP_MAX;
         }
-    default: /* down  */
+    default:
         switch (cur) {
         case SNAP_MAX: case SNAP_BL: case SNAP_BR: return SNAP_NONE;
         case SNAP_L:  return SNAP_BL;
@@ -965,9 +849,6 @@ static void gui_keysnap(window_t *w, char c) {
     else          snap_apply(w, zone);
 }
 
-/* Which zone the pointer is asking for, or SNAP_NONE. The top edge maximises;
- * a side edge gives that half, or a quarter when the pointer is also in the top
- * or bottom quarter of the screen. */
 #define SNAP_EDGE 2
 static int snap_zone_at(int mx, int my) {
     int avail = H - SHELF_H;
@@ -1002,11 +883,7 @@ int gui_focused_rect(char *title, uint32_t cap, int *x, int *y, int *w, int *h, 
     return 0;
 }
 
-/* ===========================================================================
- *  Compositing
- * ===========================================================================*/
 static void draw_windows(void) {
-    /* back to front; the snap preview goes under the window being dragged */
     int top_drawn = (wm_drag >= 0 && snap_hint != SNAP_NONE) ? wm_drag : -1;
     for (int pass = 0; pass <= wm_ztop; pass++) {
         for (int i = 0; i < nwin; i++) {
@@ -1023,7 +900,6 @@ static void draw_windows(void) {
             if (ws[i].s.px) {
                 gfx_surface_scaled(r.x, r.y, r.w, r.h, &ws[i].s, radius, a);
             } else {
-                /* no surface (out of memory): draw straight into the frame */
                 int cx0, cy0, cw0, ch0;
                 gfx_clip_get(&cx0, &cy0, &cw0, &ch0);
                 gfx_clip_push(w->x, w->y, w->w, w->h);
@@ -1041,7 +917,6 @@ static void draw_windows(void) {
 }
 
 static void draw_desktop_layer(const dmg_t *d) {
-    /* wallpaper */
     if (BG) {
         for (int y = d->y; y < d->y + d->h; y++)
             gfx_memcpy32(BB + y * W + d->x, BG + y * W + d->x, d->w);
@@ -1051,10 +926,9 @@ static void draw_desktop_layer(const dmg_t *d) {
     shell_draw_desktop();
 }
 
-/* ---- the pointer ------------------------------------------------------------ */
 static int  cur_px = -1000, cur_py = -1000, cur_kind = -1;
 static uint32_t curbuf[32 * 32];
-static int  cur_hide;           /* the login screen draws its own world */
+static int  cur_hide;
 
 static void present(int x, int y, int w, int h) {
     if (x < 0) { w += x; x = 0; }
@@ -1085,9 +959,6 @@ static int cursor_kind_now(int mx, int my) {
     return k >= 0 ? k : CURSOR_ARROW;
 }
 
-/* Draw the pointer straight onto the panel, over a copy of the backbuffer
- * underneath it. The backbuffer never contains the pointer, so taking it
- * away again is a copy of 32x32 pixels and not a recomposite. */
 static void cursor_present(int force) {
     if (cur_hide) return;
     int mx = mlx(), my = mly();
@@ -1108,7 +979,6 @@ static void cursor_present(int force) {
     if (cursor_image(kind, &img, &stride)) gfx_image_sub(x, y, 32, 32, img, 32, 32, stride, 255);
     else { gfx_fill(x, y, 2, 14, 0xFFFFFF); gfx_fill(x, y, 10, 2, 0xFFFFFF); }
     if (ot) gfx_bind(ot, oox, ooy, 0, 0, W, H);
-    /* present the composed square; clip it to the desktop */
     int px0 = x < 0 ? -x : 0, py0 = y < 0 ? -y : 0;
     int pw = 32 - px0, ph = 32 - py0;
     if (x + 32 > W) pw = W - x - px0;
@@ -1118,12 +988,10 @@ static void cursor_present(int force) {
     cur_px = x; cur_py = y; cur_kind = kind;
 }
 
-/* One frame: track, decide what to redraw, redraw it, put it on the panel. */
 static uint64_t last_frame;
 static int      frames_this_sec;
 static uint32_t st_frames;
 static uint64_t st_last_us, st_sum_us, st_max_us;
-/* where the time of the slowest frame went: render, base, shell, present */
 static uint64_t st_stage[4], st_worst_stage[4];
 static int      st_worst_dmg, st_dmg_now;
 
@@ -1153,7 +1021,6 @@ static void frame(void) {
     if (login_fading) { gui_damage_all(); any_anim = 1; }
     shell_prepare();
     uint64_t ts0 = now_us();
-    /* windows whose surface is out of date, if anyone can see them */
     for (int i = 0; i < nwin; i++) {
         if (!ws[i].stale || !wins[i].open) continue;
         rect_t r; int a;
@@ -1164,7 +1031,6 @@ static void frame(void) {
     if (!ndmg) { cursor_present(0); return; }
     dmg_coalesce();
     st_dmg_now = ndmg;
-    /* desktop and windows, rectangle by rectangle */
     for (int k = 0; k < ndmg; k++) {
         dmg_t *d = &dmg[k];
         gfx_bind(&BBS, 0, 0, d->x, d->y, d->w, d->h);
@@ -1172,7 +1038,6 @@ static void frame(void) {
         draw_windows();
     }
     uint64_t ts2 = now_us();
-    /* the shell, a layer at a time, re-blurring its glass as it goes */
     for (int layer = L_SHELL; layer < L_NLAYERS; layer++) {
         gfx_bind(&BBS, 0, 0, 0, 0, W, H);
         shell_capture(layer);
@@ -1207,9 +1072,6 @@ static void frame(void) {
     }
 }
 
-/* ===========================================================================
- *  Input
- * ===========================================================================*/
 static void clamp_window(window_t *w) {
     if (w->x > W - 80)        w->x = W - 80;
     if (w->x < 80 - w->w)     w->x = 80 - w->w;
@@ -1217,11 +1079,6 @@ static void clamp_window(window_t *w) {
     if (w->y > H - SHELF_H - TITLE_H) w->y = H - SHELF_H - TITLE_H;
 }
 
-/* ---- window edge resize: hit-testing ---------------------------------------- *
- * Which edges of window w is (x,y) within the grab band of? Returns an RS_*
- * bitmask (a corner sets two bits). The band straddles each edge by RS_BORDER
- * px, inside and out, so the very rim grabs like every other OS. Maximised
- * windows don't resize. */
 static int resize_zone(window_t *w, int x, int y) {
     if (w->maximized) return 0;
     int x0 = w->x, y0 = w->y, x1 = w->x + w->w, y1 = w->y + w->h;
@@ -1235,8 +1092,6 @@ static int resize_zone(window_t *w, int x, int y) {
     return e;
 }
 
-/* Resize edge mask for the cursor at (x,y): the topmost window whose grab band
- * the point lands in wins. 0 if over an interior, a traffic light or nothing. */
 static int cursor_resize(int x, int y, int *out_i) {
     int best = -1, bz = -1;
     for (int i = 0; i < nwin; i++) {
@@ -1250,11 +1105,10 @@ static int cursor_resize(int x, int y, int *out_i) {
     if (best < 0) return 0;
     window_t *w = &wins[best];
     int e = resize_zone(w, x, y);
-    if (e && chrome_group_at(w, x, y)) e = 0;        /* buttons win over the rim */
+    if (e && chrome_group_at(w, x, y)) e = 0;
     return e;
 }
 
-/* The window under (x, y), front to back; -1 for the desktop. */
 static int window_at(int x, int y) {
     for (int z = wm_ztop; z >= 0; z--)
         for (int i = 0; i < nwin; i++) {
@@ -1266,10 +1120,8 @@ static int window_at(int x, int y) {
 }
 
 static void on_left_down(int x, int y) {
-    /* the shell's overlays first: dialogs, menus, flyouts, the dock */
     if (shell_mouse_down(x, y, MOUSE_LEFT)) return;
 
-    /* window edge -> start an edge/corner resize (topmost window wins) */
     {
         int rwin, re = cursor_resize(x, y, &rwin);
         if (re && rwin >= 0) {
@@ -1286,19 +1138,16 @@ static void on_left_down(int x, int y) {
     if (i >= 0) {
         window_t *w = &wins[i];
         gui_focus(w);
-        if (y < w->y + TITLE_H) {                   /* title bar */
+        if (y < w->y + TITLE_H) {
             int b = chrome_button_at(w, x, y);
             if (b == 0) { wm_close(i); return; }
             if (b == 1) { wm_minimize(i); return; }
             if (b == 2) { wm_maximize_toggle(w); return; }
-            /* double-click the title bar toggles maximise */
             uint64_t now = pit_ticks();
             if (title_last_id == i && now - title_last_tick < 400) {
                 wm_maximize_toggle(w); title_last_id = -1; return;
             }
             title_last_id = i; title_last_tick = now;
-            /* drag a maximised/snapped window: restore its size first and
-             * recenter it under the cursor so it follows naturally */
             if (w->maximized || w->snapped) {
                 int gw = w->rw > 0 ? w->rw : w->w;
                 w->maximized = 0; w->snapped = 0;
@@ -1309,9 +1158,9 @@ static void on_left_down(int x, int y) {
                 ws[i].stale = 2;
             }
             wm_drag = i; drag_dx = x - w->x; drag_dy = y - w->y;
-        } else {                                     /* client area */
+        } else {
             if (w->click) w->click(w, x - w->x, y - (w->y + TITLE_H));
-            if (w->drag) {                           /* begin a held-button drag stream */
+            if (w->drag) {
                 client_drag_id = i;
                 w->drag(w, x - w->x, y - (w->y + TITLE_H));
             }
@@ -1319,7 +1168,6 @@ static void on_left_down(int x, int y) {
         }
         return;
     }
-    /* nothing else: the desktop and its icons */
     shell_mouse_desktop(x, y, MOUSE_LEFT);
 }
 
@@ -1334,7 +1182,7 @@ static void on_right_down(int x, int y) {
             ws[i].stale = 2;
         } else if (y < w->y + TITLE_H) {
             gui_focus(w);
-            shell_window_menu(i, x, y);                   /* the title bar's menu */
+            shell_window_menu(i, x, y);
         }
         return;
     }
@@ -1360,11 +1208,11 @@ static void handle_mouse(uint8_t b) {
     int moved = (x != last_mx || y != last_my);
     last_mx = x; last_my = y;
 
-    if (resize_id >= 0) {                            /* resizing a window by an edge/corner */
+    if (resize_id >= 0) {
         window_t *w = &wins[resize_id];
         if (b & MOUSE_LEFT) {
             int dx = x - rs_mx, dy = y - rs_my;
-            int r_edge = rs_x0 + rs_w0, b_edge = rs_y0 + rs_h0;   /* fixed opposite edges */
+            int r_edge = rs_x0 + rs_w0, b_edge = rs_y0 + rs_h0;
             int nx = rs_x0, ny = rs_y0, nw = rs_w0, nh = rs_h0;
             if (resize_edge & RS_R) nw = rs_w0 + dx;
             if (resize_edge & RS_L) nw = rs_w0 - dx;
@@ -1374,14 +1222,14 @@ static void handle_mouse(uint8_t b) {
             if (nh < w->min_h) nh = w->min_h;
             if (nw > W)            nw = W;
             if (nh > H - TITLE_H)  nh = H - TITLE_H;
-            if (resize_edge & RS_L) nx = r_edge - nw;            /* grow left: keep right edge */
-            if (resize_edge & RS_T) ny = b_edge - nh;            /* grow up: keep bottom edge   */
+            if (resize_edge & RS_L) nx = r_edge - nw;
+            if (resize_edge & RS_T) ny = b_edge - nh;
             if (ny < 0) { ny = 0; if (resize_edge & RS_T) nh = b_edge; }
             w->x = nx; w->y = ny; w->w = nw; w->h = nh;
             clamp_window(w);
         }
         if (up & MOUSE_LEFT) resize_id = -1;
-    } else if (wm_drag >= 0) {                       /* dragging a window */
+    } else if (wm_drag >= 0) {
         if (b & MOUSE_LEFT) {
             wins[wm_drag].x = x - drag_dx; wins[wm_drag].y = y - drag_dy;
             clamp_window(&wins[wm_drag]);
@@ -1404,7 +1252,7 @@ static void handle_mouse(uint8_t b) {
             }
             snap_hint = SNAP_NONE;
         }
-    } else if (client_drag_id >= 0) {                /* held-button drag inside an app */
+    } else if (client_drag_id >= 0) {
         window_t *w = &wins[client_drag_id];
         if ((b & MOUSE_LEFT) && w->drag && moved) {
             w->drag(w, x - w->x, y - (w->y + TITLE_H));
@@ -1421,8 +1269,6 @@ static void handle_mouse(uint8_t b) {
     }
     if (down & MOUSE_RIGHT) on_right_down(x, y);
 
-    /* hover: the traffic lights of the window under the pointer, and the
-     * client of an app that asked to follow the mouse */
     if (moved) {
         int hi = window_at(x, y);
         for (int i = 0; i < nwin; i++) {
@@ -1438,9 +1284,6 @@ static void handle_mouse(uint8_t b) {
     prev_btns = b;
 }
 
-/* Print Screen / F12. The capture, the PNG and the file naming all live in
- * kernel/screenshot.c so that `screenshot` at a prompt and this key produce
- * the same file in the same place. */
 void gui_screenshot_now(void) {
     char saved[FS_PATH_MAX];
     int rc = shot_take(0, saved, sizeof saved);
@@ -1453,12 +1296,9 @@ void gui_screenshot_now(void) {
     char msg[NOTE_TEXT_MAX];
     snprintf(msg, sizeof msg, "Saved %s", saved);
     notify_success("Screenshot", msg);
-    imgview_open_path(saved);      /* and show it, which also proves it decodes */
+    imgview_open_path(saved);
 }
 
-/* Ctrl+Print Screen: start recording, or stop the one that is running. One
- * key for both because a recording you cannot stop from the keyboard means
- * every recording ends with a trip to a terminal in the last frame. */
 void gui_record_toggle_now(void) {
     char msg[NOTE_TEXT_MAX];
     if (rec_active()) {
@@ -1477,7 +1317,6 @@ void gui_record_toggle_now(void) {
     notify_info("Screen recording", msg);
 }
 
-/* One global shortcut, already resolved from its chord by kernel/keymap.c. */
 static void gui_do_action(int a) {
     switch (a) {
     case ACT_START_MENU:        shell_toggle_start(); break;
@@ -1511,10 +1350,6 @@ static void gui_do_action(int a) {
     }
 }
 
-/* Shortcuts arrive on their own ring, so they are drained separately and
- * before the characters. Lock and Screenshot outrank a modal dialog: a lock an
- * app (or the OS's own Save As box) could swallow would not be a lock. The
- * window-management ones do not, because a modal dialog really is modal. */
 static void handle_actions(void) {
     int a;
     while ((a = kbd_action_get()) >= 0) {
@@ -1529,12 +1364,7 @@ static void handle_key(char c) {
     if (f >= 0 && wins[f].key) { wins[f].key(&wins[f], c); ws[f].stale = 2; }
 }
 
-/* ===========================================================================
- *  Display configuration  (resolution, scaling, wallpaper)
- * ===========================================================================*/
 void gui_apply_display(void) {
-    /* Real native resolution: reprogram the GPU to the picked mode so the panel
-     * itself becomes that size. */
     int lw, lh; settings_res_dims(g_settings.res_index, &lw, &lh);
     if (lw > MAX_PW) lw = MAX_PW;
     if (lh > MAX_PH) lh = MAX_PH;
@@ -1544,11 +1374,6 @@ void gui_apply_display(void) {
             mouse_set_bounds(PW, PH);
         }
     }
-    /* Display scaling. The panel keeps its native mode and the *desktop* gets
-     * smaller: at 200% one logical pixel is a 2x2 block of real ones, so the
-     * chrome, the text and every app's fixed pixel layout all double without a
-     * single app being told about it. A desktop smaller than 640x480 is not a
-     * desktop, so a scale that would produce one is declined. */
     int pct = settings_scale_percent(g_settings.scale_index, PW, PH);
     int lw2 = PW * 100 / pct, lh2 = PH * 100 / pct;
     if (pct == 100 || lw2 < 640 || lh2 < 480) { W = PW; H = PH; }
@@ -1557,7 +1382,6 @@ void gui_apply_display(void) {
     BBS.px = BB; BBS.w = W; BBS.h = H; BBS.stride = W;
     if (BB) gfx_bind(&BBS, 0, 0, 0, 0, W, H);
 
-    /* keep every window inside the (possibly smaller) logical desktop */
     for (int i = 0; i < nwin; i++) {
         window_t *w = &wins[i];
         if (w->maximized) { w->x = 0; w->y = 0; w->w = W; w->h = H - SHELF_H; }
@@ -1577,7 +1401,7 @@ void gui_apply_display(void) {
         ws[i].foot_ok = 0;
     }
     cur_px = -1000;
-    wallpaper_follow_res();      /* re-load the render cut for this panel size */
+    wallpaper_follow_res();
     if (BG) render_wallpaper(BG);
     wall_version++;
     ndmg = 0;
@@ -1585,17 +1409,12 @@ void gui_apply_display(void) {
     shell_theme_changed();
 }
 
-/* Force one composite + blit right now. Lets a blocking command (the python
- * REPL waiting on keyboard input) keep the desktop on screen. */
 void gui_pump(void) {
     if (!BB) return;
     if (login_active) { login_frame(gui_now()); return; }
     frame();
 }
 
-/* `display bench`: time the primitives a frame is made of, in the machine
- * itself, because the cost model under QEMU's TCG is nothing like the one on
- * hardware and guessing which part of a frame is slow has been wrong twice. */
 void gui_bench(void) {
     if (!BB) { kprintf("bench: no desktop\n"); return; }
     surface_t s = BBS;
@@ -1633,7 +1452,6 @@ void gui_bench(void) {
     gui_damage_all();
 }
 
-/* Shown at the sign-in screen and the lock screen through the same calls. */
 surface_t *gui_bb(void) { return &BBS; }
 void gui_present_all(void) { present(0, 0, W, H); cur_px = -1000; }
 void gui_present_rect(int x, int y, int w, int h) { present(x, y, w, h); }
@@ -1649,19 +1467,11 @@ void gui_notify(int level, const char *source, const char *text) {
 }
 static void gui_note_hook(const notification_t *n) { (void)n; shell_note(); }
 
-/* Handed to drivers/audio.c: stop the two players that stream through the
- * codec, so a blocking play gets a device to itself. */
 static void gui_audio_preempt(void) { media_halt(); music_halt(); }
 
-/* ===========================================================================
- *  Boot + main loop
- * ===========================================================================*/
 void gui_run(void) {
     PW = (int)fb_width();
     PH = (int)fb_height();
-    /* The backbuffers are sized MAX_PW x MAX_PH once and never resized, so a
-     * panel larger than that would have the compositor drawing past their end:
-     * on exactly the machine nobody tests on. Say so and fall back. */
     if (PW > MAX_PW || PH > MAX_PH) {
         console_reveal();
         kprintf("\nThe display is %dx%d and the desktop is built for at most "
@@ -1672,9 +1482,6 @@ void gui_run(void) {
     W = PW; H = PH;
     out_x = out_y = 0; out_w = PW; out_h = PH;
 
-    /* Backbuffers at the largest panel we support (4K), so a later resolution
-     * change just reuses them. From the PMM (direct-mapped), since the kheap
-     * can't hold two 33 MiB buffers next to everything else. */
     uint64_t maxpx    = (uint64_t)MAX_PW * MAX_PH;
     uint64_t maxframes = (maxpx * 4 + 4095) / 4096;
     uint64_t bbp = pmm_alloc_contig(maxframes);
@@ -1687,25 +1494,22 @@ void gui_run(void) {
         if (bbp) pmm_free_contig(bbp, maxframes);
         BB = (uint32_t *)kmalloc((uint64_t)PW * PH * 4);
         BG = BB ? (uint32_t *)kmalloc((uint64_t)PW * PH * 4) : 0;
-        /* Both or neither: the compositor reads BG every frame. */
         if (!BG) { kfree(BB); console_detach(); shell_run(); return; }
         hires_ok = 0;
     }
     BBS.px = BB; BBS.w = W; BBS.h = H; BBS.stride = W;
     gfx_bind(&BBS, 0, 0, 0, 0, W, H);
     ws_stale_title = stale_title;
-    motion_calibrate();        /* before settings_init applies Auto */
+    motion_calibrate();
 
     font_init();
-    settings_init();           /* theme + logical size + wallpaper */
+    settings_init();
 
-    /* A notification posted from a driver or the network stack has to reach
-     * the screen without that code knowing the compositor exists. */
     notify_set_hook(gui_note_hook);
     audio_set_preempt(gui_audio_preempt);
 
-    console_detach();                                /* GUI owns the framebuffer now */
-    login_begin();                                   /* the splash, straight away */
+    console_detach();
+    login_begin();
     login_frame(gui_now());
 
     terminal_app_init();
@@ -1760,7 +1564,7 @@ void gui_run(void) {
     uint64_t busy = 0, total = 0;
     prev_btns = 0; wm_drag = -1;
 
-    wallpaper_restore();       /* restore a saved image wallpaper, if any */
+    wallpaper_restore();
     gui_damage_all();
 
     gui_last_input_tick = pit_ticks();
@@ -1768,16 +1572,9 @@ void gui_run(void) {
     for (;;) {
         uint64_t t0 = rdtsc();
 
-        /* Feed the media player's codec first, and unconditionally: above
-         * every early-out below, so a track keeps playing while its window is
-         * minimised, while the session is locked, and while a ring-3 program
-         * has the panel. Returns at once when nothing is playing. */
         media_pump();
-        /* The screen recorder too: it only reads VRAM. */
         rec_pump();
 
-        /* A ring-3 program has grabbed the panel: don't touch VRAM or drain
-         * the keyboard. Repaint the desktop once it lets go. */
         if (g_fb_exclusive) {
             __asm__ volatile("hlt");
             gui_damage_all();
@@ -1787,9 +1584,6 @@ void gui_run(void) {
 
         if (login_active || login_transition(gui_now(), 0)) {
             xhci_poll();
-            /* Drained and dropped: a shortcut must not act on a locked
-             * session, and leaving them in the ring would fire the lot the
-             * moment somebody signs in. */
             if (login_active) while (kbd_action_get() >= 0) { }
             int ci;
             while ((ci = kbd_trygetc()) >= 0) {
@@ -1803,8 +1597,6 @@ void gui_run(void) {
             }
             (void)mouse_wheel();
             if (login_active) {
-                /* Updates carry on behind the sign-in screen: it is when a
-                 * quick one goes in, before anybody has opened anything. */
                 static uint64_t upd_pit;
                 if (pit_ticks() - upd_pit >= 150) {
                     upd_pit = pit_ticks();
@@ -1815,14 +1607,10 @@ void gui_run(void) {
                 if (!busy_anim) __asm__ volatile("hlt");
                 continue;
             }
-            /* the fade out of the sign-in screen runs through frame() */
         }
 
         xhci_poll();
         if (mouse_poll_event()) {
-            /* A click that began and ended between two frames is only in the
-             * latch: replay it as a press, then let the real (released) state
-             * deliver the matching release, so nothing is left half-dragged. */
             uint8_t now = mouse_buttons(), latched = mouse_take_pressed();
             if (latched & ~now) handle_mouse((uint8_t)(now | latched));
             handle_mouse(now);
@@ -1837,23 +1625,18 @@ void gui_run(void) {
             handle_key((char)ci);
         }
 
-        /* Idle auto-lock, measured from the last real input. */
         if (gui_idle_lock() > 0 && !login_active) {
             uint64_t idle = pit_ticks() - gui_last_input_tick;
             if (idle > (uint64_t)gui_idle_lock() * 60000ull) gui_lock();
         }
 
-        doom_pump();        /* DOOM self-throttles to ~35 fps and only when focused */
-        strike_pump();      /* same arrangement: caps itself, idles unless focused  */
-        gameboy_pump();     /* one emulated frame per 16 ms, focused only           */
+        doom_pump();
+        strike_pump();
+        gameboy_pump();
 
         uint64_t now = pit_ticks();
-        if (now - tick_pit >= 150) {                 /* ~6.6 Hz: app ticks */
+        if (now - tick_pit >= 150) {
             tick_pit = now;
-            /* A ticking window that can be seen redraws: it might be a
-             * clock. So does the focused one, but only when a caret would
-             * blink in it: every 150 ms for a terminal nobody is typing in
-             * was most of what the desktop spent its time on. */
             int caret = (int)((now / 500) % 2);
             static int last_caret = -1;
             for (int i = 0; i < nwin; i++) {
@@ -1870,19 +1653,9 @@ void gui_run(void) {
             settings_update_tick();
         }
 
-        /* Brightness is applied on the way to VRAM, so only what gets
-         * presented picks a new level up, and with frames built from damage
-         * that was the Terminal you typed `display brightness 40` into and
-         * nothing else (t_quick: "40% made the screen 89% as bright"). The
-         * backbuffer is never dimmed, so a change is one full present and no
-         * recomposite. */
         static int dim_seen = 100;
         if (fb_dim() != dim_seen) { dim_seen = fb_dim(); gui_present_all(); }
 
-        /* A frame when there is something to draw, and while animating, at
-         * most every 8 ms: 125 fps is more than any panel here shows. A stale
-         * window nobody can see does not count, or the loop would spin on
-         * it for as long as it sat minimised. */
         int pending = ndmg != 0 || any_anim;
         for (int i = 0; i < nwin && !pending; i++)
             if (ws[i].stale && wins[i].open && !wins[i].minimized && on_desk(&wins[i])) pending = 1;
@@ -1892,10 +1665,10 @@ void gui_run(void) {
 
         uint64_t t1 = rdtsc();
         busy += t1 - t0;
-        __asm__ volatile("hlt");                     /* sleep until the next IRQ: <= 1 ms */
+        __asm__ volatile("hlt");
         total += rdtsc() - t0;
 
-        if (now - sec_pit >= 1000) {                 /* recompute CPU load each second */
+        if (now - sec_pit >= 1000) {
             sec_pit = now;
             cpu_load = total ? (int)((busy * 100) / total) : 0;
             if (cpu_load > 100) cpu_load = 100;

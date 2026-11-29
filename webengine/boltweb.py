@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# BoltOS Web Engine: a real Firefox for BoltOS, streamed as H.264 to a Mini or a TV.
 import asyncio, ctypes, ctypes.util, json, logging, os, re, shutil, signal, struct, subprocess, sys, threading, time
 from fractions import Fraction
 
@@ -15,12 +14,12 @@ STATE_DIR = os.path.expanduser("~/.boltweb")
 PROFILE = os.path.join(STATE_DIR, "profile")
 DISP = os.environ.get("BOLTWEB_DISPLAY", ":99")
 BIDI_PORT = 9222
-WINDOW = 2                      # frames on their way, not yet shown
+WINDOW = 2
 CAPTURE_FPS = 60
 CRF = os.environ.get("BOLTWEB_CRF", "20")
 PROTO = 2
 SINK = "boltweb"
-AUDIO_BLOCK = 48000 * 4 // 50          # 20 ms of s16le stereo
+AUDIO_BLOCK = 48000 * 4 // 50
 
 C_HELLO, C_NAV, C_BACK, C_FORWARD, C_RELOAD, C_STOP = 0x01, 0x02, 0x03, 0x04, 0x05, 0x06
 C_MOUSE, C_WHEEL, C_KEY, C_ACK, C_KEYFRAME = 0x10, 0x11, 0x12, 0x20, 0x21
@@ -48,14 +47,13 @@ def firefox_version():
         return "140.0"
 
 
-# ---- H.264 ------------------------------------------------------------------------------------
 def split_nals(b):
     """Annex B -> NAL units."""
     starts = [m.end() for m in re.finditer(b"\x00\x00\x01", b)]
     out = []
     for k, s in enumerate(starts):
         e = starts[k + 1] - 3 if k + 1 < len(starts) else len(b)
-        nal = b[s:e].rstrip(b"\x00")          # a NAL never ends in a zero byte
+        nal = b[s:e].rstrip(b"\x00")
         if nal:
             out.append(nal)
     return out
@@ -84,8 +82,8 @@ class Streamer(threading.Thread):
     def __init__(self, w, h, send):
         super().__init__(daemon=True)
         self.w, self.h, self.send = w, h, send
-        self.sent = 0                   # the last frame number sent
-        self.acked = 0                  # the last one BoltOS showed
+        self.sent = 0
+        self.acked = 0
         self.want_key = True
         self.halt = False
         self.bytes = 0
@@ -104,7 +102,7 @@ class Streamer(threading.Thread):
         grab = av.open(f"{DISP}.0+0,0", format="x11grab",
                        options={"video_size": f"{self.w}x{self.h}", "framerate": str(CAPTURE_FPS), "draw_mouse": "0"})
         enc = make_encoder(self.w, self.h)
-        last = None                     # the picture last sent, as captured
+        last = None
         sps = pps = None
         t0 = time.monotonic()
         stat_t, stat_n = t0, 0
@@ -114,7 +112,6 @@ class Streamer(threading.Thread):
                     break
                 if packet.size == 0:
                     continue
-                # bgr0: the fourth byte is padding, and not always the same
                 raw = np.frombuffer(packet, dtype=np.uint32) & 0x00FFFFFF
                 key = self.want_key
                 if not key and (self.sent - self.acked >= WINDOW or (last is not None and np.array_equal(raw, last))):
@@ -123,8 +120,6 @@ class Streamer(threading.Thread):
                     yuv = frame.reformat(format="yuv420p")
                     yuv.pts = int((time.monotonic() - t0) * 1000)
                     yuv.time_base = Fraction(1, 1000)
-                    # Every grabbed frame comes marked intra, and x264 would make each one
-                    # a keyframe: say which is which.
                     try:
                         yuv.pict_type = av.video.frame.PictureType.I if key else av.video.frame.PictureType.NONE
                     except AttributeError:
@@ -161,7 +156,6 @@ class Streamer(threading.Thread):
             grab.close()
 
 
-# ---- the sound ---------------------------------------------------------------------------------
 def pulse_up():
     """A PulseAudio of our own with a sink that goes nowhere, made Firefox's default. True if it's there."""
     if not shutil.which("pulseaudio") or not shutil.which("pactl"):
@@ -208,7 +202,6 @@ class Sound(threading.Thread):
             self.proc.terminate()
 
 
-# ---- the cursor ----------------------------------------------------------------------------------
 class XFixesCursorImage(ctypes.Structure):
     _fields_ = [("x", ctypes.c_short), ("y", ctypes.c_short), ("width", ctypes.c_ushort), ("height", ctypes.c_ushort),
                 ("xhot", ctypes.c_ushort), ("yhot", ctypes.c_ushort), ("cursor_serial", ctypes.c_ulong),
@@ -256,7 +249,6 @@ class Cursor:
             self.x11.XFree(p)
 
 
-# ---- input ----------------------------------------------------------------------------------------
 MODKEYS = ((1, XK.XK_Shift_L), (2, XK.XK_Control_L), (4, XK.XK_Alt_L), (8, XK.XK_Super_L))
 
 
@@ -300,7 +292,7 @@ class Input:
                     del self.remapped[s]
             self.d.change_keyboard_mapping(kc, [(sym, sym)])
             self.d.sync()
-            time.sleep(0.02)                  # let Firefox see the new map first
+            time.sleep(0.02)
             self.remapped[sym] = kc
         return self.remapped[sym], False
 
@@ -320,7 +312,6 @@ class Input:
         self.d.sync()
 
 
-# ---- Firefox -------------------------------------------------------------------------------------
 class BidiError(Exception):
     pass
 
@@ -447,7 +438,6 @@ class Browser:
             f.write(prefs + '\nuser_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);\n')
         with open(os.path.join(PROFILE, "chrome", "userChrome.css"), "w") as f:
             f.write(USERCHROME)
-        # Firefox remembers its window's size; this one is always the screen's.
         for name in ("xulstore.json", "sessionstore.jsonlz4"):
             try:
                 os.remove(os.path.join(PROFILE, name))
@@ -519,7 +509,7 @@ class Browser:
 
     def event(self, method, p):
         if method == "browsingContext.contextCreated" and not p.get("parent"):
-            self.ctx = p["context"]                  # a page opened another window: follow it
+            self.ctx = p["context"]
             asyncio.ensure_future(self.bidi.call("browsingContext.activate", {"context": self.ctx}))
             return
         if method == "browsingContext.contextDestroyed" and p.get("context") == self.ctx:
@@ -592,7 +582,6 @@ class Browser:
             pass
 
 
-# ---- BoltOS, on the other end -------------------------------------------------------------------
 class Session:
     current = None
 
@@ -693,7 +682,7 @@ class Session:
             except asyncio.TimeoutError:
                 n += 1
                 if n % 2 == 0:
-                    await self.b.refresh()         # titles change without an event
+                    await self.b.refresh()
                 continue
             self.b.changed.clear()
             self.send_state()

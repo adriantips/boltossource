@@ -1,7 +1,6 @@
-/* One queue for every keyboard and pointer, whatever wire it came in on. */
 #include <stdint.h>
 #include "mini.h"
-#include "ui.h"                                /* S(), for the touch distances */
+#include "ui.h"
 #include "string.h"
 
 #define QCAP 256
@@ -10,12 +9,10 @@ static volatile uint32_t qhead, qtail;
 static uint32_t counts[8];
 static int last_x = -1, last_y = -1, last_btn;
 
-static uint64_t last_act;                           /* the last key, click or wheel */
+static uint64_t last_act;
 
-/* A pointer that only moved asks for no frame: the shell moves the arrow
- * over the picture, and redraws only if what is under it reacts. */
 static void push(const input_ev_t *e, int act) {
-    if (qhead - qtail >= QCAP) qtail++;            /* full: drop the oldest */
+    if (qhead - qtail >= QCAP) qtail++;
     q[qhead % QCAP] = *e;
     qhead++;
     if (e->source < 8) counts[e->source]++;
@@ -44,14 +41,6 @@ void input_pointer(int x, int y, int buttons, int wheel, int source) {
     push(&e, act);
 }
 
-/* ---- a touchscreen ------------------------------------------------------------- *
- *  A finger becomes what every app already understands, a pointer. Apps click
- *  on the press, so the press waits until the finger shows what it means:
- *    - lifted where it landed: a click there;
- *    - slid past a few pixels: scrolling, one wheel step per S(48) of travel,
- *      the page following the finger, and no click at all;
- *    - held still for 0.4 s: the button goes down there and stays down while
- *      the finger moves, a drag (select text, move a slider).               */
 enum { T_UP, T_WAIT, T_SCROLL, T_DRAG };
 static struct { int state, x0, y0, x, y, ref, source; uint64_t t0; } tch;
 
@@ -63,10 +52,10 @@ static void touch_hold_check(void) {
 }
 
 void input_touch(int x, int y, int down, int source) {
-    if (down && tch.state == T_UP) {                       /* the finger lands */
+    if (down && tch.state == T_UP) {
         tch.state = T_WAIT; tch.x0 = tch.x = x; tch.y0 = tch.y = y; tch.ref = y;
         tch.source = source; tch.t0 = now_ms();
-        input_pointer(x, y, 0, 0, source);                 /* the arrow goes there, nothing pressed */
+        input_pointer(x, y, 0, 0, source);
         return;
     }
     if (tch.state == T_UP) return;
@@ -85,14 +74,13 @@ void input_touch(int x, int y, int down, int source) {
         } else if (tch.state == T_DRAG) input_pointer(x, y, 1, 0, source);
         return;
     }
-    if (tch.state == T_WAIT) {                             /* a tap */
+    if (tch.state == T_WAIT) {
         input_pointer(tch.x0, tch.y0, 1, 0, source);
         input_pointer(tch.x0, tch.y0, 0, 0, source);
-    } else if (tch.state == T_DRAG) input_pointer(tch.x, tch.y, 0, 0, source);   /* where it was, not 0,0 */
+    } else if (tch.state == T_DRAG) input_pointer(tch.x, tch.y, 0, 0, source);
     tch.state = T_UP;
 }
 
-/* A finger held still may send nothing: the hold is timed here too. */
 void input_touch_tick(void) { touch_hold_check(); }
 
 int input_pop(input_ev_t *ev) {
@@ -104,7 +92,6 @@ int input_pop(input_ev_t *ev) {
 
 uint32_t input_count(int source) { return (source >= 0 && source < 8) ? counts[source] : 0; }
 
-/* ---- USB HID boot protocol (US layout) ------------------------------------- */
 static const char hid_plain[] = "abcdefghijklmnopqrstuvwxyz1234567890\n\x1b\b\t -=[]\\#;'`,./";
 static const char hid_shift[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()\n\x1b\b\t _+{}|~:\"~<>?";
 
@@ -133,22 +120,21 @@ int input_from_hid(uint8_t u, int shift, int *ch) {
     case 0x50: return KEY_LEFT;
     case 0x51: return KEY_DOWN;
     case 0x52: return KEY_UP;
-    case 0x58: return KEY_ENTER;                   /* keypad Enter          */
+    case 0x58: return KEY_ENTER;
     case 0x54: *ch = '/'; return KEY_CHAR;
     case 0x55: *ch = '*'; return KEY_CHAR;
     case 0x56: *ch = '-'; return KEY_CHAR;
     case 0x57: *ch = '+'; return KEY_CHAR;
     case 0x63: *ch = '.'; return KEY_CHAR;
-    case 0x64: *ch = shift ? '|' : '\\'; return KEY_CHAR;   /* non-US \ |      */
+    case 0x64: *ch = shift ? '|' : '\\'; return KEY_CHAR;
     }
-    if (u >= 0x59 && u <= 0x62) {                  /* keypad 1..9, 0        */
+    if (u >= 0x59 && u <= 0x62) {
         *ch = (u == 0x62) ? '0' : '1' + (u - 0x59);
         return KEY_CHAR;
     }
     return KEY_NONE;
 }
 
-/* ---- X11 keysyms (VNC) --------------------------------------------------------- */
 int input_from_keysym(uint32_t s, int *ch) {
     *ch = 0;
     if ((s >= 0x20 && s <= 0x7E) || (s >= 0xA0 && s <= 0xFF)) { *ch = (int)s; return KEY_CHAR; }
@@ -174,21 +160,12 @@ int input_from_keysym(uint32_t s, int *ch) {
     return KEY_NONE;
 }
 
-/* ---- raw events, as Linux evdev has them ----------------------------------------- *
- *  A Linux program (lx_dev.c's /dev/input/event0) wants what the keys and the
- *  mouse really did: every key down and up by its Linux code, and how far the
- *  mouse moved, not where the arrow got to. While it is in front, each
- *  source sends those here as well (input_raw_on()); the queue above carries
- *  on as before, so Super still goes Home.
- *
- *  One ring, the boot core filling it, the program's core emptying it: each
- *  index written by one side only, on a cache line of its own.              */
 #define RAWCAP 1024
 static input_raw_t raw[RAWCAP];
 static struct { volatile uint32_t head; } __attribute__((aligned(64))) rawp;
 static struct { volatile uint32_t tail; } __attribute__((aligned(64))) rawc;
 static volatile int raw_enabled;
-static uint8_t raw_btn;                             /* the mouse buttons held, as sent */
+static uint8_t raw_btn;
 
 void input_raw_enable(int on) {
     if (on && !raw_enabled) { rawc.tail = rawp.head; raw_btn = 0; }
@@ -200,7 +177,7 @@ int input_raw_on(void) { return raw_enabled; }
 void input_raw(int type, int code, int value) {
     if (!raw_enabled) return;
     uint32_t h = rawp.head;
-    if (h - __atomic_load_n(&rawc.tail, __ATOMIC_ACQUIRE) >= RAWCAP) return;    /* full: the newest go */
+    if (h - __atomic_load_n(&rawc.tail, __ATOMIC_ACQUIRE) >= RAWCAP) return;
     raw[h % RAWCAP] = (input_raw_t){ (uint16_t)type, (uint16_t)code, value };
     __atomic_store_n(&rawp.head, h + 1, __ATOMIC_RELEASE);
 }
@@ -214,7 +191,6 @@ int input_raw_pop(input_raw_t *e) {
 }
 int input_raw_pending(void) { return rawc.tail != __atomic_load_n(&rawp.head, __ATOMIC_ACQUIRE); }
 
-/* HID keyboard usages -> Linux KEY_* codes (Linux's own hid_keyboard table). */
 static const uint8_t hid_evdev[0x68] = {
     [0x04] = 30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45, 21, 44,
     [0x1E] = 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
@@ -231,7 +207,6 @@ int input_hid_to_evdev(int u) {
     return 0;
 }
 
-/* A keyboard report: what was held before and now (modifier bits and usages). */
 void input_raw_keys(uint8_t old_mods, const uint8_t *old_keys, int nold, uint8_t mods, const uint8_t *keys, int n) {
     if (!raw_enabled) return;
     for (int b = 0; b < 8; b++)
@@ -250,8 +225,6 @@ void input_raw_keys(uint8_t old_mods, const uint8_t *old_keys, int nold, uint8_t
     }
 }
 
-/* A mouse report: how far, the wheel, the buttons held (bit 0 left, 1 right,
- * 2 middle, 3 back, 4 forward). */
 void input_raw_mouse(int dx, int dy, int wheel, int buttons) {
     if (!raw_enabled) return;
     if (dx) input_raw(2, 0, dx);
@@ -262,7 +235,6 @@ void input_raw_mouse(int dx, int dy, int wheel, int buttons) {
     raw_btn = (uint8_t)buttons;
 }
 
-/* X11 keysyms (VNC) -> Linux codes, by the US key that makes them. */
 int input_keysym_to_evdev(uint32_t s) {
     static const char row_sym[] = "1!2@3#4$5%6^7&8*9(0)-_=+[{]}\\|;:'\"`~,<.>/?";
     static const uint8_t row_code[] = { 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13,
@@ -282,14 +254,13 @@ int input_keysym_to_evdev(uint32_t s) {
     case 0xFFE8: case 0xFFEC: return 126;
     case 0xFF13: return 119; case 0xFF14: return 70;  case 0xFF7F: return 69;
     }
-    if (s >= 0xFFBE && s <= 0xFFC7) return 59 + (int)(s - 0xFFBE);          /* F1..F10 */
+    if (s >= 0xFFBE && s <= 0xFFC7) return 59 + (int)(s - 0xFFBE);
     if (s == 0xFFC8) return 87;
     if (s == 0xFFC9) return 88;
     if (s >= 0xFFB0 && s <= 0xFFB9) { static const uint8_t kp[10] = { 82, 79, 80, 81, 75, 76, 77, 71, 72, 73 }; return kp[s - 0xFFB0]; }
     return 0;
 }
 
-/* ---- odds and ends that want a home ---------------------------------------------- */
 static uint64_t rng = 0x9E3779B97F4A7C15ull;
 uint32_t mini_rand(void) {
     rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17;

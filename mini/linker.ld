@@ -1,6 +1,3 @@
-/* BoltOS Mini: one image, linked where both loaders put it: RAM base
- * (0x40000000 on the Orange Pi and on QEMU virt) plus the 2 MiB text_offset
- * in the Image header. Physical == virtual. */
 ENTRY(_start)
 
 SECTIONS
@@ -18,7 +15,7 @@ SECTIONS
         *(.bss .bss.*)
         *(COMMON)
         . = ALIGN(16);
-        . += 0x100000;                  /* 1 MiB stack: TLS and the page engine use big frames */
+        . += 0x100000;
         __stack_top = .;
         __bss_end = .;
     }
