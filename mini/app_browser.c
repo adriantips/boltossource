@@ -1,4 +1,3 @@
-/* The web on the Pi: type an address to open it, anything else searches. */
 #include <stdint.h>
 #include "ui.h"
 #include "web.h"
@@ -16,10 +15,9 @@
 #include "string.h"
 #include "stdio.h"
 
-#define PAGE_CAP   (3 * 1024 * 1024)   /* a YouTube results page is 1.7 MB    */
-#define CSS_CAP    (256 * 1024)   /* what the cascade reads, all sheets together   */
-#define SHEET_CAP  (1024 * 1024)  /* one sheet as it arrives: it is unzipped in place,
-                                   * and a short buffer leaves it zipped           */
+#define PAGE_CAP   (3 * 1024 * 1024)
+#define CSS_CAP    (256 * 1024)
+#define SHEET_CAP  (1024 * 1024)
 #define IMG_CAP    (2 * 1024 * 1024)
 #define MAXITEM    100
 #define MAXHIT     1600
@@ -39,9 +37,9 @@ enum { H_LINK = 1, H_INPUT, H_SUBMIT, H_ITEM, H_QUICK };
 typedef struct {
     char title[200], sub[160], text[360], badge[24];
     char href[600], thumb[600], full[600];
-    int  aw, ah;                        /* the picture's shape (images tab)        */
-    image_t *pix; int pstate;           /* 0 not yet, 1 loaded, -1 failed          */
-    int x, y, w, h;                     /* where the last frame put it, page coords */
+    int  aw, ah;
+    image_t *pix; int pstate;
+    int x, y, w, h;
 } item_t;
 
 typedef struct { int x, y, w, h, kind, item; const char *href; dom_node *node; } hit_t;
@@ -50,20 +48,18 @@ typedef struct { int view, tab, scroll; char url[600], query[200]; } hist_t;
 static struct {
     int  view, tab;
     char url[1024], query[200], title[200];
-    char addr[600]; int alen, acur, editing, asel;   /* asel: all of it selected */
+    char addr[600]; int alen, acur, editing, asel;
     int  pending, drawn_loading, push;
     hist_t next;
     char status[200];
     int  scroll, doc_h, view_h;
-    int  focus;                         /* a hit index, -1 for none                */
-    int  picked;                        /* images: the picture open over the grid  */
-    /* the page */
+    int  focus;
+    int  picked;
     dom_document *dom; layout_tree *lt; flow_t fl; char *html; char *css; int css_len, laid_w, relayout;
     uint32_t paper;
-    dom_node *field;                    /* the text field being typed in           */
-    /* native views */
+    dom_node *field;
     item_t *items; int nitems;
-    char vid[16];                       /* the watch page's video                  */
+    char vid[16];
     char desc[2400], meta[200];
     hist_t hist[MAXHIST]; int nhist;
 } B;
@@ -72,33 +68,31 @@ static hit_t hits[MAXHIT];
 static int nhits;
 static struct { char *url; image_t *im; int state, near; } wimg[MAXWIMG];
 static int nwimg;
-static int safe_off;                    /* images: SafeSearch off (a keep record) */
+static int safe_off;
 static struct http_conn *img_sess;
 static char img_sess_host[160];
 
-/* The player (mini/player.c) */
 int  player_open(const char *video_id, char *title, int title_cap, char *meta, int meta_cap);
 void player_close(void);
 int  player_tick(void);
 const surface_t *player_frame(void);
-int  player_status(char *msg, int cap);         /* 0 idle, 1 loading, 2 playing, 3 paused, -1 error */
+int  player_status(char *msg, int cap);
 void player_toggle(void);
 void player_seek(int secs);
 int  player_pos_ms(void);
 int  player_len_ms(void);
 
-/* Saving a picture (right-click, Save image): see "saving a picture" below. */
 enum { SV_NONE, SV_MENU, SV_NAME, SV_SAVING, SV_DONE, SV_ERROR };
 static struct {
     int st, drawn;
-    int mx, my, mw, mh;                 /* the menu, where it was drawn            */
-    int dx, dy, dw, dh;                 /* the dialog's box                        */
-    char url[600], url2[600];           /* the picture, and a smaller one to fall back on */
+    int mx, my, mw, mh;
+    int dx, dy, dw, dh;
+    char url[600], url2[600];
     char name[33]; int nlen;
-    int exists;                         /* that name is taken: Return again replaces it */
+    int exists;
     char saved[FS_NAME], msg[240];
 } SV;
-static int pg_ox, pg_oy;                /* a web page's (0,0) on screen, last frame */
+static int pg_ox, pg_oy;
 static void draw_save(int x, int y, int w, int h);
 static void save_now(void);
 
@@ -106,8 +100,7 @@ static void set_status(const char *fmt, const char *a) {
     snprintf(B.status, sizeof B.status, fmt, a ? a : "");
 }
 
-/* ---- images ------------------------------------------------------------------- */
-static void to_white(image_t *im) {               /* composite onto the page once     */
+static void to_white(image_t *im) {
     for (int i = 0; i < im->w * im->h; i++) {
         uint32_t c = im->px[i], a = c >> 24;
         if (a == 255) continue;
@@ -118,10 +111,6 @@ static void to_white(image_t *im) {               /* composite onto the page onc
     }
 }
 
-/* One image, over a kept-alive connection when the host repeats (a page's
- * images, a grid of thumbnails: one TLS handshake, not one each). */
-/* A picture's bytes, on the pictures' own connection, one redirect followed:
- * the length (and the HTTP code in *code_out), or -1. */
 static int fetch_bytes(const char *url, uint8_t *buf, int cap, int *code_out) {
     *code_out = 0;
     if (strncmp(url, "http", 4)) return -1;
@@ -135,7 +124,7 @@ static int fetch_bytes(const char *url, uint8_t *buf, int cap, int *code_out) {
         n = http_fetch(img_sess, url, (char *)buf, cap, &code, loc, sizeof loc);
         if (n < 0) { http_close_conn(img_sess); img_sess = 0; }
     }
-    if (n >= 0 && code >= 300 && code < 400 && loc[0]) {   /* one hop, on its own connection */
+    if (n >= 0 && code >= 300 && code < 400 && loc[0]) {
         char to[600]; url_resolve(url, loc, to, sizeof to);
         n = web_request("GET", to, 0, 0, 0, (char *)buf, cap, &code, 0, 0);
     }
@@ -164,7 +153,6 @@ static void draw_image(image_t *im, int x, int y, int w, int h, int r) {
     gfx_surface_scaled(x, y, w, h, &s, r, 255);
 }
 
-/* The picture cropped to fill w x h (thumbnails of any shape in a 16:9 tile). */
 static void draw_image_cover(image_t *im, int x, int y, int w, int h, int r) {
     int sw = im->w, sh = im->h;
     if ((long)sw * h > (long)sh * w) sw = (int)((long)sh * w / h); else sh = (int)((long)sw * h / w);
@@ -173,7 +161,6 @@ static void draw_image_cover(image_t *im, int x, int y, int w, int h, int r) {
     gfx_surface_scaled(x, y, w, h, &s, r, 255);
 }
 
-/* ---- leaving a page ---------------------------------------------------------------- */
 static void free_page(void) {
     if (B.lt) { layout_free(B.lt); B.lt = 0; }
     flow_free(&B.fl);
@@ -201,7 +188,6 @@ static item_t *new_item(void) {
     return it;
 }
 
-/* ---- navigation ---------------------------------------------------------------------- */
 static void go(int view, int tab, const char *url, const char *query, int push) {
     B.pending = 1; B.drawn_loading = 0; B.push = push;
     B.next.view = view; B.next.tab = tab; B.next.scroll = 0;
@@ -218,7 +204,6 @@ static int host_is(const char *url, const char *h) {
     return n >= k && !strcmp(host + n - k, h) && (n == k || host[n - k - 1] == '.');
 }
 
-/* An address that is really a search, a result redirect, or a video. */
 static void open_url(const char *url, int push) {
     char q[200], target[600];
     if (host_is(url, "duckduckgo.com") && strstr(url, "/l/") && url_param(url, "uddg", target, sizeof target)) url = target;
@@ -267,13 +252,11 @@ static void set_tab(int tab) {
     go(tab == T_IMAGES ? V_IMAGES : tab == T_VIDEOS ? V_VIDEOS : V_RESULTS, tab, 0, B.query, 1);
 }
 
-/* ---- the web page ------------------------------------------------------------------------ */
 static void decode_tree(dom_document *d, dom_node *n, int raw) {
     for (; n; n = n->next) {
         if (n->type == DOM_TEXT) { if (!raw && n->text) entities_decode(n->text); continue; }
         for (dom_attr *a = n->attrs; a; a = a->next) if (a->value) entities_decode(a->value);
         int r = raw || (n->tag && (!strcmp(n->tag, "script") || !strcmp(n->tag, "style")));
-        /* What the engine would draw wrongly or not at all. */
         if (n->tag && (!strcmp(n->tag, "svg") || !strcmp(n->tag, "template") || !strcmp(n->tag, "iframe") ||
                        !strcmp(n->tag, "video") || !strcmp(n->tag, "audio") || !strcmp(n->tag, "canvas") ||
                        !strcmp(n->tag, "object") || !strcmp(n->tag, "embed") || !strcmp(n->tag, "dialog")))
@@ -329,7 +312,6 @@ static void load_web(const char *url) {
         set_status("%s", code == -3 ? "DNS lookup failed" : code == -5 ? "TLS handshake failed" : "Connection failed");
         return;
     }
-    /* A picture, sent on its own. */
     const uint8_t *u8 = (const uint8_t *)buf;
     if (n > 8 && ((u8[0] == 0xFF && u8[1] == 0xD8) || !memcmp(buf, "\x89PNG", 4) || !memcmp(buf, "GIF8", 4))) {
         item_t *it = new_item();
@@ -386,8 +368,6 @@ static const char *img_src(dom_node *n) {
     return s && s[0] && strncmp(s, "data:", 5) ? s : 0;
 }
 
-/* flow.c asks how big an <img> is: its picture's size once it has arrived,
- * else what the page says, else nothing yet (it is laid out again then). */
 static void img_size(dom_node *n, int maxw, int *w, int *h, int *slot, void *ud) {
     (void)ud;
     *w = *h = 0; *slot = -1;
@@ -409,12 +389,10 @@ static void img_size(dom_node *n, int maxw, int *w, int *h, int *slot, void *ud)
     if (*w > maxw && *w > 0) { *h = *h * maxw / *w; *w = maxw; }
 }
 
-/* The cascade once per page; the layout again when the width changes or a
- * picture arrives with its real size. */
 static void ensure_layout(int w) {
     if (!B.dom) return;
     if (!B.lt) {
-        layout_set_media_width(w);                 /* @media answers for this width */
+        layout_set_media_width(w);
         B.lt = layout_styles(B.dom, B.css, (uint32_t)B.css_len);
         B.laid_w = -1;
     }
@@ -429,7 +407,6 @@ static void add_hit(int x, int y, int w, int h, int kind, const char *href, dom_
     hits[nhits++] = (hit_t){ x, y, w, h, kind, item, href, node };
 }
 
-/* Paint the laid-out page with its (0,0) at ox, oy, showing rows top..bottom. */
 static void paint_page(int ox, int oy, int top, int bottom) {
     for (int i = 0; i < nwimg; i++) wimg[i].near = 0;
     for (int i = 0; i < B.fl.n; i++) {
@@ -492,7 +469,6 @@ static void paint_page(int ox, int oy, int top, int bottom) {
     }
 }
 
-/* ---- forms ----------------------------------------------------------------------------- */
 static void collect_fields(dom_node *n, char *q, int cap, int *o) {
     for (; n; n = n->next) {
         if (n->type == DOM_ELEMENT && n->tag && (!strcmp(n->tag, "input") || !strcmp(n->tag, "textarea") || !strcmp(n->tag, "select"))) {
@@ -523,7 +499,6 @@ static void submit_form(dom_node *from) {
     open_url(u, 1);
 }
 
-/* ---- DuckDuckGo: results, and images ----------------------------------------------------- */
 static int ddg_results(const char *html, int n) {
     dom_document *d = dom_parse(html, (uint32_t)n);
     if (!d) return 0;
@@ -574,7 +549,6 @@ static void search_images(const char *q) {
     url_encode(q, eq, sizeof eq);
     char *buf = kmalloc(1024 * 1024);
     if (!buf) return;
-    /* The page carries a token (vqd) that the image API wants back. */
     snprintf(u, sizeof u, "https://duckduckgo.com/?q=%s&iax=images&ia=images&kp=%s", eq, safe_off ? "-2" : "1");
     int code, n = web_request("GET", u, 0, 0, 0, buf, 1024 * 1024, &code, 0, 0);
     char vqd[80] = "";
@@ -596,7 +570,6 @@ static void search_images(const char *q) {
     jarena *ar = 0;
     jv *root = n > 0 ? json_parse(buf, n, &ar) : 0;
     jv *res = json_get(root, "results");
-    /* Asking for JSON in an Accept header gets a bot challenge (202) instead. */
     if (!res) kprintf("[web] images: i.js answered %d: %.80s\n", code, n > 0 ? buf : "");
     for (jv *r = res ? res->kid : 0; r; r = r->next) {
         item_t *it = new_item();
@@ -618,7 +591,6 @@ static void search_images(const char *q) {
     set_status("%s", B.nitems ? s : "No images");
 }
 
-/* ---- YouTube ------------------------------------------------------------------------------- */
 static int yt_video(const jv *v, void *ud) {
     (void)ud;
     const char *id = json_s(json_get(v, "videoId"));
@@ -669,11 +641,9 @@ static void open_watch(const char *id) {
     item_t *it = new_item();
     if (it) snprintf(it->thumb, sizeof it->thumb, "https://i.ytimg.com/vi/%s/hqdefault.jpg", B.vid);
     player_open(B.vid, B.title, sizeof B.title, B.meta, sizeof B.meta);
-    B.status[0] = 0;                               /* the watch page says its own state */
+    B.status[0] = 0;
 }
 
-/* Space on the watch page: play and pause, or start the video again if
- * it stopped (it failed, or Local AI needed its memory). */
 static void watch_space(void) {
     char m[8];
     int st = player_status(m, sizeof m);
@@ -681,7 +651,6 @@ static void watch_space(void) {
     else player_toggle();
 }
 
-/* ---- loading, for real --------------------------------------------------------------------- */
 static void do_load(void) {
     hist_t n = B.next;
     if (B.push && B.view != V_START && B.view != V_MESSAGE) {
@@ -708,12 +677,11 @@ static void do_load(void) {
     shell_request_frame();
 }
 
-/* ---- Firefox ---------------------------------------------------------------------------------- */
 static struct {
-    int      quick;                     /* the user asked for the pages below instead       */
-    int      w, h;                      /* its screen: the app's area                        */
-    int      x, y;                      /* where that is                                     */
-    int      shown;                     /* a picture has been drawn                          */
+    int      quick;
+    int      w, h;
+    int      x, y;
+    int      shown;
     uint64_t esc_at;
     uint32_t vmstate;
 } F;
@@ -724,8 +692,6 @@ static int fx_installed(void) {
     const store_entry_t *k = store_find("fx/Image"), *r = store_find("fx/root.sqfs");
     return k && r && (k->flags & STORE_DONE) && (r->flags & STORE_DONE);
 }
-/* On a Mini that started at EL2 the Browser is Firefox, downloaded first if it
- * isn't on the card yet. */
 static int fx_on(void) { return !F.quick && (fx_remote() || vm_supported()); }
 
 static void fx_start(void) {
@@ -737,7 +703,6 @@ static void fx_start(void) {
     vm_start(&c);
 }
 
-/* 1 once Firefox shows something, with its picture's size. */
 static int fx_picture(int *w, int *h) {
     if (!fx_remote()) return vgpu_size(w, h);
     const surface_t *s = engine_picture();
@@ -754,10 +719,8 @@ static void fx_status(char *out, int cap) {
     else snprintf(out, (size_t)cap, "Starting Firefox's machine\x85");
 }
 
-/* The picture's changed part into the back buffer: 1 with the rectangle
- * (Firefox's coordinates) narrowed to what really changed. */
 static int fx_blit(int *x, int *y, int *w, int *h) {
-    if (F.x + F.w > scr_w) F.w = scr_w - F.x;           /* the screen got smaller (Settings, HDMI) */
+    if (F.x + F.w > scr_w) F.w = scr_w - F.x;
     if (F.y + F.h > scr_h) F.h = scr_h - F.y;
     if (*x + *w > F.w) *w = F.w - *x;
     if (*y + *h > F.h) *h = F.h - *y;
@@ -778,10 +741,8 @@ void browser_open_url(const char *url) {
     if (!fx_on()) open_url(url, 1);
 }
 
-/* F5 is Firefox's (reload), not the Settings shortcut, while Firefox is up. */
 int browser_wants_key(int key) { return B.view == V_FIREFOX && key == KEY_F5; }
 
-/* ---- drawing ------------------------------------------------------------------------------- */
 static int wrap_lines(const char *s, int face, int px, int w, int max, int draw_x, int draw_y, int lh, uint32_t col) {
     int lines = 0, len = (int)strlen(s);
     const char *p = s;
@@ -807,7 +768,7 @@ static int wrap_lines(const char *s, int face, int px, int w, int max, int draw_
 static void draw_bar(int x, int y, int w) {
     int h = S(34), r = S(4);
     int bx = x;
-    if (B.nhist || B.view != V_START) {                         /* back */
+    if (B.nhist || B.view != V_START) {
         gfx_rrect(bx, y, h, h, r, th.line, 255);
         gfx_rrect(bx + 1, y + 1, h - 2, h - 2, r - 1, th.surface, 255);
         gfx_line((float)(bx + h / 2 + S(3)), (float)(y + h / 2 - S(6)), (float)(bx + h / 2 - S(3)), (float)(y + h / 2), (float)S(2), th.text, 255);
@@ -826,7 +787,7 @@ static void draw_bar(int x, int y, int w) {
     }
     const char *shown = B.addr;
     char disp[600];
-    if (!B.editing && B.view == V_WEB) {                     /* the host, quietly the rest */
+    if (!B.editing && B.view == V_WEB) {
         const char *s = strstr(B.url, "://"); s = s ? s + 3 : B.url;
         snprintf(disp, sizeof disp, "%s", s);
         int n = (int)strlen(disp);
@@ -866,7 +827,6 @@ static void draw_tabs(int x, int y) {
     }
 }
 
-/* Images: "SafeSearch" and a switch, right-aligned on the tabs' row (ends at r). */
 static void safe_where(int r, int *sx, int *sw) {
     *sw = font_width(FONT_MEDIUM, S(12), "SafeSearch", -1) + S(10) + S(34);
     *sx = r - *sw;
@@ -902,7 +862,6 @@ static void draw_start(int x, int y, int w, int h) {
     text_c(cx, top, "Where to?", FONT_DISPLAY, S(36), th.text);
     int bw = w * 62 / 100, bx = cx - bw / 2, by = top + S(36);
     draw_bar(bx, by, bw);
-    /* where a search goes */
     int tw = tab_x(0, 3) - S(26);
     draw_tabs(cx - tw / 2, by + S(52));
     int n = (int)(sizeof quick / sizeof quick[0]), ts = S(54), gap = S(34);
@@ -945,7 +904,6 @@ static void draw_images(int x, int y, int w, int top, int bottom) {
     (void)y;
     int rh = S(150), gap = S(8), yy = 0;
     for (int i = 0; i < B.nitems; ) {
-        /* a justified row: as many as fit at height rh, then stretched to the width */
         int j = i, sum = 0;
         while (j < B.nitems) {
             int iw = rh * B.items[j].aw / B.items[j].ah;
@@ -1010,13 +968,13 @@ static void draw_videos(int x, int y, int w, int top, int bottom) {
     B.doc_h = B.nitems ? yy + ch : 0;
 }
 
-static int vid_x, vid_y, vid_w, vid_h;          /* where the last frame went */
+static int vid_x, vid_y, vid_w, vid_h;
 
 static void draw_watch(int x, int y, int w, int h) {
     int pw = w, ph = pw * 9 / 16;
     if (ph > h - S(110)) { ph = h - S(110); pw = ph * 16 / 9; }
     const surface_t *f0 = player_frame();
-    if (f0 && f0->w <= pw && f0->h <= ph) { pw = f0->w; ph = f0->h; }  /* its own size: sharp, and cheap */
+    if (f0 && f0->w <= pw && f0->h <= ph) { pw = f0->w; ph = f0->h; }
     else if (!f0 && pw > 640) { pw = 640; ph = 360; }
     int px = x + (w - pw) / 2, py = y;
     gfx_fill(px, py, pw, ph, 0x000000);
@@ -1030,10 +988,10 @@ static void draw_watch(int x, int y, int w, int h) {
         gfx_surface_scaled(px + (pw - fw) / 2, py + (ph - fh) / 2, fw, fh, f, 0, 255);
         if (fw == f->w && fh == f->h) { vid_x = px + (pw - fw) / 2; vid_y = py + (ph - fh) / 2; vid_w = fw; vid_h = fh; }
     } else if (B.nitems && B.items[0].pix) draw_image_cover(B.items[0].pix, px, py, pw, ph, 0);
-    if (st != 2 || !f) {                                        /* the state, over the picture */
+    if (st != 2 || !f) {
         gfx_fill_a(px, py, pw, ph, 0x000000, f || (B.nitems && B.items[0].pix) ? 110 : 0);
         int cx = px + pw / 2, cy = py + ph / 2;
-        if (st == 3 || st == 0) {                               /* a play button */
+        if (st == 3 || st == 0) {
             gfx_circle((float)cx, (float)cy, (float)S(30), 0xFFFFFF, 230);
             float k = (float)S(1);
             for (float t = 0; t <= 22 * k; t += 0.7f)
@@ -1042,7 +1000,7 @@ static void draw_watch(int x, int y, int w, int h) {
         if (msg[0]) text_c(cx, cy + S(st == 3 || st == 0 ? 52 : 0), msg, FONT_MEDIUM, S(14), 0xFFFFFF);
     }
     int len = player_len_ms(), pos = player_pos_ms();
-    if (len > 0) {                                               /* progress */
+    if (len > 0) {
         int bw = pw - S(32), bx = px + S(16), byy = py + ph - S(16);
         gfx_rrect(bx, byy, bw, S(4), S(2), 0xFFFFFF, 90);
         gfx_rrect(bx, byy, (int)((long)bw * pos / len), S(4), S(2), 0xFF3B30, 255);
@@ -1081,7 +1039,7 @@ static void draw_firefox(int x, int y, int w, int h) {
     }
     F.shown = 0;
     gfx_fill(x, y, w, h, th.bg);
-    if (!fx_remote() && !fx_installed()) {                        /* not on the card yet */
+    if (!fx_remote() && !fx_installed()) {
         uint64_t got = 0, total = 0; uint32_t rate = 0;
         int st = fxget_state(&got, &total, &rate);
         int cx = x + w / 2, cy = y + h / 2;
@@ -1137,7 +1095,7 @@ static void b_draw(int x, int y, int w, int h) {
                 ensure_layout(pw - 2 * S(14));
                 gfx_rrect(cx, top, pw, bottom - top, S(4), B.paper, 255);
                 gfx_clip_push(cx, top, pw, bottom - top);
-                pg_ox = cx + S(14); pg_oy = top + S(10) - B.scroll;   /* for a right-click on a picture */
+                pg_ox = cx + S(14); pg_oy = top + S(10) - B.scroll;
                 paint_page(cx + S(14), top + S(10) - B.scroll, top, bottom);
                 B.doc_h = B.fl.doc_h + S(30);
                 for (int i = 0; i < nhits; i++) { hits[i].x += cx + S(14); hits[i].y += S(10); }
@@ -1156,7 +1114,6 @@ static void b_draw(int x, int y, int w, int h) {
         }
         if (B.view == V_IMAGES && B.picked >= 0 && B.picked < B.nitems) draw_picture(cx, top, cw, bottom - top);
         gfx_clip_pop();
-        /* the scroll position, as a thin thumb */
         if (B.doc_h > B.view_h && B.view != V_WATCH) {
             int th_h = (bottom - top) * B.view_h / B.doc_h, th_y = top + (int)((long)(bottom - top - th_h) * B.scroll / (B.doc_h - B.view_h));
             gfx_rrect(x + w - S(7), th_y, S(3), th_h < S(20) ? S(20) : th_h, S(2), th.text, 60);
@@ -1168,10 +1125,9 @@ static void b_draw(int x, int y, int w, int h) {
             font_draw_fit(FONT_REGULAR, S(11), x + pad, y + h - S(8), s, w - 2 * pad, th.faint, 255);
         }
     }
-    draw_save(x, y, w, h);                                    /* Save image's menu or dialog, on top */
+    draw_save(x, y, w, h);
 }
 
-/* ---- work between frames ------------------------------------------------------------------- */
 static int fx_tick(void) {
     int r = 0, dx, dy, dw, dh;
     if (fx_remote()) {
@@ -1179,7 +1135,7 @@ static int fx_tick(void) {
         if (r == 2 && F.shown) { if (fx_blit(&dx, &dy, &dw, &dh)) screen_present(F.x + dx, F.y + dy, dw, dh); return 0; }
         return r || (!F.shown && fx_picture(&dw, &dh));
     }
-    if (!fx_installed()) {                                         /* downloading: the bar moves */
+    if (!fx_installed()) {
         static uint64_t at;
         int st = fxget_state(0, 0, 0);
         if (st == FX_READY) { fx_start(); return 1; }
@@ -1198,8 +1154,8 @@ static int fx_tick(void) {
 static int b_tick(void) {
     static uint64_t blink;
     if (B.view == V_FIREFOX) return fx_tick();
-    if (SV.st == SV_SAVING) { if (SV.drawn) save_now(); return 1; }   /* "Saving" is on screen: now */
-    if (SV.st == SV_NAME) {                                   /* the name's cursor blinks */
+    if (SV.st == SV_SAVING) { if (SV.drawn) save_now(); return 1; }
+    if (SV.st == SV_NAME) {
         uint64_t p = now_ms() / 530;
         if (p != blink) { blink = p; return 1; }
     }
@@ -1212,7 +1168,6 @@ static int b_tick(void) {
     if (B.view == V_WATCH) {
         int r = player_tick();
         if (r == 2 && vid_w) {
-            /* Only the picture changed: copy it into place and show just that, not a whole frame. */
             const surface_t *f = player_frame();
             char msg[8]; int st = player_status(msg, sizeof msg);
             if (f && f->w == vid_w && f->h == vid_h && st == 2 && vid_x + vid_w <= scr_w && vid_y + vid_h <= scr_h) {
@@ -1224,9 +1179,6 @@ static int b_tick(void) {
         }
         if (r) return 1;
     }
-    /* One picture per frame: the visible ones first. A fetch holds the
-     * loop until it is in, so none starts while keys or the wheel are
-     * moving things: the page answers first, the pictures come after. */
     int idle = input_idle_ms() >= 600;
     if (idle && B.view == V_WEB) {
         for (int i = 0; i < nwimg; i++)
@@ -1247,7 +1199,7 @@ static int b_tick(void) {
                 it->pstate = it->pix ? 1 : -1;
                 return 1;
             }
-        if (B.picked >= 0 && B.picked < B.nitems) {             /* the full picture */
+        if (B.picked >= 0 && B.picked < B.nitems) {
             item_t *it = &B.items[B.picked];
             if (it->full[0] && it->pstate != 2) {
                 image_t *im = fetch_image(it->full);
@@ -1264,25 +1216,17 @@ static int b_tick(void) {
     return 0;
 }
 
-/* ---- saving a picture -------------------------------------------------------------------------
- *  Right-click a picture (a page's, an Images thumbnail, the one open over
- *  the grid): a menu with Save image. It asks for a name, downloads the
- *  picture as it is (PNG, JPEG, GIF, BMP) into /Pictures on the card, and
- *  says how to show it: `img --name` in the Terminal (imgview.c), Ctrl+C to
- *  come back. Firefox has its own right-click menu; this is the quick one.  */
 #define SAVE_CAP (8 * 1024 * 1024)
 int pictures_find(const char *name, char *path, int cap);
 
 static int name_char(int c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'; }
 
-/* A name from a title or an address: its first words, lower case, dashes
- * between, and a number on the end if a picture has it already. */
 static void suggest_name(const char *from) {
     const char *slash = strrchr(from, '/');
     if (!strncmp(from, "http", 4) && slash) from = slash + 1;
     int o = 0, words = 0;
     const char *p = from;
-    while (*p && *p != '?' && words < 3) {                /* whole words only, 20 letters at most */
+    while (*p && *p != '?' && words < 3) {
         while (*p && *p != '?' && !name_char(*p)) p++;
         char w[24]; int n = 0;
         while (*p && *p != '?' && ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9')))
@@ -1304,7 +1248,6 @@ static void suggest_name(const char *from) {
     SV.nlen = (int)strlen(SV.name);
 }
 
-/* A right-click at (sx, sy), page y py: the menu, if it's on a picture. */
 static void right_click(int sx, int sy, int py) {
     const item_t *it = 0;
     const char *url = 0;
@@ -1332,7 +1275,7 @@ static void right_click(int sx, int sy, int py) {
         snprintf(SV.url, sizeof SV.url, "%s", url);
         suggest_name(url);
     }
-    if (!SV.url[0]) { SV.st = SV_NONE; return; }          /* not on a picture: nothing to save */
+    if (!SV.url[0]) { SV.st = SV_NONE; return; }
     SV.st = SV_MENU; SV.mx = sx; SV.my = sy; SV.exists = 0;
 }
 
@@ -1344,17 +1287,16 @@ static const char *pic_ext(const uint8_t *b, int n) {
     return "tga";
 }
 
-/* After the frame that says "Saving": download it, check Mini can show it, write it. */
 static void save_now(void) {
     SV.st = SV_ERROR;
     if (!fs_ready()) { snprintf(SV.msg, sizeof SV.msg, "The SD card's files aren't there to save into."); return; }
-    int cap = SAVE_CAP;                                   /* 8 MiB if the heap has it in one piece */
+    int cap = SAVE_CAP;
     uint8_t *buf = 0;
     while (!buf && cap >= IMG_CAP) { buf = kmalloc((uint64_t)cap); if (!buf) cap /= 2; }
     if (!buf) { snprintf(SV.msg, sizeof SV.msg, "There's no memory free for the picture right now."); return; }
     int code = 0, n = fetch_bytes(SV.url, buf, cap, &code);
     image_t *im = n > 0 && code == 200 ? image_decode(buf, (uint32_t)n) : 0;
-    if (!im && SV.url2[0]) {                              /* the full one won't come: the thumbnail */
+    if (!im && SV.url2[0]) {
         kprintf("[web] save: the full picture didn't come (HTTP %d, %d bytes), so the thumbnail: %.100s\n", code, n, SV.url);
         n = fetch_bytes(SV.url2, buf, cap, &code);
         im = n > 0 && code == 200 ? image_decode(buf, (uint32_t)n) : 0;
@@ -1368,7 +1310,7 @@ static void save_now(void) {
     image_free(im);
     char path[FS_PATH];
     fs_mkdir("/Pictures");
-    for (int k = 0; k < 4 && pictures_find(SV.name, path, sizeof path) == 0; k++) fs_remove(path);   /* replacing it */
+    for (int k = 0; k < 4 && pictures_find(SV.name, path, sizeof path) == 0; k++) fs_remove(path);
     snprintf(SV.saved, sizeof SV.saved, "%s.%s", SV.name, pic_ext(buf, n));
     snprintf(path, sizeof path, "/Pictures/%s", SV.saved);
     int r = fs_write(path, buf, (uint32_t)n);
@@ -1404,21 +1346,20 @@ static int save_key(const input_ev_t *e) {
     return SV.st == SV_SAVING;
 }
 
-/* 1 if the pointer was the menu's or a dialog's. */
 static int save_pointer(int click, int rclick, int ex, int ey) {
     if (!SV.st || (!click && !rclick)) return SV.st != SV_NONE && SV.st != SV_MENU;
     if (SV.st == SV_MENU) {
         if (click && ui_hit(ex, ey, SV.mx, SV.my, SV.mw, SV.mh)) { SV.st = SV_NAME; return 1; }
         SV.st = SV_NONE;
-        return click;                                     /* a right-click elsewhere opens a new one */
+        return click;
     }
     if (SV.st == SV_SAVING) return 1;
     if (SV.st == SV_NAME) { if (click && !ui_hit(ex, ey, SV.dx, SV.dy, SV.dw, SV.dh)) SV.st = SV_NONE; return 1; }
-    SV.st = SV_NONE;                                      /* Saved / Not saved: a click closes it */
+    SV.st = SV_NONE;
     return 1;
 }
 
-static int ui_px(int v, int min) { int p = S(v); return p < min ? min : p; }   /* readable on a 3.5" screen */
+static int ui_px(int v, int min) { int p = S(v); return p < min ? min : p; }
 
 static void draw_save(int x, int y, int w, int h) {
     if (!SV.st) return;
@@ -1481,7 +1422,6 @@ static void draw_save(int x, int y, int w, int h) {
     }
 }
 
-/* ---- input ---------------------------------------------------------------------------------- */
 static void scroll_by(int d) {
     B.scroll += d;
     int max = B.doc_h - B.view_h;
@@ -1529,7 +1469,6 @@ static void move_focus(int dir) {
     reveal(i);
 }
 
-/* Arrows in a grid: the nearest item above, below or beside. */
 static void grid_focus(int dx, int dy) {
     if (B.focus < 0) { move_focus(1); return; }
     hit_t *c = &hits[B.focus];
@@ -1561,7 +1500,7 @@ static void edit_field(const input_ev_t *e) {
 }
 
 static void edit_address(const input_ev_t *e) {
-    if (B.asel) {                                   /* typing replaces a selected address */
+    if (B.asel) {
         B.asel = 0;
         if ((e->key == KEY_CHAR && e->ch >= 32) || e->key == KEY_BACKSPACE || e->key == KEY_DELETE) {
             B.addr[0] = 0; B.alen = B.acur = 0;
@@ -1611,7 +1550,7 @@ static void b_key(const input_ev_t *e) {
         if (fx_remote()) engine_key(e->key, e->ch, e->mods); else vinput_key(e->key, e->ch, e->mods);
         return;
     }
-    if (SV.st && save_key(e)) return;                         /* the Save image menu or dialog */
+    if (SV.st && save_key(e)) return;
     if (B.pending) return;
     if (e->key == KEY_CHAR && (e->mods & MOD_CTRL) && (e->ch == 'l' || e->ch == 'L')) { start_editing(0); return; }
     if (e->key == KEY_CHAR && (e->mods & MOD_CTRL) && (e->ch == 'r' || e->ch == 'R')) {
@@ -1650,7 +1589,7 @@ static void b_key(const input_ev_t *e) {
     case KEY_END:   scroll_by(1 << 28); return;
     case KEY_CHAR:
         if (e->ch == ' ') { scroll_by((e->mods & MOD_SHIFT) ? -(B.view_h - S(40)) : B.view_h - S(40)); return; }
-        if (e->ch > ' ' && !(e->mods & (MOD_CTRL | MOD_ALT))) {      /* type to search */
+        if (e->ch > ' ' && !(e->mods & (MOD_CTRL | MOD_ALT))) {
             start_editing(1);
             edit_address(e);
         }
@@ -1667,7 +1606,7 @@ static void b_pointer(const input_ev_t *e, int x, int y, int w, int h) {
         return;
     }
     int click = (e->buttons & 1) && !(last_btn & 1);
-    int rclick = (e->buttons & 2) && !(last_btn & 2);         /* the right button: Save image */
+    int rclick = (e->buttons & 2) && !(last_btn & 2);
     last_btn = e->buttons;
     if (save_pointer(click, rclick, e->x, e->y)) return;
     if (rclick && !B.pending && B.view != V_START) {
@@ -1718,18 +1657,16 @@ static void b_pointer(const input_ev_t *e, int x, int y, int w, int h) {
         }
 }
 
-/* Esc: leave the address being typed, a text field, a picture: else the shell
- * takes the browser home (shell.c asks this first, as it does the Terminal). */
 int browser_esc(void) {
     if (B.view == V_FIREFOX) {
         if (!F.shown) return 0;
         uint64_t now = now_ms();
-        if (now - F.esc_at < 600) { F.esc_at = 0; return 0; }    /* twice: Home */
+        if (now - F.esc_at < 600) { F.esc_at = 0; return 0; }
         F.esc_at = now;
         if (fx_remote()) engine_key(KEY_ESC, 0, 0); else vinput_key(KEY_ESC, 0, 0);
         return 1;
     }
-    if (SV.st) { if (SV.st != SV_SAVING) SV.st = SV_NONE; return 1; }   /* Save image: cancel, or close */
+    if (SV.st) { if (SV.st != SV_SAVING) SV.st = SV_NONE; return 1; }
     if (B.editing && B.view != V_START) { B.editing = 0; snprintf(B.addr, sizeof B.addr, "%s", B.query[0] ? B.query : B.url); return 1; }
     if (B.field) { B.field = 0; return 1; }
     if (B.view == V_IMAGES && B.picked >= 0) { B.picked = -1; return 1; }
@@ -1745,7 +1682,7 @@ static void b_open(void) {
         start_editing(1);
     }
     if (B.view == V_START) B.editing = 1;
-    F.w = scr_w; F.h = scr_h - S(28) - 1;               /* the app's area (shell.c) */
+    F.w = scr_w; F.h = scr_h - S(28) - 1;
     if (fx_on()) { B.view = V_FIREFOX; B.editing = 0; fx_start(); }
 }
 

@@ -1,4 +1,3 @@
-/* Tasks: a to-do list. Check things off, feel productive. */
 #include <stdint.h>
 #include "gui.h"
 #include "fs.h"
@@ -16,14 +15,13 @@ typedef struct { char text[TLEN]; int done; } task_t;
 
 static task_t tasks[MAXT];
 static int    ntask;
-static int    sel = -1;          /* selected row, or -1 */
-static int    top;               /* first visible row (scroll) */
-static char   input[TLEN];       /* new-task input field */
+static int    sel = -1;
+static int    top;
+static char   input[TLEN];
 static int    ilen;
-static int    saved_flash;       /* pit tick until which to show "Saved" */
+static int    saved_flash;
 static window_t *tw_win;
 
-/* ---- file I/O ----------------------------------------------------------- */
 static void tasks_save(void) {
     char out[MAXT * (TLEN + 2)];
     int  n = 0;
@@ -48,7 +46,6 @@ static void tasks_load(void) {
         int len = (int)node->size, i = 0;
         while (i < len && ntask < MAXT) {
             int done = (p[i] == 'x' || p[i] == 'X');
-            /* skip the status char + a single following space */
             if (p[i] == 'x' || p[i] == 'X' || p[i] == ' ') i++;
             if (i < len && p[i] == ' ') i++;
             int k = 0;
@@ -56,8 +53,8 @@ static void tasks_load(void) {
             tasks[ntask].text[k] = 0;
             tasks[ntask].done = done;
             if (k > 0) ntask++;
-            while (i < len && p[i] != '\n') i++;   /* drop overflow */
-            if (i < len) i++;                        /* eat '\n' */
+            while (i < len && p[i] != '\n') i++;
+            if (i < len) i++;
         }
     }
     if (ntask == 0) {
@@ -66,7 +63,6 @@ static void tasks_load(void) {
     }
 }
 
-/* ---- editing ------------------------------------------------------------ */
 static void tasks_add(void) {
     if (ilen == 0 || ntask >= MAXT) return;
     strncpy(tasks[ntask].text, input, TLEN - 1);
@@ -90,7 +86,6 @@ static void tasks_clear_done(void) {
     tasks_save();
 }
 
-/* ---- input -------------------------------------------------------------- */
 static void tasks_key(window_t *w, char c) {
     (void)w;
     switch ((unsigned char)c) {
@@ -100,22 +95,18 @@ static void tasks_key(window_t *w, char c) {
     case '\n':     tasks_add(); break;
     case '\b':     if (ilen > 0) input[--ilen] = 0; break;
     case ' ':
-        /* space toggles the selected task only when the input field is empty */
         if (ilen == 0 && sel >= 0) { tasks[sel].done = !tasks[sel].done; tasks_save(); break; }
-        /* else fall through to typing */
-        /* fallthrough */
     default:
         if ((unsigned char)c >= 32 && ilen < TLEN - 1) { input[ilen++] = c; input[ilen] = 0; }
         break;
     }
 }
 
-/* toolbar button hot rects (client-local) */
 enum { B_ADD = 1, B_DEL, B_CLR };
 typedef struct { int x, y, w, h, id; } hot_t;
 static hot_t hots[4];
 static int   nhot;
-static int   row0_y;          /* client-local y of the first task row */
+static int   row0_y;
 static int   list_h;
 
 static int btn(int x, int y, const char *label, int id, uint32_t bg, int ox, int oy) {
@@ -137,20 +128,16 @@ static void tasks_click(window_t *w, int lx, int ly) {
         else if (h->id == B_CLR) tasks_clear_done();
         return;
     }
-    /* task rows */
     if (ly < row0_y || ly >= row0_y + list_h) return;
     int row = top + (ly - row0_y) / ROWH;
     if (row < 0 || row >= ntask) return;
     sel = row;
-    /* checkbox column toggles done */
     if (lx >= PAD && lx < PAD + ROWH) { tasks[row].done = !tasks[row].done; tasks_save(); }
 }
 
-/* ---- draw --------------------------------------------------------------- */
 static void tasks_draw(window_t *w, int cx, int cy, int cw, int ch) {
     nhot = 0;
 
-    /* toolbar with the input field */
     g_fill(cx, cy, cw, TOOLH, COL_PANEL_2);
     g_hline(cx, cy + TOOLH, cw, COL_PANEL_3);
 
@@ -159,7 +146,6 @@ static void tasks_draw(window_t *w, int cx, int cy, int cw, int ch) {
     bx -= 8  + g_text_width("Delete", 1) + 20;     btn(bx, by, "Delete", B_DEL, COL_PANEL_3, cx, cy);
     bx -= 8  + g_text_width("Add", 1) + 20;        btn(bx, by, "Add", B_ADD, COL_ACCENT, cx, cy);
 
-    /* input field fills the space left of the buttons */
     int ifx = cx + PAD, ify = cy + 7, ifw = bx - 8 - ifx, ifh = 26;
     if (ifw < 40) ifw = 40;
     g_round(ifx, ify, ifw, ifh, 6, 0x0C0C12, 255);
@@ -173,11 +159,10 @@ static void tasks_draw(window_t *w, int cx, int cy, int cw, int ch) {
         if (cxp < ifx + ifw - 4) g_fill(cxp, ify + 5, 2, ifh - 10, COL_ACCENT);
     }
 
-    /* list area */
     int ly0 = cy + TOOLH + 1;
     g_fill(cx, ly0, cw, ch - TOOLH - 1, 0x0C0C12);
-    row0_y = TOOLH + 1;          /* client-local */
-    list_h = ch - TOOLH - 1 - 26; /* leave room for footer */
+    row0_y = TOOLH + 1;
+    list_h = ch - TOOLH - 1 - 26;
     int vis = list_h / ROWH; if (vis < 1) vis = 1;
 
     if (sel >= 0) {
@@ -194,11 +179,9 @@ static void tasks_draw(window_t *w, int cx, int cy, int cw, int ch) {
         int i = top + r;
         int ry = ly0 + r * ROWH;
         if (i == sel) g_fill(cx, ry, cw, ROWH, COL_PANEL_3);
-        /* checkbox */
         int bxx = cx + PAD, byy = ry + 4, bs = ROWH - 8;
         g_round(bxx, byy, bs, bs, 4, tasks[i].done ? COL_GOOD : 0x222230, 255);
         if (tasks[i].done) {
-            /* check mark */
             g_fill(bxx + 4, byy + bs / 2, 3, 3, 0xFFFFFF);
             g_fill(bxx + 6, byy + bs - 7, 3, 3, 0xFFFFFF);
             g_fill(bxx + 8, byy + 4, 3, bs - 9, 0xFFFFFF);
@@ -206,16 +189,14 @@ static void tasks_draw(window_t *w, int cx, int cy, int cw, int ch) {
         uint32_t tc = tasks[i].done ? COL_TEXT_DIM : COL_TEXT;
         int tx = bxx + bs + 10;
         g_text(tx, ry + 4, tasks[i].text, tc, 1);
-        if (tasks[i].done)   /* strike-through */
+        if (tasks[i].done)
             g_hline(tx, ry + ROWH / 2, g_text_width(tasks[i].text, 1), COL_TEXT_DIM);
     }
 
-    /* footer: counts + saved flash */
     int fy = cy + ch - 22;
     g_hline(cx, fy - 2, cw, COL_PANEL_3);
     char foot[64];
     int n = 0;
-    /* small manual int->str: "%d tasks, %d done" */
     const char *p1 = " tasks, ", *p2 = " done";
     int t1 = ntask, d1 = done_cnt;
     char tmp[12]; int tn = 0;

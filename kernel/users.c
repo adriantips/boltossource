@@ -1,4 +1,3 @@
-/* Accounts, kept in /etc/passwd as name:salt:hash:uid:gid:home. */
 #include <stdint.h>
 #include "users.h"
 #include "vault.h"
@@ -16,43 +15,25 @@ static int    cur_gid = GID_USER;
 static char   cur_name[USER_NAME_MAX];
 static char   cur_home[USER_HOME_MAX];
 
-/* sudo state */
 static int      sudo_depth;
 static uint64_t sudo_auth_tick;
-#define SUDO_GRACE_TICKS 300000ull        /* ~5 minutes at 1000 Hz */
+#define SUDO_GRACE_TICKS 300000ull
 
-/* login throttling */
 static int      fail_count;
 static uint64_t next_attempt_tick;
 
-/* ---------------------------------------------------------------------------
- *  Password hashing: PBKDF2-HMAC-SHA256 over a per-account random salt.
- *
- *  The previous scheme was one unsalted FNV-1a pass. That is a checksum: two
- *  users with the same password got the same value on disk, and the whole table
- *  falls to a wordlist essentially instantly. Stretching makes each guess cost
- *  real work; the salt stops that work from being shared across accounts or
- *  precomputed.
- * ------------------------------------------------------------------------- */
 static void pbkdf2(const char *pw, const uint8_t *salt, uint32_t rounds,
                    uint8_t out[USER_HASH_LEN]) {
     pbkdf2_sha256(pw, (uint32_t)strlen(pw), salt, USER_SALT_LEN,
                   rounds, out, USER_HASH_LEN);
 }
 
-/* Constant-time compare, so a wrong password cannot be narrowed byte by byte
- * from how long the check took. */
 static int ct_equal(const uint8_t *a, const uint8_t *b, int n) {
     uint8_t diff = 0;
     for (int i = 0; i < n; i++) diff |= (uint8_t)(a[i] ^ b[i]);
     return diff == 0;
 }
 
-/* Salt material, from the DRBG the rest of the system already trusts for keys
- * and nonces. This used to hash the timestamp counter with the tick count and a
- * running counter, which does give distinct salts: all a salt strictly needs,
- * but out of a state an attacker can narrow down. The note saying there was
- * no hardware RNG here predates net/crypto.c having one. */
 static void make_salt(uint8_t out[USER_SALT_LEN]) {
     crypto_rand_bytes(out, USER_SALT_LEN);
 }
@@ -63,7 +44,6 @@ static user_t *find(const char *name) {
     return 0;
 }
 
-/* ---- hex helpers -------------------------------------------------------- */
 static void to_hex(const uint8_t *b, int n, char *out) {
     const char *d = "0123456789abcdef";
     for (int i = 0; i < n; i++) { out[i * 2] = d[b[i] >> 4]; out[i * 2 + 1] = d[b[i] & 0xF]; }
@@ -94,7 +74,6 @@ static void int_str(int v, char *out) {
     out[k] = 0;
 }
 
-/* ---- /etc/passwd serialisation ------------------------------------------ */
 static void save(void) {
     static char buf[USER_MAX * 180];
     int n = 0;
@@ -123,7 +102,6 @@ static void save(void) {
     if (f) fs_write(f, buf, (uint32_t)n);
 }
 
-/* Split one line on ':' into at most `max` NUL-terminated pieces in place. */
 static int split(char *line, char **out, int max) {
     int n = 0;
     char *p = line;
@@ -150,7 +128,7 @@ static int load(void) {
 
         char *fld[8];
         int nf = split(line, fld, 8);
-        if (nf < 5) continue;                       /* not a record we understand */
+        if (nf < 5) continue;
 
         user_t *u = &users[nuser];
         memset(u, 0, sizeof *u);
@@ -166,8 +144,6 @@ static int load(void) {
     return nuser > 0 ? 0 : -1;
 }
 
-/* Every account owns a home directory; create it if the tree does not have one
- * (a fresh install, or an account restored from a table written elsewhere). */
 static void ensure_home(const user_t *u) {
     if (!u->home[0]) return;
     if (fs_lookup(u->home)) return;
@@ -179,11 +155,11 @@ static void ensure_home(const user_t *u) {
 void users_init(void) {
     if (load() == 0) {
         for (int i = 0; i < nuser; i++) ensure_home(&users[i]);
-        return;                                     /* restored from disk */
+        return;
     }
     nuser = 0;
-    users_add_full("root", "root", 0,    GID_ADMIN);   /* superuser        */
-    users_add_full("user", "bolt", 1000, GID_ADMIN);   /* default desktop  */
+    users_add_full("root", "root", 0,    GID_ADMIN);
+    users_add_full("user", "bolt", 1000, GID_ADMIN);
     save();
 }
 
@@ -218,12 +194,11 @@ int users_add(const char *name, const char *pw, int uid) {
 int users_del(const char *name) {
     user_t *u = find(name);
     if (!u) return -1;
-    /* Never leave the machine with no way to administer it. */
     int admins = 0;
     for (int i = 0; i < nuser; i++)
         if (users[i].uid == 0 || users[i].gid == GID_ADMIN) admins++;
     if ((u->uid == 0 || u->gid == GID_ADMIN) && admins <= 1) return -2;
-    if (u->uid == cur_uid) return -3;               /* not the logged-in user */
+    if (u->uid == cur_uid) return -3;
 
     int idx = (int)(u - users);
     for (int i = idx; i + 1 < nuser; i++) users[i] = users[i + 1];
@@ -235,7 +210,7 @@ int users_del(const char *name) {
 int users_set_password(const char *name, const char *pw) {
     user_t *u = find(name);
     if (!u) return -1;
-    make_salt(u->salt);                             /* new salt with every change */
+    make_salt(u->salt);
     pbkdf2(pw ? pw : "", u->salt, USER_KDF_ROUNDS, u->hash);
     save();
     return 0;
@@ -245,9 +220,6 @@ int users_auth(const char *name, const char *pw) {
     user_t *u = find(name);
     uint8_t got[USER_HASH_LEN];
     if (!u) {
-        /* Hash anyway against a throwaway salt: a missing account must take as
-         * long to reject as a wrong password, or the table can be enumerated
-         * just by timing the response. */
         uint8_t dummy[USER_SALT_LEN] = {0};
         pbkdf2(pw ? pw : "", dummy, USER_KDF_ROUNDS, got);
         return -1;
@@ -268,10 +240,6 @@ void users_login(int uid) {
     for (int i = 0; i < nuser; i++) {
         if (users[i].uid != uid) continue;
         if (cur_uid != uid) {
-            /* Somebody else is about to be the machine's identity, so the
-             * vault that belongs to this one stops being open. Its files are
-             * mode 0600, which keeps another standard account out, but root
-             * is not another standard account. */
             vault_lock_all();
             sh_history_save();
             sh_history_reset();
@@ -288,8 +256,6 @@ void users_login(int uid) {
 }
 
 void users_logout(void) {
-    /* Before the identity goes, not after: sealing the vault needs to know
-     * whose it is. */
     vault_lock_all();
     sh_history_save();
     sh_history_reset();
@@ -306,7 +272,6 @@ int         users_is_root(void)     { return users_current_uid() == 0; }
 int         users_is_admin(void)    { return users_is_root() || users_current_gid() == GID_ADMIN; }
 const char *users_home(void)        { return cur_home[0] ? cur_home : "/"; }
 
-/* ---- sudo --------------------------------------------------------------- */
 int  users_sudo_begin(void) {
     if (cur_uid < 0) return 0;
     if (!users_is_admin() && cur_uid != 0) return 0;
@@ -321,13 +286,9 @@ int  users_sudo_fresh(void) {
     return (pit_ticks() - sudo_auth_tick) < SUDO_GRACE_TICKS;
 }
 
-/* ---- login throttling ---------------------------------------------------- */
-/* Each consecutive failure doubles the wait, to a ceiling. Cheap, and it turns
- * an online guessing attack from thousands of tries a second into a handful a
- * minute without ever locking a legitimate user out permanently. */
 void users_note_failure(void) {
     if (fail_count < 16) fail_count++;
-    uint64_t delay = 250ull << (fail_count > 6 ? 6 : fail_count);   /* <= 16 s */
+    uint64_t delay = 250ull << (fail_count > 6 ? 6 : fail_count);
     next_attempt_tick = pit_ticks() + delay;
 }
 void users_note_success(void) { fail_count = 0; next_attempt_tick = 0; }

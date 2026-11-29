@@ -1,12 +1,7 @@
-/* Run the real assembler (kernel/asm.c) on the host so t_asm.py can check its bytes
- * against NASM. One instruction per line on stdin; prints hex or `ERR <message>`. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* asm.c's three string calls. memcpy/memset/strcmp come from the host libc and
- * match the kernel's prototypes, so only the BSD pair and the allocator need
- * standing in for. */
 size_t strlcpy(char *d, const char *s, size_t cap);
 size_t strlcat(char *d, const char *s, size_t cap);
 
@@ -30,8 +25,6 @@ void  kfree(void *p) { free(p); }
 
 #include "../../kernel/asm.c"
 
-/* The first PT_LOAD covers the ELF header and .text together, so .text is
- * everything past the 0x1000 the header segment pads out to. */
 static void dump_text(const unsigned char *img, unsigned len) {
     if (len < 0x1000 + 64) { printf("ERR image too short\n"); return; }
     unsigned long long filesz = 0;

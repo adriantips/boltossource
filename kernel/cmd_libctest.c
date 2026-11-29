@@ -1,4 +1,3 @@
-/* libctest: pokes the freestanding libc and prints one line per check. */
 #include <stdint.h>
 #include "commands.h"
 #include "kprintf.h"
@@ -95,7 +94,7 @@ int cmd_libctest(int argc, char **argv) {
 
     kprintf("libc: time\n");
     struct tm tm = { .tm_year = 100, .tm_mon = 0, .tm_mday = 1, .tm_hour = 0, .tm_min = 0, .tm_sec = 0 };
-    time_t e = timegm(&tm);                  /* 2000-01-01 00:00:00 UTC */
+    time_t e = timegm(&tm);
     ck("mktime epoch", e == 946684800);
     struct tm out; gmtime_r(&e, &out);
     ck("gmtime roundtrip", out.tm_year == 100 && out.tm_mon == 0 && out.tm_mday == 1);

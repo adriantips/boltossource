@@ -1,4 +1,3 @@
-/* Page layout: blocks stack, inline content gets cut into lines. */
 #include <stdint.h>
 #include "flow.h"
 #include "font.h"
@@ -59,12 +58,11 @@ static int face_of(const computed_style *s, int mono) {
 }
 static uint32_t color_of(const computed_style *s) { return (s->color & 0x1000000) ? (s->color & 0xFFFFFF) : INK; }
 
-/* ---- line boxes --------------------------------------------------------------------- */
 typedef struct {
-    int x0, w, y;          /* the line's left, width, top                              */
-    int pen, space;        /* where the next atom goes; whitespace is pending          */
-    int start;             /* the current line's first item                            */
-    int asc, desc;         /* its metrics so far                                       */
+    int x0, w, y;
+    int pen, space;
+    int start;
+    int asc, desc;
     int align, lines, first_base, prev_mb;
 } IL;
 
@@ -106,7 +104,7 @@ static void il_word(IL *L, const char *s, int len, const computed_style *st, ict
         int ww = font_width(face, px, s, len);
         if (L->pen > 0 && L->pen + sp + ww > L->w) { il_break(L, 0, px); sp = 0; }
         int n = len;
-        if (ww > L->w) {                                   /* longer than a line: cut it */
+        if (ww > L->w) {
             n = font_fit(face, px, s, len, L->w - L->pen);
             if (n < 1) n = 1;
             ww = font_width(face, px, s, n);
@@ -129,7 +127,7 @@ static void il_word(IL *L, const char *s, int len, const computed_style *st, ict
 static void text_words(IL *L, layout_box *b, ictx c) {
     const char *p = b->text;
     if (!p) return;
-    if (c.pre) {                                         /* whitespace kept, lines kept */
+    if (c.pre) {
         while (*p) {
             const char *e = p;
             while (*e && *e != '\n') e++;
@@ -192,7 +190,6 @@ static void image(IL *L, layout_box *b, ictx c) {
     atom_box(L, FL_IMAGE, w, h, b->node, c, slot);
 }
 
-/* ---- measuring, for tables and flex rows ------------------------------------------------- */
 static void measure(layout_box *b, ictx c, int *mn, int *mx, int depth);
 
 static void measure_kids(layout_box *b, ictx c, int *mn, int *mx, int depth) {
@@ -242,7 +239,6 @@ static void measure(layout_box *b, ictx c, int *mn, int *mx, int depth) {
     }
     if (!strcmp(t, "pre") || !strcmp(t, "code")) c.mono = 1;
     if (!strcmp(t, "table") || !strcmp(t, "tr") || !strcmp(t, "tbody") || !strcmp(t, "thead")) {
-        /* a row's cells sit side by side */
         int least = 0, best = 0;
         for (layout_box *k = b->first_child; k; k = k->next) {
             int a, z;
@@ -258,7 +254,6 @@ static void measure(layout_box *b, ictx c, int *mn, int *mx, int depth) {
     *mn += pads; *mx += pads;
 }
 
-/* ---- blocks ---------------------------------------------------------------------------------- */
 static int lay_block(layout_box *b, int x, int y, int w, ictx c, int *first_base);
 static void flow_node(IL *L, layout_box *k, ictx c);
 
@@ -275,7 +270,6 @@ static int lay_children(layout_box *b, int x, int y, int w, int align, ictx c, i
     return L.y - y;
 }
 
-/* Lay out any box (a block, or inline content on its own) at x, y in width w. */
 static int lay_any(layout_box *k, int x, int y, int w, ictx c) {
     if (is_block(k)) return k->st.margin[0] + lay_block(k, x, y + k->st.margin[0], w, c, 0) + k->st.margin[2];
     IL L;
@@ -302,7 +296,6 @@ static void flow_node(IL *L, layout_box *k, ictx c) {
         if (padr > 0 && padr < 40) L->pen += padr;
         return;
     }
-    /* a block in the flow: end the line, place it, carry on below it */
     il_break(L, 0, 15);
     int mt = k->st.margin[0], mb = k->st.margin[2];
     if (mt < 0) mt = 0;
@@ -312,7 +305,7 @@ static void flow_node(IL *L, layout_box *k, ictx c) {
     L->y = top + h + mb;
     L->prev_mb = mb;
     L->space = 0;
-    L->start = F->n;                   /* what the block drew is placed already */
+    L->start = F->n;
 }
 
 static void collect_rows(layout_box *t, layout_box **rows, int *n, int cap) {
@@ -394,7 +387,7 @@ static int lay_flexrow(layout_box *b, int x, int y, int w, ictx c) {
         int mn, mx;
         measure(k, c, &mn, &mx, 0);
         int cw = mx + 1;
-        if (k->st.flex_grow > 0 && !k->next) cw = w - px;             /* the last one takes the rest */
+        if (k->st.flex_grow > 0 && !k->next) cw = w - px;
         if (cw > w) cw = w;
         if (cw < mn) cw = mn < w ? mn : w;
         if (px > 0 && px + cw > w) { rowy += rowh + gap; px = 0; rowh = 0; }
@@ -429,7 +422,6 @@ static int list_index(layout_box *li) {
     return i;
 }
 
-/* A block at x, y (its border box's top, margins already taken), in width w. Returns its height. */
 static int lay_block(layout_box *b, int x, int y, int w, ictx c, int *first_base) {
     const computed_style *s = &b->st;
     const char *t = tag_of(b);
@@ -442,7 +434,7 @@ static int lay_block(layout_box *b, int x, int y, int w, ictx c, int *first_base
     int bx = x + ml, bw = w - ml - mr;
     int pads = bl + br + pl + pr;
     if (s->width > 0 && s->width + pads < bw && strcmp(t, "td") && strcmp(t, "th")) bw = s->width + pads;
-    else if (s->width <= -1000 && s->width > -1100) bw = bw * (-s->width - 1000) / 100;   /* n% */
+    else if (s->width <= -1000 && s->width > -1100) bw = bw * (-s->width - 1000) / 100;
     uint32_t bg = (s->bg & 0x1000000) ? s->bg : 0;
     const char *ba = b->node ? dom_attr_get(b->node, "bgcolor") : 0;
     if (!bg && ba) bg = css_color(ba);
@@ -500,7 +492,6 @@ int flow_layout(flow_t *f, layout_box *root, int width, flow_img_fn img, void *u
     F = f; IMG = img; UD = ud;
     f->n = 0; f->doc_h = 0; f->paper = 0xFFFFFF;
     if (!root) return 0;
-    /* The page's colour: <body>'s background, else <html>'s. */
     for (layout_box *b = root; b; ) {
         if (b->st.bg & 0x1000000) f->paper = b->st.bg & 0xFFFFFF;
         layout_box *next = 0;

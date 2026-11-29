@@ -1,9 +1,8 @@
-/* Conway's Game of Life. Draw some cells and let them go. */
 #include <stdint.h>
 #include "gui.h"
 #include "pit.h"
 #include "string.h"
-#include "commands.h"     /* sh_utoa */
+#include "commands.h"
 
 #define GW   46
 #define GH   28
@@ -65,7 +64,6 @@ static void life_tick(window_t *w) {
     step();
 }
 
-/* ---- input -------------------------------------------------------------- */
 static void lhot(int x, int y, int w, int h, int id) {
     if (nlhot >= 8) return;
     lhots[nlhot].x = x - lorg_x; lhots[nlhot].y = y - lorg_y;
@@ -87,7 +85,6 @@ static void life_click(window_t *w, int lx, int ly) {
     }
 }
 
-/* paint live cells while dragging across the grid */
 static void life_drag(window_t *w, int lx, int ly) {
     (void)w;
     int gx = PAD, gy = TOOLH + PAD;
@@ -95,7 +92,6 @@ static void life_drag(window_t *w, int lx, int ly) {
     if (r >= 0 && r < GH && c >= 0 && c < GW) L.cur[r][c] = 1;
 }
 
-/* ---- draw --------------------------------------------------------------- */
 static int lbtn(int x, int y, const char *label, int id, uint32_t bg) {
     int w = g_text_width(label, 1) + 22, h = 26;
     g_round(x, y, w, h, 7, bg, 255);
@@ -109,7 +105,6 @@ static void life_draw(window_t *w, int cx, int cy, int cw, int ch) {
     nlhot = 0; lorg_x = cx; lorg_y = cy;
     g_fill(cx, cy, cw, ch, COL_PANEL);
 
-    /* toolbar */
     g_fill(cx, cy, cw, TOOLH, COL_PANEL_2);
     int bx = cx + PAD, by = cy + 7;
     bx += lbtn(bx, by, L.running ? "Pause" : "Play", LB_PLAY, L.running ? COL_WARN : COL_GOOD) + 8;
@@ -123,7 +118,6 @@ static void life_draw(window_t *w, int cx, int cy, int cw, int ch) {
     kstrlcat(info, "  Pop ", sizeof(info)); sh_utoa((uint64_t)population(), t); kstrlcat(info, t, sizeof(info));
     g_text(cx + cw - g_text_width(info, 1) - PAD, cy + 14, info, COL_TEXT_DIM, 1);
 
-    /* grid */
     int gx = cx + PAD, gy = cy + TOOLH + PAD;
     g_round(gx - 2, gy - 2, GW * CELL + 4, GH * CELL + 4, 6, 0x0C0C12, 255);
     for (int r = 0; r < GH; r++)

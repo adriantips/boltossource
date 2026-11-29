@@ -1,5 +1,3 @@
-/* Shared fuzzing bits: a mutator, and a kmalloc with redzones, poison and a quarantine.
- * (This clang has no libFuzzer or ASan, so we brought our own.) */
 #ifndef BOLTOS_FUZZ_H
 #define BOLTOS_FUZZ_H
 
@@ -11,9 +9,6 @@
 #include <signal.h>
 #include <time.h>
 
-/* ------------------------------------------------------------------ random --
- * xorshift64*, because the sequence has to be identical on every machine that
- * reruns a seed and rand() is not. */
 static uint64_t fz_state = 0x2545F4914F6CDD1Dull;
 
 static void fz_srand(uint64_t s) { fz_state = s ? s : 0x9E3779B97F4A7C15ull; }
@@ -27,13 +22,8 @@ static uint64_t fz_rand(void) {
 
 static uint32_t fz_below(uint32_t n) { return n ? (uint32_t)(fz_rand() % n) : 0; }
 
-/* ------------------------------------------------------------- guarded heap --
- * The kernel's own heap is in kernel/kheap.c and has test/host/heap.c to prove
- * it. This is not that: it is malloc with the instrumentation a fuzzer needs,
- * standing in for kmalloc so an overflow by one byte is a failure here instead
- * of a corrupted neighbour that shows up three allocations later. */
-#define FZ_RED       32              /* redzone bytes each side               */
-#define FZ_QUAR      512             /* freed blocks held before release      */
+#define FZ_RED       32
+#define FZ_QUAR      512
 #define FZ_LIVE      0x4C495645u
 #define FZ_DEAD      0x44454144u
 
@@ -51,28 +41,16 @@ static uint64_t fz_alloc_calls;
 static fz_blk  *fz_quar[FZ_QUAR];
 static int      fz_quar_head;
 
-/* Allocation-failure injection. A parser that handles a full heap by
- * dereferencing the NULL it just got is a real bug on a machine with 64 MB of
- * RAM and a page that is 30 MB of markup, and nothing else finds those. */
-static int64_t  fz_oom_in = -1;      /* <0 = never fail; 0 = fail from now on */
+static int64_t  fz_oom_in = -1;
 static uint64_t fz_oom_hits;
-static int      fz_no_oom;           /* --no-oom, for telling the two apart   */
-static int      fz_poison = 1;       /* --no-poison, likewise                 */
-/* --trace names each input before it runs it. A stack overflow kills the
- * process without the signal handler getting a stack to run on, so the only
- * thing that says which input did it is a line printed beforehand. */
+static int      fz_no_oom;
+static int      fz_poison = 1;
 static int      fz_trace;
-/* --keep writes each input to test/out/pending-TARGET.bin before running
- * it. For a stack overflow, which kills the process without the handler
- * getting a stack to report from, that file is the only evidence. */
 static int      fz_keep;
-/* An input is only half of what a failure needs: the other half is how many
- * allocations in the heap started refusing, because most of what turns up in
- * here is an OOM path. Both are reported, and --oom replays the pair. */
-static int64_t  fz_oom_force = -2;   /* -2 = let the run choose */
+static int64_t  fz_oom_force = -2;
 static int64_t  fz_oom_chosen = -1;
 
-static const char *fz_fault;         /* set by a check that failed            */
+static const char *fz_fault;
 static char        fz_fault_buf[512];
 
 static void fz_fail(const char *fmt, ...) {
@@ -82,8 +60,6 @@ static void fz_fail(const char *fmt, ...) {
     fz_fault = fz_fault_buf;
 }
 
-/* A redzone pattern that depends on the block, so a copy of one block's
- * trailing bytes into another is not mistaken for an intact guard. */
 static uint8_t fz_pat(uint32_t serial, uint32_t i) {
     return (uint8_t)(0xA5u ^ (serial * 31u + i * 17u));
 }
@@ -109,7 +85,7 @@ void *kmalloc(uint64_t size) {
     fz_alloc_calls++;
     if (fz_oom_in == 0) { fz_oom_hits++; return NULL; }
     if (fz_oom_in > 0)  fz_oom_in--;
-    if (!size) size = 1;                       /* kheap.c hands back a block too */
+    if (!size) size = 1;
     if (size > (1u << 28) || fz_bytes_live + size > fz_bytes_cap) return NULL;
 
     fz_blk *b = (fz_blk *)malloc(sizeof(fz_blk) + size + 2 * FZ_RED);
@@ -123,9 +99,6 @@ void *kmalloc(uint64_t size) {
     fz_live_list = b;
     fz_bytes_live += size;
     fz_paint(b);
-    /* Not zeroed: kmalloc does not zero either, and code that assumes it does
-     * should fail here rather than on the machine. 0x5A is a pointer that
-     * faults and a length that is absurd. */
     if (fz_poison) memset((uint8_t *)(b + 1) + FZ_RED, 0x5A, (size_t)size);
     return (uint8_t *)(b + 1) + FZ_RED;
 }
@@ -164,8 +137,6 @@ void kfree(void *ptr) {
     if (old) fz_release(old);
 }
 
-/* Walk every live block's guards. Called after each iteration: an overflow
- * into a block that is never freed would otherwise go unseen. */
 static void fz_heap_audit(void) {
     const char *where;
     for (fz_blk *b = fz_live_list; b; b = b->next)
@@ -182,8 +153,6 @@ static uint32_t fz_leak_count(void) {
     return n;
 }
 
-/* Between iterations. Leaks are reported by the caller, not here, because
- * whether a target is expected to free everything is the target's business. */
 static void fz_heap_reset(void) {
     while (fz_live_list) {
         fz_blk *b = fz_live_list;
@@ -196,7 +165,6 @@ static void fz_heap_reset(void) {
     fz_oom_in = -1;
 }
 
-/* The rest of kheap.h, for the sources that reach for it. */
 void kheap_init(void) { }
 void kheap_usage(uint64_t *used, uint64_t *total) {
     if (used) *used = fz_bytes_live;
@@ -204,12 +172,6 @@ void kheap_usage(uint64_t *used, uint64_t *total) {
 }
 int kheap_check(void) { return 0; }
 
-/* ----------------------------------------------------------------- mutator --
- * Corpus-driven. Purely random bytes get rejected by the first length check in
- * any of these parsers, so almost every input starts as something that parsed
- * once and is then damaged in one of the ways that historically break parsers:
- * a length field that no longer matches, a structure that ends early, a
- * nesting depth nobody tested, and a byte that is 0 or 0xFF or 0x7F. */
 #define FZ_MAXLEN (1u << 18)
 
 typedef struct { const uint8_t *d; uint32_t n; } fz_seed;
@@ -220,7 +182,6 @@ static const uint8_t fz_interesting8[] = {
 };
 static const uint16_t fz_interesting16[] = { 0, 1, 0x7F, 0x80, 0xFF, 0x100, 0x7FFF, 0x8000, 0xFFFF, 0x3FFF };
 
-/* One input, built from the corpus and damaged. Returns its length. */
 static uint32_t fz_mutate(uint8_t *out, uint32_t cap,
                           const fz_seed *corpus, int ncorpus) {
     const fz_seed *s = &corpus[fz_below((uint32_t)ncorpus)];
@@ -228,21 +189,18 @@ static uint32_t fz_mutate(uint8_t *out, uint32_t cap,
     if (n > cap) n = cap;
     memcpy(out, s->d, n);
 
-    /* Once in a while hand the seed over untouched: the corpus is also the
-     * regression suite, and an entry that stopped parsing would otherwise only
-     * be noticed by whichever mutation happened to leave it alone. */
     if (fz_below(64) == 0) return n;
 
     uint32_t rounds = 1 + fz_below(8);
     for (uint32_t r = 0; r < rounds && n > 0; r++) {
         switch (fz_below(10)) {
-        case 0:                                     /* flip one bit */
+        case 0:
             out[fz_below(n)] ^= (uint8_t)(1u << fz_below(8));
             break;
-        case 1:                                     /* an interesting byte */
+        case 1:
             out[fz_below(n)] = fz_interesting8[fz_below(sizeof fz_interesting8)];
             break;
-        case 2: {                                   /* an interesting 16-bit, both orders */
+        case 2: {
             if (n < 2) break;
             uint32_t at = fz_below(n - 1);
             uint16_t v = fz_interesting16[fz_below(sizeof fz_interesting16 / 2)];
@@ -250,13 +208,13 @@ static uint32_t fz_mutate(uint8_t *out, uint32_t cap,
             else               { out[at] = (uint8_t)v; out[at + 1] = (uint8_t)(v >> 8); }
             break;
         }
-        case 3: {                                   /* delete a run */
+        case 3: {
             uint32_t at = fz_below(n), len = 1 + fz_below(n - at);
             memmove(out + at, out + at + len, n - at - len);
             n -= len;
             break;
         }
-        case 4: {                                   /* insert repeated bytes */
+        case 4: {
             uint32_t at = fz_below(n), len = 1 + fz_below(64);
             if (n + len > cap) break;
             memmove(out + at + len, out + at, n - at);
@@ -264,7 +222,7 @@ static uint32_t fz_mutate(uint8_t *out, uint32_t cap,
             n += len;
             break;
         }
-        case 5: {                                   /* repeat a chunk: depth, and quadratic blowups */
+        case 5: {
             uint32_t at = fz_below(n), len = 1 + fz_below(n - at);
             uint32_t times = 1 + fz_below(8);
             for (uint32_t k = 0; k < times && n + len <= cap; k++) {
@@ -274,7 +232,7 @@ static uint32_t fz_mutate(uint8_t *out, uint32_t cap,
             }
             break;
         }
-        case 6: {                                   /* splice another corpus entry in */
+        case 6: {
             const fz_seed *o = &corpus[fz_below((uint32_t)ncorpus)];
             if (!o->n) break;
             uint32_t at = fz_below(n), len = 1 + fz_below(o->n);
@@ -285,10 +243,10 @@ static uint32_t fz_mutate(uint8_t *out, uint32_t cap,
             n += len;
             break;
         }
-        case 7:                                     /* truncate */
+        case 7:
             n = 1 + fz_below(n);
             break;
-        case 8: {                                   /* overwrite from another entry */
+        case 8: {
             const fz_seed *o = &corpus[fz_below((uint32_t)ncorpus)];
             if (!o->n) break;
             uint32_t len = 1 + fz_below(o->n < n ? o->n : n);
@@ -296,7 +254,7 @@ static uint32_t fz_mutate(uint8_t *out, uint32_t cap,
             memcpy(out + at, o->d + fz_below(o->n - len + 1), len);
             break;
         }
-        default: {                                  /* swap two runs */
+        default: {
             if (n < 4) break;
             uint32_t half = n / 2, len = 1 + fz_below(half);
             uint32_t a = fz_below(half), b = half + fz_below(half - len + 1);
@@ -310,16 +268,8 @@ static uint32_t fz_mutate(uint8_t *out, uint32_t cap,
     return n;
 }
 
-/* ------------------------------------------------------------------ runner --*/
-
 typedef void (*fz_target_fn)(const uint8_t *data, uint32_t len);
 
-/* Each harness defines this. A fuzzer whose plumbing is broken reports a clean
- * run at enormous speed, which looks exactly like a fuzzer that found nothing:
- * net/dns.c returns non-zero for success and the stub here returned zero,
- * so every HTTP target answered "DNS failed" in a microsecond and passed. So
- * before any fuzzing, each harness proves its targets actually reach the code
- * they claim to: a known input in, a known answer out. Returns 0 if so. */
 int fz_selftest(void);
 
 typedef struct {
@@ -327,7 +277,7 @@ typedef struct {
     fz_target_fn   fn;
     const fz_seed *corpus;
     int            ncorpus;
-    int            check_leaks;   /* 1 = the target must free everything it took */
+    int            check_leaks;
 } fz_target;
 
 static uint8_t       fz_input[FZ_MAXLEN];
@@ -336,13 +286,7 @@ static const char   *fz_cur_name = "?";
 static uint64_t      fz_cur_seed, fz_cur_iter;
 static volatile int  fz_in_target;
 
-/* Record where a crash happened. The CRT drops the fault address before raising the signal,
- * so a vectored exception handler grabs it first. */
 #ifdef _WIN32
-/* Declared by hand rather than by including <windows.h>: that header defines
- * S_TOP and friends out from under include/layout.h, and three structure
- * fields are cheaper than the collision. EXCEPTION_RECORD and
- * EXCEPTION_POINTERS have had this layout since NT 3.1. */
 typedef struct fz_exc_rec {
     unsigned long code, flags;
     struct fz_exc_rec *inner;
@@ -354,36 +298,24 @@ __declspec(dllimport) void *__stdcall AddVectoredExceptionHandler(
     unsigned long first, long (__stdcall *handler)(fz_exc_ptrs *));
 
 static uintptr_t fz_fault_rip, fz_image_delta;
-static void fz_save_case(const char *why);       /* defined below */
+static void fz_save_case(const char *why);
 
 static long __stdcall fz_vectored(fz_exc_ptrs *ep) {
     unsigned long c = ep->rec->code;
     if (c == 0xC0000005u || c == 0xC000001Du || c == 0xC0000094u ||
         c == 0xC0000095u || c == 0xC00000FDu || c == 0xC000008Cu)
-        fz_fault_rip = (uintptr_t)ep->rec->address;   /* AV, illegal insn, #DE, stack, bounds */
+        fz_fault_rip = (uintptr_t)ep->rec->address;
 
-    /* An access violation and an illegal instruction both reach the signal
-     * handlers below, because the CRT turns them into SIGSEGV and SIGILL. A
-     * divide error does not: the process dies with no report and no saved
-     * input. `INT64_MIN / -1` in a page's script is exactly that, so it is
-     * reported from here, where the exception still exists. */
     if ((c == 0xC0000094u || c == 0xC0000095u) && fz_in_target) {
         fz_save_case("a divide error -- a division with no representable answer");
         _Exit(1);
     }
-    return 0;                                     /* EXCEPTION_CONTINUE_SEARCH */
+    return 0;
 }
 
 static void fz_where_init(const char *exe) {
     AddVectoredExceptionHandler(1, fz_vectored);
 
-    /* The link-time base has to come off the disk. The copy in the mapped
-     * header is no use: the loader rewrites ImageBase to wherever it actually
-     * put us, so reading it in memory gives the running base back and a delta
-     * of zero, which is exactly the bug that made the first addresses
-     * printed here resolve to "??". The offsets are the ones kernel/pe.c
-     * already knows: e_lfanew at 0x3C, and a PE32+ optional header's ImageBase
-     * 0x18 into it, so 0x30 past the signature. */
     const unsigned char *base = (const unsigned char *)GetModuleHandleA(NULL);
     FILE *f = exe ? fopen(exe, "rb") : NULL;
     if (!f || !base) { if (f) fclose(f); return; }
@@ -463,8 +395,6 @@ static void fz_install_handlers(void) {
     signal(SIGABRT, fz_signal);
 }
 
-/* One input through one target, with the heap checked either side. Returns 0
- * if everything held. */
 static void fz_keep_pending(const fz_target *t, const uint8_t *d, uint32_t n) {
     char path[256];
     snprintf(path, sizeof path, "test/out/pending-%s.bin", t->name);
@@ -477,9 +407,6 @@ static int fz_once(const fz_target *t, const uint8_t *d, uint32_t n) {
     fz_fault = NULL;
     fz_heap_reset();
 
-    /* Every eighth input also runs with the heap failing partway through. The
-     * countdown is drawn from the input so it is part of what a seed
-     * reproduces. */
     if (fz_oom_force != -2)                 fz_oom_in = fz_oom_force;
     else if (!fz_no_oom && (fz_rand() & 7) == 0) fz_oom_in = (int64_t)fz_below(1u << fz_below(13));
     fz_oom_chosen = fz_oom_in;
@@ -502,17 +429,11 @@ static int fz_once(const fz_target *t, const uint8_t *d, uint32_t n) {
     return fz_fault ? -1 : 0;
 }
 
-/* Used by fz_selftest() in the harnesses. */
 static int fz_check_failures;
 #define FZ_CHECK(cond) do { if (!(cond)) { \
     fprintf(stderr, "  selftest: %s\n", #cond); fz_check_failures++; } } while (0)
 
 static int fz_run_case(const fz_target *t, const char *path) {
-    /* A replay reproduces the recorded condition and nothing else. Left to the
-     * usual rule, one input in eight would be run with the heap refusing
-     * partway through, so a saved regression case could pass because the
-     * allocator gave up before the bug's code was reached. --oom still says
-     * so explicitly, and several of the saved cases need it. */
     if (fz_oom_force == -2) fz_oom_force = -1;
 
     FILE *f = fopen(path, "rb");
@@ -525,9 +446,6 @@ static int fz_run_case(const fz_target *t, const char *path) {
     return 0;
 }
 
-/* The corpus first, unmutated: this is the regression half, and it is what
- * makes a fuzzer worth keeping in CI rather than running once. Then the
- * mutations. */
 static int fz_run_target(const fz_target *t, uint64_t seed, uint64_t iters, int quiet) {
     fz_cur_name = t->name;
     fz_cur_seed = seed;
@@ -593,8 +511,6 @@ static int fz_main(int argc, char **argv, const fz_target *targets, int ntargets
     fz_install_handlers();
     setvbuf(stdout, NULL, _IOLBF, 0);
 
-    /* Always, not only under --selftest: a run that fuzzes nothing should fail
-     * rather than pass quickly. */
     fz_heap_reset();
     if (fz_selftest() != 0) { fprintf(stderr, "FAIL selftest: a check that has to hold before fuzzing does not\n"); return 3; }
     fz_heap_reset();
@@ -610,4 +526,4 @@ static int fz_main(int argc, char **argv, const fz_target *targets, int ntargets
     return rc;
 }
 
-#endif /* BOLTOS_FUZZ_H */
+#endif

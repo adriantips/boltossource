@@ -1,16 +1,4 @@
 #!/usr/bin/env bash
-# Runs the Web Engine: Firefox in a small Debian VM on this Mac.
-#
-#     bash webengine/vm.sh setup       make the VM and install everything (once)
-#     bash webengine/vm.sh start       run it in the background
-#     bash webengine/vm.sh stop
-#     bash webengine/vm.sh status      is it up, and the engine's key
-#     bash webengine/vm.sh sync        copy webengine/ in again, restart the engine
-#     bash webengine/vm.sh pair [PI]   point a Mini at the engine
-#     bash webengine/vm.sh logs        follow the engine's log
-#     bash webengine/vm.sh ssh [cmd]
-#
-# Everything lives in build/webengine/ (gitignored).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HERE="$ROOT/webengine"
@@ -131,8 +119,6 @@ sync)
     echo "engine restarted"
     ;;
 pair)
-    # The Mini's dev page takes the engine's address and key. Over USB-C the
-    # Mac is 10.77.0.2 to the Pi; QEMU's Mini reaches the Mac at 10.0.2.2.
     PI="${2:-${BOLTOS_PI:-10.77.0.1}}"
     HOST="${3:-10.77.0.2}"
     case "$PI" in localhost*|127.*) HOST="${3:-10.0.2.2}" ;; esac

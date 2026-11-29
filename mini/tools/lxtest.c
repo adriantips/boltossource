@@ -1,9 +1,3 @@
-/* A Linux test program for Mini's Linux layer. Prints a line per check and a total.
- *
- *     gcc -O2 -static-pie -o lxtest-static lxtest.c   (Alpine, aarch64)
- *     gcc -O2 -o lxtest lxtest.c
- *
- * "crash" ends with a NULL write (Mini should survive it); "net HOST" tries DNS and NTP. */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -104,7 +98,6 @@ int main(int argc, char **argv) {
     CHECK(stat(argv[0], &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 1000, "stat %s: %ld bytes", argv[0], (long)st.st_size);
     CHECK(stat("/no/such/file", &st) < 0 && errno == ENOENT, "stat of a missing file: ENOENT");
 
-    /* A file of its own: written, read back, appended, renamed, removed. */
     mkdir("/tmp", 0755);
     int fd = open("/tmp/lxtest.txt", O_CREAT | O_TRUNC | O_WRONLY, 0644);
     CHECK(fd >= 0, "create /tmp/lxtest.txt");
@@ -118,7 +111,6 @@ int main(int argc, char **argv) {
     CHECK(rename("/tmp/lxtest.txt", "/tmp/lxtest2.txt") == 0, "rename");
     CHECK(unlink("/tmp/lxtest2.txt") == 0 && access("/tmp/lxtest2.txt", F_OK) < 0, "unlink");
 
-    /* A file mapped: the program's own first bytes are its ELF header. */
     fd = open(argv[0], O_RDONLY);
     void *map = fd >= 0 ? mmap(0, 4096, PROT_READ, MAP_PRIVATE, fd, 0) : MAP_FAILED;
     CHECK(map != MAP_FAILED && !memcmp(map, "\x7f" "ELF", 4), "mmap of a file");

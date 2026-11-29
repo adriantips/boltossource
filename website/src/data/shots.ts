@@ -1,8 +1,5 @@
 import manifest from './shots.json'
 
-// shots.json is written by scripts/shots.py when the screenshots are
-// converted: key -> [width, height]. A key missing from it renders nothing,
-// so a screenshot that failed to capture never shows up as a broken image.
 const sizes = manifest as unknown as Record<string, [number, number]>
 
 export const hasShot = (k: string) => k in sizes
@@ -10,8 +7,6 @@ export const shotSize = (k: string) => ({ w: sizes[k]?.[0] ?? 1920, h: sizes[k]?
 export const shotSrc = (k: string) => `/shots/${k}.webp`
 export const thumbSrc = (k: string) => `/shots/thumb/${k}.webp`
 
-// The first variant of a capture that exists: e.g. pick('files', '_win', '_max')
-// gives the window crop, then the maximised capture, then the plain desktop.
 export function pick(k: string, ...suffixes: string[]) {
   for (const s of suffixes) if (hasShot(k + s)) return k + s
   return k
@@ -108,8 +103,6 @@ const captions: Record<string, string> = {
   legacy_nsrender: 'June 24, 2026: the NetSurf renderer at work.',
 }
 
-// What the September captures were captioned when they were current, for the
-// ones whose caption has since moved on to describe the glass desktop.
 const v1Captions: Record<string, string> = {
   desktop: 'The desktop at 1920×1080, with one wallpaper render per resolution.',
   startmenu: 'The Start menu searches apps first, then your files.',
@@ -122,7 +115,6 @@ const v1Captions: Record<string, string> = {
 }
 
 export function captionFor(k: string): string {
-  // v1_*: the same capture from the September desktop, before the revamp
   if (k.startsWith('v1_')) {
     const key = k.slice(3)
     const old = v1Captions[key.replace(/_(max|win)$/, '')]

@@ -1,4 +1,3 @@
-/* Updates for the desktop and TV from boltos.dev. Checks at boot and every six hours. */
 #include <stdint.h>
 #include "sysupdate.h"
 #include "blk.h"
@@ -17,11 +16,11 @@
 
 #define EVERY_MS    (6ull * 3600 * 1000)
 #define RETRY_MS    (10ull * 60 * 1000)
-#define START_MS    (10ull * 60 * 1000)        /* "at the start": this soon after boot */
+#define START_MS    (10ull * 60 * 1000)
 #define QUIET_MS    15000
 #define MAX_KERNEL  (200u << 20)
 #define CFG_PATH    "/UPDATE.CFG"
-#define PREFS_PATH  "/PREFS.CFG"                /* the product's own settings: sysupd_prefs */
+#define PREFS_PATH  "/PREFS.CFG"
 
 static const sysupd_host_t *H;
 static sysupd_t U;
@@ -34,13 +33,13 @@ static struct {
     uint64_t next, restart_at;
     int      startup, by_hand, loaded;
     volatile int want_check, want_install, want_save, want_load;
-    volatile int thread;                        /* the update thread is running  */
-    volatile int answered, installed;           /* for poll(), from the thread   */
-    char     prefs[512];                        /* PREFS.CFG, as text            */
+    volatile int thread;
+    volatile int answered, installed;
+    char     prefs[512];
 } S;
 
 extern char __bss_start[];
-#define KERNEL_LINK 0xFFFFFFFF80100000ull       /* linker.ld: where kernel.bin starts */
+#define KERNEL_LINK 0xFFFFFFFF80100000ull
 
 static uint64_t ms(void) { return now_us() / 1000; }
 
@@ -52,7 +51,6 @@ static void say(int state, const char *fmt, const char *arg) {
     U.state = state;
 }
 
-/* "1.10.2" against "1.9": < 0, 0, > 0. */
 static int ver_cmp(const char *a, const char *b) {
     for (int i = 0; i < 4; i++) {
         long x = strtol(a, (char **)&a, 10), y = strtol(b, (char **)&b, 10);
@@ -63,10 +61,6 @@ static int ver_cmp(const char *a, const char *b) {
     return 0;
 }
 
-/* ---- the description ---------------------------------------------------------------------- *
- *  It is release.sh's, flat, and Python writes anything past ASCII as \uXXXX: a
- *  key's string or number is all that's needed. Text comes out in the fonts'
- *  Latin-1, with the few punctuation marks cp1252 has. */
 static int latin1(uint32_t u) {
     if (u < 0x100) return (int)u;
     switch (u) {
@@ -86,7 +80,7 @@ static int jfield(const char *j, const char *key, char *out, int cap) {
     p += strlen(pat);
     while (*p == ' ' || *p == ':' || *p == '\n' || *p == '\r' || *p == '\t') p++;
     int n = 0;
-    if (*p != '"') {                                 /* a number                       */
+    if (*p != '"') {
         while ((*p >= '0' && *p <= '9') && n < cap - 1) out[n++] = *p++;
         out[n] = 0;
         return n;
@@ -110,7 +104,7 @@ static int jfield(const char *j, const char *key, char *out, int cap) {
             }
             default: c = (unsigned char)*p;
             }
-        } else if (c >= 0xC0 && (p[1] & 0xC0) == 0x80) {   /* raw UTF-8, two bytes */
+        } else if (c >= 0xC0 && (p[1] & 0xC0) == 0x80) {
             c = latin1((uint32_t)(c & 0x1F) << 6 | (p[1] & 0x3F));
             p++;
         }
@@ -136,12 +130,11 @@ static int fetch(const char *url, const char *headers, char *buf, uint32_t cap, 
     return http_request("GET", url, headers, 0, 0, buf, cap, status, 0, 0);
 }
 
-/* ---- the boot disk ------------------------------------------------------------------------ */
 typedef struct {
     blkdev_t *d;
     int       have_hdr;
     struct boot_header h;
-    uint64_t  esp_base, esp_span;       /* 0 span: no EFI partition with kernel.bin */
+    uint64_t  esp_base, esp_span;
 } target_t;
 
 static uint32_t running_len(void) { return (uint32_t)((uint64_t)(uintptr_t)__bss_start - KERNEL_LINK); }
@@ -155,7 +148,6 @@ static int read_header(blkdev_t *d, struct boot_header *h) {
            h->kernel_sectors && h->kernel_lba + (uint64_t)h->kernel_sectors <= d->sectors;
 }
 
-/* The one FAT mount is borrowed; this puts back whatever had it. */
 static struct { int had; blkdev_t *d; uint64_t base, span; } saved;
 static void fat_borrow(void) { saved.had = fat32_where(&saved.d, &saved.base, &saved.span); }
 static void fat_return(void) {
@@ -164,7 +156,6 @@ static void fat_return(void) {
     if (saved.had) fat32_mount_at(saved.d, saved.base, saved.span);
 }
 
-/* Mount d's EFI partition, if it has one with a kernel.bin: 1. */
 static int mount_esp(blkdev_t *d, uint64_t *base, uint64_t *span) {
     blk_part p[4];
     if (blk_read_mbr(d, p) <= 0) return 0;
@@ -177,7 +168,6 @@ static int mount_esp(blkdev_t *d, uint64_t *base, uint64_t *span) {
     return 0;
 }
 
-/* With the FAT mount borrowed; on success the target's ESP (if any) is mounted. */
 static int find_target(target_t *t, char *why, int cap) {
     memset(t, 0, sizeof *t);
     target_t best = { 0 };
@@ -194,7 +184,7 @@ static int find_target(target_t *t, char *why, int cap) {
         int s = 0;
         if (c.have_hdr && is_us(c.h.kernel_bytes)) s += 4;
         if (klen > 0 && is_us((uint32_t)klen)) s += 4;
-        if (!s && (c.have_hdr || esp)) s = 1;               /* a BoltOS disk, an older kernel on it */
+        if (!s && (c.have_hdr || esp)) s = 1;
         if (s && d->is_boot) s += 2;
         if (s && d->write) s += 1;
         if (s > score) { score = s; best = c; }
@@ -216,7 +206,7 @@ static uint32_t sum32(const uint8_t *k, uint32_t len) {
     uint8_t tail[4] = { 0 };
     for (uint32_t j = 0; i + j < len; j++) tail[j] = k[i + j];
     if (i < len) s += (uint32_t)tail[0] | (uint32_t)tail[1] << 8 | (uint32_t)tail[2] << 16 | (uint32_t)tail[3] << 24;
-    return s;                                           /* the zero padding adds nothing */
+    return s;
 }
 
 static int write_header(blkdev_t *d, uint64_t lba, uint32_t len, uint32_t ksum) {
@@ -235,9 +225,8 @@ static int write_header(blkdev_t *d, uint64_t lba, uint32_t len, uint32_t ksum) 
     return blk_write(d, BOOT_HDR_LBA, 1, sec) != 0 || blk_flush(d) != 0 ? -1 : 0;
 }
 
-/* What is at lba, read back from the disk: 0 if its SHA-256 is `want`. */
 static int verify(blkdev_t *d, uint64_t lba, uint32_t len, const uint8_t want[32]) {
-    enum { CHUNK = 128 };                               /* sectors: 64 KiB          */
+    enum { CHUNK = 128 };
     uint8_t *b = kmalloc(CHUNK * BLK_SECTOR);
     if (!b) return -1;
     sha256_ctx c;
@@ -254,8 +243,6 @@ static int verify(blkdev_t *d, uint64_t lba, uint32_t len, const uint8_t want[32
     return memcmp(got, want, 32) ? -1 : 0;
 }
 
-/* An update that stopped part-way: finished if the header already moved
- * to KERNEL.NEW, cleared away otherwise. */
 static void tidy(target_t *t) {
     uint32_t c, len; uint64_t lba;
     if (fat32_locate("/KERNEL.NEW", &c, &len, &lba) != 0) return;
@@ -291,7 +278,6 @@ static int install_on(target_t *t, const uint8_t *k, uint32_t len, char *why, in
         return 0;
     }
     if (!t->have_hdr) { snprintf(why, (size_t)cap, "This disk has no boot header to point at a new kernel"); return -1; }
-    /* Raw sectors: in front of the old kernel if it fits there, else after it. */
     uint64_t at = BOOT_KERNEL_LBA;
     if (at + sectors > t->h.kernel_lba) at = ((uint64_t)t->h.kernel_lba + t->h.kernel_sectors + 2047) / 2048 * 2048;
     if (at + sectors > t->d->sectors) { snprintf(why, (size_t)cap, "This disk has no room for a second kernel"); return -1; }
@@ -310,7 +296,6 @@ static int install_on(target_t *t, const uint8_t *k, uint32_t len, char *why, in
     return 0;
 }
 
-/* ---- UPDATE.CFG ------------------------------------------------------------------------------- */
 static void cfg_io(int save) {
     char why[128];
     target_t t;
@@ -340,7 +325,6 @@ static void cfg_io(int save) {
     fat_return();
 }
 
-/* ---- the thread ------------------------------------------------------------------------------- */
 static void do_check(void) {
     char *buf = kmalloc(16384);
     if (!buf) { say(SU_FAILED, "Out of memory", 0); return; }
@@ -394,11 +378,8 @@ static void do_check(void) {
     kprintf("[update] boltos.dev has %s (%s, %u KiB)\n", U.version, U.big ? "big" : "quick", (unsigned)(U.size >> 10));
 }
 
-/* The kernel, a few MiB at a time (Range requests, which worker.js answers
- * from R2): a connection that drops costs that piece, not the whole file,
- * and each piece is asked for again a few times before the download gives up. */
 #define PIECE (4u << 20)
-static volatile uint32_t piece_at;               /* where the piece being fetched starts */
+static volatile uint32_t piece_at;
 
 static int download(char *buf, char *why, int cap) {
     char *tmp = kmalloc(PIECE + 65536);
@@ -489,7 +470,6 @@ static void kick(void) {
     if (start && sched_add(worker, "update") < 0) { S.thread = 0; kprintf("[update] no thread for updates\n"); }
 }
 
-/* ---- the shell's side ------------------------------------------------------------------------- */
 void sysupd_init(const sysupd_host_t *host) {
     H = host;
     S.autoupd = 1;
@@ -536,7 +516,7 @@ int sysupd_poll(void) {
     static uint32_t last_got;
     if (!H) return 0;
     uint64_t now = ms();
-    if (S.loaded == 1) {                              /* what UPDATE.CFG said, once */
+    if (S.loaded == 1) {
         S.loaded = 2;
         if (S.tried[0] && !strcmp(S.tried, H->version)) {
             kprintf("[update] now on %s\n", H->version);

@@ -1,5 +1,4 @@
 #pragma once
-/* BoltOS userland <stdlib.h>. */
 #include <stddef.h>
 
 void *malloc(unsigned long);

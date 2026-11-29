@@ -1,10 +1,9 @@
-/* 2048. Slide, merge, try not to fill the board. */
 #include <stdint.h>
 #include "gui.h"
 #include "pit.h"
 #include "keyboard.h"
 #include "string.h"
-#include "commands.h"     /* sh_utoa */
+#include "commands.h"
 
 #define N     4
 #define HEADH 56
@@ -18,7 +17,6 @@ typedef struct {
 } g2048_t;
 static g2048_t G;
 
-/* header hot rect (New Game) */
 static int nb_x, nb_y, nb_w, nb_h;
 
 static uint32_t rnd(void) { G.rng = G.rng * 1103515245u + 12345u; return G.rng >> 8; }
@@ -40,7 +38,6 @@ static void new_game(void) {
     spawn(); spawn();
 }
 
-/* slide/merge the four cells pointed to by p[] toward p[0]; returns 1 if moved */
 static int slide(int *p0, int *p1, int *p2, int *p3) {
     int *p[N] = { p0, p1, p2, p3 };
     int tmp[N], n = 0;
@@ -70,7 +67,7 @@ static int any_moves(void) {
     return 0;
 }
 
-static void move(int dir) {   /* 0 left, 1 right, 2 up, 3 down */
+static void move(int dir) {
     if (G.over) return;
     int changed = 0;
     for (int i = 0; i < N; i++) {
@@ -99,7 +96,6 @@ static void g2048_click(window_t *w, int lx, int ly) {
     if (lx >= nb_x && lx < nb_x + nb_w && ly >= nb_y && ly < nb_y + nb_h) new_game();
 }
 
-/* tile face + text colour by value */
 static uint32_t tile_color(int v) {
     switch (v) {
     case 2:    return 0x3A3A48; case 4:    return 0x45506B; case 8:    return 0x4F8DF7;
@@ -113,7 +109,6 @@ static void g2048_draw(window_t *w, int cx, int cy, int cw, int ch) {
     (void)w;
     g_fill(cx, cy, cw, ch, COL_PANEL);
 
-    /* header: score + new game */
     g_text(cx + PAD, cy + 10, "Score", COL_TEXT_DIM, 1);
     char sc[12]; sh_utoa((uint64_t)G.score, sc);
     g_text(cx + PAD, cy + 26, sc, COL_TEXT, 2);
@@ -123,9 +118,8 @@ static void g2048_draw(window_t *w, int cx, int cy, int cw, int ch) {
     nb_x = cx + cw - PAD - nb_w; nb_y = cy + 14;
     g_round(nb_x, nb_y, nb_w, nb_h, 7, COL_ACCENT, 255);
     g_text(nb_x + 12, nb_y + 7, nb, 0xFFFFFF, 1);
-    nb_x -= cx; nb_y -= cy;                       /* store client-local for hit-test */
+    nb_x -= cx; nb_y -= cy;
 
-    /* board */
     int bx = cx + PAD, by = cy + HEADH;
     int board = (cw - 2 * PAD < ch - HEADH - PAD ? cw - 2 * PAD : ch - HEADH - PAD);
     int ts = (board - (N + 1) * GAP) / N;
@@ -144,7 +138,6 @@ static void g2048_draw(window_t *w, int cx, int cy, int cw, int ch) {
             g_text(x + (ts - tw) / 2, y + (ts - 8 * scale) / 2, t, tc, scale);
         }
 
-    /* overlay status */
     if (G.over || G.won) {
         const char *msg = G.won ? "You made 2048!" : "Game over";
         int tw = g_text_width(msg, 2);

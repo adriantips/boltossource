@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Runs BoltOS Mini in QEMU on this Mac, same kernel as the Pi.
-#
-#     bash mini/tools/run-qemu.sh             window + serial log here
-#     bash mini/tools/run-qemu.sh --headless  VNC only
-#     bash mini/tools/run-qemu.sh --virt      EL2 + GICv2 like the Pi, so the Firefox VM runs
-#     open vnc://localhost:5901               (password: boltos)
-#     http://localhost:8080                   the dev page
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 QEMU="${QEMU:-$ROOT/build/.tools/qemu/bin/qemu-system-aarch64}"
@@ -21,7 +14,7 @@ EXTRA=()
 for a in "$@"; do
     case "$a" in
     --headless) DISPLAY_ARGS=(-display none) ;;
-    --hvf)      ACCEL=(-accel hvf -cpu host); GIC=3 ;;   # Apple's hypervisor only does GICv3
+    --hvf)      ACCEL=(-accel hvf -cpu host); GIC=3 ;;
     --virt)     VIRT=",virtualization=on"; ACCEL=(-accel tcg,thread=multi -cpu cortex-a53); GIC=2 ;;
     --ohci)     EXTRA+=(-device pci-ohci,id=ohci -device usb-hub,bus=ohci.0,port=1
                         -device usb-kbd,bus=ohci.0,port=1.1 -device usb-mouse,bus=ohci.0,port=1.2) ;;
@@ -29,13 +22,7 @@ for a in "$@"; do
     esac
 done
 
-# A disk standing in for the Pi's microSD card (sdcard.c, store.c): 2 GiB,
-# sparse, with the card image's partition table, so the store lands past it
-# as it does on the Pi. It keeps what Packages installs between runs.
 CARD="$ROOT/build/mini/qemu-card.img"
-# The card's FAT partition (fs.c: /Code, /Notes, /System) comes from the real
-# card image, so QEMU's has the same BOLTOS partition the Pi's does; a card
-# made before that had an empty partition and gets it now, keeping its store.
 if [ -f "$CARD" ] && [ -f "$ROOT/build/mini/sdcard.img" ] && \
    [ "$(dd if="$CARD" bs=512 skip=2048 count=1 2>/dev/null | head -c 90 | tail -c 8)" != "FAT32   " ]; then
     dd if="$ROOT/build/mini/sdcard.img" of="$CARD" bs=1m count=129 conv=notrunc 2>/dev/null

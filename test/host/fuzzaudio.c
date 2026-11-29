@@ -1,17 +1,9 @@
-/* Fuzz the WAV and MP3 decoders. */
 #include <math.h>
 #include "fuzz.h"
 #include "vfs.h"
 #include "wav.h"
 #include "sound.h"
 
-/* ---- a filesystem holding exactly one file ------------------------------ */
-
-/* kernel/sound.c reaches the bytes through the VFS, and what it does with the
- * length and the short reads is part of what is under test, so this is a real
- * (if small) backend rather than a hole punched through snd_open(). The handle
- * is malloc'd, not kmalloc'd: the guarded heap belongs to the code being
- * fuzzed, and a leak report should not be able to mean "the harness". */
 static const uint8_t *vfile;
 static uint32_t       vfile_len;
 
@@ -33,8 +25,6 @@ int64_t vfs_read(file *f, void *buf, uint64_t len) {
     if (h->pos >= vfile_len) return 0;
     uint64_t left = vfile_len - h->pos;
     if (len > left) len = left;
-    /* Short reads on purpose, every other call: slurp() loops for them and a
-     * loop that is never made to go round twice is a loop nobody has tested. */
     if (len > 1 && (h->pos & 1)) len /= 2;
     memcpy(buf, vfile + h->pos, (size_t)len);
     h->pos += (uint32_t)len;
@@ -43,7 +33,7 @@ int64_t vfs_read(file *f, void *buf, uint64_t len) {
 
 int64_t vfs_write(file *f, const void *buf, uint64_t len) {
     (void)f; (void)buf;
-    return (int64_t)len;                 /* nothing here writes; wav_save links */
+    return (int64_t)len;
 }
 
 int64_t vfs_lseek(file *f, int64_t off, int whence) {
@@ -58,12 +48,7 @@ int64_t vfs_lseek(file *f, int64_t off, int whence) {
 
 void vfs_close(file *f) { if (f) { free(f->priv); free(f); } }
 
-/* The decoder is included rather than linked so the selftest can reach the
- * tables it builds: same arrangement as test/host/mp3.c, and for the same
- * reason. wav.c and sound.c stay separate objects. */
 #include "../../kernel/mp3.c"
-
-/* ---- corpus ------------------------------------------------------------- */
 
 #define MAXSEED (1u << 17)
 
@@ -86,15 +71,12 @@ static int load_seed(const char *path, fz_seed *into) {
     return 0;
 }
 
-/* A WAV, written by the writer that ships. Eight bits is not decoration: an
- * 8-bit sample is unsigned and centred on 128, which is its own branch in
- * sample(), and it is the one wav.c's comments say was got wrong once. */
 static void make_wav(fz_seed *into, uint32_t rate, uint16_t chans, int bits) {
     uint32_t frames = 400;
     uint32_t bytes  = frames * chans * (uint32_t)(bits / 8);
     uint8_t *buf = (uint8_t *)malloc(WAV_HDR_BYTES + bytes);
     wav_header(buf, rate, chans, frames);
-    if (bits == 8) {                     /* fix the two fields wav_header fixes at 16 */
+    if (bits == 8) {
         buf[34] = 8; buf[35] = 0;
         buf[32] = (uint8_t)chans; buf[33] = 0;
         buf[28] = (uint8_t)(rate * chans); buf[29] = (uint8_t)((rate * chans) >> 8);
@@ -132,15 +114,12 @@ static void load_corpus(void) {
     for (int i = 0; i < n_wav_seeds; i++) any_seeds[n_any_seeds++] = wav_seeds[i];
 }
 
-/* ---- targets ------------------------------------------------------------ */
-
 static int16_t pcm[4096 * 2];
 
 static void t_sniff(const uint8_t *d, uint32_t n) {
     mp3_sniff(d, n);
 }
 
-/* Open and ask it everything a player asks before the first sample. */
 static void t_open(const uint8_t *d, uint32_t n) {
     const char *err = 0;
     mp3_t *m = mp3_open(d, n, &err);
@@ -164,8 +143,6 @@ static void t_decode(const uint8_t *d, uint32_t n) {
     mp3_close(m);
 }
 
-/* mp3_step is a different path through pull(): one frame of work per call, and
- * the budget arithmetic that bounds it is its own thing to get wrong. */
 static void t_step(const uint8_t *d, uint32_t n) {
     const char *err = 0;
     mp3_t *m = mp3_open(d, n, &err);
@@ -176,10 +153,6 @@ static void t_step(const uint8_t *d, uint32_t n) {
     mp3_close(m);
 }
 
-/* Seeking is where a file gets to choose an offset directly: the Xing table of
- * contents is 100 bytes out of the stream, and every one of them is a position
- * to start decoding from. The targets are drawn from the input so a seed
- * reproduces the whole run. */
 static void t_seek(const uint8_t *d, uint32_t n) {
     const char *err = 0;
     mp3_t *m = mp3_open(d, n, &err);
@@ -207,10 +180,6 @@ static void t_wav(const uint8_t *d, uint32_t n) {
     (void)wav_done(&w);
 }
 
-/* The whole shipping path a track takes: read through the VFS, sniffed, handed
- * to whichever decoder, played, sought, closed. snd_open() is the only code
- * here with an opinion (which decoder gets the file) and getting that wrong
- * is how a WAV plays as static. */
 static void t_snd(const uint8_t *d, uint32_t n) {
     snd_t s;
     const char *err = 0;
@@ -229,19 +198,6 @@ static void t_snd(const uint8_t *d, uint32_t n) {
     snd_close(&s);
 }
 
-/* ---- selftest ----------------------------------------------------------- */
-
-/* A CRC-protected VBR file, built here because nothing on this machine encodes
- * one. The protection bit costs two bytes between the frame header and the side
- * information, and the Xing tag moves along with them; the decoder used to look
- * at the unprotected offset, find nothing, and throw away both the frame count
- * and the seek table. Two bytes go in after the header and two come off the
- * tail of the same frame, which in a Xing frame is padding, the tag needing
- * about 190 of its 400-odd bytes, so every later frame stays exactly where it
- * was and only the thing under test moves.
- *
- * Returns 0 if the file it built is indistinguishable, to the decoder, from the
- * one it started with. */
 static int crc_xing_survives(void) {
     for (int i = 0; i < n_mp3_seeds; i++) {
         const uint8_t *d = mp3_seeds[i].d;
@@ -250,13 +206,12 @@ static int crc_xing_survives(void) {
 
         mp3_t *m = mp3_open(d, n, &err);
         if (!m) continue;
-        if (!m->have_toc) { mp3_close(m); continue; }   /* not the VBR seed */
+        if (!m->have_toc) { mp3_close(m); continue; }
         uint32_t want_frames = m->nframes;
         uint8_t  want_toc[100];
         memcpy(want_toc, m->toc, sizeof want_toc);
         mp3_close(m);
 
-        /* Where mp3_open would have found the first frame. */
         hdr_t h;
         uint32_t at = id3v2_len(d, n), found = 0;
         for (; at + 4 <= n; at++)
@@ -266,8 +221,8 @@ static int crc_xing_survives(void) {
         uint8_t *copy = (uint8_t *)malloc(n);
         memcpy(copy, d, n);
         memmove(copy + at + 6, copy + at + 4, h.bytes - 6);
-        copy[at + 4] = copy[at + 5] = 0;        /* the CRC value is never checked */
-        copy[at + 1] &= (uint8_t)~1u;           /* protection bit clear = CRC present */
+        copy[at + 4] = copy[at + 5] = 0;
+        copy[at + 1] &= (uint8_t)~1u;
 
         mp3_t *m2 = mp3_open(copy, n, &err);
         int ok = m2 && m2->have_toc && m2->nframes == want_frames &&
@@ -276,25 +231,16 @@ static int crc_xing_survives(void) {
         free(copy);
         return ok ? 0 : -1;
     }
-    return -1;                                  /* no seed with a TOC: say so */
+    return -1;
 }
 
-/* Without this a harness that reaches nothing reports a clean run at a million
- * inputs a second, which is what a harness that finds nothing also reports.
- * Every check here is "this input produces that answer", and the seeds being
- * absent is a failure rather than a quiet skip: a fuzzer with no corpus is a
- * random byte generator, and none of these parsers get past their first length
- * check on random bytes. */
 int fz_selftest(void) {
     fz_check_failures = 0;
     build_tables();
 
-    FZ_CHECK(n_mp3_seeds == 6);          /* test/seeds/mp3 is the corpus */
+    FZ_CHECK(n_mp3_seeds == 6);
     FZ_CHECK(n_wav_seeds == 2);
 
-    /* Every codeword back through the tree it was built from. test/host/mp3.c
-     * does this too; it costs a millisecond and it is the one check that says
-     * the tables in this binary are the tables the decoder will use. */
     int symbols = 0, bad = 0;
     for (int t = 0; t < 34 && !bad; t++) {
         if (!htab[t].n) continue;
@@ -325,7 +271,7 @@ int fz_selftest(void) {
             FZ_CHECK(got == 2048);
             int loud = 0;
             for (uint32_t i = 0; i < got * 2; i++) if (pcm[i]) loud = 1;
-            FZ_CHECK(loud);              /* silence means the decode never happened */
+            FZ_CHECK(loud);
             mp3_close(m);
         }
         FZ_CHECK(crc_xing_survives() == 0);
@@ -339,9 +285,6 @@ int fz_selftest(void) {
         FZ_CHECK(wav_read(&w, pcm, 256) == 256);
         FZ_CHECK(mp3_sniff(wav_seeds[0].d, wav_seeds[0].n) == 0);
 
-        /* And that the dispatch sends each file to the decoder that fits: this
-         * is the check that would have caught two of five real WAVs opening as
-         * MP3s, which is a bug this project has actually had. */
         snd_t s;
         vfile = wav_seeds[0].d; vfile_len = wav_seeds[0].n;
         FZ_CHECK(snd_open("x.wav", &s, &err) == 0);
@@ -358,10 +301,6 @@ int fz_selftest(void) {
     return fz_check_failures;
 }
 
-/* ---- the table --------------------------------------------------------- */
-
-/* ncorpus is filled in by main(); the seeds are read off the disk, and a
- * static initialiser cannot know how many of them turned up. */
 static fz_target targets[] = {
     { "mp3sniff",  t_sniff,  mp3_seeds, 0, 1 },
     { "mp3open",   t_open,   mp3_seeds, 0, 1 },

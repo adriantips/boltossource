@@ -9,27 +9,23 @@
 #include "string.h"
 #include <stdio.h>
 
-/* edit: a full-screen, nano-style editor for the terminal. For safe mode, serial and SSH,
- * where there's no Notes app. */
-
 #define MAXLINES  4096
 #define MAXCOL    1024
 #define TABW      4
 
 typedef struct {
-    char    **line;          /* line[i] is a NUL-terminated, heap-owned string */
+    char    **line;
     int      *len;
     int       nlines;
     int       cap;
-    int       cy, cx;        /* caret: line index, column                     */
-    int       top;           /* first visible line                            */
+    int       cy, cx;
+    int       top;
     int       dirty;
-    int       rows, cols;    /* usable text area                              */
+    int       rows, cols;
     char      path[FS_PATH_MAX];
     char      msg[96];
 } editor;
 
-/* ------------------------------------------------------------- line store --*/
 static int ed_grow(editor *e, int want) {
     if (want <= e->cap) return 0;
     int ncap = e->cap ? e->cap * 2 : 128;
@@ -72,7 +68,6 @@ static void ed_remove_line(editor *e, int at) {
     e->nlines--;
 }
 
-/* Replace line `at` with `n` bytes of `text`. */
 static int ed_set_line(editor *e, int at, const char *text, int n) {
     char *s = dupn(text, n);
     if (!s) return -1;
@@ -88,10 +83,9 @@ static void ed_free(editor *e) {
     e->line = 0; e->len = 0; e->nlines = e->cap = 0;
 }
 
-/* ------------------------------------------------------------- load/save --*/
 static int ed_load(editor *e, const char *path) {
     fs_node *f = fs_lookup(path);
-    if (!f) {                                    /* a new file: one empty line */
+    if (!f) {
         snprintf(e->msg, sizeof e->msg, "new file");
         return ed_insert_line(e, 0, "", 0);
     }
@@ -106,9 +100,9 @@ static int ed_load(editor *e, const char *path) {
     for (uint32_t i = 0; i <= n; i++) {
         if (i == n || d[i] == '\n') {
             uint32_t l = i - start;
-            if (l && d[start + l - 1] == '\r') l--;      /* tolerate CRLF */
+            if (l && d[start + l - 1] == '\r') l--;
             if (l > MAXCOL) l = MAXCOL;
-            if (i == n && l == 0 && start == n && n) break;   /* trailing NL */
+            if (i == n && l == 0 && start == n && n) break;
             if (ed_insert_line(e, e->nlines, d + start, (int)l) != 0) return -1;
             start = i + 1;
         }
@@ -146,9 +140,8 @@ static int ed_save(editor *e) {
     return 0;
 }
 
-/* ----------------------------------------------------------------- paint --*/
 static void ed_paint(editor *e) {
-    kprintf("\x1b[H\x1b[2J");                    /* home, then clear */
+    kprintf("\x1b[H\x1b[2J");
 
     kprintf("  BoltOS edit -- %s%s\n", e->path, e->dirty ? " *" : "");
     for (int i = 0; i < e->cols && i < 78; i++) kputc('-');
@@ -157,8 +150,6 @@ static void ed_paint(editor *e) {
     for (int r = 0; r < e->rows; r++) {
         int i = e->top + r;
         if (i >= e->nlines) { kputc('\n'); continue; }
-        /* The caret line is marked, since a terminal cursor cannot be relied on
-         * once the screen is repainted wholesale. */
         kprintf("%c", i == e->cy ? '>' : ' ');
         int n = e->len[i];
         int room = e->cols - 2;
@@ -175,8 +166,6 @@ static void ed_paint(editor *e) {
     kprintf("  line %d/%d  col %d   %s\n", e->cy + 1, e->nlines, e->cx + 1, e->msg);
     kprintf("  ^S save   ^X exit   ^K cut line   arrows/PgUp/PgDn/Home/End move\n");
 
-    /* Park the terminal cursor where the caret is, for terminals that show one.
-     * Rows are 1-based and the text area starts on row 3. */
     int scr_row = 3 + (e->cy - e->top);
     int scr_col = 2 + (e->cx < e->cols - 2 ? e->cx : e->cols - 3);
     kprintf("\x1b[%d;%dH", scr_row, scr_col);
@@ -188,7 +177,6 @@ static void ed_scroll(editor *e) {
     if (e->top < 0) e->top = 0;
 }
 
-/* --------------------------------------------------------------- editing --*/
 static void clamp_cx(editor *e) {
     if (e->cx > e->len[e->cy]) e->cx = e->len[e->cy];
     if (e->cx < 0) e->cx = 0;
@@ -229,7 +217,6 @@ static void backspace(editor *e) {
         e->cx--;
         e->dirty = 1;
     } else if (e->cy > 0) {
-        /* Join with the line above, and land the caret where the join happened. */
         int prev = e->cy - 1;
         int pl = e->len[prev], cl = e->len[e->cy];
         char *tmp = (char *)kmalloc((uint32_t)(pl + cl) + 1);
@@ -246,7 +233,7 @@ static void backspace(editor *e) {
 
 static void del_forward(editor *e) {
     if (e->cx < e->len[e->cy]) { e->cx++; backspace(e); }
-    else if (e->cy < e->nlines - 1) {                 /* pull the next line up */
+    else if (e->cy < e->nlines - 1) {
         int save = e->cx;
         e->cy++; e->cx = 0;
         backspace(e);
@@ -262,7 +249,6 @@ static void cut_line(editor *e) {
     e->dirty = 1;
 }
 
-/* A tiny prompt on the status line, for "go to line" and "save as". */
 static int ed_prompt(editor *e, const char *label, char *out, int cap) {
     int n = 0;
     for (;;) {
@@ -279,7 +265,6 @@ static int ed_prompt(editor *e, const char *label, char *out, int cap) {
     }
 }
 
-/* ------------------------------------------------------------------ main --*/
 int cmd_edit(int argc, char **argv) {
     if (argc < 2) {
         kprintf("usage: edit FILE\n"
@@ -289,11 +274,9 @@ int cmd_edit(int argc, char **argv) {
 
     editor e;
     memset(&e, 0, sizeof e);
-    /* fs_lookup/fs_create resolve a relative path against the working
-     * directory themselves, as they do for every other command. */
     strncpy(e.path, argv[1], sizeof e.path - 1);
     e.path[sizeof e.path - 1] = 0;
-    e.rows = 18;                     /* leaves room for the header and footer */
+    e.rows = 18;
     e.cols = 78;
     e.msg[0] = 0;
 
@@ -308,7 +291,7 @@ int cmd_edit(int argc, char **argv) {
         ed_scroll(&e);
         ed_paint(&e);
 
-        xhci_poll();                              /* pump a USB keyboard */
+        xhci_poll();
         char c = kbd_getc();
         e.msg[0] = 0;
 
@@ -332,16 +315,16 @@ int cmd_edit(int argc, char **argv) {
         case '\n':      split_line(&e); break;
         case '\t':      for (int i = 0; i < TABW; i++) ins_char(&e, ' '); break;
 
-        case KEY_SAVE:  ed_save(&e); break;       /* ^S */
-        case KEY_CUTLINE: cut_line(&e); break;    /* ^K */
+        case KEY_SAVE:  ed_save(&e); break;
+        case KEY_CUTLINE: cut_line(&e); break;
 
-        case 0x18: {                              /* ^X: exit */
+        case 0x18: {
             if (!e.dirty) { running = 0; break; }
             char b[8];
             int n = ed_prompt(&e, "save before leaving? [y/n] ", b, sizeof b);
-            if (n < 0) break;                      /* Esc: stay in the editor */
+            if (n < 0) break;
             if (b[0] == 'y' || b[0] == 'Y') {
-                if (ed_save(&e) != 0) break;       /* a failed save must not lose the buffer */
+                if (ed_save(&e) != 0) break;
             }
             running = 0;
             break;

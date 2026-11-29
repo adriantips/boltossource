@@ -1,4 +1,3 @@
-/* Getting Firefox onto the card: downloads the guest's kernel and root filesystem. */
 #include <stdint.h>
 #include "mini.h"
 #include "vm.h"
@@ -79,13 +78,11 @@ static int sink(void *ctx, uint64_t off, const uint8_t *p, uint32_t n) {
     return 0;
 }
 
-/* A file already on the card at this version, whole. */
 static int have(int i) {
     const store_entry_t *e = store_find(G.f[i].name);
     return e && (e->flags & STORE_DONE) && e->size == G.f[i].size && !strcmp(e->meta, G.version);
 }
 
-/* The next file to fetch, or ready. */
 static void next_file(void) {
     for (; G.i < G.nf; G.i++) {
         if (have(G.i)) { G.done_before += G.f[G.i].size; continue; }
@@ -152,7 +149,6 @@ void fxget_cancel(void) { if (G.state == FX_LIST || G.state == FX_DOWNLOADING ||
 
 static int unhex(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : 0; }
 
-/* Each turn of the main loop: a slice of the download, or of the check. */
 int fxget_poll(void) {
     if (G.state == FX_LIST) {
         int r = dl_poll(G.d, 4);

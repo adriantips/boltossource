@@ -9,9 +9,6 @@
 #include "string.h"
 #include <stdio.h>
 
-/* cc: preprocess each file, glue them into one translation unit, compile, run.
- * It's a unity build. */
-
 static void usage(void) {
     kprintf("usage: cc [options] FILE...\n"
             "  -o FILE     write the combined, preprocessed unit here instead of running\n"
@@ -44,8 +41,6 @@ static void usage(void) {
             "build.txt beside them and use `build` (see: help build).\n");
 }
 
-/* Strip a source file's extension to name what comes out of it, the way every
- * compiler has since long before any of this. */
 static void derive_out(const char *src, const char *ext, char *out, uint32_t cap) {
     strlcpy(out, src, cap);
     char *dot = strrchr(out, '.');
@@ -65,10 +60,6 @@ static int write_file(const char *path, const void *data, uint32_t len, const ch
     return 0;
 }
 
-/* -S prints the assembly, -N assembles it into a program, -c assembles it into
- * an object. One function because they are the same three steps with different
- * places to stop, and that is the property that makes a miscompile something
- * you can look at. */
 static int cc_native(ccb_target_t *t, const char *unit, const char *first_src,
                      const char *outpath, int native, int quiet, int object) {
     int lang = ccb_lang(t);
@@ -97,8 +88,6 @@ static int cc_native(ccb_target_t *t, const char *unit, const char *first_src,
     uint8_t *img = object ? asm_assemble_obj(text, &len, err, sizeof err)
                           : asm_assemble(text, &len, err, sizeof err);
     if (!img) {
-        /* The assembler failing on generated code is this backend's bug, not
-         * the program's, so say which side of the line the message came from. */
         kprintf("cc: the generated assembly did not assemble: %s\n",
                 err[0] ? err : "unknown");
         kprintf("    `cc -S` on the same files prints what it tried to assemble\n");
@@ -131,7 +120,7 @@ int cmd_cc(int argc, char **argv) {
     int only_pp = 0, quiet = 0, debug = 0, emit_asm = 0, native = 0, object = 0;
     ccb_target_t t;
 
-    ccb_from_list(&t, 0, 0);          /* zero it; sources are added below */
+    ccb_from_list(&t, 0, 0);
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];

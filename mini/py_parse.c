@@ -1,10 +1,8 @@
-/* Python source to a tree: tokenizer with INDENT/DEDENT, then the parser. */
 #include <stdint.h>
 #include "py.h"
 #include "string.h"
 #include "stdio.h"
 
-/* ---- tokens --------------------------------------------------------------------------------- */
 enum { T_EOF, T_NL, T_INDENT, T_DEDENT, T_NAME, T_NUM, T_STR, T_FSTR, T_OP };
 typedef struct { uint8_t k; int line; Str *s; V v; const char *op; } Tok;
 
@@ -48,7 +46,6 @@ static int idchar(int c) { return idstart(c) || (c >= '0' && c <= '9'); }
 
 static int hexval(int c) { return c >= '0' && c <= '9' ? c - '0' : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 'a' + 10 : -1; }
 
-/* A string literal from after its opening quote(s). */
 static void lex_string(Lex *L, int raw, int fmt, int bytes) {
     (void)bytes;
     char q = *L->p;
@@ -68,7 +65,7 @@ static void lex_string(Lex *L, int raw, int fmt, int bytes) {
             case 'n': sb_addc(&sb, '\n'); break;
             case 't': sb_addc(&sb, '\t'); break;
             case 'r': sb_addc(&sb, '\r'); break;
-            case '0': if (L->p[0] < '0' || L->p[0] > '7') { sb_addc(&sb, 0); break; } L->p--; /* fall through */
+            case '0': if (L->p[0] < '0' || L->p[0] > '7') { sb_addc(&sb, 0); break; } L->p--;
             case '1': case '2': case '3': case '4': case '5': case '6': case '7': {
                 int v = 0, k = 0;
                 L->p--;
@@ -114,7 +111,6 @@ static void lex(Lex *L) {
     L->line = 1;
     while (*L->p) {
         if (at_line_start && !depth) {
-            /* measure the indentation; skip blank and comment-only lines */
             int col = 0;
             const char *q = L->p;
             while (*q == ' ' || *q == '\t' || *q == '\f') { col = *q == '\t' ? (col / 8 + 1) * 8 : col + 1; q++; }
@@ -148,7 +144,6 @@ static void lex(Lex *L) {
             const char *s = L->p;
             while (idchar((unsigned char)*L->p)) L->p++;
             int n = (int)(L->p - s);
-            /* string prefixes */
             if (n <= 2 && (*L->p == '\'' || *L->p == '"')) {
                 int raw = 0, fmt = 0, by = 0, ok = 1;
                 for (int i = 0; i < n; i++) {
@@ -219,12 +214,11 @@ static void lex(Lex *L) {
     tok_add(L, T_EOF);
 }
 
-/* ---- the parser ------------------------------------------------------------------------------------- */
-typedef struct Coll {                     /* names a function, lambda, class or comprehension sets */
+typedef struct Coll {
     Str **names; int n, cap;
     Str **glob; int ng;
     Str **nonl; int nn;
-    int kind;                             /* 0 module, 1 function, 2 class, 3 comprehension       */
+    int kind;
     struct Coll *up;
 } Coll;
 
@@ -290,7 +284,6 @@ static void coll_add(Coll *c, Str *s) {
     c->names[c->n++] = s;
 }
 
-/* A target of an assignment: its names become the current scope's. */
 static void bind(Ps *p, Node *t) {
     switch (t->k) {
     case N_NAME: coll_add(p->coll, t->s); t->flags |= 1; break;
@@ -310,7 +303,6 @@ static Node *block(Ps *p);
 static Node *statement(Ps *p);
 static Node *fstring(Ps *p, Str *s, int line);
 
-/* A parameter list, for def (in parentheses) or lambda (up to ':'). */
 static void params(Ps *p, Node *def, const char *end, int lambda) {
     Str *pn[64]; Node *dflt[64], *kwd[64]; int npn = 0, nd = 0, star = 0, dstar = 0, kwonly = 0, after_star = 0;
     while (!is_op(p, end)) {
@@ -325,7 +317,7 @@ static void params(Ps *p, Node *def, const char *end, int lambda) {
         if (accept(p, "/")) { accept(p, ","); continue; }
         if (npn >= 60) perr(p, "too many parameters");
         Str *s = name(p);
-        if (!lambda && accept(p, ":")) test_nocond(p);  /* annotations: read, not used */
+        if (!lambda && accept(p, ":")) test_nocond(p);
         Node *d = 0;
         if (accept(p, "=")) d = test_nocond(p);
         if (after_star) { kwd[kwonly++] = d; pn[npn++] = s; }
@@ -336,12 +328,10 @@ static void params(Ps *p, Node *def, const char *end, int lambda) {
         }
         if (!accept(p, ",")) break;
     }
-    /* order in the frame: positional, keyword-only, *args, **kwargs */
     int npos = npn - kwonly - star - dstar;
     Str **all = rt_alloc(sizeof(Str *) * (size_t)(npn ? npn : 1));
     int k = 0, kwi = 0, posi = 0;
     Str *starname = 0, *dstarname = 0;
-    /* pn holds them in source order: split back out */
     Str *kwn[64];
     {
         int seen_star = 0;
@@ -374,7 +364,6 @@ static Coll *push_coll(Ps *p, int kind) {
 static void pop_coll(Ps *p, Node *owner) {
     Coll *c = p->coll;
     owner->slotnames = c->names; owner->nslots = c->n;
-    /* the resolver needs the declarations: keep them on the node via its `c` link */
     Node *decl = rt_alloc(sizeof(Node));
     decl->k = N_GLOBAL;
     decl->params = c->glob; decl->nparams = c->ng;
@@ -398,7 +387,6 @@ static Node *lambda(Ps *p) {
     return n;
 }
 
-/* [x for x in y if z] and the others; `first` is the element already read. */
 static Node *comprehension(Ps *p, int kind, Node *first, Node *val) {
     Node *n = nn(p, N_COMP);
     n->op = (uint8_t)kind;
@@ -409,7 +397,6 @@ static Node *comprehension(Ps *p, int kind, Node *first, Node *val) {
     while (is_kw(p, "for")) {
         adv(p);
         Node *cl = nn(p, N_FOR);
-        /* the target list */
         Node *t = target(p);
         if (is_op(p, ",")) {
             Node *tu = nn(p, N_TUPLE); kid(tu, t);
@@ -419,7 +406,6 @@ static Node *comprehension(Ps *p, int kind, Node *first, Node *val) {
         bind(p, t);
         cl->a = t;
         if (!accept_kw(p, "in")) perr(p, "expected 'in'");
-        /* the first iterable is the outer scope's: the resolver knows it by flags */
         cl->b = or_expr(p);
         if (!nclause) cl->flags = 1;
         while (is_kw(p, "if")) { adv(p); kid(cl, test_nocond(p)); }
@@ -437,7 +423,6 @@ static Node *atom(Ps *p) {
     switch (t->k) {
     case T_NUM: n = nn(p, N_CONST); n->v = t->v; adv(p); return n;
     case T_STR: case T_FSTR: {
-        /* adjacent literals join; f-strings among them make it an f-string */
         Node *fs = 0; SB sb; sb_new(&sb, 32); int any_f = 0;
         int line = t->line;
         while (cur(p)->k == T_STR || cur(p)->k == T_FSTR) {
@@ -476,7 +461,7 @@ static Node *atom(Ps *p) {
             Node *w = nn(p, N_WALRUS); w->a = first; w->b = expr(p); bind(p, first);
             first = w;
         }
-        if (accept(p, ")")) { first->flags |= 2; return first; }        /* parenthesized */
+        if (accept(p, ")")) { first->flags |= 2; return first; }
         Node *tu = nn(p, N_TUPLE); kid(tu, first);
         while (accept(p, ",")) { if (is_op(p, ")")) break; kid(tu, star_expr(p)); }
         expect(p, ")");
@@ -546,7 +531,6 @@ static Node *call_args(Ps *p, Node *fn) {
 }
 
 static Node *subscript(Ps *p) {
-    /* a, a:b, a:b:c, and tuples of them */
     Node *parts[16]; int np = 0;
     do {
         if (is_op(p, "]")) break;
@@ -674,7 +658,6 @@ static Node *expr(Ps *p) {
     }
     return n;
 }
-/* if/while conditions may assign: `while (line := f.readline()):` or without the parentheses */
 static Node *cond(Ps *p) {
     Node *n = expr(p);
     if (is_op(p, ":=") && n->k == N_NAME) {
@@ -689,12 +672,10 @@ static Node *star_expr(Ps *p) {
     if (accept(p, "*")) { Node *s = nn(p, N_STAR); s->a = or_expr(p); return s; }
     return expr(p);
 }
-/* a for loop's target: no comparisons, so `in` ends it */
 static Node *target(Ps *p) {
     if (accept(p, "*")) { Node *s = nn(p, N_STAR); s->a = or_expr(p); return s; }
     return or_expr(p);
 }
-/* a, b, *c: a tuple when there's a comma */
 static Node *expr_list(Ps *p) {
     Node *first = star_expr(p);
     if (!is_op(p, ",")) return first;
@@ -706,7 +687,6 @@ static Node *expr_list(Ps *p) {
     return tu;
 }
 
-/* f"...{expr!r:spec}...": the expression parts read with their own lexer */
 static Node *fstring(Ps *p, Str *s, int line) {
     Node *n = nn(p, N_FSTR); n->line = line;
     SB lit; sb_new(&lit, 32);
@@ -717,7 +697,6 @@ static Node *fstring(Ps *p, Str *s, int line) {
         if (c == '}') syntax(p->file, line, "f-string: single '}' is not allowed");
         if (c != '{') { sb_addc(&lit, c); i++; continue; }
         if (lit.n) { Node *k = nn(p, N_CONST); k->v = vobj(sb_str(&lit)); kid(n, k); lit.n = 0; }
-        /* find the expression's end: a top-level '!', ':' or '}' */
         uint32_t j = i + 1; int depth = 0; char inq = 0;
         while (j < s->len) {
             char d = s->s[j];
@@ -766,7 +745,6 @@ static Node *fstring(Ps *p, Str *s, int line) {
     return n;
 }
 
-/* ---- statements -------------------------------------------------------------------------------------- */
 static void end_simple(Ps *p) {
     if (cur(p)->k == T_NL) { adv(p); return; }
     if (cur(p)->k == T_EOF || cur(p)->k == T_DEDENT) return;
@@ -863,7 +841,6 @@ static Node *simple(Ps *p) {
             return n;
         }
     }
-    /* an expression, an assignment, an augmented or annotated one */
     Node *e = expr_list(p);
     static const struct { const char *op; int code; } AUG[] = {
         { "+=", B_ADD }, { "-=", B_SUB }, { "*=", B_MUL }, { "/=", B_DIV }, { "//=", B_FLOORDIV }, { "%=", B_MOD },
@@ -878,7 +855,7 @@ static Node *simple(Ps *p) {
         }
     if (is_op(p, ":") && (e->k == N_NAME || e->k == N_ATTR || e->k == N_INDEX)) {
         adv(p);
-        expr(p);                                      /* the annotation */
+        expr(p);
         Node *note = 0;
         if (e->k == N_NAME && p->coll->kind == 2) { note = nn(p, N_ITEM); note->flags = 2; note->s = e->s; }
         if (!accept(p, "=")) { if (e->k == N_NAME && p->coll->kind != 2) bind(p, e); return note ? note : nn(p, N_PASS); }
@@ -1039,7 +1016,6 @@ static Node *statement(Ps *p) {
         return n;
     }
     if (!strcmp(k, "match")) {
-        /* a soft keyword: only a statement when it looks like one */
         int j = 1, depth = 0;
         while (peek(p, j)->k != T_NL && peek(p, j)->k != T_EOF) {
             Tok *q = peek(p, j);
@@ -1054,10 +1030,9 @@ static Node *statement(Ps *p) {
     return simple_line(p);
 }
 
-/* ---- where names live -------------------------------------------------------------------------------- */
 typedef struct RScope {
-    Node *owner;                          /* def, lambda, comprehension or class; NULL: the module */
-    int kind;                             /* 0 module, 1 function, 2 class, 3 comprehension      */
+    Node *owner;
+    int kind;
     struct RScope *up;
 } RScope;
 
@@ -1076,7 +1051,6 @@ static void resolve_name(Node *n, RScope *sc, Str *file) {
         int sl = slot_of(sc->owner, s);
         if (sl >= 0) { n->scope = S_LOCAL; n->slot = sl; return; }
     }
-    /* outwards, past class bodies, counting the frames */
     int depth = 1;
     for (RScope *u = sc->up; u; u = u->up) {
         if (u->kind == 0) break;

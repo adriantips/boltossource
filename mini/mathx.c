@@ -1,4 +1,3 @@
-/* Elementary math functions to within about an ulp, for Code app programs. */
 #include <stdint.h>
 #include "mathx.h"
 
@@ -9,7 +8,6 @@ static inline double mk(uint32_t h, uint32_t l) { db b; b.u = (uint64_t)h << 32 
 static inline double with_lo0(double x) { db b; b.d = x; b.u &= 0xFFFFFFFF00000000ull; return b.d; }
 static inline double fabs_(double x) { return __builtin_fabs(x); }
 static double scalb(double x, int n) {
-    /* x * 2^n without overflow on the way */
     while (n > 1000) { x *= 0x1p1000; n -= 1000; }
     while (n < -1000) { x *= 0x1p-1000; n += 1000; }
     db b; b.u = (uint64_t)(0x3FF + n) << 52;
@@ -24,7 +22,6 @@ static const double
     Lg4 = 2.222219843214978396e-01, Lg5 = 1.818357216161805012e-01, Lg6 = 1.531383769920937332e-01,
     Lg7 = 1.479819860511658591e-01;
 
-/* ---- two doubles as one number, for exp and log rounded right ---------------------------------- */
 typedef struct { double hi, lo; } dd;
 static dd two_sum(double a, double b) { double s = a + b, bb = s - a; dd r = { s, (a - (s - bb)) + (b - bb) }; return r; }
 static dd fast_sum(double a, double b) { double s = a + b; dd r = { s, b - (s - a) }; return r; }
@@ -42,7 +39,6 @@ static const dd LN2 = { 6.93147180559945286227e-01, 2.319046813846299558e-17 };
 static const dd INV_LN2 = { 1.4426950408889634, 2.0355273740931033e-17 };
 static const dd INV_LN10 = { 0.4342944819032518, 1.0983196502167651e-17 };
 
-/* exp(x) as 2^k * (hi + lo): the reduced part by its Taylor series in two doubles */
 static dd exp_dd(dd x, int *k) {
     double kd = __builtin_rint(x.hi * 1.4426950408889634);
     *k = (int)kd;
@@ -66,13 +62,11 @@ double x_exp(double x) {
     int k;
     dd e = exp_dd((dd){ x, 0 }, &k);
     if (k > -1000) return scalb(e.hi + e.lo, k);
-    /* deep in the subnormals: scaled in two steps, rounding once */
     return scalb(scalb(e.hi + e.lo, k + 60), -60);
 }
 
 
 static double fd_log(double x);
-/* log(x) in two doubles: fdlibm's, then one Newton step against exp in two doubles */
 static dd log_dd(double x) {
     int k = 0;
     uint32_t hx = hi32(x);
@@ -82,11 +76,11 @@ static dd log_dd(double x) {
     if (m > 1.4142135623730951) { m *= 0.5; k++; }
     double y0 = fd_log(m);
     int ek;
-    dd e = exp_dd((dd){ -y0, 0 }, &ek);                 /* exp(-y0) = 2^ek * e */
+    dd e = exp_dd((dd){ -y0, 0 }, &ek);
     e.hi = scalb(e.hi, ek); e.lo = scalb(e.lo, ek);
     dd me = two_prod(m, e.hi);
     me.lo += m * e.lo;
-    dd corr = dd_add(me, (dd){ -1.0, 0 });             /* m e^-y0 - 1, tiny */
+    dd corr = dd_add(me, (dd){ -1.0, 0 });
     double c = corr.hi + corr.lo;
     dd y = two_sum(y0, c - c * c * 0.5);
     dd kl = two_prod((double)k, LN2.hi);
@@ -114,7 +108,6 @@ static double fd_log(double x) {
     if (hx < 0x00100000) { x *= 0x1p54; k -= 54; hx = hi32(x); }
     k += (int)(hx >> 20) - 1023;
     hx &= 0x000FFFFF;
-    /* m in [sqrt(2)/2, sqrt(2)) */
     uint32_t i = (hx + 0x95F64) & 0x100000;
     double m = mk(hx | (i ^ 0x3FF00000), lo32(x));
     k += (int)(i >> 20);
@@ -140,7 +133,6 @@ double x_log10(double x) {
     if (!(x > 0) || x == __builtin_inf()) return x_log(x);
     dd r = dd_mul(log_dd(x), INV_LN10);
     double v = r.hi + r.lo;
-    /* powers of ten land exactly on their exponent */
     double rv = __builtin_rint(v);
     if (v != rv && __builtin_fabs(v - rv) < 1e-15 * (__builtin_fabs(rv) + 1)) {
         double p = x_pow(10.0, rv);
@@ -171,13 +163,11 @@ double x_log1p(double x) {
     if (x < -1.0 || x != x) return __builtin_nan("");
     double u = 1.0 + x;
     if (u == 1.0) return x;
-    /* log(u) and the part of x that u lost */
     dd l = log_dd(u);
     double lost = (x - (u - 1.0)) / u;
     return l.hi + (l.lo + lost);
 }
 
-/* ---- pow ------------------------------------------------------------------------------------- */
 static const double
     bp[2] = { 1.0, 1.5 }, dp_h[2] = { 0.0, 5.84962487220764160156e-01 }, dp_l[2] = { 0.0, 1.35003920212974897128e-08 },
     two53 = 9007199254740992.0,
@@ -195,7 +185,6 @@ double x_pow(double x, double y) {
     if ((iy | ly) == 0) return 1.0;
     if (x == 1.0) return 1.0;
     if (ix > 0x7FF00000 || (ix == 0x7FF00000 && lx) || iy > 0x7FF00000 || (iy == 0x7FF00000 && ly)) return x + y;
-    /* is y an integer, odd or even? */
     int yisint = 0;
     if (hx < 0) {
         if (iy >= 0x43400000) yisint = 2;
@@ -206,7 +195,7 @@ double x_pow(double x, double y) {
         }
     }
     if (ly == 0) {
-        if (iy == 0x7FF00000) {                       /* y is +-inf */
+        if (iy == 0x7FF00000) {
             if (((ix - 0x3FF00000) | lx) == 0) return 1.0;
             if (ix >= 0x3FF00000) return hy >= 0 ? y : 0.0;
             return hy < 0 ? -y : 0.0;
@@ -231,7 +220,7 @@ double x_pow(double x, double y) {
         if (yisint == 1) sn = -1.0;
     }
     double t1, t2;
-    if (iy > 0x41E00000) {                            /* |y| huge */
+    if (iy > 0x41E00000) {
         if (iy > 0x43F00000) { if (ix <= 0x3FEFFFFF) return hy < 0 ? __builtin_inf() : 0.0; return hy > 0 ? __builtin_inf() : 0.0; }
         if (ix < 0x3FEFFFFF) return hy < 0 ? sn * __builtin_inf() : sn * 0.0;
         if (ix > 0x3FF00000) return hy > 0 ? sn * __builtin_inf() : sn * 0.0;
@@ -269,7 +258,6 @@ double x_pow(double x, double y) {
         t1 = with_lo0(((z_h + z_l) + dp_h[k]) + t);
         t2 = z_l - (((t1 - t) - dp_h[k]) - z_h);
     }
-    /* y * log2(x), in two parts */
     double y1 = with_lo0(y);
     double p_l = (y - y1) * t1 + y * t2, p_h = y1 * t1, z = p_l + p_h;
     int32_t j = (int32_t)hi32(z), i = (int32_t)lo32(z);
@@ -303,7 +291,6 @@ double x_pow(double x, double y) {
     return sn * z;
 }
 
-/* ---- sin, cos, tan --------------------------------------------------------------------------- */
 static const double
     S1 = -1.66666666666666324348e-01, S2 = 8.33333333332248946124e-03, S3 = -1.98412698298579493134e-04,
     S4 = 2.75573137070700676789e-06, S5 = -2.50507602534068634195e-08, S6 = 1.58969099521155010221e-10,
@@ -328,7 +315,6 @@ static double kcos(double x, double y) {
     return w + (((1.0 - w) - hz) + (z * r - x * y));
 }
 
-/* x = n pi/2 + (y0 + y1) */
 static int rem_pio2(double x, double *y0, double *y1) {
     double ax = fabs_(x);
     if (ax <= 7.85398163397448278999e-01) { *y0 = x; *y1 = 0; return 0; }
@@ -336,7 +322,6 @@ static int rem_pio2(double x, double *y0, double *y1) {
     int n = (int)fn;
     double r = x - fn * pio2_1, w = fn * pio2_1t;
     double y = r - w;
-    /* more bits of pi/2 when they cancel */
     uint32_t j = hi32(x) >> 20 & 0x7FF;
     if ((int)j - (int)(hi32(y) >> 20 & 0x7FF) > 16) {
         double t = r;
@@ -384,7 +369,6 @@ double x_tan(double x) {
     return (n & 1) ? -c / s : s / c;
 }
 
-/* ---- atan and friends ------------------------------------------------------------------------- */
 static const double atanhi[4] = { 4.63647609000806093515e-01, 7.85398163397448278999e-01, 9.82793723247329054082e-01, 1.57079632679489655800e+00 };
 static const double atanlo[4] = { 2.26987774529616870924e-17, 3.06161699786838301793e-17, 1.39033110312309984516e-17, 6.12323399573676603587e-17 };
 static const double aT[11] = { 3.33333333333329318027e-01, -1.99999999998764832476e-01, 1.42857142725034663711e-01,
@@ -474,7 +458,7 @@ double x_cbrt(double x) {
     if (x == 0 || x != x || fabs_(x) == __builtin_inf()) return x;
     double ax = fabs_(x);
     double r = x_exp(x_log(ax) / 3.0);
-    r = r - (r * r * r - ax) / (3.0 * r * r);               /* one Newton step */
+    r = r - (r * r * r - ax) / (3.0 * r * r);
     return x < 0 ? -r : r;
 }
 
@@ -490,7 +474,6 @@ double x_hypot(double a, double b) {
 double x_fmod(double x, double y) {
     if (y == 0 || x != x || y != y || fabs_(x) == __builtin_inf()) return __builtin_nan("");
     if (fabs_(y) == __builtin_inf()) return x;
-    /* exact: take y * 2^k off while it fits */
     double ax = fabs_(x), ay = fabs_(y);
     if (ax < ay) return x;
     while (ax >= ay) {

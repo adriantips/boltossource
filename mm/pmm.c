@@ -12,7 +12,7 @@ struct e820 {
     uint32_t acpi;
 } __attribute__((packed));
 
-extern char __kernel_end[];        /* from linker.ld */
+extern char __kernel_end[];
 
 static uint64_t *bitmap;
 static uint64_t  nframes;
@@ -41,19 +41,16 @@ void pmm_init(struct bootinfo *bi) {
         uint64_t top = e[i].base + e[i].len;
         if (e[i].type == 1 && top > highest) highest = top;
     }
-    if (highest > 0x100000000ull) highest = 0x100000000ull;   /* identity map = 4GiB */
+    if (highest > 0x100000000ull) highest = 0x100000000ull;
     nframes = highest / FRAME;
 
-    /* place the bitmap on the first frame past the (physical) kernel image */
     uint64_t bm = (KV2P(__kernel_end) + FRAME - 1) & ~(FRAME - 1);
     bitmap = (uint64_t *)P2V(bm);
     uint64_t bm_bytes = ((nframes + 7) / 8 + 7) & ~7ull;
 
-    /* start with everything reserved... */
     for (uint64_t i = 0; i < (nframes + 63) / 64; i++) bitmap[i] = ~0ull;
     used_frames = nframes;
 
-    /* ...then free the usable E820 regions... */
     for (uint32_t i = 0; i < n; i++) {
         if (e[i].type != 1) continue;
         uint64_t s  = (e[i].base + FRAME - 1) / FRAME;
@@ -62,12 +59,6 @@ void pmm_init(struct bootinfo *bi) {
             if (is_used(f)) { set_free(f); used_frames--; }
     }
 
-    /* ...and reserve everything from address 0 up to the end of the bitmap in
-     * one contiguous range: low memory (IVT, bootloader, page tables), the whole
-     * kernel image incl. .bss, and the bitmap itself (which sits just past the
-     * kernel). This scales with the kernel size: a hardcoded 2 MiB low reserve
-     * would let .bss past 2 MiB be handed out once the kernel grows large (e.g.
-     * with big embedded blobs), silently corrupting kernel state. */
     uint64_t reserved_top = (bm + bm_bytes + FRAME - 1) & ~(FRAME - 1);
     if (reserved_top < 0x200000) reserved_top = 0x200000;
     pmm_reserve_range(0, reserved_top);
@@ -100,7 +91,6 @@ void pmm_free_frame(uint64_t addr) {
 
 uint64_t pmm_alloc_contig(uint64_t n) {
     if (n == 0) return 0;
-    /* linear scan for a run of n free frames; bounded by nframes (small n) */
     uint64_t run = 0, start = 0;
     for (uint64_t f = 0; f < nframes; f++) {
         if (is_used(f)) { run = 0; continue; }

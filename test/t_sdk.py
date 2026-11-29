@@ -7,7 +7,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 OUT = os.path.join(ROOT, "test", "out")
 APP = os.path.join(OUT, "sdkhello")
-GUEST_HOST = "10.0.2.2"          # the host, as QEMU user networking presents it
+GUEST_HOST = "10.0.2.2"
 
 
 def build_app():
@@ -16,7 +16,6 @@ def build_app():
     env = dict(os.environ)
     if os.name == "nt":
         env["PATH"] = r"C:\msys64\usr\bin;C:\msys64\ucrt64\bin;" + env.get("PATH", "")
-    # Two source files with the same basename must produce distinct objects.
     for directory, symbol, value in (("one", "one", 1), ("two", "two", 2)):
         d = os.path.join(OUT, directory)
         os.makedirs(d, exist_ok=True)
@@ -78,7 +77,6 @@ def main():
                 "the exit status did not come back to the shell:\n" + out
             print("  ok: `run` started it, argv and the syscalls worked")
 
-            # Arguments through, and a non-zero status reported as itself.
             out = vm.run('run sdkhello 7 "two words" ; echo result=$?', timeout=120)
             assert "argv[1] = 7" in out, "the argument did not arrive:\n" + out
             assert "run: /bin/sdkhello exited 7" in out, \
@@ -86,19 +84,16 @@ def main():
             assert "argv[2] = two words" in out and "result=7" in out, out
             print("  ok: arguments arrive and the exit status is reported")
 
-            # And what it wrote is really on the filesystem.
             out = vm.run("cat /tmp/sdkhello.txt")
             assert "kernel never heard of" in out, \
                 "the file the program wrote is not there:\n" + out
             print("  ok: what it wrote is on the filesystem afterwards")
 
-            # A program that is not an ELF is refused rather than loaded.
             vm.run("write /tmp/notaprogram hello")
             out = vm.run("run /tmp/notaprogram")
             assert "not an ELF" in out, "a non-program was not refused:\n" + out
             print("  ok: `run` refuses something that is not a program")
 
-            # Malformed external binaries must be rejected before they map pages.
             with open(APP, "rb") as f:
                 original = f.read()
             phoff = struct.unpack_from("<Q", original, 32)[0]

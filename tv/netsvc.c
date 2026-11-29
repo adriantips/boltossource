@@ -1,4 +1,3 @@
-/* Everything that waits on the network runs on its own kernel thread, so the UI never does. */
 #include <stdint.h>
 #include "tv.h"
 #include "io.h"
@@ -16,7 +15,7 @@
 #include "pit.h"
 
 static volatile int state = NET_DOWN;
-static volatile int booted;           /* lease + clock attempted            */
+static volatile int booted;
 static volatile int synced;
 static char nic[48];
 
@@ -66,10 +65,10 @@ static fetch_t *dequeue(void) {
         j = queue[qhead];
         qhead = (qhead + 1) % QCAP;
         if (j->state == FETCH_QUEUED) { j->state = FETCH_RUNNING; break; }
-        if (j->state == FETCH_CANCELLED) { kfree(j->buf); kfree(j); }   /* released while waiting */
+        if (j->state == FETCH_CANCELLED) { kfree(j->buf); kfree(j); }
         j = 0;
     }
-    if (!j) worker_alive = 0;          /* decided under the same lock netsvc_fetch takes */
+    if (!j) worker_alive = 0;
     irq_restore(f);
     return j;
 }
@@ -80,7 +79,7 @@ static void run_job(fetch_t *j) {
         if (state == NET_UP) j->run(j);
         else { j->status = state == NET_NOLINK ? -6 : -7; j->len = -1; }
     } else if (tvs.adblock && adblock_url_blocked(j->url)) {
-        j->status = -8;                 /* refused before a packet was sent */
+        j->status = -8;
         j->len = -1;
     } else if (state != NET_UP) {
         j->status = state == NET_NOLINK ? -6 : -7;
@@ -103,7 +102,7 @@ static void worker(void) {
         run_job(j);
     }
     sched_exit_current();
-    for (;;) __asm__ volatile("hlt");   /* reaped at the next switch */
+    for (;;) __asm__ volatile("hlt");
 }
 
 static void ensure_worker(void) {
@@ -149,12 +148,10 @@ int netsvc_get(const char *url, const char *headers, char *buf, uint32_t cap, in
     while (j->state == FETCH_QUEUED || j->state == FETCH_RUNNING) __asm__ volatile("hlt");
     int n = j->state == FETCH_DONE ? j->len : -1;
     if (status) *status = j->status;
-    kfree(j);                           /* the buffer is the caller's */
+    kfree(j);
     return n;
 }
 
-/* The caller is done with `j` (and its buffer, which must be kmalloc'd):
- * free them now if nothing is using them, or have the worker do it. */
 void netsvc_cancel(fetch_t *j) {
     if (!j) return;
     uint64_t f = irq_save();

@@ -1,4 +1,3 @@
-/* The transformer, run straight over the GGUF file in memory. */
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
@@ -6,7 +5,7 @@
 #include <arm_neon.h>
 #include "llm_int.h"
 
-#define NB 4                                  /* tokens a batch */
+#define NB 4
 
 void *arena_alloc(arena_t *a, uint64_t n) {
     uint64_t at = (a->used + 63) & ~63ull;
@@ -15,7 +14,6 @@ void *arena_alloc(arena_t *a, uint64_t n) {
     return a->base + at;
 }
 
-/* ---- GGUF ---------------------------------------------------------------------------- */
 enum { GV_U8, GV_I8, GV_U16, GV_I16, GV_U32, GV_I32, GV_F32, GV_BOOL, GV_STR, GV_ARR, GV_U64, GV_I64, GV_F64 };
 static const int gv_size[13] = { 1, 1, 2, 2, 4, 4, 4, 1, 0, 0, 8, 8, 8 };
 
@@ -115,9 +113,6 @@ static void kv_str(const uint8_t *f, uint64_t len, const char *key, char *out, i
     memcpy(out, v + 8, l); out[l] = 0;
 }
 
-/* Where the file is: all of it at lo, or, when it's bigger than either
- * window of RAM: [0, lo_len) at lo and the rest at hi, hi holding the
- * file from x0 on. A tensor that starts before x is in lo. */
 typedef struct { const uint8_t *lo; uint64_t lo_len; const uint8_t *hi; uint64_t x, x0, len; } fmap_t;
 static fmap_t FM;
 
@@ -141,7 +136,7 @@ static int read_tensors(llm_t *m, arena_t *a, const uint8_t *f, uint64_t len, ch
         uint32_t ty; memcpy(&ty, p, 4); p += 4;
         uint64_t off; memcpy(&off, p, 8); p += 8;
         t->type = (int)ty;
-        t->data = (const uint8_t *)(uintptr_t)off;               /* fixed up below */
+        t->data = (const uint8_t *)(uintptr_t)off;
     }
     uint64_t data0 = (uint64_t)(p - f);
     data0 = (data0 + G.align - 1) / G.align * G.align;
@@ -169,7 +164,6 @@ const gtensor_t *find_tensor(const llm_t *m, const char *name) {
     return 0;
 }
 
-/* ---- setting up ------------------------------------------------------------------------ */
 static int hparams(const uint8_t *f, uint64_t len, llm_info_t *I, char *err, int cap) {
     char arch[32], k[96];
     kv_str(f, len, "general.architecture", arch, sizeof arch);
@@ -203,14 +197,14 @@ static int hparams(const uint8_t *f, uint64_t len, llm_info_t *I, char *err, int
 static uint64_t state_bytes(const llm_info_t *I, int ctx) {
     uint64_t kvd = (uint64_t)I->n_kv * I->head_dim, qd = (uint64_t)I->n_head * I->head_dim;
     uint64_t big = (uint64_t)I->dim > qd ? (uint64_t)I->dim : qd;
-    uint64_t s = (uint64_t)I->n_layer * (uint64_t)ctx * (2 * kvd + kvd / 8 + 4ull * I->n_kv);   /* the cache */
+    uint64_t s = (uint64_t)I->n_layer * (uint64_t)ctx * (2 * kvd + kvd / 8 + 4ull * I->n_kv);
     s += 2ull * I->n_head * (uint64_t)ctx;
     s += 4ull * NB * (3 * big + qd + 2 * kvd + 2 * (uint64_t)I->ffn);
-    s += 4ull * I->n_head * (uint64_t)ctx;                        /* scores */
-    s += 4ull * 151936 + 4ull * 262144;                           /* logits, generously */
+    s += 4ull * I->n_head * (uint64_t)ctx;
+    s += 4ull * 151936 + 4ull * 262144;
     s += (sizeof(aq_t)) * NB * ((uint64_t)I->ffn > big ? (uint64_t)I->ffn : big) / 32;
-    s += 8ull * (uint64_t)ctx * (uint64_t)(I->head_dim / 2);      /* rope */
-    s += 64ull << 20;                                             /* the tokenizer's tables, tensors */
+    s += 8ull * (uint64_t)ctx * (uint64_t)(I->head_dim / 2);
+    s += 64ull << 20;
     return s;
 }
 
@@ -225,9 +219,6 @@ uint64_t llm_state_bytes(const uint8_t *file, uint64_t len, int ctx) {
 static void serial(par_fn fn, void *arg) { fn(arg, 0, 1); }
 int llm_keys_f16;
 
-/* Where to cut a file of `total` bytes so that what goes high fits in
- * max_hi: the start of the first tensor that leaves little enough after it.
- * `head` holds the file's first bytes, its header among them. 0 if none. */
 uint64_t llm_split_point(const uint8_t *head, uint64_t have, uint64_t total, uint64_t max_hi) {
     if (!gguf_scan(head, have)) return 0;
     const uint8_t *p = G.tensors, *end = head + have;
@@ -273,7 +264,7 @@ llm_t *llm_open(const uint8_t *f, uint64_t len, arena_t *a, int ctx, char *err, 
     m->tok_embd = find_tensor(m, "token_embd.weight");
     m->out_norm = find_tensor(m, "output_norm.weight");
     m->output = find_tensor(m, "output.weight");
-    if (!m->output) m->output = m->tok_embd;                      /* tied */
+    if (!m->output) m->output = m->tok_embd;
     if (!m->tok_embd || !m->out_norm) { snprintf(err, (size_t)cap, "The file is missing its embeddings"); return 0; }
     m->L = arena_alloc(a, sizeof(layer_t) * (uint64_t)I->n_layer);
     if (!m->L) { snprintf(err, (size_t)cap, "Not enough memory"); return 0; }
@@ -346,7 +337,6 @@ llm_t *llm_open(const uint8_t *f, uint64_t len, arena_t *a, int ctx, char *err, 
     return m;
 }
 
-/* ---- rearranging the weights, once, across the cores ----------------------------------------- */
 typedef struct { llm_t *m; uint8_t *tmp[4]; uint8_t *pick; } rp_t;
 
 static void repack_part(void *arg, int part, int nparts) {
@@ -362,10 +352,6 @@ static void repack_part(void *arg, int part, int nparts) {
     }
 }
 
-/* Q6_K's six-bit weights cost an A53 more to unpack than to multiply: the
- * output matrix (the biggest one, read for every token) goes to Q8_0
- * instead, which is finer than Q6_K, so nothing is lost, if there's room
- * for it, a third more bytes, in the arena. */
 typedef struct { const gtensor_t *src; uint8_t *dst; } rq_t;
 static void requant_part(void *arg, int part, int nparts) {
     rq_t *r = arg;
@@ -424,13 +410,11 @@ int  llm_pos(const llm_t *m) { return m->pos; }
 void llm_rewind(llm_t *m, int pos) { if (pos >= 0 && pos < m->pos) m->pos = pos; }
 float *llm_logits(llm_t *m) { return m->logits; }
 
-/* ---- the pieces ----------------------------------------------------------------------- */
-/* exp(x) for four lanes: 2^(x log2 e), the fraction by a polynomial. */
 static inline float32x4_t vexp(float32x4_t x) {
     x = vminq_f32(vmaxq_f32(x, vdupq_n_f32(-87.0f)), vdupq_n_f32(88.0f));
     float32x4_t t = vmulq_n_f32(x, 1.44269504f);
     float32x4_t fl = vrndmq_f32(t);
-    float32x4_t f = vsubq_f32(t, fl);                              /* 0..1 */
+    float32x4_t f = vsubq_f32(t, fl);
     float32x4_t p = vdupq_n_f32(1.535336188e-4f);
     p = vfmaq_f32(vdupq_n_f32(1.339887440e-3f), p, f);
     p = vfmaq_f32(vdupq_n_f32(9.618437357e-3f), p, f);
@@ -461,10 +445,6 @@ static void softmax(float *x, int n) {
     for (i = 0; i < n; i++) x[i] *= inv;
 }
 
-/* ---- products, over the cores ------------------------------------------------------------ */
-/* Up to three matrices with the same input (q, k and v; gate and up): one
- * quantized input, one trip to the cores. Each matrix's rows are split
- * over the cores on their own. */
 typedef struct {
     int nw;
     const gtensor_t *w[3];
@@ -477,7 +457,7 @@ static void mm_one(const mm_t *j, int k, int part, int nparts) {
     const gtensor_t *w = j->w[k];
     int nb = j->n / 32, rows = (int)w->ne[1];
     float *y = j->y[k]; int y_ld = j->y_ld[k];
-    if (w->type & GT_X4) {                                       /* four rows at a time */
+    if (w->type & GT_X4) {
         int groups = rows / 4;
         int g0 = (int)((int64_t)groups * part / nparts), g1 = (int)((int64_t)groups * (part + 1) / nparts);
         uint64_t gb = 4 * row_bytes(w->type & 0xFF, j->n);
@@ -513,7 +493,6 @@ static void mm_part(void *arg, int part, int nparts) {
     for (int k = 0; k < j->nw; k++) mm_one(j, k, part, nparts);
 }
 
-/* y_k[b] = W_k . x[b] for b < B, k < nw; x rows are x_ld apart. */
 static void matmul_n(llm_t *m, int nw, const gtensor_t *const *w, float *const *y, const int *y_ld, int B, const float *x, int x_ld) {
     uint64_t t0 = llm_now_ns();
     int n = (int)w[0]->ne[0];
@@ -532,8 +511,6 @@ static void matmul(llm_t *m, const gtensor_t *w, int B, const float *x, int x_ld
     matmul_n(m, 1, &w, &y, &y_ld, B, x, x_ld);
 }
 
-/* Matrices that can go together: the same input size, and the same kind
- * of input (quantized, or not). */
 static int same_input(const gtensor_t *a, const gtensor_t *b) {
     int fa = (a->type & 0xFF) == GT_F32 || (a->type & 0xFF) == GT_F16, fb = (b->type & 0xFF) == GT_F32 || (b->type & 0xFF) == GT_F16;
     return a->ne[0] == b->ne[0] && fa == fb;
@@ -563,8 +540,6 @@ static void rope(const llm_t *m, float *v, int heads, int pos) {
     }
 }
 
-/* A vector as 8-bit numbers and a scale: the cache's keys and values, and
- * a head of q before it meets the keys. */
 static float q8_row(const float *x, int n, int8_t *q) {
     float32x4_t mx = vdupq_n_f32(0);
     for (int i = 0; i < n; i += 4) mx = vmaxq_f32(mx, vabsq_f32(vld1q_f32(x + i)));
@@ -580,10 +555,6 @@ static float q8_row(const float *x, int n, int8_t *q) {
 static inline int8x16_t ld8(const int8_t *p) { return vld1q_s8(p); }
 static inline int16x8_t mul8(int8x16_t a, int8x16_t b) { return vmlal_high_s8(vmull_s8(vget_low_s8(a), vget_low_s8(b)), a, b); }
 
-/* Attention for B tokens at positions pos0.., heads split over the cores.
- * The cache is 8-bit, a scale for each head of each position, so both
- * halves run on the integer multiplies: q . k as 8 x 8 bits, and the
- * values weighted by the softmax as 16-bit fractions of its total. */
 typedef struct { llm_t *m; int l, B, pos0; } at_t;
 
 static void attn_part(void *arg, int part, int nparts) {
@@ -602,9 +573,6 @@ static void attn_part(void *arg, int part, int nparts) {
             float *att = m->att + (int64_t)h * I->ctx;
             int16_t *w16 = m->w16 + (int64_t)h * I->ctx;
             int kh = h / grp;
-            /* q, like the keys, in blocks of 32 with a scale each: the blocks'
-             * integer sums come out side by side in one vector, which meets
-             * the vector of their scales */
             int8_t qq[256] __attribute__((aligned(16)));
             float qsc[8] __attribute__((aligned(16)));
             int nb = hd / 32;
@@ -647,8 +615,6 @@ static void attn_part(void *arg, int part, int nparts) {
                 }
             }
             softmax(att, n);
-            /* each position's weight, with its value's scale, as a share of
-             * 32767: the sum stays inside 32 bits whatever the length */
             float tot = 0;
             for (int t = 0; t < n; t++) { att[t] *= vs[(uint64_t)t * nkv + kh]; tot += att[t]; }
             float inv = tot > 0 ? 32767.0f / tot : 0;
@@ -677,7 +643,6 @@ static void attn_part(void *arg, int part, int nparts) {
     }
 }
 
-/* B tokens at pos .. pos+B-1; with `last`, the logits for the last one. */
 static void forward(llm_t *m, const int *tok, int B, int last) {
     const llm_info_t *I = &m->info;
     int dim = I->dim, hd = I->head_dim, qd = I->n_head * hd, kvd = I->n_kv * hd, ffn = I->ffn;
@@ -764,7 +729,6 @@ int llm_feed(llm_t *m, const int *toks, int n, volatile int *stop) {
     return done;
 }
 
-/* ---- choosing the next token --------------------------------------------------------------- */
 static uint32_t rnd(sampler_t *s) {
     s->seed ^= s->seed >> 12; s->seed ^= s->seed << 25; s->seed ^= s->seed >> 27;
     return (uint32_t)((s->seed * 0x2545F4914F6CDD1Dull) >> 32);
@@ -774,7 +738,7 @@ int llm_sample(llm_t *m, sampler_t *s, const int *recent, int nrecent) {
     float *lg = m->logits;
     int V = m->info.vocab;
     int from = nrecent > s->rep_last ? nrecent - s->rep_last : 0;
-    for (int i = from; i < nrecent; i++) {                           /* once per distinct token */
+    for (int i = from; i < nrecent; i++) {
         int t = recent[i], seen = 0;
         for (int j = from; j < i; j++) if (recent[j] == t) { seen = 1; break; }
         if (seen || t < 0 || t >= V) continue;

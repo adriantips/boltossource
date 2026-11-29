@@ -1,5 +1,3 @@
-/* Runs the typed tree from cc.c. Program memory is one byte array, and the first 4 KiB
- * stays unmapped so null pointers blow up properly. */
 #include <stdint.h>
 #include "cc.h"
 #include "string.h"
@@ -24,12 +22,11 @@ void cc_fault(uint64_t addr, uint64_t n, int write) {
     cc_error("Segmentation fault: %s address 0x%llx, outside the program's memory", write ? "writing to" : "reading", (unsigned long long)addr);
 }
 
-/* ---- the heap: free lists per 16-byte size up to 4 KiB, first fit above ---------------------------------- */
 #define HDR 16
 #define MAGIC_USED 0xB01700A110C0FFEEull
 #define MAGIC_FREE 0xB01700F4EEF4EEF4ull
 #define NBIN 257
-static uint64_t bins[NBIN];                /* small free blocks by size/16; bins[0]: big ones, a list */
+static uint64_t bins[NBIN];
 static uint64_t in_use;
 
 uint64_t cc_heap_in_use(void) { return in_use; }
@@ -40,11 +37,9 @@ uint64_t cc_malloc(uint64_t n) {
     uint64_t sz = (n + 15) & ~15ull;
     uint64_t b = 0;
     if (sz / 16 < NBIN && bins[sz / 16]) {
-        /* a free one of this size: the next was kept in its first word */
         b = bins[sz / 16];
         bins[sz / 16] = ld64(b + HDR);
     } else if (sz / 16 >= NBIN) {
-        /* the big list: first fit */
         uint64_t prev = 0, cur = bins[0];
         while (cur) {
             uint64_t csz = ld64(cur);
@@ -103,7 +98,6 @@ uint64_t cc_realloc(uint64_t a, uint64_t n) {
     return b;
 }
 
-/* ---- loads and stores ------------------------------------------------------------------------------------ */
 CV cc_load(CType *t, uint64_t a) {
     CV v; v.u = 0;
     switch (t->kind) {
@@ -117,7 +111,7 @@ CV cc_load(CType *t, uint64_t a) {
     case TY_DOUBLE: memcpy(&v.d, cc_at(a, 8, 0), 8); break;
     case TY_LONG: case TY_ULONG: case TY_PTR: case TY_REF: case TY_NULLPTR: case TY_OSTREAM: case TY_ISTREAM:
         memcpy(&v.u, cc_at(a, 8, 0), 8); break;
-    default: v.u = a;                      /* an object: its address */
+    default: v.u = a;
     }
     return v;
 }
@@ -137,7 +131,6 @@ void cc_store(CType *t, uint64_t a, CV v) {
     }
 }
 
-/* ---- strings and owned values -------------------------------------------------------------------------------- */
 static uint64_t empty_cstr;
 
 void cc_str_set(uint64_t s, const char *p, uint64_t n) {
@@ -201,7 +194,6 @@ void cc_destroy(CType *t, uint64_t a) {
     }
 }
 
-/* dst holds nothing (zeroed); after this it's a copy of src */
 void cc_copy_value(CType *t, uint64_t dst, uint64_t src) {
     if (dst == src) return;
     switch (t->kind) {
@@ -247,7 +239,6 @@ void cc_assign_value(CType *t, uint64_t dst, uint64_t src) {
         return;
     }
     if (t->kind == TY_STRING) { uint64_t n; const char *p = cc_str_ptr(src, &n); char *tmp = rt_alloc_leaf((size_t)n + 1); memcpy(tmp, p, (size_t)n); cc_str_set(dst, tmp, n); return; }
-    /* copy into a fresh one first: src may live inside dst */
     uint64_t tmp = cc_malloc((uint64_t)t->size);
     cc_copy_value(t, tmp, src);
     uint64_t vid = t->kind == TY_STRUCT && t->polymorphic ? ld64(dst) : 0;
@@ -257,7 +248,6 @@ void cc_assign_value(CType *t, uint64_t dst, uint64_t src) {
     cc_free(tmp);
 }
 
-/* ---- temporaries ------------------------------------------------------------------------------------------- */
 static struct { CType *t; uint64_t a; } *temps;
 static int ntemps, temps_cap;
 
@@ -283,14 +273,12 @@ static void temps_release(int mark) {
     }
 }
 
-/* ---- frames -------------------------------------------------------------------------------------------------- */
 static uint64_t frame_at(int depth) {
     uint64_t f = fp;
     for (int i = 0; i < depth; i++) f = ld64(f - 8);
     return f;
 }
 
-/* ---- construction ------------------------------------------------------------------------------------------ */
 static CV eval(CNode *n);
 static int exec(CNode *n);
 
@@ -305,7 +293,6 @@ static CFunc *default_ctor(CType *t) {
     return 0;
 }
 
-/* what a constructor does before its body: the base, which class it is, the members */
 static void prologue(CType *t, uint64_t a, CFunc *ctor) {
     CNode **inits = ctor ? (CNode **)ctor->inits : 0;
     int ni = ctor ? ctor->ninits : 0;
@@ -362,7 +349,6 @@ static void store_value(CType *t, uint64_t a, CNode *e) {
 
 void cc_lib_container_init(CType *t, uint64_t a, CNode *init);
 
-/* memory at a (zeroed) becomes a t, from what `init` says */
 void cc_init_at(uint64_t a, CType *t, CNode *init) {
     if (!init) { cc_construct_default(t, a); return; }
     if (init->k != C_INIT) {
@@ -415,7 +401,6 @@ void cc_init_at(uint64_t a, CType *t, CNode *init) {
     }
 }
 
-/* ---- calls ---------------------------------------------------------------------------------------------------- */
 static int depth;
 
 CV cc_call(CFunc *f, CV *args, int n, uint64_t self, uint64_t ret_to) {
@@ -458,10 +443,8 @@ CV cc_call(CFunc *f, CV *args, int n, uint64_t self, uint64_t ret_to) {
     return r;
 }
 
-/* a lambda's call: its frame's link is the frame it was made in */
 static CV call_lambda(CFunc *f, uint64_t env, CV *args, int n, uint64_t ret_to) {
     uint64_t saved_sp = sp;
-    /* cc_call makes the frame; the link is written after, before anything runs */
     if (!f->body) cc_error("a lambda without a body");
     uint64_t frame = ((uint64_t)f->frame + 16 + 15) & ~15ull;
     if (sp - frame < stack_lo) cc_error("Stack overflow (the recursion went too deep)");
@@ -470,7 +453,7 @@ static CV call_lambda(CFunc *f, uint64_t env, CV *args, int n, uint64_t ret_to) 
     sp -= frame;
     memset(cc_mem + sp, 0, (size_t)frame);
     uint64_t nfp = sp + 16;
-    st64(nfp - 16, env ? ld64(env - 16) : 0);          /* `this`, as the enclosing method's */
+    st64(nfp - 16, env ? ld64(env - 16) : 0);
     st64(nfp - 8, env);
     CType *ft = f->ty;
     for (int i = 0; i < ft->nparams && i < n; i++) {
@@ -523,7 +506,6 @@ static CFunc *virtual_target(CFunc *f, uint64_t self) {
     return f;
 }
 
-/* ---- exceptions ------------------------------------------------------------------------------------------------ */
 typedef struct Catch { rt_jmp_t jb; struct Catch *prev; } Catch;
 static Catch *catching;
 static CType *thrown_ty;
@@ -553,8 +535,6 @@ static void throw_value(CType *t, uint64_t src) {
     rt_longjmp(&catching->jb, 1);
 }
 
-/* the library's errors, as the C++ exceptions they are (out_of_range...) when a
- * try is there to catch them; else they end the program with what they say */
 void cc_throw_std(const char *cls, const char *msg);
 void cc_throw_std(const char *cls, const char *msg) {
     CType *t = 0;
@@ -579,7 +559,6 @@ static int catch_matches(CType *want, CType *got) {
     return 0;
 }
 
-/* ---- expressions ------------------------------------------------------------------------------------------------- */
 static uint64_t assign_stack[16]; static int assign_sp;
 
 static int is_unsigned_kind(CType *t) {
@@ -615,12 +594,10 @@ uint64_t cc_addr(CNode *n) {
         return ld64(f - 16);
     }
     default: {
-        /* an object-valued expression: where it is */
         CV v = eval(n);
         if (n->ty && n->ty->kind == TY_REF) return v.u;
         if (n->ty && (n->ty->kind == TY_STRUCT || n->ty->kind == TY_STRING || n->ty->kind == TY_VECTOR || n->ty->kind == TY_MAP ||
                       n->ty->kind == TY_SET || n->ty->kind == TY_PAIR || n->ty->kind == TY_LAMBDA || n->ty->kind == TY_ARRAY)) return v.u;
-        /* a scalar: kept in a temporary so it has an address */
         uint64_t t = cc_temp(n->ty);
         cc_store(n->ty, t, v);
         return t;
@@ -665,7 +642,6 @@ static CV eval(CNode *n) {
         CType *t = n->ty;
         ad = cc_addr(n->a);
         if (t->kind == TY_STRING && n->op == C_ADD) {
-            /* s += x */
             CNode *r = n->b;
             uint64_t len; const char *p0 = cc_str_ptr(ad, &len);
             (void)p0;
@@ -703,7 +679,7 @@ static CV eval(CNode *n) {
             v.u = s;
             return v;
         }
-        if (to->kind == TY_STRUCT && n->flag == 2) return eval(n->a);     /* derived to base: the same address */
+        if (to->kind == TY_STRUCT && n->flag == 2) return eval(n->a);
         if (to->kind == TY_PAIR && n->flag == 3) {
             uint64_t s = cc_temp(to), src = eval(n->a).u;
             CType *f0 = from->mem[0].ty, *f1 = from->mem[1].ty;
@@ -717,7 +693,6 @@ static CV eval(CNode *n) {
             return v;
         }
         if (to->kind == TY_LAMBDA) {
-            /* a function pointer as a std::function */
             uint64_t s = cc_temp(to);
             a = eval(n->a);
             st64(s, a.u); st64(s + 8, 0);
@@ -922,7 +897,6 @@ static CV eval(CNode *n) {
         }
         CType *t = n->a->ty->kind == TY_REF ? n->a->ty->base : n->a->ty;
         if (t->kind == TY_ARRAY) {
-            /* throw "message": a const char* */
             CType *pt = ty_ptr(ty_char);
             uint64_t s = cc_temp(pt); st64(s, eval(n->a).u);
             throw_value(pt, s);
@@ -938,7 +912,6 @@ static CV eval(CNode *n) {
 
 CV cc_eval(CNode *n) { return eval(n); }
 
-/* ---- statements ----------------------------------------------------------------------------------------------------- */
 typedef struct BlockCtx { CNode *blk; uint64_t live; uint64_t base; struct BlockCtx *up; } BlockCtx;
 static BlockCtx *cur_blk;
 
@@ -1148,12 +1121,10 @@ static int exec(CNode *n) {
     return X_NORMAL;
 }
 
-/* ---- the program ---------------------------------------------------------------------------------------------- */
 int cc_lib_exit_code(int *code);
 
 int cc_run_program(CFunc *mainf, CNode **ginit, int nginit) {
     extern uint64_t cc_data_top(void);
-    /* the heap from the end of the data to the stack */
     heap_lo = (cc_data_top() + 4095) & ~4095ull;
     uint64_t stack = cc_memsz / 8;
     if (stack > (8u << 20)) stack = 8u << 20;

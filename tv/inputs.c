@@ -1,4 +1,3 @@
-/* The HDMI 1 and Apple TV input screens. */
 #include <stdint.h>
 #include "tv.h"
 #include "string.h"
@@ -6,8 +5,8 @@
 #include "math.h"
 #include "kheap.h"
 
-static int which;                      /* 0 HDMI 1, 1 Apple TV (HDMI 2) */
-static int sel;                        /* switcher focus                */
+static int which;
+static int sel;
 static uint64_t t0, last_draw;
 static glasscache_t gc_card, gc_bar;
 
@@ -22,7 +21,6 @@ static const struct { const char *name, *port, *hint; int tile; } IN[2] = {
       "its HDMI port.", ART_APPLETV },
 };
 
-/* the switcher along the bottom */
 static const char *const SW[] = { "Live TV", "Apple TV", "HDMI 1" };
 static int sw_input(int i) { return i == 1 ? 1 : i == 2 ? 0 : -1; }
 
@@ -67,7 +65,7 @@ static void inputs_pointer(int x, int y, int click, int wheel) {
 }
 
 static void inputs_tick(uint64_t now) {
-    if (now - last_draw >= 66) tv_redraw();      /* a slow drift: 15 fps is plenty */
+    if (now - last_draw >= 66) tv_redraw();
 }
 
 static void glow(int cx, int cy, int r, uint32_t c, int a) { ui_glow(cx, cy, r, r, c, a); }
@@ -76,13 +74,11 @@ static void inputs_draw(uint64_t now) {
     last_draw = now;
     float t = (float)(now - t0) / 1000.0f;
     gfx_fill(0, 0, tv_w, tv_h, 0x030406);
-    /* two slow lights behind the card, so the glass has something to frost */
     glow(tv_w / 2 + (int)(sinf(t * 0.21f) * S(380)), tv_h / 2 + (int)(cosf(t * 0.17f) * S(160)),
          S(560), which ? 0x6A5CFF : 0x2F8CFF, 150);
     glow(tv_w / 2 + (int)(cosf(t * 0.13f) * S(420)), tv_h / 2 + (int)(sinf(t * 0.19f) * S(200)),
          S(480), which ? 0xFF4F7B : 0x22C3B0, 120);
 
-    /* after eight seconds the card starts to wander, as on any set */
     float wander = t > 8.0f ? (t - 8.0f > 3.0f ? 1.0f : (t - 8.0f) / 3.0f) : 0.0f;
     int dx = (int)(sinf(t * 0.11f) * S(220) * wander), dy = (int)(sinf(t * 0.07f + 1.3f) * S(120) * wander);
     int w = S(860), h = S(500);
@@ -97,7 +93,6 @@ static void inputs_draw(uint64_t now) {
         gfx_rrect(x + (w - pw2) / 2, y + S(258), pw2, S(34), S(9), 0xFFFFFF, a * 40 / 255);
         ui_text(FONT_SEMIBOLD, S(20), x + w / 2, y + S(275), IN[which].port, 0xE6E9F0, a, 1);
     }
-    /* status: a breathing amber dot and "No signal" */
     int pulse = 190 + (int)(sinf(t * 3.2f) * 65);
     int sy = y + S(330);
     int sw = font_width(FONT_MEDIUM, S(30), "No signal", -1);
@@ -107,7 +102,6 @@ static void inputs_draw(uint64_t now) {
     ui_text(FONT_MEDIUM, S(30), sx + S(30), sy, "No signal", 0xFFFFFF, a, 0);
     ui_wrap(FONT_REGULAR, S(21), x + S(70), y + S(368), w - S(140), S(30), 3, IN[which].hint, 0xAEB5C2, a);
 
-    /* the input switcher */
     int bx, by, bw, bh;
     bar_geom(&bx, &by, &bw, &bh);
     ui_glass(&gc_bar, bx, by, bw, bh, bh / 2, 150, a);

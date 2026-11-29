@@ -1,4 +1,3 @@
-/* Minesweeper. Flagging is a toggle in the header, since windows only get left clicks. */
 #include <stdint.h>
 #include "gui.h"
 #include "gfx.h"
@@ -6,7 +5,7 @@
 #include "icons.h"
 #include "pit.h"
 #include "string.h"
-#include "commands.h"     /* sh_utoa */
+#include "commands.h"
 
 #define ROWS  10
 #define COLS  12
@@ -27,7 +26,6 @@ typedef struct {
 } mines_t;
 static mines_t ms;
 
-/* header hot rects (client-local) */
 enum { HB_RESET = 1, HB_MODE };
 static struct { int x, y, w, h, id; } mhots[4];
 static int nmhot;
@@ -45,7 +43,6 @@ static void new_game(void) {
 
 static int in_bounds(int r, int c) { return r >= 0 && r < ROWS && c >= 0 && c < COLS; }
 
-/* place mines avoiding (sr,sc) and its 8 neighbours; then compute adjacency */
 static void place_mines(int sr, int sc) {
     int placed = 0;
     while (placed < MINES) {
@@ -69,14 +66,14 @@ static void place_mines(int sr, int sc) {
 static void reveal(int r, int c) {
     if (!in_bounds(r, c) || ms.state[r][c] != HID) return;
     ms.state[r][c] = REV; ms.revealed_count++;
-    if (ms.mine[r][c]) {                       /* boom */
+    if (ms.mine[r][c]) {
         ms.over = 1;
         for (int i = 0; i < ROWS; i++)
             for (int j = 0; j < COLS; j++)
                 if (ms.mine[i][j]) ms.state[i][j] = REV;
         return;
     }
-    if (ms.adj[r][c] == 0)                     /* flood empty region */
+    if (ms.adj[r][c] == 0)
         for (int dr = -1; dr <= 1; dr++)
             for (int dc = -1; dc <= 1; dc++)
                 if (dr || dc) reveal(r + dr, c + dc);
@@ -87,7 +84,6 @@ static void check_win(void) {
     if (ms.revealed_count >= ROWS * COLS - MINES) { ms.won = 1; ms.over = 1; }
 }
 
-/* ---- input -------------------------------------------------------------- */
 static void mines_click(window_t *w, int lx, int ly) {
     (void)w;
     for (int i = 0; i < nmhot; i++) {
@@ -115,7 +111,6 @@ static void mines_click(window_t *w, int lx, int ly) {
     check_win();
 }
 
-/* right-click toggles a flag on a hidden cell (no need for Flag mode) */
 static void mines_rclick(window_t *w, int lx, int ly) {
     (void)w;
     if (ms.over) return;
@@ -126,7 +121,6 @@ static void mines_rclick(window_t *w, int lx, int ly) {
     else if (ms.state[r][c] == HID) { ms.state[r][c] = FLAG; ms.flags++; }
 }
 
-/* ---- draw --------------------------------------------------------------- */
 static uint32_t num_color(int n) {
     switch (n) {
     case 1: return 0x4F8DF7; case 2: return 0x34C759; case 3: return 0xE0556B;
@@ -140,27 +134,23 @@ static void mines_draw(window_t *w, int cx, int cy, int cw, int ch) {
     nmhot = 0;
     g_fill(cx, cy, cw, ch, COL_PANEL);
 
-    /* header: mines-left counter, reset, mode toggle, status */
     g_fill(cx, cy, cw, HEADH, COL_PANEL_2);
     char cnt[8]; sh_utoa((uint64_t)(MINES - ms.flags >= 0 ? MINES - ms.flags : 0), cnt);
     text_l(cx + PAD, cy + HEADH / 2, "Mines", FONT_REGULAR, 13, COL_TEXT_DIM);
     text_l(cx + PAD + 46, cy + HEADH / 2, cnt, FONT_BOLD, 20, COL_BAD);
 
-    /* reset button (status face) */
     int rbw = 34, rbx = cx + cw / 2 - rbw / 2, rby = cy + 5;
     g_round(rbx, rby, rbw, 34, 8, COL_PANEL_3, 255);
     if (ms.over && !ms.won) text_c(rbx + rbw / 2, rby + 17, ":(", FONT_BOLD, 16, COL_BAD);
     else glyph_draw_c(GLYPH_SMILE, rbx + rbw / 2, rby + 17, 20, ms.won ? COL_GOOD : COL_TEXT, 255);
     mhots[nmhot].x = rbx - cx; mhots[nmhot].y = rby - cy; mhots[nmhot].w = rbw; mhots[nmhot].h = 34; mhots[nmhot].id = HB_RESET; nmhot++;
 
-    /* mode toggle */
     int mbw = g_text_width(ms.flag_mode ? "Flag" : "Dig", 1) + 22;
     int mbx = cx + cw - PAD - mbw, mby = cy + 9;
     g_round(mbx, mby, mbw, 26, 6, ms.flag_mode ? COL_WARN : COL_ACCENT, 255);
     text_c(mbx + mbw / 2, mby + 13, ms.flag_mode ? "Flag" : "Dig", FONT_MEDIUM, 12, 0xFFFFFF);
     mhots[nmhot].x = mbx - cx; mhots[nmhot].y = mby - cy; mhots[nmhot].w = mbw; mhots[nmhot].h = 26; mhots[nmhot].id = HB_MODE; nmhot++;
 
-    /* grid */
     int gx = cx + PAD, gy = cy + HEADH + PAD;
     for (int r = 0; r < ROWS; r++)
         for (int c = 0; c < COLS; c++) {
@@ -168,12 +158,12 @@ static void mines_draw(window_t *w, int cx, int cy, int cw, int ch) {
             uint8_t st = ms.state[r][c];
             if (st == HID || st == FLAG) {
                 g_round(x + 1, y + 1, CELL - 2, CELL - 2, 5, COL_PANEL_3, 255);
-                gfx_fill_a(x + 4, y + 2, CELL - 8, 1, 0xFFFFFF, THEME_DARK ? 30 : 140);   /* top highlight */
+                gfx_fill_a(x + 4, y + 2, CELL - 8, 1, 0xFFFFFF, THEME_DARK ? 30 : 140);
                 if (st == FLAG) {
                     g_fill(x + CELL / 2 - 1, y + 7, 2, 12, COL_TEXT);
                     g_round(x + CELL / 2 + 1, y + 7, 8, 6, 2, COL_BAD, 255);
                 }
-            } else {                                                /* revealed */
+            } else {
                 g_round(x + 1, y + 1, CELL - 2, CELL - 2, 5, THEME_DARK ? 0x141418 : 0xE5E5EA, 255);
                 if (ms.mine[r][c]) {
                     g_round(x + CELL / 2 - 5, y + CELL / 2 - 5, 10, 10, 5,
@@ -185,7 +175,6 @@ static void mines_draw(window_t *w, int cx, int cy, int cw, int ch) {
             }
         }
 
-    /* footer status */
     const char *msg = ms.won ? "You cleared the field!" :
                       ms.over ? "Boom. Press the face to retry." :
                       ms.flag_mode ? "Flag mode: tap cells to mark mines" :
@@ -198,7 +187,7 @@ void mines_app_init(void) {
     ms.rng = 0x2545F491;
     new_game();
     int w = COLS * CELL + 2 * PAD + 4;
-    int h = HEADH + ROWS * CELL + 2 * PAD + 28 + 32;    /* + the title bar */
+    int h = HEADH + ROWS * CELL + 2 * PAD + 28 + 32;
     window_t *win = gui_add_window("Minesweeper", w, h, 0x34C759, ICON_MINES);
     if (!win) return;
     win->draw   = mines_draw;

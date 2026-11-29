@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Boot BoltOS in QEMU, serial on stdio. Extra args are passed to QEMU
-# (e.g. -display sdl). Networking is an e1000 on slirp NAT.
 . "$(dirname "$0")/qemu-env.sh"
 
 exec "$QEMU" \

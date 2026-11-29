@@ -1,22 +1,14 @@
-/* The MP3 decoder on the host, so its output can be diffed against mpg123. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
 #include <math.h>
 
-/* The only thing either source wants from the system is a heap. Not static:
- * kernel/sound.c is linked as its own object and needs to reach these. */
 void *kmalloc(unsigned long long n) { return malloc((size_t)n); }
 void kfree(void *p) { free(p); }
 
 #include "../../kernel/mp3.c"
 
-/* kernel/sound.c is linked in as its own object rather than included, so its
- * statics stay its own and nothing in the shipping sources has to be renamed to
- * suit a test. All it wants from the system is a way to read a file, which the
- * host has; `priv` is where the VFS puts a backend handle, so that is where the
- * FILE * goes. */
 #include "../../include/sound.h"
 #include "../../include/vfs.h"
 
@@ -43,16 +35,12 @@ int64_t vfs_lseek(file *f, int64_t off, int whence) {
 void vfs_close(file *f) { fclose((FILE *)f->priv); free(f); }
 
 
-/* ---- the checks that need no reference decoder --------------------------- */
-
 static int fails;
 
 static void check(int ok, const char *what) {
     if (!ok) { printf("  FAIL %s\n", what); fails++; }
 }
 
-/* Feed each codeword back through the tree it was built from. A tree that
- * dropped or misplaced a symbol shows up here rather than as noise in a file. */
 static void selftest_huffman(void) {
     int symbols = 0;
     for (int t = 0; t < 34; t++) {
@@ -78,15 +66,6 @@ static void selftest_huffman(void) {
     printf("  ok: %d Huffman codewords round-trip through their trees\n", symbols);
 }
 
-/* Two rows of Table B.3, typed from the standard, against the window this
- * decoder unfolds from 257 integers. If the fold is wrong every file sounds
- * wrong, and nothing else in the decoder would tell you which half was at
- * fault, so the table gets to be an independent witness.
- *
- * Note which way the table is read: printed entry (row r, column c) is
- * D[32c + r]. Reading it along the rows instead produces a window that passes
- * this check just as happily if the check is written the same wrong way, which
- * is how it survived a first pass, so the indexing here is the assertion. */
 static void selftest_window(void) {
     static const double row0[16] = {
          0.000000000, -0.000442505,  0.003250122, -0.007003784,
@@ -107,16 +86,6 @@ static void selftest_window(void) {
     if (!fails) printf("  ok: the synthesis window matches Table B.3 rows 0 and 1\n");
 }
 
-/* The synthesis window's squares sum to 64, that is how the standard
- * normalises it, and it is the one statement about all 512 values at once that
- * can be checked without a second filterbank to compare against. Together with
- * the two rows above it says the fold put every value somewhere sensible.
- *
- * Tempting and wrong, twice over, before this: "hold subband 0 and the output
- * should be flat" (band 0 is centred at fs/128, not DC) and then "it should be
- * that carrier" (summing the prototype's every-32nd shift folds it back to
- * period 32). Whether the filterbank is right is settled against mpg123 in
- * t_mp3.py, which is the only witness here that did not come out of this file. */
 static void selftest_window_energy(void) {
     double s = 0;
     for (int i = 0; i < 512; i++) s += (double)dwin[i] * dwin[i];
@@ -142,10 +111,6 @@ static void selftest_sniff(void) {
     if (!fails) printf("  ok: sniffing tells MP3 from not-MP3\n");
 }
 
-/* Every prefix of a real file, and every file with one byte corrupted, has to
- * either decode or be refused: never wander off the end of the buffer. The
- * fuzzers in t_fuzz.py do this properly; this is the cheap version that runs
- * next to the decoder it guards. */
 static void selftest_damage(const uint8_t *file, uint32_t len) {
     int16_t pcm[4096];
     for (uint32_t cut = 1; cut < len; cut += (len / 40) + 1) {
@@ -173,8 +138,6 @@ static void selftest_damage(const uint8_t *file, uint32_t len) {
     printf("  ok: truncated and corrupted files decode or are refused, never crash\n");
 }
 
-/* ---- decoding a file ----------------------------------------------------- */
-
 static uint8_t *slurp(const char *path, uint32_t *len) {
     FILE *f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "cannot open %s\n", path); exit(2); }
@@ -188,7 +151,6 @@ static uint8_t *slurp(const char *path, uint32_t *len) {
     return buf;
 }
 
-/* Decode straight out of the frame buffer, before the resampler sees it. */
 static int dump_native(const char *in, const char *out) {
     uint32_t len;
     uint8_t *file = slurp(in, &len);
@@ -215,7 +177,6 @@ static int dump_native(const char *in, const char *out) {
     return 0;
 }
 
-/* The whole shipping path: open, read at 48 kHz stereo, seek, read again. */
 static int dump_48k(const char *in, const char *out) {
     uint32_t len;
     uint8_t *file = slurp(in, &len);
@@ -235,9 +196,6 @@ static int dump_48k(const char *in, const char *out) {
     return 0;
 }
 
-/* Seek, then decode from there. The point is where it lands: an MP3 has no
- * index, so seeking is arithmetic on byte offsets (or the Xing table of
- * contents), and landing in the wrong place is the failure mode. */
 static int dump_seek(const char *in, uint32_t ms, const char *out) {
     uint32_t len;
     uint8_t *file = slurp(in, &len);
@@ -249,7 +207,7 @@ static int dump_seek(const char *in, uint32_t ms, const char *out) {
     FILE *o = fopen(out, "wb");
     int16_t pcm[4096];
     uint32_t made = 0;
-    while (made < 48000u * 2) {                 /* two seconds is plenty */
+    while (made < 48000u * 2) {
         uint32_t n = mp3_read(m, pcm, 2048);
         if (!n) break;
         fwrite(pcm, sizeof(int16_t), (size_t)n * 2, o);
@@ -283,9 +241,6 @@ int main(int argc, char **argv) {
     if (argc == 4 && strcmp(argv[1], "--native") == 0) return dump_native(argv[2], argv[3]);
     if (argc == 4 && strcmp(argv[1], "--48k") == 0)    return dump_48k(argv[2], argv[3]);
     if (argc == 3 && strcmp(argv[1], "--which") == 0) {
-        /* Which decoder snd_open() hands the file to, which is a different
-         * question from what the file is and the one that decides whether a
-         * user hears their music or hears static. */
         snd_t s;
         const char *err = "?";
         if (snd_open(argv[2], &s, &err) != 0) { printf("refused: %s\n", err); return 1; }

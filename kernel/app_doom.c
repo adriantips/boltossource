@@ -1,48 +1,39 @@
-/* The DOOM window. The engine lives in doom/; this blits its frames and feeds it keys. */
 #include <stdint.h>
 #include "gui.h"
 #include "pit.h"
 #include "keyboard.h"
 
-/* ---- doomgeneric bridge (doom/doomgeneric_boltos.c) -----------------------*/
-extern uint32_t *DG_ScreenBuffer;        /* 640x400 ARGB, painted by the engine */
-extern void  dg_boltos_create(void);     /* one-time init (loads WAD, builds tables) */
-extern void  dg_boltos_tick(void);       /* advance + render one frame */
-extern int   dg_boltos_status(void);     /* 0 = idle, 1 = running, 2 = failed */
+extern uint32_t *DG_ScreenBuffer;
+extern void  dg_boltos_create(void);
+extern void  dg_boltos_tick(void);
+extern int   dg_boltos_status(void);
 extern void  dg_boltos_key(int pressed, int scancode, int ext);
 
 #define DOOM_W 640
 #define DOOM_H 400
-#define FRAME_MS 28                       /* ~35 fps render cap (game logic is real-time) */
+#define FRAME_MS 28
 
 static window_t *g_win;
-static int       g_loading;               /* showing the "Loading" notice */
-static int       g_created;               /* engine init has been attempted */
+static int       g_loading;
+static int       g_created;
 static uint64_t  g_last_frame;
 
 static int doom_active(void) {
     return g_win && g_win->open && !g_win->minimized && gui_window_focused(g_win);
 }
 
-/* Called every iteration of the desktop loop (see gui.c). Pulls raw PS/2
- * scancodes for real key up/down, then steps the engine at the frame cap. */
 void doom_pump(void) {
     if (!g_win) return;
 
-    /* drain raw scancodes: low7 = code, 0x100 = release, 0x200 = extended */
     int ev;
     while ((ev = kbd_raw_get()) >= 0) {
-        if (!doom_active()) continue;                  /* discard when not in focus */
+        if (!doom_active()) continue;
         dg_boltos_key(!(ev & 0x100), ev & 0x7F, (ev & 0x200) != 0);
     }
 
     if (!doom_active()) return;
 
     if (!g_created) {
-        /* First activation: paint the loading notice for one frame, then boot
-         * the engine: a multi-second, blocking WAD load + table build. Two
-         * frames, not one, because the notice has to actually reach the
-         * screen before we block the desktop loop for the load. */
         if (!g_loading) { g_loading = 1; gui_request_redraw(); return; }
         g_created = 1;
         dg_boltos_create();
@@ -50,7 +41,7 @@ void doom_pump(void) {
         gui_request_redraw();
         return;
     }
-    if (dg_boltos_status() != 1) return;               /* failed or not running */
+    if (dg_boltos_status() != 1) return;
 
     uint64_t now = pit_ticks();
     if (now - g_last_frame < FRAME_MS) return;
@@ -64,7 +55,6 @@ static void doom_draw(window_t *w, int cx, int cy, int cw, int ch) {
     int st = g_created ? dg_boltos_status() : 0;
 
     if (st == 1 && DG_ScreenBuffer) {
-        /* paint the engine framebuffer, stretched to fill the client area */
         g_blit(cx, cy, cw, ch, DG_ScreenBuffer, DOOM_W, DOOM_H);
         return;
     }
@@ -78,7 +68,6 @@ static void doom_draw(window_t *w, int cx, int cy, int cw, int ch) {
 }
 
 void doom_app_init(void) {
-    /* a touch of breathing room around the 640x400 image + title bar */
     window_t *win = gui_add_window("DOOM", DOOM_W, DOOM_H + 32, 0xB31312, ICON_DOOM);
     if (!win) return;
     win->draw  = doom_draw;
@@ -87,5 +76,5 @@ void doom_app_init(void) {
     win->x = 150; win->y = 40;
     g_win = win;
 
-    kbd_raw_enable(1);     /* start capturing real make/break scancodes */
+    kbd_raw_enable(1);
 }

@@ -1,11 +1,9 @@
-/* The USB-A ports as a USB host, for keyboards and mice, hubs included. */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"
 #include "string.h"
 #include "stdio.h"
 
-/* ---- OHCI registers ---------------------------------------------------------------- */
 #define HC_CONTROL   0x04
 #define HC_CMDSTAT   0x08
 #define HC_INTSTAT   0x0C
@@ -31,7 +29,7 @@
 #define PS_PRSC  (1u << 20)
 
 typedef struct { volatile uint32_t ctrl, tailp, headp, next; } ed_t;
-typedef struct { volatile uint32_t ctrl, cbp, next, be; uint32_t pad[4]; } td_t;   /* 32-byte */
+typedef struct { volatile uint32_t ctrl, cbp, next, be; uint32_t pad[4]; } td_t;
 
 #define TD_SETUP  (0u << 19)
 #define TD_OUT    (1u << 19)
@@ -43,7 +41,6 @@ typedef struct { volatile uint32_t ctrl, cbp, next, be; uint32_t pad[4]; } td_t;
 #define TD_ROUND  (1u << 18)
 #define TD_CC(t)  (((t)->ctrl >> 28) & 0xF)
 
-/* ---- the model ------------------------------------------------------------------------ */
 #define MAX_HC   4
 #define MAX_DEV  16
 #define MAX_INT  8
@@ -53,20 +50,20 @@ typedef struct {
     const char *name;
     int nports;
     uint32_t *hcca;
-    ed_t *ctrl_ed;              /* one control ED, re-aimed for each transfer  */
-    ed_t *int_head;             /* the periodic list: a dummy, then devices    */
-    td_t *ctrl_td;              /* a pool for one control transfer             */
+    ed_t *ctrl_ed;
+    ed_t *int_head;
+    td_t *ctrl_td;
     uint8_t *ctrl_buf;
-    int port_dev[16];           /* root port -> device slot, -1 = none          */
-    int port_tried[16];         /* enumeration attempted since the last change   */
+    int port_dev[16];
+    int port_tried[16];
     uint64_t port_seen[16];
 } hc_t;
 
 typedef struct dev {
     int used, hc, addr, low, mps0;
-    int parent, port;           /* -1 for a root port                          */
+    int parent, port;
     int is_hub, hub_ports;
-    int has_touch;              /* a touchscreen: its mouse interface is the same finger */
+    int has_touch;
     uint64_t hub_next_poll;
     int hub_child[8];
     uint16_t vid, pid;
@@ -75,38 +72,35 @@ typedef struct dev {
 } dev_t;
 
 typedef struct {
-    int used, dev, ep, mps, kind;   /* kind 1 keyboard, 2 mouse, 3 touchscreen,
-                                       4 a touchscreen's mouse (read, not used) */
-    int touch;                      /* kind 3: its touches[] slot               */
+    int used, dev, ep, mps, kind;
+    int touch;
     ed_t *ed;
-    td_t *td[2]; int cur;           /* td[cur] in flight, td[cur^1] the dummy    */
+    td_t *td[2]; int cur;
     uint8_t *buf;
     uint8_t last[8];
-    int krid;                       /* keyboard: its report ID in report protocol, 0 for none */
-    struct {                        /* mouse layout from the HID report descriptor */
+    int krid;
+    struct {
         int ok, rid, abs, seen;
-        int bo, bn;                 /* buttons: bit offset, count                  */
-        int xo, xs, yo, ys, wo, ws; /* X, Y, wheel: bit offset, size in bits       */
+        int bo, bn;
+        int xo, xs, yo, ys, wo, ws;
         int xmin, xmax, ymin, ymax;
     } m;
     int repeat_key, repeat_ch, repeat_mods; uint64_t repeat_at;
 } intr_t;
 
-/* A touchscreen's report layout, from its HID report descriptor, and where its
- * first finger is. A field with size 0 isn't in the report.                   */
 typedef struct { int off, size, sgn, min, max; } hfield_t;
 #define TOUCH_SLOTS 10
 typedef struct {
-    int used, ids;                  /* ids: its reports start with a report ID   */
-    int rid, len;                   /* the touch report: ID, bytes with the ID   */
-    int nslot;                      /* fingers per report                        */
+    int used, ids;
+    int rid, len;
+    int nslot;
     struct { hfield_t tip, range, cid, x, y; } slot[TOUCH_SLOTS];
-    hfield_t count;                 /* contact count: how many slots are real    */
-    int mrid, mlen;                 /* its mouse-style report (single-touch mode) */
+    hfield_t count;
+    int mrid, mlen;
     hfield_t mbtn, mx, my;
-    uint8_t buf[256]; int have, want;   /* a report longer than one packet       */
-    int expect, got;                /* contacts the frame promised, seen so far   */
-    int down, cid;                  /* the finger being followed                  */
+    uint8_t buf[256]; int have, want;
+    int expect, got;
+    int down, cid;
     uint64_t last;
 } touch_t;
 static touch_t touches[2];
@@ -121,13 +115,13 @@ static int mouse_x = 200, mouse_y = 200;
 static uint8_t dbg_desc[256]; static int dbg_desc_n;
 static uint8_t dbg_tdesc[512]; static int dbg_tdesc_n;
 static uint8_t dbg_kdesc[256]; static int dbg_kdesc_n;
-static struct { uint8_t kind, n, b[16]; } dbg_rep[32];     /* the last HID reports, for /debug */
+static struct { uint8_t kind, n, b[16]; } dbg_rep[32];
 static int dbg_rep_i;
 
 static void dbg_report(int kind, const uint8_t *r, int n) {
     int nz = 0;
     for (int i = 0; i < n; i++) nz |= r[i];
-    if (!nz) return;                                                /* idle reports say nothing */
+    if (!nz) return;
     int k = dbg_rep_i++ & 31;
     dbg_rep[k].kind = (uint8_t)kind; dbg_rep[k].n = (uint8_t)(n > 16 ? 16 : n);
     memcpy(dbg_rep[k].b, r, dbg_rep[k].n);
@@ -140,12 +134,10 @@ int usbh_touchscreens(void) { return n_touch; }
 static inline uint32_t hr(hc_t *h, int r) { return r32(h->base + (uintptr_t)r); }
 static inline void hw(hc_t *h, int r, uint32_t v) { w32(h->base + (uintptr_t)r, v); }
 
-/* ---- control transfers ----------------------------------------------------------------- */
 static void aim_ed(ed_t *ed, int addr, int ep, int low, int mps) {
     ed->ctrl = (uint32_t)addr | ((uint32_t)ep << 7) | (low ? (1u << 13) : 0) | ((uint32_t)mps << 16);
 }
 
-/* One control transfer, start to finish. Returns bytes of data moved, or -1. */
 static int control(hc_t *h, int addr, int low, int mps, const uint8_t setup[8], void *data, int len) {
     int in = setup[0] & 0x80;
     td_t *t = h->ctrl_td;
@@ -162,30 +154,28 @@ static int control(hc_t *h, int addr, int low, int mps, const uint8_t setup[8], 
     }
     t[n].ctrl = (in && len ? TD_OUT : TD_IN) | TD_DATA1 | TD_NOINT | (0xFu << 28);
     t[n].cbp = 0; t[n].be = 0; t[n].next = dma_addr(&t[n + 1]); n++;
-    t[n].ctrl = 0; t[n].cbp = t[n].be = t[n].next = 0;           /* the dummy tail */
+    t[n].ctrl = 0; t[n].cbp = t[n].be = t[n].next = 0;
 
     ed_t *ed = h->ctrl_ed;
     aim_ed(ed, addr, 0, low, mps);
     ed->tailp = dma_addr(&t[n]);
     ed->headp = dma_addr(&t[0]);
     dsb();
-    hw(h, HC_CMDSTAT, 1u << 1);                                   /* CLF          */
+    hw(h, HC_CMDSTAT, 1u << 1);
 
     uint64_t until = now_ms() + 500;
     while (now_ms() < until) {
-        if ((ed->headp & ~0xFu) == ed->tailp) break;               /* all done     */
-        if (ed->headp & 1) break;                                  /* halted       */
+        if ((ed->headp & ~0xFu) == ed->tailp) break;
+        if (ed->headp & 1) break;
         __asm__ volatile("yield");
     }
     int ok = (ed->headp & ~0xFu) == ed->tailp && !(ed->headp & 1);
     for (int i = 0; i < n; i++) if (TD_CC(&t[i]) != 0) ok = 0;
-    /* With buffer rounding on, a short reply is not an error: the TD just
-     * stops with cbp at the next byte it would have filled (0 if full). */
     int got = len;
     if (len && t[1].cbp) got = (int)(t[1].cbp - dma_addr(db));
-    ed->headp = ed->tailp = 0;                                     /* idle again   */
+    ed->headp = ed->tailp = 0;
     aim_ed(ed, 0, 0, 0, 8);
-    ed->ctrl |= 1u << 14;                                          /* skip         */
+    ed->ctrl |= 1u << 14;
     if (!ok) return -1;
     if (in && got > 0) memcpy(data, db, (size_t)got);
     return got;
@@ -197,7 +187,6 @@ static int req(dev_t *d, uint8_t type, uint8_t rq, uint16_t val, uint16_t idx, v
     return control(&hcs[d->hc], d->addr, d->low, d->mps0, s, data, len);
 }
 
-/* ---- interrupt endpoints ---------------------------------------------------------------- */
 static void intr_arm(intr_t *it) {
     td_t *td = it->td[it->cur], *dummy = it->td[it->cur ^ 1];
     dummy->ctrl = 0; dummy->next = 0; dummy->cbp = dummy->be = 0;
@@ -223,7 +212,6 @@ static int intr_add(dev_t *d, int ep, int mps, int kind) {
         it->ed->headp = dma_addr(it->td[0]);
         it->cur = 0;
         intr_arm(it);
-        /* Into the periodic list, right after the dummy head. */
         hc_t *h = &hcs[d->hc];
         it->ed->next = h->int_head->next;
         dsb();
@@ -238,14 +226,14 @@ static void intr_remove_dev(int dslot) {
         intr_t *it = &ints[i];
         if (!it->used || it->dev != dslot) continue;
         hc_t *h = &hcs[devs[dslot].hc];
-        it->ed->ctrl |= 1u << 14;                                  /* skip         */
+        it->ed->ctrl |= 1u << 14;
         for (ed_t *p = h->int_head; p; p = p->next ? (ed_t *)(uintptr_t)p->next : 0)
             if (p->next == dma_addr(it->ed)) { p->next = it->ed->next; break; }
         if (it->kind == 1) n_kbd--;
         else if (it->kind == 2) n_mouse--;
         else if (it->kind == 3) {
             touch_t *t = &touches[it->touch];
-            if (t->down) input_touch(0, 0, 0, SRC_USB);            /* unplugged mid-touch: let go */
+            if (t->down) input_touch(0, 0, 0, SRC_USB);
             t->used = 0;
             n_touch--;
         }
@@ -253,7 +241,6 @@ static void intr_remove_dev(int dslot) {
     }
 }
 
-/* ---- keyboards and mice ------------------------------------------------------------------- */
 static int hid_mods(uint8_t m) {
     int r = 0;
     if (m & 0x22) r |= MOD_SHIFT;
@@ -266,13 +253,13 @@ static int hid_mods(uint8_t m) {
 static void kbd_report(intr_t *it, const uint8_t *r, int n) {
     dbg_report(1, r, n);
     if (it->krid) {
-        if (n < 1 || r[0] != it->krid) return;                     /* consumer keys and the like */
+        if (n < 1 || r[0] != it->krid) return;
         r++; n--;
     }
     if (n < 3) return;
     int mods = hid_mods(r[0]);
-    if (r[2] == 1) return;                                         /* rollover error */
-    input_raw_keys(it->last[0], it->last + 2, 6, r[0], r + 2, n - 2 < 6 ? n - 2 : 6);   /* a Linux program's (lx_dev.c) */
+    if (r[2] == 1) return;
+    input_raw_keys(it->last[0], it->last + 2, 6, r[0], r + 2, n - 2 < 6 ? n - 2 : 6);
     int pressed_any = 0;
     for (int i = 2; i < 8 && i < n; i++) {
         uint8_t k = r[i];
@@ -286,13 +273,11 @@ static void kbd_report(intr_t *it, const uint8_t *r, int n) {
         it->repeat_at = now_ms() + 450;
         pressed_any = 1;
     }
-    /* Super alone, pressed and released: the "home" key. */
     if ((it->last[0] & 0x88) && !(r[0] & 0x88) && !pressed_any) input_key(KEY_SUPER, 0, 0, SRC_USB);
     if (!pressed_any) it->repeat_key = 0;
     memcpy(it->last, r, n < 8 ? (size_t)n : 8);
 }
 
-/* ---- HID report descriptor, enough to find a mouse or touchpad's buttons, X, Y and wheel ---- */
 static int hid_bits(const uint8_t *r, int n, int off, int size, int sign) {
     if (size <= 0 || size > 24 || off < 0 || (off + size + 7) / 8 > n) return 0;
     uint32_t v = 0;
@@ -314,19 +299,19 @@ static int hid_parse_mouse(const uint8_t *d, int len, intr_t *it) {
         for (int k = 0; k < sz && i + 1 + k < len; k++) v |= d[i + 1 + k] << (8 * k);
         sv = sz == 1 ? (int8_t)v : sz == 2 ? (int16_t)v : v;
         i += 1 + sz;
-        if (type == 1) {                                           /* global */
+        if (type == 1) {
             if (tag == 0) page = v;
             else if (tag == 1) lmin = sv;
             else if (tag == 2) lmax = (sz == 1 && lmin >= 0) ? v : sv;
             else if (tag == 7) size = v;
             else if (tag == 8) { if (found && v != rid) break; rid = v; bitpos = 0; }
             else if (tag == 9) count = v;
-        } else if (type == 2) {                                    /* local */
+        } else if (type == 2) {
             if (tag == 0 && nus < 16) us[nus++] = v;
             else if (tag == 1) { umin = v; have = 1; }
             else if (tag == 2) umax = v;
-        } else if (type == 0) {                                    /* main */
-            if (tag == 8) {                                        /* Input */
+        } else if (type == 0) {
+            if (tag == 8) {
                 int cst = v & 1, rel = v & 4;
                 if (!cst) {
                     if (page == 9 && !it->m.bn) { it->m.bo = bitpos; it->m.bn = count > 8 ? 8 : count; }
@@ -348,9 +333,6 @@ static int hid_parse_mouse(const uint8_t *d, int len, intr_t *it) {
     return it->m.ok;
 }
 
-/* A keyboard in report protocol: Mini reads it as boot-format reports
- * (modifier byte, reserved byte, six key codes), so the layout has to be
- * that one, possibly behind a report ID. */
 static int hid_parse_kbd(const uint8_t *d, int len, intr_t *it) {
     int page = 0, size = 0, count = 0, rid = 0, bitpos = 0, mods_rid = -1, keys = 0;
     for (int i = 0; i < len; ) {
@@ -381,7 +363,6 @@ static void mouse_report(intr_t *it, const uint8_t *r, int n) {
     dbg_report(2, r, n);
     int parsed = it && it->m.ok;
     if (parsed && it->m.rid) {
-        /* Some pads ignore SET_PROTOCOL and keep sending 3-4 byte boot reports with no report ID. */
         int end = it->m.xo + it->m.xs;
         if (it->m.yo + it->m.ys > end) end = it->m.yo + it->m.ys;
         if (it->m.ws && it->m.wo + it->m.ws > end) end = it->m.wo + it->m.ws;
@@ -394,7 +375,7 @@ static void mouse_report(intr_t *it, const uint8_t *r, int n) {
         dx = hid_bits(r, n, it->m.xo, it->m.xs, it->m.xmin < 0);
         dy = hid_bits(r, n, it->m.yo, it->m.ys, it->m.ymin < 0);
         if (it->m.ws) wheel = hid_bits(r, n, it->m.wo, it->m.ws, 1);
-        if (it->m.abs) {                                           /* a touchpad that reports where, not how far */
+        if (it->m.abs) {
             int w = it->m.xmax - it->m.xmin, h = it->m.ymax - it->m.ymin;
             if (w <= 0 || h <= 0) return;
             mouse_x = (dx - it->m.xmin) * scr_w / w;
@@ -406,7 +387,7 @@ static void mouse_report(intr_t *it, const uint8_t *r, int n) {
         if (n < 3) return;
         dx = (int8_t)r[1]; dy = (int8_t)r[2]; wheel = n > 3 ? (int8_t)r[3] : 0; btn = r[0] & 7;
     }
-    input_raw_mouse(dx, dy, wheel, btn);                           /* how far, before the edge stops it */
+    input_raw_mouse(dx, dy, wheel, btn);
     mouse_x += dx; mouse_y += dy;
     if (mouse_x < 0) mouse_x = 0;
     if (mouse_y < 0) mouse_y = 0;
@@ -415,7 +396,6 @@ static void mouse_report(intr_t *it, const uint8_t *r, int n) {
     input_pointer(mouse_x, mouse_y, btn, wheel > 0 ? 1 : wheel < 0 ? -1 : 0, SRC_USB);
 }
 
-/* A pointer that moves by (dx, dy): Bluetooth mice share the one USB ones move (bt.c). */
 void hid_pointer_move(int dx, int dy, int btn, int wheel) {
     input_raw_mouse(dx, dy, wheel, btn & 7);
     mouse_x += dx; mouse_y += dy;
@@ -426,13 +406,6 @@ void hid_pointer_move(int dx, int dy, int btn, int wheel) {
     input_pointer(mouse_x, mouse_y, btn & 7, wheel > 0 ? 1 : wheel < 0 ? -1 : 0, SRC_USB);
 }
 
-/* ---- touchscreens ---------------------------------------------------------------------------
- *  The descriptor is walked as Linux's hid-multitouch reads it: inside a
- *  Touch Screen, Digitizer or Pen application, each Finger (or Stylus)
- *  collection is a slot with Tip Switch, In Range, Contact ID, X and Y;
- *  Contact Count says how many slots of a report are real. Bit positions are
- *  counted per report ID. A Mouse application with absolute X and Y on the
- *  same device is its single-touch mode, read as the same finger.          */
 #define U_X        0x010030u
 #define U_Y        0x010031u
 #define U_BTN1     0x090001u
@@ -442,7 +415,7 @@ void hid_pointer_move(int dx, int dy, int btn, int wheel) {
 #define U_COUNT    0x0D0054u
 
 static int hid_parse_touch(const uint8_t *d, int len, touch_t *t) {
-    static uint16_t bits[256];                                     /* input bits so far, per report ID */
+    static uint16_t bits[256];
     struct { int page, lmin, lmax, size, count, rid; } g = { 0 }, stack[4];
     int sp = 0, depth = 0, slot = -1;
     uint32_t us[16], umin = 0, umax = 0, coll[8];
@@ -452,40 +425,40 @@ static int hid_parse_touch(const uint8_t *d, int len, touch_t *t) {
     t->rid = t->mrid = -1;
     for (int i = 0; i < len; ) {
         uint8_t b = d[i];
-        if (b == 0xFE) { i += 3 + (i + 1 < len ? d[i + 1] : 0); continue; }   /* long item */
+        if (b == 0xFE) { i += 3 + (i + 1 < len ? d[i + 1] : 0); continue; }
         int sz = b & 3; if (sz == 3) sz = 4;
         int type = (b >> 2) & 3, tag = b >> 4;
         uint32_t v = 0;
         for (int k = 0; k < sz && i + 1 + k < len; k++) v |= (uint32_t)d[i + 1 + k] << (8 * k);
         int sv = sz == 1 ? (int8_t)v : sz == 2 ? (int16_t)v : (int)v;
         i += 1 + sz;
-        if (type == 1) {                                           /* global */
+        if (type == 1) {
             switch (tag) {
             case 0: g.page = (int)v; break;
             case 1: g.lmin = sv; break;
-            case 2: g.lmax = (g.lmin >= 0 && sv < g.lmin) ? (int)v : sv; break;   /* 0..65535 written short */
+            case 2: g.lmax = (g.lmin >= 0 && sv < g.lmin) ? (int)v : sv; break;
             case 7: g.size = (int)v; break;
             case 8: g.rid = (int)(v & 0xFF); t->ids = 1; break;
             case 9: g.count = (int)v; break;
-            case 10: if (sp < 4) stack[sp++] = g; break;           /* push */
-            case 11: if (sp > 0) g = stack[--sp]; break;           /* pop  */
+            case 10: if (sp < 4) stack[sp++] = g; break;
+            case 11: if (sp > 0) g = stack[--sp]; break;
             }
-        } else if (type == 2) {                                    /* local */
+        } else if (type == 2) {
             uint32_t u = sz == 4 ? v : (uint32_t)g.page << 16 | v;
             if (tag == 0 && nus < 16) us[nus++] = u;
             else if (tag == 1) { umin = u; ranged = 1; }
             else if (tag == 2) umax = u;
-        } else if (type == 0) {                                    /* main */
-            if (tag == 0xA) {                                      /* Collection */
+        } else if (type == 0) {
+            if (tag == 0xA) {
                 uint32_t u = nus ? us[0] : ranged ? umin : 0;
                 if (depth < 8) coll[depth] = u;
                 depth++;
                 if ((u == 0x0D0022 || u == 0x0D0020) && depth > 1 && slot < 0 && t->nslot < TOUCH_SLOTS)
-                    slot = t->nslot++;                             /* Finger, Stylus */
-            } else if (tag == 0xC) {                               /* End Collection */
+                    slot = t->nslot++;
+            } else if (tag == 0xC) {
                 if (depth > 0) depth--;
                 if (depth < 8 && (coll[depth] == 0x0D0022 || coll[depth] == 0x0D0020)) slot = -1;
-            } else if (tag == 8) {                                 /* Input */
+            } else if (tag == 8) {
                 uint32_t app = depth ? coll[0] : 0;
                 int dig = app == 0x0D0004 || app == 0x0D0001 || app == 0x0D0002;
                 int ptr = app == 0x010002 || app == 0x010001;
@@ -497,7 +470,7 @@ static int hid_parse_touch(const uint8_t *d, int len, touch_t *t) {
                     if (dig && (u == U_TIP || u == U_RANGE || u == U_CID || u == U_COUNT ||
                                 ((u == U_X || u == U_Y) && absol))) {
                         if (t->rid < 0) t->rid = g.rid;
-                        if (g.rid != t->rid) continue;             /* a second digitizer (a pen): not followed */
+                        if (g.rid != t->rid) continue;
                         if (u == U_COUNT) { if (!t->count.size) t->count = fl; continue; }
                         int s = slot;
                         if (s < 0) { if (t->nslot > 1) continue; s = 0; if (!t->nslot) t->nslot = 1; }
@@ -513,10 +486,9 @@ static int hid_parse_touch(const uint8_t *d, int len, touch_t *t) {
                 }
                 bits[g.rid] = (uint16_t)(bits[g.rid] + g.size * g.count);
             }
-            nus = 0; ranged = 0; umin = umax = 0;                  /* locals end at a main item */
+            nus = 0; ranged = 0; umin = umax = 0;
         }
     }
-    /* Keep the slots that can say where and whether. */
     int k = 0;
     for (int s = 0; s < t->nslot; s++) {
         if (!t->slot[s].x.size || !t->slot[s].y.size || (!t->slot[s].tip.size && !t->slot[s].range.size)) continue;
@@ -529,13 +501,12 @@ static int hid_parse_touch(const uint8_t *d, int len, touch_t *t) {
         t->mrid = -1;
     if (t->rid >= 0) t->len = (bits[t->rid] + 7) / 8 + t->ids;
     if (t->mrid >= 0) t->mlen = (bits[t->mrid] + 7) / 8 + t->ids;
-    if (!t->ids && t->rid >= 0) t->mrid = -1;                     /* one report, and it's the touch one */
-    return t->rid >= 0;                                            /* a mouse alone is a mouse, not this */
+    if (!t->ids && t->rid >= 0) t->mrid = -1;
+    return t->rid >= 0;
 }
 
 static int hval(const uint8_t *r, int n, const hfield_t *f) { return hid_bits(r, n, f->off, f->size, f->sgn); }
 
-/* A coordinate onto the screen, 0 .. span-1. */
 static int touch_scale(int v, const hfield_t *f, int span) {
     long w = (long)f->max - f->min;
     long p = w > 0 ? ((long)v - f->min) * (span - 1) / w : 0;
@@ -544,14 +515,12 @@ static int touch_scale(int v, const hfield_t *f, int span) {
 
 static void touch_report(intr_t *it, const uint8_t *r, int n) {
     touch_t *t = &touches[it->touch];
-    /* A report longer than the endpoint's packets arrives in pieces: the
-     * first starts with the report ID and fills a packet; the rest follow. */
     if (t->have) {
         int k = t->want - t->have;
         if (k > n) k = n;
         memcpy(t->buf + t->have, r, (size_t)k);
         t->have += k;
-        if (t->have < t->want) { if (n < it->mps) t->have = 0; return; }   /* more to come, or cut short */
+        if (t->have < t->want) { if (n < it->mps) t->have = 0; return; }
         r = t->buf; n = t->have; t->have = 0;
     } else if (n == it->mps && n >= 1) {
         int want = !t->ids ? t->len : r[0] == t->rid ? t->len : r[0] == t->mrid ? t->mlen : 0;
@@ -576,13 +545,11 @@ static void touch_report(intr_t *it, const uint8_t *r, int n) {
         return;
     }
     if (!is_touch) return;
-    /* Which slots are real: Contact Count's worth. In hybrid mode a frame
-     * with more fingers than slots goes on in reports whose count is 0. */
     int nvalid = t->nslot;
     if (t->count.size) {
         int c = hval(p, pn, &t->count);
         if (c > 0) { t->expect = c; t->got = 0; }
-        else if (t->got >= t->expect) t->got = 0;                 /* a new frame with the old count */
+        else if (t->got >= t->expect) t->got = 0;
         int left = t->expect - t->got;
         if (left < nvalid) nvalid = left < 0 ? 0 : left;
         t->got += nvalid;
@@ -592,8 +559,8 @@ static void touch_report(intr_t *it, const uint8_t *r, int n) {
         int tip = hval(p, pn, tip_f) & 1;
         int inr = t->slot[i].range.size ? hval(p, pn, &t->slot[i].range) & 1 : 1;
         int cid = t->slot[i].cid.size ? hval(p, pn, &t->slot[i].cid) : i;
-        if (!tip && !inr && !t->count.size) continue;             /* an empty slot */
-        if (t->down ? cid != t->cid : !tip) continue;             /* another finger, or nothing yet */
+        if (!tip && !inr && !t->count.size) continue;
+        if (t->down ? cid != t->cid : !tip) continue;
         t->down = tip; t->cid = cid;
         input_touch(touch_scale(hval(p, pn, &t->slot[i].x), &t->slot[i].x, scr_w),
                     touch_scale(hval(p, pn, &t->slot[i].y), &t->slot[i].y, scr_h), tip, SRC_USB);
@@ -601,8 +568,6 @@ static void touch_report(intr_t *it, const uint8_t *r, int n) {
     }
 }
 
-/* Every loop: a finger held still, and one whose lift never came (a report
- * lost), after 1.5 s of nothing, it has gone. */
 static void touch_tick(intr_t *it) {
     touch_t *t = &touches[it->touch];
     if (!t->down) return;
@@ -610,7 +575,6 @@ static void touch_tick(intr_t *it) {
     input_touch_tick();
 }
 
-/* A free touches[] slot holding the layout of descriptor d, or -1. */
 static int touch_new(const uint8_t *d, int len) {
     for (int i = 0; i < (int)(sizeof touches / sizeof touches[0]); i++) {
         if (touches[i].used) continue;
@@ -641,7 +605,7 @@ static void intr_poll(void) {
                 else if (it->kind == 2) mouse_report(it, it->buf, n);
                 else if (it->kind == 3) touch_report(it, it->buf, n);
             }
-            if (it->ed->headp & 1) it->ed->headp &= ~1u;           /* clear a halt  */
+            if (it->ed->headp & 1) it->ed->headp &= ~1u;
             it->cur ^= 1;
             intr_arm(it);
         }
@@ -653,10 +617,8 @@ static void intr_poll(void) {
     }
 }
 
-/* ---- enumeration ----------------------------------------------------------------------------- */
 static void dev_free(int slot);
 
-/* A new device is at address 0 on controller `hc`, its port just reset. */
 static int enumerate(int hc, int low, int parent, int port) {
     int slot = -1;
     for (int i = 0; i < MAX_DEV; i++) if (!devs[i].used) { slot = i; break; }
@@ -697,7 +659,6 @@ static int enumerate(int hc, int low, int parent, int port) {
     }
     if (req(d, 0x00, 9, (uint16_t)cfgval, 0, 0, 0) < 0) goto fail;
 
-    /* Walk the configuration: hubs, and HID keyboards and mice. */
     int cur_if = -1, cur_cls = 0, cur_proto = 0, hid_kind = 0, drives = 0, hid_len = 0;
     for (int o = 0; o + 2 <= total && desc[o] >= 2; o += desc[o]) {
         uint8_t *x = desc + o;
@@ -707,14 +668,12 @@ static int enumerate(int hc, int low, int parent, int port) {
             if (cur_cls == 3 && (cur_proto == 1 || cur_proto == 2)) {
                 hid_kind = cur_proto;
             } else if (cur_cls == 3 && cur_proto == 0) {
-                hid_kind = 3;                                      /* a touchscreen? its descriptor says */
+                hid_kind = 3;
             }
             if (cur_cls == 9) d->is_hub = 1;
         } else if (x[1] == 0x21 && x[0] >= 9) {
             hid_len = x[7] | x[8] << 8;
         } else if (x[1] == 5 && hid_kind == 3 && (x[2] & 0x80) && (x[3] & 3) == 3) {
-            /* Not a boot keyboard or mouse: driven only if it's a touchscreen.
-             * Ten-finger descriptors run to 700 bytes or more. */
             static uint8_t td[1024];
             int mps = x[4] | (x[5] & 7) << 8;
             int got = hid_len > 0 ? req(d, 0x81, 6, 0x2200, (uint16_t)cur_if, td, hid_len > 1024 ? 1024 : hid_len) : -1;
@@ -726,7 +685,7 @@ static int enumerate(int hc, int low, int parent, int port) {
                 ints[ii].touch = ti;
                 dbg_tdesc_n = got > (int)sizeof dbg_tdesc ? (int)sizeof dbg_tdesc : got;
                 memcpy(dbg_tdesc, td, (size_t)dbg_tdesc_n);
-                req(d, 0x21, 0x0A, 0, (uint16_t)cur_if, 0, 0);                          /* SET_IDLE 0 */
+                req(d, 0x21, 0x0A, 0, (uint16_t)cur_if, 0, 0);
                 n_touch++; drives = 1; d->has_touch = 1;
                 kprintf("[usb] %s: touchscreen on %s%s port %d: %d finger%s, x %d..%d, y %d..%d, report %d (%d bytes)%s%s\n",
                         d->name, hcs[hc].name, parent >= 0 ? " hub" : "", port + 1, t->nslot, t->nslot == 1 ? "" : "s",
@@ -741,17 +700,13 @@ static int enumerate(int hc, int low, int parent, int port) {
             int mps = x[4] | (x[5] & 7) << 8;
             int ii = intr_add(d, x[2] & 0x0F, mps, hid_kind);
             if (ii >= 0) {
-                /* Stay in report protocol, as Linux and Windows do, and read the real layout.
-                 * The mini keyboard's receiver has one protocol for both its interfaces, and
-                 * in boot protocol its touchpad never sends Y. Boot protocol is only for a
-                 * device whose layout Mini can't read. */
                 static uint8_t rd[512];
                 int got = hid_len > 0 ? req(d, 0x81, 6, 0x2200, (uint16_t)cur_if, rd, hid_len > 512 ? 512 : hid_len) : -1;
                 int ok = got > 0 && (hid_kind == 2 ? hid_parse_mouse(rd, got, &ints[ii]) : hid_parse_kbd(rd, got, &ints[ii]));
                 if (got > 0 && hid_kind == 2) { dbg_desc_n = got > 256 ? 256 : got; memcpy(dbg_desc, rd, (size_t)dbg_desc_n); }
                 if (got > 0 && hid_kind == 1) { dbg_kdesc_n = got > 256 ? 256 : got; memcpy(dbg_kdesc, rd, (size_t)dbg_kdesc_n); }
-                if (!ok) req(d, 0x21, 0x0B, 0, (uint16_t)cur_if, 0, 0);                 /* SET_PROTOCOL boot */
-                req(d, 0x21, 0x0A, 0, (uint16_t)cur_if, 0, 0);                          /* SET_IDLE 0 */
+                if (!ok) req(d, 0x21, 0x0B, 0, (uint16_t)cur_if, 0, 0);
+                req(d, 0x21, 0x0A, 0, (uint16_t)cur_if, 0, 0);
                 if (ok && hid_kind == 2)
                     kprintf("[usb] mouse report: x %d@%d y %d@%d id %d%s\n", ints[ii].m.xs, ints[ii].m.xo,
                             ints[ii].m.ys, ints[ii].m.yo, ints[ii].m.rid, ints[ii].m.abs ? " absolute" : "");
@@ -768,15 +723,13 @@ static int enumerate(int hc, int low, int parent, int port) {
             hid_kind = 0;
         }
     }
-    /* A touchscreen that also has a boot-mouse interface reports the same
-     * finger twice: that one is kept quiet. */
     for (int i = 0; d->has_touch && i < MAX_INT; i++)
         if (ints[i].used && ints[i].dev == slot && ints[i].kind == 2) { ints[i].kind = 4; n_mouse--; }
     if (d->is_hub) {
         uint8_t hd[16];
         if (req(d, 0xA0, 6, 0x2900, 0, hd, 9) >= 3) {
             d->hub_ports = hd[2] > 8 ? 8 : hd[2];
-            for (int p = 1; p <= d->hub_ports; p++) req(d, 0x23, 3, 8, (uint16_t)p, 0, 0);   /* PORT_POWER */
+            for (int p = 1; p <= d->hub_ports; p++) req(d, 0x23, 3, 8, (uint16_t)p, 0, 0);
             delay_ms(hd[5] * 2 + 20);
             kprintf("[usb] %s: hub with %d ports on %s port %d\n", d->name, d->hub_ports, hcs[hc].name, port + 1);
         }
@@ -800,7 +753,6 @@ static void dev_free(int slot) {
     d->used = 0;
 }
 
-/* ---- hubs -------------------------------------------------------------------------------------- */
 static void hub_poll(int slot) {
     dev_t *h = &devs[slot];
     if (now_ms() < h->hub_next_poll) return;
@@ -810,30 +762,26 @@ static void hub_poll(int slot) {
         if (req(h, 0xA3, 0, 0, (uint16_t)p, st, 4) < 4) continue;
         uint16_t status = (uint16_t)(st[0] | st[1] << 8), change = (uint16_t)(st[2] | st[3] << 8);
         if (!(change & 1)) continue;
-        req(h, 0x23, 1, 16, (uint16_t)p, 0, 0);                      /* C_PORT_CONNECTION */
+        req(h, 0x23, 1, 16, (uint16_t)p, 0, 0);
         if (h->hub_child[p - 1] >= 0) { dev_free(h->hub_child[p - 1]); h->hub_child[p - 1] = -1; }
         if (!(status & 1)) continue;
-        delay_ms(100);                                             /* debounce          */
-        req(h, 0x23, 3, 4, (uint16_t)p, 0, 0);                       /* PORT_RESET        */
+        delay_ms(100);
+        req(h, 0x23, 3, 4, (uint16_t)p, 0, 0);
         for (int t = 0; t < 50; t++) {
             delay_ms(10);
             if (req(h, 0xA3, 0, 0, (uint16_t)p, st, 4) == 4 && (st[2] & 0x10)) break;
         }
-        req(h, 0x23, 1, 20, (uint16_t)p, 0, 0);                      /* C_PORT_RESET      */
+        req(h, 0x23, 1, 20, (uint16_t)p, 0, 0);
         status = (uint16_t)(st[0] | st[1] << 8);
         delay_ms(20);
         h->hub_child[p - 1] = enumerate(h->hc, (status >> 9) & 1, slot, p - 1);
     }
 }
 
-/* ---- root ports ---------------------------------------------------------------------------------- */
 static void root_poll(int hci) {
     hc_t *h = &hcs[hci];
     for (int p = 0; p < h->nports; p++) {
         uint32_t ps = hr(h, HC_RHPORT(p));
-        /* A device already there when the controller was reset need not
-         * raise a connect change: an occupied port with nothing on it in
-         * our table is a connect too. */
         int fresh = (ps & PS_CCS) && h->port_dev[p] < 0 && !h->port_tried[p];
         if (!(ps & PS_CSC) && !fresh) continue;
         h->port_tried[p] = 1;
@@ -851,7 +799,6 @@ static void root_poll(int hci) {
     }
 }
 
-/* ---- controllers ---------------------------------------------------------------------------------- */
 static int hc_start(uintptr_t base, const char *name) {
     if (nhc >= MAX_HC) return -1;
     hc_t *h = &hcs[nhc];
@@ -865,21 +812,21 @@ static int hc_start(uintptr_t base, const char *name) {
     h->int_head = dma_alloc(sizeof(ed_t), 16);
     h->ctrl_td = dma_alloc(8 * sizeof(td_t), 32);
     h->ctrl_buf = dma_alloc(64 + 1024, 64);
-    h->ctrl_ed->ctrl = 1u << 14;                                   /* skip until used */
+    h->ctrl_ed->ctrl = 1u << 14;
     h->int_head->ctrl = 1u << 14;
     for (int i = 0; i < 32; i++) h->hcca[i] = dma_addr(h->int_head);
 
-    hw(h, HC_CMDSTAT, 1);                                          /* HCR          */
+    hw(h, HC_CMDSTAT, 1);
     for (int i = 0; i < 1000 && (hr(h, HC_CMDSTAT) & 1); i++) delay_us(10);
-    hw(h, HC_FMINTERVAL, 0xA7782EDFu);                             /* FIT, FSMPS, FI */
+    hw(h, HC_FMINTERVAL, 0xA7782EDFu);
     hw(h, HC_PERSTART, 0x2A2F);
     hw(h, HC_LSTHRESH, 0x628);
     hw(h, HC_HCCA, dma_addr(h->hcca));
     hw(h, HC_CTRLHEAD, dma_addr(h->ctrl_ed));
     hw(h, HC_BULKHEAD, 0);
     hw(h, HC_INTDIS, 0xFFFFFFFFu);
-    hw(h, HC_CONTROL, (2u << 6) | (1u << 4) | (1u << 2) | 3u);     /* operational, CLE, PLE */
-    hw(h, HC_RHSTATUS, 1u << 16);                                  /* power on     */
+    hw(h, HC_CONTROL, (2u << 6) | (1u << 4) | (1u << 2) | 3u);
+    hw(h, HC_RHSTATUS, 1u << 16);
     h->nports = (int)(hr(h, HC_RHDESCA) & 0xFF);
     if (h->nports > 15) h->nports = 15;
     for (int p = 0; p < h->nports; p++) hw(h, HC_RHPORT(p), PS_PPS);
@@ -889,7 +836,6 @@ static int hc_start(uintptr_t base, const char *name) {
     return 0;
 }
 
-/* The H618's host ports: clocks, resets, PHY, VBUS. n is 1..3. */
 #define CCU 0x03001000u
 static const uintptr_t ohci_base[4] = { 0x05101400u, 0x05200400u, 0x05310400u, 0x05311400u };
 static const uintptr_t ehci_base[4] = { 0x05101000u, 0x05200000u, 0x05310000u, 0x05311000u };
@@ -897,29 +843,28 @@ static const uintptr_t pmu_base[4]  = { 0x05101800u, 0x05200800u, 0x05310800u, 0
 void h6_gpio_out(int bank, int pin, int val);
 
 static void h618_port_up(int n) {
-    set32(CCU + 0xA70 + 4u * (uint32_t)n, (1u << 29) | (1u << 30) | (1u << 31));   /* PHY gate+reset, OHCI 12M */
-    set32(CCU + 0xA8C, (1u << n) | (1u << (4 + n)));                              /* OHCI, EHCI bus gates */
-    set32(CCU + 0xA8C, (1u << (16 + n)) | (1u << (20 + n)));                      /* ...and out of reset */
-    if (n != 2) {                                                                 /* H616: PHY2 helps    */
+    set32(CCU + 0xA70 + 4u * (uint32_t)n, (1u << 29) | (1u << 30) | (1u << 31));
+    set32(CCU + 0xA8C, (1u << n) | (1u << (4 + n)));
+    set32(CCU + 0xA8C, (1u << (16 + n)) | (1u << (20 + n)));
+    if (n != 2) {
         set32(CCU + 0xA78, (1u << 29) | (1u << 30));
         set32(CCU + 0xA8C, 1u << 6);
         clr32(pmu_base[2] + 0x10, 1u << 3);
     }
     delay_us(100);
-    clr32(pmu_base[n] + 0x10, 1u << 3);                                           /* SIDDQ off           */
-    set32(pmu_base[n], (1u << 10) | (1u << 9) | (1u << 8) | 1u);                  /* AHB passby          */
-    /* EHCI: reset it, which leaves CONFIGFLAG clear and every port with OHCI. */
-    uintptr_t op = ehci_base[n] + (r32(ehci_base[n]) & 0xFF);         /* CAPLENGTH */
-    w32(op + 0x00, 1u << 1);                                                      /* HCRESET             */
+    clr32(pmu_base[n] + 0x10, 1u << 3);
+    set32(pmu_base[n], (1u << 10) | (1u << 9) | (1u << 8) | 1u);
+    uintptr_t op = ehci_base[n] + (r32(ehci_base[n]) & 0xFF);
+    w32(op + 0x00, 1u << 1);
     for (int i = 0; i < 1000 && (r32(op) & 2); i++) delay_us(10);
-    w32(op + 0x40, 0);                                                            /* CONFIGFLAG = 0      */
+    w32(op + 0x40, 0);
 }
 
 uintptr_t qemu_pci_find(uint8_t cls, uint8_t sub, uint8_t progif, int *irq);
 
 int usbh_init(void) {
     if (g_plat == PLAT_H618) {
-        h6_gpio_out(2, 16, 1);                                     /* PC16: USB-A VBUS on */
+        h6_gpio_out(2, 16, 1);
         static const char *names[] = { "usb0", "USB-A port", "header USB2", "header USB3" };
         for (int n = 1; n <= 3; n++) { h618_port_up(n); hc_start(ohci_base[n], names[n]); }
     } else if (g_plat == PLAT_QEMU) {
@@ -932,7 +877,7 @@ int usbh_init(void) {
 void usbh_poll(void) {
     static uint64_t next_root;
     if (!nhc) return;
-    for (int i = 0; i < nhc; i++) hw(&hcs[i], HC_INTSTAT, 1u << 1); /* WDH: keep the done queue moving */
+    for (int i = 0; i < nhc; i++) hw(&hcs[i], HC_INTSTAT, 1u << 1);
     intr_poll();
     if (now_ms() >= next_root) {
         next_root = now_ms() + 100;
@@ -941,7 +886,6 @@ void usbh_poll(void) {
     }
 }
 
-/* /debug: the registers that say why a port is or is not working. */
 int usbh_debug(char *out, int cap) {
     int n = 0;
     for (int i = 0; i < nhc; i++) {

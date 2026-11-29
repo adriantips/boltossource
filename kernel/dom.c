@@ -1,25 +1,16 @@
-/* BoltDOM: HTML in, DOM tree out, plus the selector engine behind querySelector. */
 #include <stdint.h>
 #include "dom.h"
 #include "string.h"
 #include "kheap.h"
 
-/* ----------------------------- arena ----------------------------------- */
 #define DBLK (64 * 1024)
-#define DMAX (12 * 1024 * 1024)          /* runaway backstop */
-/* _Alignas because mem[] would otherwise sit at offset 12: next is 8 bytes,
- * used is 4, and a uint8_t array asks for no padding of its own. Rounding
- * the allocation size up to 8 keeps the offsets aligned relative to a base
- * that was not, so every node in the tree came back 4 mod 8. */
+#define DMAX (12 * 1024 * 1024)
 typedef struct DBlk { struct DBlk *next; uint32_t used; _Alignas(8) uint8_t mem[DBLK]; } DBlk;
 typedef struct { DBlk *head; uint32_t total; int oom; } DArena;
 
 static void *da_alloc(DArena *a, uint32_t n) {
     n = (n + 7) & ~7u;
     if (n > DBLK / 2) {
-        /* One big string (a 200 KB inline script is ordinary now) gets a
-         * block of its own, behind the one being filled, instead of failing
-         * the whole page. */
         if (a->total + n > DMAX) { a->oom = 1; return 0; }
         DBlk *b = (DBlk *)kmalloc(sizeof(DBlk) - DBLK + n);
         if (!b) { a->oom = 1; return 0; }
@@ -44,7 +35,6 @@ static char *da_strn(DArena *a, const char *s, uint32_t n) {
 }
 static char *da_str(DArena *a, const char *s) { return da_strn(a, s, (uint32_t)strlen(s)); }
 
-/* the document carries its arena inline so dom_free can reach it */
 typedef struct { dom_document doc; DArena arena; } DomImpl;
 
 static char lc(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
@@ -53,7 +43,6 @@ static int  ieq(const char *a, const char *b) {
     return *a == *b;
 }
 
-/* ----------------------------- nodes ----------------------------------- */
 static dom_node *new_node(DArena *a, int type) {
     dom_node *n = (dom_node *)da_alloc(a, sizeof(dom_node));
     if (!n) return 0;
@@ -80,7 +69,6 @@ void dom_remove(dom_node *n) {
     n->parent = n->prev = n->next = 0;
 }
 
-/* ----------------------------- attributes ------------------------------ */
 static void attr_add(DArena *a, dom_node *n, const char *name, uint32_t nl,
                      const char *val, uint32_t vl) {
     dom_attr *at = (dom_attr *)da_alloc(a, sizeof(dom_attr));
@@ -112,7 +100,6 @@ int dom_has_class(dom_node *n, const char *cls) {
     return 0;
 }
 
-/* parse attributes out of a tag's interior (after the tag name) into node n */
 static void parse_attrs(DArena *a, dom_node *n, const char *s, const char *end) {
     while (s < end) {
         while (s < end && (*s==' '||*s=='\t'||*s=='\n'||*s=='\r'||*s=='/')) s++;
@@ -134,7 +121,6 @@ static void parse_attrs(DArena *a, dom_node *n, const char *s, const char *end) 
     }
 }
 
-/* ----------------------------- tree builder ---------------------------- */
 static int is_void(const char *t) {
     return ieq(t,"br")||ieq(t,"hr")||ieq(t,"img")||ieq(t,"meta")||ieq(t,"link")||
            ieq(t,"input")||ieq(t,"area")||ieq(t,"base")||ieq(t,"col")||ieq(t,"wbr")||
@@ -164,7 +150,6 @@ dom_document *dom_parse(const char *src, uint32_t len) {
     for (uint32_t i = 0; i < len && !a->oom; ) {
         char c = src[i];
         if (c == '<') {
-            /* comment / doctype / CDATA */
             if (i+3 < len && src[i+1]=='!' && src[i+2]=='-' && src[i+3]=='-') {
                 i += 4; while (i+2 < len && !(src[i]=='-'&&src[i+1]=='-'&&src[i+2]=='>')) i++;
                 i = (i+3 <= len) ? i+3 : len; continue;
@@ -176,11 +161,10 @@ dom_document *dom_parse(const char *src, uint32_t len) {
             const char *ns = src + j;
             while (j < len && ((lc(src[j])>='a'&&lc(src[j])<='z')||(src[j]>='0'&&src[j]<='9'))) j++;
             uint32_t nl = (uint32_t)((src + j) - ns);
-            if (nl == 0) { i++; continue; }                 /* stray '<' */
+            if (nl == 0) { i++; continue; }
             char tag[24]; uint32_t tn = nl < 23 ? nl : 23;
             for (uint32_t k = 0; k < tn; k++) tag[k] = lc(ns[k]); tag[tn] = 0;
 
-            /* tag interior up to '>' */
             const char *as = src + j;
             while (j < len && src[j] != '>') j++;
             const char *ae = src + j;
@@ -189,11 +173,10 @@ dom_document *dom_parse(const char *src, uint32_t len) {
             if (closing) {
                 int found = -1;
                 for (int s = sp-1; s >= 1; s--) if (ieq(stack[s]->tag, tag)) { found = s; break; }
-                if (found >= 0) sp = found;                  /* pop through match */
+                if (found >= 0) sp = found;
                 i = next; continue;
             }
 
-            /* raw-text elements: capture body verbatim as a text child */
             if (ieq(tag,"script") || ieq(tag,"style") || ieq(tag,"textarea") || ieq(tag,"title")) {
                 dom_node *el = new_node(a, DOM_ELEMENT); if (!el) break;
                 el->tag = da_strn(a, tag, tn); parse_attrs(a, el, as, ae);
@@ -212,7 +195,6 @@ dom_document *dom_parse(const char *src, uint32_t len) {
                 i = next; continue;
             }
 
-            /* implicit-close rules before opening */
             if (ieq(tag,"li"))                    { while (sp>1 && ieq(TOP->tag,"li")) sp--; }
             else if (ieq(tag,"option"))           { while (sp>1 && ieq(TOP->tag,"option")) sp--; }
             else if (ieq(tag,"tr"))               { while (sp>1 && ieq(TOP->tag,"tr")) sp--; }
@@ -228,9 +210,7 @@ dom_document *dom_parse(const char *src, uint32_t len) {
             i = next; continue;
         }
 
-        /* text run up to next '<' */
         uint32_t t0 = i; while (i < len && src[i] != '<') i++;
-        /* skip all-whitespace runs to avoid a tree full of blank text nodes */
         int nonws = 0; for (uint32_t k = t0; k < i; k++) { char x = src[k]; if (x!=' '&&x!='\t'&&x!='\n'&&x!='\r') { nonws = 1; break; } }
         if (nonws) { dom_node *tx = new_node(a, DOM_TEXT); if (tx) { tx->text = da_strn(a, src+t0, i-t0); dom_append_child(TOP, tx); } }
     }
@@ -245,20 +225,13 @@ void dom_free(dom_document *d) {
     kfree(im);
 }
 
-/* ----------------------------- selectors ------------------------------- */
 typedef struct {
     char tag[24]; char id[48]; char cls[4][32]; int ncls;
-    char attr[2][24], aval[2][48]; uint8_t aop[2]; int nattr;   /* [a] [a=v] [a~=v] [a^=v] ... */
-    uint8_t never, link, first, last;     /* pseudo-classes we can answer (see parse_pseudo) */
+    char attr[2][24], aval[2][48]; uint8_t aop[2]; int nattr;
+    uint8_t never, link, first, last;
 } scomp;
-typedef struct { scomp parts[6]; char comb[6]; int n; } ssel;   /* comb[k]: combinator before parts[k] */
+typedef struct { scomp parts[6]; char comb[6]; int n; } ssel;
 
-/* A pseudo-class or pseudo-element at p (just past the ':'). A page that is
- * never hovered, focused or visited can say so: those never match, nor do
- * pseudo-elements (whose properties would otherwise land on the element
- * itself: `a:visited { color: grey }` greyed every link). :link is a link
- * with an href, the -child ones are worked out; the rest (:not(), :nth-...,
- * :is()) are ignored, the selector matching as if they weren't there. */
 static const char *parse_pseudo(const char *p, const char *e, scomp *c) {
     int elem = 0;
     if (p < e && *p == ':') { elem = 1; p++; }
@@ -277,7 +250,7 @@ static const char *parse_pseudo(const char *p, const char *e, scomp *c) {
     return p;
 }
 
-static const char *parse_attr(const char *p, const char *e, scomp *c) {      /* just past '[' */
+static const char *parse_attr(const char *p, const char *e, scomp *c) {
     char a[24]; char v[48]; uint32_t o = 0; uint8_t op = 0;
     while (p < e && *p!=']'&&*p!='='&&*p!='~'&&*p!='^'&&*p!='$'&&*p!='*'&&*p!='|' && o < 23) { if (*p!=' ') a[o++] = lc(*p); p++; }
     a[o] = 0; v[0] = 0;
@@ -300,12 +273,10 @@ static const char *parse_attr(const char *p, const char *e, scomp *c) {      /* 
     return p;
 }
 
-/* parse one compound (no spaces) like "div.a.b#id" */
 static void parse_compound(const char *s, const char *e, scomp *c) {
     c->tag[0] = 0; c->id[0] = 0; c->ncls = 0;
     c->nattr = 0; c->never = c->link = c->first = c->last = 0;
     const char *p = s;
-    /* leading type / universal */
     if (p < e && *p != '.' && *p != '#' && *p != ':' && *p != '[') {
         uint32_t o = 0; while (p < e && *p!='.'&&*p!='#'&&*p!=':'&&*p!='[' && o < 23) c->tag[o++] = lc(*p++);
         c->tag[o] = 0;
@@ -319,7 +290,6 @@ static void parse_compound(const char *s, const char *e, scomp *c) {
     }
 }
 
-/* parse one complex selector (single, no commas) into ssel */
 static int parse_selector(const char *s, const char *e, ssel *out) {
     out->n = 0;
     char pend_comb = ' ';
@@ -376,7 +346,6 @@ static int match_ssel(dom_node *n, ssel *s) {
     }
     return 1;
 }
-/* match against a comma-separated selector list */
 static int match_list(dom_node *n, const char *sel) {
     const char *p = sel;
     while (*p) {
@@ -411,8 +380,6 @@ int dom_specificity(const char *selector) {
     return best;
 }
 
-/* DFS, calling match against the list; collect into out (cap), return count.
- * If out is NULL, returns the first match via *first instead. */
 static int walk(dom_node *n, const char *sel, dom_node **out, int cap, int *cnt, dom_node **first) {
     for (dom_node *c = n->first_child; c; c = c->next) {
         if (c->type == DOM_ELEMENT && match_list(c, sel)) {
@@ -459,7 +426,6 @@ static dom_node *find_id(dom_node *n, const char *id) {
 }
 dom_node *dom_get_by_id(dom_document *d, const char *id) { return d ? find_id(d->root, id) : 0; }
 
-/* ----------------------------- mutation -------------------------------- */
 dom_node *dom_create_element(dom_document *d, const char *tag) {
     DArena *a = &((DomImpl *)d)->arena;
     dom_node *n = new_node(a, DOM_ELEMENT); if (n) { n->tag = da_str(a, tag); for (char *p=n->tag; p&&*p; p++) *p=lc(*p); } return n;
@@ -475,7 +441,6 @@ void dom_set_text(dom_document *d, dom_node *n, const char *text) {
     dom_node *tx = new_node(a, DOM_TEXT); if (tx) { tx->text = da_str(a, text); dom_append_child(n, tx); }
 }
 
-/* ----------------------------- serialization --------------------------- */
 static void emit(char *out, uint32_t cap, uint32_t *o, const char *s) {
     while (*s && *o < cap-1) out[(*o)++] = *s++;
 }

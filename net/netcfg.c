@@ -1,4 +1,3 @@
-/* Network settings in /etc/network.conf. Plain text, so you can fix them with cat and edit. */
 #include <stdint.h>
 #include "netcfg.h"
 #include "net.h"
@@ -8,7 +7,6 @@
 
 netcfg_t g_netcfg = { .use_dhcp = 1, .ntp_enabled = 1 };
 
-/* ---------------------------------------------------------------- helpers --*/
 int netcfg_parse_ip(const char *s, uint32_t *out) {
     uint32_t v = 0;
     int part = 0, digits = 0, acc = 0;
@@ -48,8 +46,6 @@ void netcfg_format_ip(uint32_t ip, char *out) {
     *o = 0;
 }
 
-/* Read a whole file into a NUL-terminated static buffer. Configuration files
- * are small by construction, so this stays off the heap. */
 static char *slurp(const char *path, char *buf, uint32_t cap) {
     fs_node *f = fs_lookup(path);
     if (!f || f->is_dir || !f->data) return 0;
@@ -59,8 +55,6 @@ static char *slurp(const char *path, char *buf, uint32_t cap) {
     return buf;
 }
 
-/* Split "key value" out of one line, in place. Blank lines and #comments give
- * key = NULL. */
 static void kv(char *line, char **key, char **val) {
     *key = *val = 0;
     while (*line == ' ' || *line == '\t') line++;
@@ -70,12 +64,10 @@ static void kv(char *line, char **key, char **val) {
     if (*line) { *line++ = 0; }
     while (*line == ' ' || *line == '\t') line++;
     *val = line;
-    /* trim trailing whitespace/CR */
     char *e = line + strlen(line);
     while (e > line && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r')) *--e = 0;
 }
 
-/* Call `fn` for every "key value" line in `text`. */
 static void for_each_line(char *text, void (*fn)(char *k, char *v, void *ctx), void *ctx) {
     char *p = text;
     while (*p) {
@@ -88,7 +80,6 @@ static void for_each_line(char *text, void (*fn)(char *k, char *v, void *ctx), v
     }
 }
 
-/* ------------------------------------------------------- network.conf ------*/
 static void cfg_line(char *k, char *v, void *ctx) {
     (void)ctx;
     if      (!strcmp(k, "dhcp"))     g_netcfg.use_dhcp = (v[0] == '1' || v[0] == 'y' || v[0] == 't');
@@ -134,9 +125,6 @@ int netcfg_save(void) {
         EMIT_KEY("hostname"); { const char *s = g_netcfg.hostname; while (*s) *o++ = *s++; } *o++ = '\n';
     }
     EMIT_KEY("ntp"); *o++ = g_netcfg.ntp_enabled ? '1' : '0'; *o++ = '\n';
-    /* The built-in radio is off unless somebody turned it on, and stays on
-     * once they have: a remembered network is no use if the thing that
-     * receives its beacons has to be started by hand every boot. */
     if (g_netcfg.sim_radio) { EMIT_KEY("simradio"); *o++ = '1'; *o++ = '\n'; }
     if (g_netcfg.ntp_server) {
         char ipbuf[16];
@@ -153,27 +141,19 @@ int netcfg_save(void) {
 }
 
 void netcfg_apply(void) {
-    /* A resolver the user picked deliberately wins even under DHCP. Choosing a
-     * DNS server is a decision about privacy and filtering as much as about
-     * reachability, and having the next lease renewal silently undo it is not
-     * what anyone means by "saved". */
     if (g_netcfg.dns)  net_dns  = g_netcfg.dns;
-    if (g_netcfg.use_dhcp) return;               /* DHCP fills in the rest */
+    if (g_netcfg.use_dhcp) return;
     if (g_netcfg.ip)   net_ip   = g_netcfg.ip;
     if (g_netcfg.mask) net_mask = g_netcfg.mask;
     if (g_netcfg.gw)   net_gw   = g_netcfg.gw;
     if (g_netcfg.dns)  net_dns  = g_netcfg.dns;
 }
 
-/* ---------------------------------------------------------- wifi.conf ------*/
-/* One "ssid psk" line per remembered network. Written 0600 because a Wi-Fi
- * passphrase is a credential: every account on the machine being able to read
- * it would defeat the point of having accounts. */
 static char wifi_buf[1024];
 
 int netcfg_wifi_save(const char *ssid, const char *psk) {
     if (!ssid || !ssid[0]) return -1;
-    netcfg_wifi_forget(ssid);                    /* replace any existing entry */
+    netcfg_wifi_forget(ssid);
 
     fs_node *f = fs_lookup(WIFICFG_PATH);
     if (!f) {
@@ -246,7 +226,6 @@ int netcfg_wifi_forget(const char *ssid) {
         while (len < left && p[len] != '\n') len++;
         uint32_t adv = len + (len < left ? 1 : 0);
 
-        /* keep the line unless its first token is the ssid we are forgetting */
         uint32_t t = 0;
         while (t < len && line[t] != ' ') t++;
         int match = (t == strlen(ssid)) && memcmp(line, ssid, t) == 0;
@@ -260,10 +239,8 @@ int netcfg_wifi_forget(const char *ssid) {
     return removed;
 }
 
-/* ------------------------------------------------------------- hosts -------*/
 struct hlook { const char *want; uint32_t ip; };
 static void hosts_line(char *k, char *v, void *ctx) {
-    /* /etc/hosts is "address name", the conventional order. */
     struct hlook *h = (struct hlook *)ctx;
     if (h->ip) return;
     if (!v || !v[0]) return;

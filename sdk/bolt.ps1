@@ -1,25 +1,3 @@
-# ===========================================================================
-#  bolt.ps1 -- the BoltOS SDK for Windows.
-#
-#  sdk/build.sh compiles a program, and that is all it does. Everything after
-#  the compiler -- making a project in the first place, packaging it, getting
-#  it onto a machine that is not this one -- was left as an exercise, written
-#  down in SDK.md as a list of commands to retype. This is that list, run for
-#  you, from a Windows shell, with no msys2 bash in the way.
-#
-#      bolt new hello              a project that builds
-#      bolt build                  an ELF the kernel will load
-#      bolt pack                   a .pkg BoltOS can install
-#      bolt ship                   serve it, and say what to type in the guest
-#
-#  The ABI it builds against is include/syscall.h, same as the kernel. SDK.md
-#  is the specification; this is the tooling.
-#
-#  Invoked through bolt.cmd, which is what supplies -ExecutionPolicy Bypass.
-# ===========================================================================
-# No param() block on purpose. PowerShell's binder sees `-port 9000` and goes
-# looking for a -port parameter to put it in, and an advanced function errors
-# out rather than handing it over; $args gets the command line as typed.
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version 2.0
 
@@ -33,19 +11,12 @@ if ($args.Count -gt 0) {
 $SdkDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Root   = Split-Path -Parent $SdkDir
 
-# ------------------------------------------------------------------- output --
-# Everything user-facing goes through these so the transcript reads the same
-# whether it came from a build error or a packaging one.
 function Say  ([string] $m) { Write-Host "  $m" }
 function Note ([string] $m) { Write-Host "[*] $m" -ForegroundColor Cyan }
 function Good ([string] $m) { Write-Host "[+] $m" -ForegroundColor Green }
 function Warn ([string] $m) { Write-Host "[!] $m" -ForegroundColor Yellow }
 function Die  ([string] $m) { Write-Host "[x] $m" -ForegroundColor Red; exit 1 }
 
-# --------------------------------------------------------------- toolchain ---
-# The same three programs build.sh uses. BOLTOS_MSYS wins, then the place msys2
-# installs itself; CLANG/LLD/NASM override one at a time for anyone whose
-# toolchain came from somewhere else entirely.
 function Resolve-Tool([string] $envName, [string] $guess, [string] $onPath) {
     $fromEnv = [Environment]::GetEnvironmentVariable($envName)
     if ($fromEnv) { return $fromEnv }
@@ -85,20 +56,11 @@ function Require-Toolchain {
     return $tc
 }
 
-# Run a tool and stop on failure with its own output, not a PowerShell trace.
-# 2>&1 on a native exe is a trap in 5.1 (every stderr line comes back as an
-# ErrorRecord and $? goes false on a clean exit), so stderr stays where it is
-# and we judge by the exit code alone.
 function Invoke-Tool([string] $exe, [string[]] $toolArgs, [string] $what) {
     & $exe @toolArgs
     if ($LASTEXITCODE -ne 0) { Die "$what failed (exit $LASTEXITCODE)" }
 }
 
-# ---------------------------------------------------------------- manifest ---
-# pkg.txt, which is BoltOS's own manifest -- the same file `pkg build` reads on
-# the machine itself. The SDK adds one key, `sources`, and the kernel's parser
-# ignores keys it does not know ("a newer repository must not be fatal"), so a
-# project stays packageable on BoltOS as well as from here.
 function Read-Manifest([string] $dir) {
     $path = Join-Path $dir "pkg.txt"
     if (-not (Test-Path -LiteralPath $path)) {
@@ -138,9 +100,6 @@ function Read-Manifest([string] $dir) {
     return $m
 }
 
-# A project directory: what was passed, else wherever we were invoked. The
-# options that take a value have to be stepped over, or `bolt ship -port 9000`
-# goes looking for a directory called 9000.
 $VALUE_OPTS = @("port", "bind", "dir", "kind")
 
 function Get-Positional([string[]] $argv) {
@@ -163,8 +122,6 @@ function Resolve-Project([string[]] $argv) {
     return (Resolve-Path -LiteralPath $dir).Path
 }
 
-# Pull -Name VALUE out of the trailing arguments. Undersized compared to a real
-# parameter binder, but the alternative is a param() block per subcommand.
 function Get-Opt([string[]] $argv, [string] $name, [string] $fallback) {
     for ($i = 0; $i -lt $argv.Count; $i++) {
         if ($argv[$i].TrimStart('-') -ieq $name) {
@@ -180,10 +137,6 @@ function Has-Flag([string[]] $argv, [string] $name) {
     return $false
 }
 
-# ------------------------------------------------------------------- build ---
-# Verbatim from build.sh's userland flags. -fno-omit-frame-pointer is not
-# decoration: it is what lets `core show` walk a backtrace out of a crash in
-# your program, and it costs one register.
 $UCFLAGS = @(
     "--target=x86_64-elf", "-ffreestanding", "-fno-stack-protector",
     "-fno-pic", "-fno-pie", "-mno-red-zone",
@@ -192,17 +145,9 @@ $UCFLAGS = @(
     "-Wall", "-Wextra", "-O2", "-std=c11"
 )
 
-# crt0 and the C library the OS links its own programs against. Cached in the
-# checkout's build/sdk (not %TEMP%: this toolchain is a Windows build and a
-# msys-style temp path is not one it can open) and rebuilt only when a source
-# moved under it.
 $RUNTIME_SRC = @(
     "user\ulibc.c", "user\stdlib_ext.c", "user\libm.c",
     "libc\string.c", "libc\string_ext.c",
-    # The bitmap fonts, linked into everything rather than made an option. A
-    # graphical program needs text and there is no other way to get a glyph in
-    # ring 3; 3 KiB of rodata in a console program that never asks for one is
-    # cheaper than a build flag people have to learn about.
     "kernel\font8x8.c"
 )
 
@@ -227,8 +172,6 @@ function Build-Runtime($tc) {
         Invoke-Tool $tc.Nasm @("-f", "elf64", $crt0src, "-o", $crt0obj) "nasm on crt0.asm"
     }
 
-    # Every runtime object depends on the published headers, so a syscall number
-    # that changes invalidates the cache the way it should.
     $headers = @()
     foreach ($h in @("include\syscall.h", "user\ulibc.h", "include\string.h")) {
         $headers += (Join-Path $Root $h)
@@ -264,14 +207,9 @@ function Invoke-Build([string] $dir, [bool] $quiet) {
 
     $runtime = Build-Runtime $tc
 
-    # Header tracking, at the resolution of "any header in the project". A real
-    # dependency scan means -MD and a makefile reader; touching one header and
-    # rebuilding four files costs less than that does.
     $projHeaders = @(Get-ChildItem -LiteralPath $dir -Filter *.h -Recurse -File -ErrorAction SilentlyContinue |
                      Select-Object -ExpandProperty FullName)
 
-    # Two sources with the same basename in different directories must not land
-    # on the same object. The relative path, flattened, is unique by definition.
     $appObjs = @()
     foreach ($rel in $m.sources) {
         $src = Join-Path $dir ($rel -replace '/', '\')
@@ -289,8 +227,6 @@ function Invoke-Build([string] $dir, [bool] $quiet) {
         $appObjs += $obj
     }
 
-    # The app's objects go before the library's so a program can override a
-    # library symbol, which is the order build.sh links in too.
     $bin = Join-Path $out $m.name
     $crt0 = $runtime[0]
     $lib  = $runtime[1..($runtime.Count - 1)]
@@ -302,20 +238,12 @@ function Invoke-Build([string] $dir, [bool] $quiet) {
     $size = (Get-Item -LiteralPath $bin).Length
     if (-not $quiet) { Good "$bin ($size bytes)" }
 
-    # `download` allocates a fixed 256 KiB and refuses anything larger, which is
-    # a confusing failure to hit at the far end of a network.
     if ($size -gt (256 * 1024)) {
         Warn "$size bytes is over the 256 KiB 'download' accepts -- ship it as a package instead"
     }
     return @{ Manifest = $m; Binary = $bin; Size = $size }
 }
 
-# ------------------------------------------------------------------ packing --
-# FNV-1a over the package bytes, 16 hex digits, matching kernel/pkg.c exactly.
-# It is not a signature and pkg.c does not present it as one; it catches a
-# truncated download or a repository that moved under you. PowerShell promotes
-# an overflowing [uint64] to double and loses the low bits, so the arithmetic
-# has to happen somewhere that wraps.
 Add-Type -TypeDefinition @'
 public static class BoltFnv {
     public static string Hex(byte[] data) {
@@ -328,9 +256,6 @@ public static class BoltFnv {
 }
 '@ -ErrorAction SilentlyContinue
 
-# A .pkg is a text header, a blank line, then `file SIZE PATH` + that many raw
-# bytes + a newline, repeated. Sizes are explicit and the payload is copied
-# verbatim, which is the whole reason an ELF can travel in one. See include/pkg.h.
 function New-Package([hashtable] $m, [string] $dir) {
     $mem = New-Object System.IO.MemoryStream
     $enc = New-Object System.Text.UTF8Encoding($false)
@@ -390,12 +315,6 @@ function Invoke-Pack([string] $dir, [bool] $quiet) {
     return @{ Manifest = $m; Binary = $built.Binary; Package = $pkgPath; Image = $img }
 }
 
-# ------------------------------------------------------------------- ship ----
-# A repository is a directory of .pkg files plus an `index`: the same header
-# stanzas, one per package, each naming its file and that file's hash. Serve
-# that over HTTP and `pkg repo URL` on the guest reaches it -- the network and
-# on-disk cases are the same code past fetch(), so there is nothing special
-# about a repository that happens to live on a Windows box.
 function Write-Repo([hashtable] $packed, [string] $dir) {
     $ship = Join-Path $dir "build\ship"
     New-Item -ItemType Directory -Force -Path $ship | Out-Null
@@ -403,8 +322,6 @@ function Write-Repo([hashtable] $packed, [string] $dir) {
     $m = $packed.Manifest
     $pkgName = "$($m.name)-$($m.version).pkg"
     Copy-Item -LiteralPath $packed.Package -Destination (Join-Path $ship $pkgName) -Force
-    # The raw ELF too, so `download` works without going through the package
-    # manager at all. It is the shorter path when you are iterating.
     Copy-Item -LiteralPath $packed.Binary -Destination (Join-Path $ship $m.name) -Force
 
     $sha = [BoltFnv]::Hex($packed.Image)
@@ -423,18 +340,12 @@ function Write-Repo([hashtable] $packed, [string] $dir) {
     return $ship
 }
 
-# A one-connection-at-a-time HTTP/1.1 server over a raw socket. HttpListener
-# would be less code and wants a URL reservation for anything but localhost,
-# which means an elevated prompt the first time somebody tries to install onto
-# real hardware. A TcpListener needs no such thing.
 function Serve-Directory([string] $root, [string] $bind, [int] $port, [hashtable] $m) {
     $addr = [System.Net.IPAddress]::Parse($bind)
     $listener = New-Object System.Net.Sockets.TcpListener($addr, $port)
     $listener.Start()
     $actual = ([System.Net.IPEndPoint]$listener.LocalEndpoint).Port
 
-    # 10.0.2.2 is the host as QEMU's user-mode networking presents it; on real
-    # hardware it is whatever address this machine has on the same network.
     $guestHost = "10.0.2.2"
     $url = "http://${guestHost}:$actual"
 
@@ -477,8 +388,6 @@ function Serve-Directory([string] $root, [string] $bind, [int] $port, [hashtable
                 $client.SendTimeout    = 15000
                 $stream = $client.GetStream()
 
-                # Read up to the end of the headers. The guest's request is a
-                # couple of hundred bytes; anything that is not is not ours.
                 $buf = New-Object byte[] 4096
                 $req = ""
                 while ($req -notmatch "`r`n`r`n") {
@@ -500,8 +409,6 @@ function Serve-Directory([string] $root, [string] $bind, [int] $port, [hashtable
 
                 $body = $null
                 $status = "404 Not Found"
-                # Nothing here is a directory, so any separator at all in the
-                # name is either a typo or somebody walking up out of the repo.
                 if ($name -and -not ($name -match '[\\/]') -and $name -ne ".." ) {
                     $file = Join-Path $root $name
                     if (Test-Path -LiteralPath $file -PathType Leaf) {
@@ -522,8 +429,6 @@ function Serve-Directory([string] $root, [string] $bind, [int] $port, [hashtable
                 if ($status -ne "200 OK") { $mark = "??" }
                 Write-Host ("  {0} {1} {2} ({3} bytes)" -f $mark, $method, $path, $body.Length)
             } catch {
-                # A client that hangs up mid-response is normal and not worth a
-                # stack trace; keep serving.
                 Write-Host "  .. dropped: $($_.Exception.Message)" -ForegroundColor DarkGray
             } finally {
                 $client.Close()
@@ -536,7 +441,6 @@ function Serve-Directory([string] $root, [string] $bind, [int] $port, [hashtable
     }
 }
 
-# -------------------------------------------------------------------- new ----
 function New-Project([string] $name, [string] $kind, [string] $where) {
     if (-not $name) { Die "usage: bolt new NAME [-kind console|graphical] [-dir PATH]" }
     if ($name -notmatch '^[A-Za-z][A-Za-z0-9_-]*$') {
@@ -558,8 +462,6 @@ function New-Project([string] $name, [string] $kind, [string] $where) {
         $text = Get-Content -LiteralPath $f.FullName -Raw
         $text = $text.Replace("@NAME@", $name)
         $dest = Join-Path $dir $f.Name
-        # LF, because these files are as likely to be read on BoltOS as here and
-        # its editor has no opinion about carriage returns worth inheriting.
         $text = $text -replace "`r`n", "`n"
         [IO.File]::WriteAllText($dest, $text, (New-Object System.Text.UTF8Encoding($false)))
     }
@@ -571,7 +473,6 @@ function New-Project([string] $name, [string] $kind, [string] $where) {
     Say "    bolt ship"
 }
 
-# ------------------------------------------------------------------ doctor ---
 function Invoke-Doctor {
     $tc = Get-Toolchain
     Note "BoltOS SDK, checking out $Root"
@@ -617,7 +518,6 @@ function Invoke-Doctor {
     return $bad
 }
 
-# ------------------------------------------------------------------- clean ---
 function Invoke-Clean([string] $dir) {
     $out = Join-Path $dir "build"
     if (Test-Path -LiteralPath $out) {
@@ -656,7 +556,6 @@ that checkout, so a program built here matches the kernel beside it.
 "@
 }
 
-# -------------------------------------------------------------------- main ---
 switch ($Command.ToLower()) {
     "new" {
         New-Project (Get-Positional $Rest) (Get-Opt $Rest "kind" "console") (Get-Opt $Rest "dir" $null)

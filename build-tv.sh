@@ -1,15 +1,8 @@
 #!/usr/bin/env bash
-# BoltOS TV build: the desktop's boot chain, a kernel without the desktop, and the films.
-#
-#   bash build-tv.sh   -> iso/boltostv.img, iso/boltos-tv.iso, iso/boltostv-usb.img.gz
-#
-# Doesn't need Windows. Looks for tools in $BOLTOS_TOOLS, build/.tools/env/bin (TV.md),
-# msys2, then PATH. tv/stubs.c covers the bits of shared code that want the desktop.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
-# ---- toolchain ------------------------------------------------------------
 TOOLS="${BOLTOS_TOOLS:-$ROOT/build/.tools/env/bin}"
 if [ -x "$TOOLS/nasm" ] && [ -x "$TOOLS/ld.lld" ]; then
     export PATH="$TOOLS:$PATH"
@@ -47,7 +40,6 @@ if command -v git >/dev/null 2>&1 && git rev-parse --short HEAD >/dev/null 2>&1;
     git diff --quiet 2>/dev/null || BOLT_BUILD_ID="$BOLT_BUILD_ID+dirty"
 fi
 mkdir -p "$B/gen"
-# tv/VERSION: release.sh raises it and publishes the kernel as an update.
 BOLT_VERSION="$(tr -d ' \n' < tv/VERSION)"
 cat > "$B/gen/buildid.h" <<EOF
 #pragma once
@@ -57,9 +49,7 @@ cat > "$B/gen/buildid.h" <<EOF
 EOF
 echo "      BoltOS TV $BOLT_VERSION, build id: $BOLT_BUILD_ID"
 
-# Embed a file as an ELF object exposing _binary_<name>_start/_end. Run from
-# the output directory so the symbol is named after the bare file name.
-embed() {   # embed SRC NAME  -> $B/NAME.o
+embed() {
     cp "$1" "$B/$2"
     ( cd "$B" && "$OBJCOPY" -I binary -O elf64-x86-64 "$2" "${2//[-.]/_}.o" )
     KOBJS+=("$B/${2//[-.]/_}.o")
@@ -87,53 +77,41 @@ CFLAGS=(--target=x86_64-elf -ffreestanding -fno-pic -fno-pie
         -mcmodel=kernel -mno-red-zone -msse -msse2 -mno-mmx -mno-80387
         -fstack-protector-strong -mstack-protector-guard=global
         -Wall -Wextra -O2 -std=c11 -DBOLT_TV -I"$B/gen" -Itv -Iinclude -Ivendor/pl_mpeg -c)
-# Which of boltos.dev's update descriptions it asks for: release.sh --channel
-# NAME builds one that asks for a test channel.
 [ -n "${BOLTOS_UPDATE_CHANNEL:-}" ] && CFLAGS+=("-DUPDATE_CHANNEL=\"$BOLTOS_UPDATE_CHANNEL\"")
 LIBC_SRCS=(libc/string.c libc/string_ext.c libc/malloc.c libc/printf.c
            libc/stdlib.c libc/support.c libc/math.c libc/time.c)
 SRCS=(
-    # the machine
     kernel/serial.c kernel/kprintf.c kernel/gdt.c kernel/idt.c kernel/interrupts.c
     kernel/pic.c kernel/pit.c kernel/acpi.c kernel/apic.c kernel/hpet.c kernel/timeout.c
     kernel/pci.c kernel/hw.c kernel/sched.c kernel/stackguard.c
     kernel/font8x8.c kernel/font_latin1.c
     mm/pmm.c mm/vmm.c mm/kheap.c mm/dma.c
-    # input, picture, sound
     drivers/keyboard.c kernel/keymap.c kernel/kbdlayout.c drivers/mouse.c drivers/xhci.c
     drivers/framebuffer.c
     drivers/audio.c drivers/hda.c drivers/ac97.c drivers/pcspk.c kernel/mixer.c
-    # network
     net/driver.c drivers/e1000.c drivers/virtio_net.c
     net/netif.c net/eth.c net/arp.c net/ip.c net/icmp.c net/udp.c net/tcp.c
     net/ip6.c net/icmp6.c net/nd6.c net/netaddr.c net/firewall.c
     net/dns.c net/dhcp.c net/ntp.c net/http.c net/inflate.c
     net/tls.c net/crypto.c net/p256.c net/p384.c net/rsa.c net/x509.c
-    # the disk it started from, for updates
     kernel/blk.c drivers/ata.c drivers/ahci.c drivers/nvme.c drivers/usbstor.c fs/fat32.c kernel/sysupdate.c
-    # drawing and the web engine
     kernel/gfx.c kernel/boltmark.c kernel/font.c kernel/image.c
     kernel/html.c kernel/dom.c
-    # the television
     tv/main.c tv/stubs.c tv/video.c tv/art.c tv/ui.c tv/shell.c tv/home.c
     tv/live.c tv/inputs.c tv/web.c tv/adblock.c tv/settings.c tv/netsvc.c tv/sfx.c
     tv/osk.c tv/youtube.c tv/stream.c tv/aac.c tv/aactab.c
 )
-# Shared with BoltOS Mini, and built with its headers: the H.264 decoder, the
-# MP4 index reader and the JSON/URL helpers, and the two TV files that use
-# them (YouTube's player, the Firefox engine's link).
 MINI_SRCS=(
     mini/h264.c mini/h264mb.c mini/h264pred.c mini/h264dbk.c mini/h264tab.c mini/mp4.c mini/webutil.c
     tv/ytplay.c tv/engine.c
 )
 mkdir -p "$B/obj"
-compile() {   # compile SRC [extra flags...]
+compile() {
     local c="$1"; shift
     local o="$B/obj/$(echo "${c%.c}" | tr '/' '_').o"
     "$CLANG" "${CFLAGS[@]}" "$@" "$c" -o "$o"
     echo "$o"
 }
-# Compile in parallel: there are ninety files and nothing orders them.
 JOBS=$( (sysctl -n hw.ncpu || nproc || echo 4) 2>/dev/null | head -1)
 
 PIDS=(); OUTS=()
@@ -177,12 +155,10 @@ for spec in "${UIFONTS[@]}"; do
     ( cd "$B" && "$OBJCOPY" -I binary -O elf64-x86-64 "$fname.bfnt" "${fname}_bfnt.o" )
     KOBJS+=("$B/${fname}_bfnt.o")
 done
-# App tiles and UI glyphs, drawn by tv/mkart.py and committed.
 for a in tv/art/*.png; do
     [ -e "$a" ] || { echo "ERROR: tv/art is empty -- run: python tv/mkart.py"; exit 1; }
     embed "$a" "art-$(basename "$a")"
 done
-# The films and their guide stills, cut by tv/mkmedia.py and committed.
 FILMS=(lofoten lagoon sunset aurora kauai autumn)
 for f in "${FILMS[@]}"; do
     [ -f "tv/media/$f.m1v" ] || { echo "ERROR: tv/media/$f.m1v missing -- see tv/mkmedia.py"; exit 1; }
@@ -219,13 +195,6 @@ else
     echo "WARN: $PYTHON has no pycdlib; skipping the ISO ($PYTHON -m pip install pycdlib)"
 fi
 
-# One copy of the kernel on the stick, not two: stage2 is pointed at the
-# clusters of the ESP's kernel.bin (mkusb.py --shared-kernel), so the BIOS
-# path and the UEFI path read the very same bytes. With the films aboard a
-# second copy would be most of a hundred megabytes of nothing new.
-# The ESP has room for two, though: an update writes the new kernel beside the
-# old one before it switches over (kernel/sysupdate.c). Unused, it's zeros,
-# which the .gz doesn't notice.
 USBIMG=iso/boltostv-usb.img
 "$PYTHON" mkusb.py "$USBIMG" "$B/stage1.bin" "$B/stage2.bin" "$B/kernel.bin" "$B/BOOTX64.EFI" \
     --shared-kernel --data-mb 1 --esp-mb $(( KSIZE * 3 / 1048576 + 64 )) > /dev/null

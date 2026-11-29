@@ -1,4 +1,3 @@
-/* Matrix rain. Does nothing useful, looks great doing it. */
 #include <stdint.h>
 #include "gui.h"
 #include "pit.h"
@@ -9,9 +8,9 @@
 #define CH     13
 
 typedef struct {
-    int      pos[MAXCOL];      /* head row of each column (can be negative) */
-    int      spd[MAXCOL];      /* fall speed, rows per tick */
-    int      len[MAXCOL];      /* trail length */
+    int      pos[MAXCOL];
+    int      spd[MAXCOL];
+    int      len[MAXCOL];
     int      cols, rows;
     uint32_t rng;
     int      inited;
@@ -19,7 +18,7 @@ typedef struct {
 static mtx_t MX;
 
 static uint32_t rnd(void) { MX.rng = MX.rng * 1103515245u + 12345u; return MX.rng >> 8; }
-static char glyph(void) { return (char)(33 + rnd() % 94); }   /* printable ASCII */
+static char glyph(void) { return (char)(33 + rnd() % 94); }
 
 static void col_reset(int c) {
     MX.pos[c] = -(int)(rnd() % (MX.rows ? MX.rows : 20));
@@ -36,9 +35,8 @@ static void mtx_tick(window_t *w) {
     }
 }
 
-/* trail colour: bright near the head, fading to dark green down the tail */
 static uint32_t trail_color(int k, int len) {
-    if (k == 0) return 0xD8FFE0;                 /* head: near-white */
+    if (k == 0) return 0xD8FFE0;
     int g = 255 - (k * 200 / (len > 1 ? len : 1));
     if (g < 40) g = 40;
     return ((uint32_t)(g / 4) << 16) | ((uint32_t)g << 8) | (uint32_t)(g / 5);

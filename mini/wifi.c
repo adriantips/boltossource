@@ -1,4 +1,3 @@
-/* Wi-Fi on the UWE5622. The firmware does the heavy lifting; we send it commands. */
 #include <stdint.h>
 #include "mini.h"
 #include "wcn.h"
@@ -30,7 +29,7 @@ enum {
 #define CIPHER_TKIP     3
 #define CIPHER_CCMP     4
 #define AKM_PSK         2
-#define HDR             12               /* struct sprdwl_cmd_hdr */
+#define HDR             12
 
 
 static netif_t wlan;
@@ -40,24 +39,20 @@ static struct {
     uint8_t mac[6], ctx;
     int no_credit;
     int flow[4];
-    /* the command waiting for its response */
     volatile int wait_id, got;
     int8_t status;
     uint8_t rsp[400];
     int rsp_len;
-    /* scanning */
     wifi_net_t nets[WIFI_MAXNETS];
     int nnets, scanning;
     uint64_t scan_end;
-    /* the network */
     char ssid[33];
     wifi_net_t bss;
     uint8_t pmk[32];
     int lut, lut_ok;
     int8_t rssi;
     uint64_t deadline;
-    int want_up;                         /* connected, keys in: raise the link in wifi_poll */
-    /* the handshake */
+    int want_up;
     uint8_t anonce[32], snonce[32], ptk[48], replay[8], rsn_ie[24];
     int rsn_len, hs, hs_fail, keys_due;
     uint8_t gtk[32], gtk_rsc[8];
@@ -83,16 +78,13 @@ static void say(int state, const char *why) {
 static inline void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 static inline uint16_t get16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
 
-/* ---- commands -------------------------------------------------------------------------- */
 static uint8_t cmdbuf[1600];
 
-/* Send a command and wait for its response (the machine keeps running).
- * The response's payload lands in F.rsp. Its status, or -100 for no answer. */
 static int command(int id, const void *payload, int len, int timeout_ms) {
     if (HDR + len > (int)sizeof cmdbuf) return -101;
     uint8_t *h = cmdbuf;
     memset(h, 0, HDR);
-    h[0] = (uint8_t)(T_CMD | 1 << 4 | (F.ctx & 7) << 5);    /* a command, wanting a response */
+    h[0] = (uint8_t)(T_CMD | 1 << 4 | (F.ctx & 7) << 5);
     h[1] = (uint8_t)id;
     put16(h + 2, (uint16_t)(HDR + len));
     uint32_t ms = (uint32_t)now_ms();
@@ -108,7 +100,6 @@ static int command(int id, const void *payload, int len, int timeout_ms) {
     return F.status;
 }
 
-/* CRC-16 of the calibration sections (cmdevt.c's CRC16). */
 static uint16_t crc16(const uint8_t *p, int n) {
     static const uint16_t t[16] = { 0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401,
                                     0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400 };
@@ -128,13 +119,10 @@ static int download_ini(int sec, const uint8_t *data, int len) {
     memcpy(b + 4, data, (size_t)len);
     uint16_t c = crc16(data, len);
     memcpy(b + 4 + len, &c, 2);
-    /* Linux only stops on a CRC, index or length error; other statuses are notes. */
     int st = command(CMD_DOWNLOAD_INI, b, len + 6, 3000);
     return st == -9 || st == -10 || st == -11 || st == -100 ? -1 : 0;
 }
 
-/* ---- scanning --------------------------------------------------------------------------- */
-/* A beacon or probe response: its name, channel and what it takes to join. */
 static void scan_result(int channel, int8_t rssi, const uint8_t *f, int len) {
     if (len < 36) return;
     const uint8_t *bssid = f + 16;
@@ -153,7 +141,6 @@ static void scan_result(int channel, int8_t rssi, const uint8_t *f, int len) {
         if (id == 0 && l <= 32) { memcpy(n.ssid, v, (size_t)l); n.ssid[l] = 0; }
         else if (id == 3 && l >= 1) n.channel = v[0];
         else if (id == 48 && l >= 8) {
-            /* version, group suite, pairwise suites, AKM suites */
             n.group = v[5];
             int np = get16(v + 6), p = 8 + 4 * np;
             if (p + 2 <= l) {
@@ -169,10 +156,10 @@ static void scan_result(int channel, int8_t rssi, const uint8_t *f, int len) {
     }
     if (rsn_psk) n.security = WIFI_SEC_WPA2;
     else if (rsn_other || wpa1) n.security = WIFI_SEC_OTHER;
-    if (!n.ssid[0]) return;                                 /* hidden: nothing to show */
+    if (!n.ssid[0]) return;
     for (int i = 0; i < F.nnets; i++)
         if (!strcmp(F.nets[i].ssid, n.ssid)) {
-            if (n.rssi > F.nets[i].rssi) F.nets[i] = n;    /* the nearest one of its name */
+            if (n.rssi > F.nets[i].rssi) F.nets[i] = n;
             return;
         }
     if (F.nnets < WIFI_MAXNETS) F.nets[F.nnets++] = n;
@@ -180,14 +167,12 @@ static void scan_result(int channel, int8_t rssi, const uint8_t *f, int len) {
 
 int wifi_scan(void) {
     if (F.state < WIFI_READY || F.scanning) return -1;
-    /* 2.4 GHz channels 1-13 as a bitmap, then the 5 GHz ones by number. */
     static const uint16_t five[] = { 36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124,
                                      128, 132, 136, 140, 149, 153, 157, 161, 165 };
     uint8_t b[12 + 2 + sizeof five];
     memset(b, 0, sizeof b);
     uint32_t chans = 0x1FFF;
     memcpy(b, &chans, 4);
-    /* reserved (4), no SSIDs (2), then the 5 GHz list */
     put16(b + 10, (uint16_t)(sizeof five / 2));
     memcpy(b + 12, five, sizeof five);
     if (F.state != WIFI_CONNECTED) F.nnets = 0;
@@ -198,7 +183,6 @@ int wifi_scan(void) {
     return 0;
 }
 
-/* ---- the frames -------------------------------------------------------------------------- */
 static uint8_t txf[3 + 11 + 1600];
 
 static int send_frame(const uint8_t *eth, int len) {
@@ -209,12 +193,12 @@ static int send_frame(const uint8_t *eth, int len) {
         if (color == 4) { F.tx_nocredit++; return -1; }
         F.flow[color]--;
     }
-    uint8_t *d = txf + 3;                                   /* 3 bytes: the firmware wants it so */
+    uint8_t *d = txf + 3;
     memset(txf, 0, 3 + 11);
     d[0] = (uint8_t)(T_DATA | (F.ctx & 7) << 5);
-    d[1] = 11;                                              /* the frame starts after this descriptor */
+    d[1] = 11;
     uint16_t type = (uint16_t)(eth[12] << 8 | eth[13]);
-    if (type == 0x0806) d[2] = 1 << 2;                      /* ARP: a basic rate, no aggregation */
+    if (type == 0x0806) d[2] = 1 << 2;
     put16(d + 3, (uint16_t)len);
     d[6] = (uint8_t)F.lut;
     d[7] = (uint8_t)color;
@@ -230,7 +214,6 @@ static int wlan_tx(netif_t *nif, const void *frame, int len) {
     return send_frame(frame, len) ? -1 : 0;
 }
 
-/* ---- WPA2: the four-way handshake ---------------------------------------------------------- */
 static void eapol_send(uint16_t key_info, const uint8_t *kd, int kdlen) {
     uint8_t f[14 + 4 + EAPOL_KEY_FIXED + 32];
     int total = EAPOL_KEY_FIXED + kdlen;
@@ -274,8 +257,8 @@ static void eapol_input(const uint8_t *b, int len) {
     uint16_t kdl = (uint16_t)(k->data_len >> 8 | k->data_len << 8);
     int ver = ki & KI_DESC_VER;
     if (4 + EAPOL_KEY_FIXED + kdl > len) return;
-    if (!(ki & KI_PAIRWISE)) return;                        /* group rekeying: not yet */
-    if (!(ki & KI_MIC)) {                                   /* message 1 */
+    if (!(ki & KI_PAIRWISE)) return;
+    if (!(ki & KI_MIC)) {
         memcpy(F.anonce, k->nonce, 32);
         memcpy(F.replay, k->replay, 8);
         crypto_rand_bytes(F.snonce, 32);
@@ -299,14 +282,14 @@ static void eapol_input(const uint8_t *b, int len) {
     memset(F.snonce, 0, 32);
     eapol_send((uint16_t)(KI_PAIRWISE | KI_MIC | KI_SECURE | ver), 0, 0);
     F.hs = 4;
-    F.keys_due = 1;                                         /* installed from wifi_poll, not in here */
+    F.keys_due = 1;
     kprintf("[wifi] handshake: message 3 in, 4 out (group key %d, %d bytes)\n", F.gtk_id, F.gtk_len);
 }
 
 static int add_key(int index, int pairwise, const uint8_t *mac, const uint8_t *seq, int cipher, const uint8_t *key, int klen) {
     uint8_t b[1 + 26 + 32];
     memset(b, 0, sizeof b);
-    b[0] = 3;                                               /* SPRDWL_SUBCMD_ADD */
+    b[0] = 3;
     b[1] = (uint8_t)index;
     b[2] = (uint8_t)pairwise;
     if (mac) memcpy(b + 3, mac, 6);
@@ -317,7 +300,6 @@ static int add_key(int index, int pairwise, const uint8_t *mac, const uint8_t *s
     return command(CMD_KEY, b, 27 + klen, 3000);
 }
 
-/* ---- receiving -------------------------------------------------------------------------------- */
 static void frame_in(const uint8_t *eth, int len) {
     if (len < 14) return;
     F.rx_frames++;
@@ -332,7 +314,7 @@ static void take_credit(const uint8_t *flow) {
 static void data_in(const uint8_t *d, int len) {
     if (len < 28) return;
     take_credit(d + 24);
-    int n = d[8];                                           /* short packets in one buffer */
+    int n = d[8];
     if (n <= 1) {
         int off = d[1], fl = get16(d + 2);
         if (off + fl <= len) frame_in(d + off, fl);
@@ -350,7 +332,7 @@ static void data_in(const uint8_t *d, int len) {
 static void event_in(int id, const uint8_t *p, int len) {
     switch (id) {
     case EV_MGMT_FRAME:
-        if (len >= 12 && p[0] == 4) {                       /* a scan result */
+        if (len >= 12 && p[0] == 4) {
             int fl = get16(p + 10);
             if (12 + fl <= len) scan_result(p[1], (int8_t)p[2], p + 12, fl);
         } else if (len >= 12 && (p[0] == 2 || p[0] == 3) && F.state >= WIFI_CONNECTING) {
@@ -359,7 +341,7 @@ static void event_in(int id, const uint8_t *p, int len) {
         break;
     case EV_SCAN_DONE:
         F.scanning = 0;
-        for (int i = 1; i < F.nnets; i++)                   /* nearest first */
+        for (int i = 1; i < F.nnets; i++)
             for (int j = i; j > 0 && F.nets[j].rssi > F.nets[j - 1].rssi; j--) {
                 wifi_net_t t = F.nets[j]; F.nets[j] = F.nets[j - 1]; F.nets[j - 1] = t;
             }
@@ -422,8 +404,7 @@ static void rx(int chn, const uint8_t *p, int len) {
     } else if (type == T_EVENT) event_in(id, p + HDR, plen - HDR);
 }
 
-/* ---- starting it ----------------------------------------------------------------------------- */
-static int fw_ready;                     /* versions, calibration and details done */
+static int fw_ready;
 
 int wifi_start(void) {
     if (F.state >= WIFI_READY || F.state == WIFI_STARTING) return 0;
@@ -436,7 +417,6 @@ int wifi_start(void) {
     wcn_set_rx(CH_DATA_RX, rx);
     if (fw_ready) goto open_it;
 
-    /* Our API version of every command and event: 1, as Unisoc's driver says. */
     static uint8_t api[4 + 256];
     memset(api, 0, sizeof api);
     api[0] = 1;
@@ -456,8 +436,6 @@ int wifi_start(void) {
         if (bad) kprintf("[wifi] the calibration wasn't taken; going on\n");
     }
 
-    /* Its details: TLVs saying we're a debug build of the host side and that our
-     * frames come 4-byte aligned (the 3 bytes in front of the descriptor). */
     uint8_t tlv[10] = { 2, 0, 1, 0, 1,   1, 0, 1, 0, 1 };
     if (command(CMD_GET_INFO, tlv, sizeof tlv, 3000) || F.rsp_len < 77) { say(WIFI_FAILED, "The Wi-Fi firmware didn't describe itself"); return -1; }
     uint32_t model, ver, fwver;
@@ -485,11 +463,8 @@ open_it:;
     return 0;
 }
 
-/* ---- joining ------------------------------------------------------------------------------------ */
-/* The network we joined last, kept across a restart: its name and key (the PMK,
- * not the password), so Mini can join it again by itself. */
 struct kept { char ssid[33]; uint8_t pmk[32]; uint8_t open; };
-static int left_on_purpose;              /* the user chose to leave: don't rejoin */
+static int left_on_purpose;
 
 static int join(const wifi_net_t *n, const uint8_t *pmk) {
     if (F.state >= WIFI_CONNECTING) wifi_disconnect();
@@ -506,15 +481,13 @@ static int join(const wifi_net_t *n, const uint8_t *pmk) {
     memset(con, 0, sizeof con);
     if (n->security == WIFI_SEC_WPA2) {
         memcpy(F.pmk, pmk, 32);
-        /* Our RSN element: the AP's group cipher, CCMP for us, PSK. The same bytes
-         * go in the association request and in handshake message 2. */
         static const uint8_t base[22] = { 48, 20, 1, 0, 0, 0x0F, 0xAC, 4, 1, 0, 0, 0x0F, 0xAC, 4, 1, 0, 0, 0x0F, 0xAC, 2, 0, 0 };
         memcpy(F.rsn_ie, base, sizeof base);
-        int group = n->group == 2 ? CIPHER_TKIP : CIPHER_CCMP;  /* the suite's type: 2 TKIP, 4 CCMP */
+        int group = n->group == 2 ? CIPHER_TKIP : CIPHER_CCMP;
         F.rsn_ie[7] = n->group == 2 ? 2 : 4;
         F.rsn_len = sizeof base;
         uint8_t ie[3 + 22];
-        ie[0] = 3;                                          /* the association request's */
+        ie[0] = 3;
         put16(ie + 1, (uint16_t)F.rsn_len);
         memcpy(ie + 3, F.rsn_ie, (size_t)F.rsn_len);
         command(CMD_SET_IE, ie, 3 + F.rsn_len, 3000);
@@ -526,7 +499,7 @@ static int join(const wifi_net_t *n, const uint8_t *pmk) {
     }
     memcpy(con + 4, n->bssid, 6);
     con[10] = n->channel;
-    con[11] = 0;                                            /* open system authentication */
+    con[11] = 0;
     con[17] = (uint8_t)strlen(F.ssid);
     memcpy(con + 50, F.ssid, strlen(F.ssid));
     F.deadline = now_ms() + 15000;
@@ -550,14 +523,12 @@ int wifi_connect(const char *ssid, const char *pass) {
     return join(n, pmk);
 }
 
-/* Leave on purpose: and don't come back to it by itself. */
 void wifi_leave(void) {
     wifi_disconnect();
     left_on_purpose = 1;
     keep_put("wifi", 0, -1);
 }
 
-/* After a scan, or a while after the network dropped us: the kept one, if it's here. */
 static void rejoin(void) {
     struct kept k;
     if (left_on_purpose || F.state != WIFI_READY || keep_get("wifi", &k, sizeof k) != (int)sizeof k) return;
@@ -572,7 +543,7 @@ static void rejoin(void) {
 
 void wifi_disconnect(void) {
     if (F.state < WIFI_CONNECTING) return;
-    uint8_t r[2] = { 3, 0 };                                /* deauthenticated: leaving */
+    uint8_t r[2] = { 3, 0 };
     wlan.up = 0; wlan.ip = 0;
     F.lut_ok = 0;
     F.state = WIFI_READY;
@@ -580,7 +551,6 @@ void wifi_disconnect(void) {
     say(WIFI_READY, "Disconnected");
 }
 
-/* Off: leave the network and close the interface. The chip stays up, for Bluetooth. */
 void wifi_stop(void) {
     if (F.state < WIFI_READY) return;
     if (F.state >= WIFI_CONNECTING) wifi_disconnect();
@@ -590,19 +560,18 @@ void wifi_stop(void) {
     say(WIFI_OFF, "Off");
 }
 
-/* From the main loop: what mustn't happen inside a receive. */
 static int ip_due;
 static void tell_ip(void);
 void wifi_poll(void) {
-    if (F.state == WIFI_OFF) return;                        /* never on by itself: Ethernet only */
+    if (F.state == WIFI_OFF) return;
     if (F.scanning && now_ms() > F.scan_end) F.scanning = 0;
     if (ip_due && F.state == WIFI_CONNECTED) tell_ip();
     static int was_scanning;
     static uint64_t retry_at;
     if (F.state == WIFI_READY && !left_on_purpose) {
-        if (was_scanning && !F.scanning) rejoin();          /* a scan just finished */
+        if (was_scanning && !F.scanning) rejoin();
         else if (!F.scanning && now_ms() > retry_at && keep_get("wifi", 0, 0) >= 0) {
-            retry_at = now_ms() + 30000;                    /* dropped: look again now and then */
+            retry_at = now_ms() + 30000;
             wifi_scan();
         }
     }
@@ -618,9 +587,7 @@ void wifi_poll(void) {
     }
     if (F.want_up) {
         F.want_up = 0;
-        /* Power saving off: with it on, the AP holds our frames until the next
-         * beacon we wake for, and a ping takes anything up to most of a second. */
-        uint8_t ps[2] = { 4, 0 };                           /* SPRDWL_SET_PS_STATE, off */
+        uint8_t ps[2] = { 4, 0 };
         command(CMD_POWER_SAVE, ps, 2, 3000);
         wlan.up = 1;
         struct kept k;
@@ -641,8 +608,6 @@ void wifi_poll(void) {
     }
 }
 
-/* DHCP gave us an address (inet.c, from inside a receive): the firmware wants to
- * know, and wifi_poll tells it. */
 void wifi_got_ip(netif_t *nif) { if (nif == &wlan && nif->ip) ip_due = 1; }
 
 static void tell_ip(void) {

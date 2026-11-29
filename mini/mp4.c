@@ -1,4 +1,3 @@
-/* MP4 sample tables, flattened into one array per track. */
 #include <stdint.h>
 #include "mp4.h"
 #include "kheap.h"
@@ -8,7 +7,6 @@ static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t
 static uint64_t be64(const uint8_t *p) { return (uint64_t)be32(p) << 32 | be32(p + 4); }
 static uint16_t be16(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
 
-/* Walk the boxes in [p, p + len): for each, its type, payload and payload size. */
 typedef struct { const uint8_t *p, *end; } walk_t;
 static int next_box(walk_t *w, char type[5], const uint8_t **body, uint64_t *blen) {
     if (w->end - w->p < 8) return 0;
@@ -57,7 +55,6 @@ static int build(mp4_track *t, const uint8_t *stbl, uint64_t len) {
     memset(t->s, 0, (size_t)n * sizeof(mp4_sample));
     t->n = (int)n;
     for (uint32_t i = 0; i < n; i++) t->s[i].size = fixed ? fixed : be32(stsz + 12 + 4 * i);
-    /* times */
     uint32_t ne = be32(stts + 4), k = 0;
     int64_t dts = 0;
     for (uint32_t e = 0; e < ne && 8 + 8ull * e + 8 <= l_stts; e++) {
@@ -78,7 +75,6 @@ static int build(mp4_track *t, const uint8_t *stbl, uint64_t len) {
         uint32_t ns = be32(stss + 4);
         for (uint32_t i = 0; i < ns && 8 + 4ull * i + 4 <= l_stss; i++) { uint32_t s = be32(stss + 8 + 4 * i); if (s >= 1 && s <= n) t->s[s - 1].key = 1; }
     } else for (uint32_t i = 0; i < n; i++) t->s[i].key = 1;
-    /* places: chunks, and how many samples each holds */
     uint32_t nchunks = be32(stco + 4), nsc = be32(stsc + 4), si = 0;
     for (uint32_t c = 0; c < nchunks && si < n; c++) {
         uint64_t off = co64 ? be64(stco + 8 + 8ull * c) : be32(stco + 8 + 4ull * c);
@@ -111,7 +107,7 @@ int mp4_parse(const uint8_t *moov, uint64_t len, mp4_t *m) {
         int v1 = mdhd[0] == 1;
         tr->timescale = (int)be32(mdhd + (v1 ? 20 : 12));
         tr->duration = v1 ? (int64_t)be64(mdhd + 24) : be32(mdhd + 16);
-        const uint8_t *e = stsd + 8;                               /* the first sample entry */
+        const uint8_t *e = stsd + 8;
         uint32_t esz = be32(e);
         if (esz > l_stsd - 8) continue;
         if (video && !memcmp(e + 4, "avc1", 4) && esz >= 86) {
@@ -124,7 +120,6 @@ int mp4_parse(const uint8_t *moov, uint64_t len, mp4_t *m) {
             m->rate = (int)(be32(e + 32) >> 16);
             uint64_t cl;
             const uint8_t *esds = child(e + 36, esz - 36, "esds", &cl);
-            /* ES_Descriptor (3) > DecoderConfigDescriptor (4) > DecoderSpecificInfo (5) */
             for (uint64_t i = 4; esds && i + 2 < cl; i++)
                 if (esds[i] == 5) {
                     uint64_t j = i + 1; uint32_t sz = 0;

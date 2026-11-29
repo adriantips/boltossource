@@ -1,15 +1,11 @@
 #pragma once
 #include <stdint.h>
 
-/* Crypto for TLS, SSH and friends: SHA-256, HMAC, AES-GCM, X25519, PBKDF2 and a DRBG.
- * Plain integer code. Not constant-time hardened (hobby OS, be gentle). */
-
-/* ---- SHA-256 ----------------------------------------------------------- */
 typedef struct {
     uint32_t h[8];
-    uint64_t total;        /* message length in bytes  */
+    uint64_t total;
     uint8_t  buf[64];
-    uint32_t n;            /* bytes buffered           */
+    uint32_t n;
 } sha256_ctx;
 
 void sha256_init(sha256_ctx *c);
@@ -17,16 +13,14 @@ void sha256_update(sha256_ctx *c, const void *data, uint32_t len);
 void sha256_final(sha256_ctx *c, uint8_t out[32]);
 void sha256(const void *data, uint32_t len, uint8_t out[32]);
 
-/* ---- HMAC-SHA256 ------------------------------------------------------- */
 void hmac_sha256(const uint8_t *key, uint32_t klen,
                  const uint8_t *msg, uint32_t mlen, uint8_t out[32]);
 
-/* ---- SHA-512 / SHA-384 (for the AES-256-GCM-SHA384 cipher family) ------ */
 typedef struct {
     uint64_t h[8];
-    uint64_t total;        /* message length in bytes  */
+    uint64_t total;
     uint8_t  buf[128];
-    uint32_t n;            /* bytes buffered           */
+    uint32_t n;
 } sha512_ctx;
 void sha384_init(sha512_ctx *c);
 void sha512_update(sha512_ctx *c, const void *data, uint32_t len);
@@ -34,40 +28,29 @@ void sha384_final(sha512_ctx *c, uint8_t out[48]);
 void hmac_sha384(const uint8_t *key, uint32_t klen,
                  const uint8_t *msg, uint32_t mlen, uint8_t out[48]);
 
-/* ---- PBKDF2-HMAC-SHA256 ------------------------------------------------ *
- *  Stretch a password into `outlen` bytes of key material. `rounds` is the
- *  work factor: every guess an attacker makes costs the same. Used by the
- *  account table to store a password and by the vault to derive one. */
 void pbkdf2_sha256(const void *pw, uint32_t pwlen,
                    const uint8_t *salt, uint32_t saltlen,
                    uint32_t rounds, uint8_t *out, uint32_t outlen);
 
-/* The forward S-box, shared with net/wpa.c so the inverse cipher there can
- * be derived from this table rather than written out a second time. */
 extern const uint8_t aes_sbox[256];
 
-/* ---- AES-128 (encrypt only; GCM needs the forward cipher both ways) ---- */
-typedef struct { uint8_t rk[176]; } aes128_ctx;   /* 11 * 16-byte round keys */
+typedef struct { uint8_t rk[176]; } aes128_ctx;
 void aes128_init(aes128_ctx *c, const uint8_t key[16]);
 void aes128_encrypt(const aes128_ctx *c, const uint8_t in[16], uint8_t out[16]);
 
-/* ---- AES-256 (encrypt only) -------------------------------------------- */
-typedef struct { uint8_t rk[240]; } aes256_ctx;   /* 15 * 16-byte round keys */
+typedef struct { uint8_t rk[240]; } aes256_ctx;
 void aes256_init(aes256_ctx *c, const uint8_t key[32]);
 void aes256_encrypt(const aes256_ctx *c, const uint8_t in[16], uint8_t out[16]);
 
-/* ---- AES-128-GCM (12-byte IV, 16-byte tag) ----------------------------- */
 void aes_gcm_seal(const uint8_t key[16], const uint8_t iv[12],
                   const uint8_t *aad, uint32_t aadlen,
                   const uint8_t *pt, uint32_t ptlen,
                   uint8_t *ct, uint8_t tag[16]);
-/* returns 0 if the tag verifies, -1 otherwise (pt is still filled either way) */
 int  aes_gcm_open(const uint8_t key[16], const uint8_t iv[12],
                   const uint8_t *aad, uint32_t aadlen,
                   const uint8_t *ct, uint32_t ctlen,
                   const uint8_t tag[16], uint8_t *pt);
 
-/* ---- AES-256-GCM (12-byte IV, 16-byte tag) ----------------------------- */
 void aes256_gcm_seal(const uint8_t key[32], const uint8_t iv[12],
                      const uint8_t *aad, uint32_t aadlen,
                      const uint8_t *pt, uint32_t ptlen,
@@ -77,28 +60,17 @@ int  aes256_gcm_open(const uint8_t key[32], const uint8_t iv[12],
                      const uint8_t *ct, uint32_t ctlen,
                      const uint8_t tag[16], uint8_t *pt);
 
-/* ---- X25519 (Curve25519 ECDH) ------------------------------------------ */
 void x25519(uint8_t out[32], const uint8_t scalar[32], const uint8_t point[32]);
 extern const uint8_t x25519_basepoint[32];
 
-/* ---- NIST P-256 (secp256r1 ECDH) --------------------------------------- */
-void p256_pub_from_priv(const uint8_t priv[32], uint8_t pub[65]);  /* pub = 0x04||X||Y */
-void p256_clamp_priv(uint8_t priv[32]);                            /* reduce into [1,n-1] */
+void p256_pub_from_priv(const uint8_t priv[32], uint8_t pub[65]);
+void p256_clamp_priv(uint8_t priv[32]);
 int  p256_ecdh(uint8_t out[32], const uint8_t priv[32], const uint8_t peer_pub[65]);
-/* ECDSA verify: pub = 0x04||X||Y, r/s 32-byte big-endian. 0 = valid. */
-/* ECDSA sign. `nonce` is the per-signature secret k: it must be unpredictable
- * and never reused, since two signatures sharing one reveal the private key.
- * Returns 0, or -1 for a degenerate nonce (retry with fresh randomness). */
 int  p256_ecdsa_sign(const uint8_t *hash, uint32_t hlen, const uint8_t priv[32],
                      const uint8_t nonce[32], uint8_t r_out[32], uint8_t s_out[32]);
 
 int  p256_ecdsa_verify(const uint8_t *hash, uint32_t hlen,
                        const uint8_t pub[65], const uint8_t r[32], const uint8_t s[32]);
 
-/* --- CSPRNG (net/crypto.c) ------------------------------------------------
- * SHA-256 DRBG seeded from RDSEED/RDRAND where the CPU offers them, mixed with
- * the timestamp counter. Use this, not rand(), anywhere a predictable value
- * would be a security failure rather than merely a dull one: ECDSA nonces,
- * host and ephemeral keys, cookies. */
 void crypto_rand_bytes(void *out, uint32_t n);
-void crypto_rand_stir(const void *extra, uint32_t len);   /* fold in more entropy */
+void crypto_rand_stir(const void *extra, uint32_t len);

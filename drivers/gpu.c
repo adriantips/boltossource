@@ -5,24 +5,20 @@
 #include "framebuffer.h"
 #include "kprintf.h"
 
-/* GPU probe (see include/gpu.h): find the display controller on PCI, name it, size its
- * VRAM, and check for the Bochs DISPI interface for mode setting. */
-
 #define DISPI_INDEX 0x01CE
 #define DISPI_DATA  0x01CF
-#define DI_ID       0          /* index 0 -> VBE_DISPI_ID0..5 = 0xB0C0..0xB0C5 */
+#define DI_ID       0
 
 static struct {
     int      present;
-    int      accel;            /* DISPI mode-set available             */
+    int      accel;
     uint16_t vendor, device;
     uint16_t dispi_id;
-    uint64_t vram;             /* BAR0 aperture size                   */
+    uint64_t vram;
     uint64_t fb_phys;
     char     name[48];
 } g;
 
-/* The resolutions Settings/GPU offers; all are valid 32bpp DISPI modes. */
 static const struct gpu_mode modes[] = {
     {  800,  600 }, { 1024,  768 }, { 1280,  720 }, { 1280,  800 },
     { 1280, 1024 }, { 1366,  768 }, { 1440,  900 }, { 1600,  900 },
@@ -35,7 +31,6 @@ static void set_name(const char *s) {
     g.name[i] = 0;
 }
 
-/* Map a few well-known virtual/real display adapters to a friendly name. */
 static void identify(uint16_t ven, uint16_t dev) {
     switch (ven) {
     case 0x1234: set_name("QEMU Standard VGA (Bochs DISPI)"); return;
@@ -70,8 +65,6 @@ int gpu_init(void) {
     g.device  = d.device;
     identify(d.vendor, d.device);
 
-    /* BAR0 is the linear-framebuffer aperture on every adapter we name above;
-     * its probed size is the visible VRAM window. */
     struct pci_bar bar;
     if (pci_bar(&d, 0, &bar) == 0 && bar.is_mmio) {
         g.vram    = bar.size;

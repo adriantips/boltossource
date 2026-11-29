@@ -1,4 +1,3 @@
-/* whoami, useradd, passwd, sudo, chmod and friends. The real work is in users.c. */
 #include <stdint.h>
 #include "commands.h"
 #include "users.h"
@@ -9,7 +8,6 @@
 #include "gui.h"
 #include "framebuffer.h"
 
-/* ------------------------------------------------------------- identity ----*/
 int cmd_whoami(int argc, char **argv) {
     (void)argc; (void)argv;
     const char *u = users_current();
@@ -38,7 +36,6 @@ int cmd_groups(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------------------------------------- accounts ----*/
 static int require_admin(const char *who) {
     if (users_is_admin() || users_current_uid() < 0) return 1;
     kprintf("%s: permission denied (needs admin; try 'sudo %s ...')\n", who, who);
@@ -116,9 +113,6 @@ int cmd_userdel(int argc, char **argv) {
 }
 
 int cmd_passwd(int argc, char **argv) {
-    /* passwd            -> change your own, prompting
-     * passwd NAME       -> change NAME's, prompting (admin)
-     * passwd NAME PASS  -> non-interactive (what scripts and tests use) */
     const char *who = (argc > 1) ? argv[1] : users_current();
     if (!who || !who[0]) { kprintf("passwd: not logged in\n"); return 1; }
     if (strcmp(who, users_current()) != 0 && !require_admin("passwd")) return 1;
@@ -127,7 +121,6 @@ int cmd_passwd(int argc, char **argv) {
     if (argc > 2) {
         strncpy(pw, argv[2], sizeof pw - 1); pw[sizeof pw - 1] = 0;
     } else {
-        /* Changing your own password proves you know the current one first. */
         if (strcmp(who, users_current()) == 0 && !users_is_root()) {
             char old[40];
             kprintf("current password: ");
@@ -151,15 +144,6 @@ int cmd_passwd(int argc, char **argv) {
     return 0;
 }
 
-/* ----------------------------------------------------------------- sudo ----*/
-/* Run one command as root. The elevation lasts exactly as long as that command
- * and is dropped afterwards, so nothing stays elevated by accident, which is
- * the entire difference between this and the previous model, where every shell
- * simply acted as whoever happened to be logged in with no boundary at all.
- *
- * Authentication is cached for a grace period, the way sudo everywhere does:
- * long enough not to be infuriating, short enough that an unattended terminal
- * is not a standing root shell. */
 int cmd_sudo(int argc, char **argv) {
     if (argc < 2) {
         kprintf("usage: sudo COMMAND [ARGS...]\n");
@@ -167,7 +151,7 @@ int cmd_sudo(int argc, char **argv) {
         return 1;
     }
     if (users_current_uid() < 0) { kprintf("sudo: not logged in\n"); return 1; }
-    if (users_is_root()) {                       /* already root: just run it */
+    if (users_is_root()) {
         const command_t *c = cmd_lookup(argv[1]);
         if (!c) { kprintf("sudo: unknown command: %s\n", argv[1]); return 1; }
         return c->fn(argc - 1, argv + 1);
@@ -198,11 +182,10 @@ int cmd_sudo(int argc, char **argv) {
 
     if (!users_sudo_begin()) { kprintf("sudo: refused\n"); return 1; }
     int rc = c->fn(argc - 1, argv + 1);
-    users_sudo_end();                            /* always, even if it failed */
+    users_sudo_end();
     return rc;
 }
 
-/* ------------------------------------------------------------- session -----*/
 int cmd_lock(int argc, char **argv) {
     (void)argc; (void)argv;
     if (!fb_present()) {
@@ -216,7 +199,6 @@ int cmd_lock(int argc, char **argv) {
     return 0;
 }
 
-/* ---------------------------------------------------- chmod / chown --------*/
 static int parse_octal(const char *s, int *out) {
     int v = 0, any = 0;
     for (; *s; s++) {

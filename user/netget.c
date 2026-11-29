@@ -1,8 +1,6 @@
 #include "ulibc.h"
 #include "string.h"
 
-/* /bin/netget: fetch a URL from ring 3 using nothing but plain socket calls. */
-
 #define BUFCAP 8192
 
 static void puts_(const char *s) { write(1, s, strlen(s)); }
@@ -41,7 +39,6 @@ int main(int argc, char **argv) {
     }
     puts_("connected\n");
 
-    /* A socket is just an fd, so the request is an ordinary write(). */
     char req[512];
     int n = 0;
     n += snprintf(req + n, sizeof req - n, "GET %s HTTP/1.1\r\n", path);
@@ -51,7 +48,6 @@ int main(int argc, char **argv) {
         puts_("netget: send failed\n"); close(fd); return 1;
     }
 
-    /* ...and the response an ordinary read(), until the peer closes. */
     char buf[BUFCAP];
     unsigned long total = 0;
     for (;;) {

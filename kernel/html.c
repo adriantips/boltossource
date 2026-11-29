@@ -3,21 +3,16 @@
 #include "kheap.h"
 #include "string.h"
 
-/* HTML to styled runs in one forward pass. Tags flip style state and emit line breaks. */
-
 #define SEG_MAX   1024
 #define TITLE_MAX 96
 #define FSTACK_MAX 48
 
-/* entity sentinels: characters with no single ASCII glyph that expand to a
- * short ASCII string in the parse loop (the bitmap fonts are ASCII-only). */
-#define ENT_COPY  (-2)   /* (c) */
-#define ENT_REG   (-3)   /* (r) */
-#define ENT_TRADE (-4)   /* (tm) */
+#define ENT_COPY  (-2)
+#define ENT_REG   (-3)
+#define ENT_TRADE (-4)
 
 static char lc(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
 
-/* decode one UTF-8 sequence at s[0..n); return bytes consumed, codepoint in *cp */
 static int utf8_decode(const unsigned char *s, uint32_t n, uint32_t *cp) {
     unsigned char c = s[0];
     if (c < 0x80) { *cp = c; return 1; }
@@ -31,24 +26,20 @@ static int utf8_decode(const unsigned char *s, uint32_t n, uint32_t *cp) {
     *cp = v; return len;
 }
 
-/* fold a Unicode codepoint to a single ASCII byte: accents -> base letter,
- * smart punctuation -> its ASCII twin. Returns -1 to drop the char entirely
- * (CJK, symbols and anything we can't sensibly render with an 8x8 ASCII font). */
 static int fold_cp(uint32_t cp) {
     if (cp < 0x80) return (int)cp;
     switch (cp) {
-        case 0x00A0: return ' ';                                   /* nbsp */
+        case 0x00A0: return ' ';
         case 0x2018: case 0x2019: case 0x201A: case 0x2032: return '\'';
         case 0x201C: case 0x201D: case 0x201E: case 0x2033: return '"';
         case 0x2013: case 0x2014: case 0x2212: case 0x2010: case 0x2011: return '-';
         case 0x2022: case 0x00B7: case 0x25AA: case 0x2023: return '*';
         case 0x2026: return '.';
     }
-    /* Latin-1 Supplement + Latin Extended-A: strip the diacritic */
     static const char *acc =
-        /* C0..FF */ "AAAAAAACEEEEIIIIDNOOOOO*OUUUUYPsaaaaaaaceeeeiiiidnooooo/ouuuuypy";
+          "AAAAAAACEEEEIIIIDNOOOOO*OUUUUYPsaaaaaaaceeeeiiiidnooooo/ouuuuypy";
     if (cp >= 0x00C0 && cp <= 0x00FF) return acc[cp - 0x00C0];
-    if (cp == 0x0152) return 'O'; if (cp == 0x0153) return 'o';    /* OE / oe */
+    if (cp == 0x0152) return 'O'; if (cp == 0x0153) return 'o';
     if (cp == 0x0160 || cp == 0x015A) return 'S'; if (cp == 0x0161 || cp == 0x015B) return 's';
     if (cp == 0x017D || cp == 0x0179) return 'Z'; if (cp == 0x017E || cp == 0x017A) return 'z';
     return -1;
@@ -63,7 +54,6 @@ static char *arena_push(html_doc *d, const char *s, uint32_t n) {
     return p;
 }
 
-/* full run record so callers can set the extended fields */
 static void push_full(html_doc *d, const char *text, uint32_t n, uint8_t style,
                       int link, uint8_t brk, uint32_t color, uint8_t align, uint8_t indent,
                       uint32_t bg, uint8_t fscale) {
@@ -81,7 +71,6 @@ static void cpy(char *d, const char *s, uint32_t cap) {
     uint32_t i = 0; for (; s[i] && i < cap - 1; i++) d[i] = s[i]; d[i] = 0;
 }
 
-/* emit a form-control run (input / button / textarea / select) */
 static void push_input(html_doc *d, const char *label, const char *name, int link,
                        int subtype, int w, int h,
                        uint8_t brk, uint32_t color, uint8_t align, uint8_t indent) {
@@ -95,10 +84,9 @@ static void push_input(html_doc *d, const char *label, const char *name, int lin
     r->elid = d->cur_id;
 }
 
-/* decode an entity starting at src[*i]=='&'; return decoded char, advance *i */
 static int decode_entity(const char *src, uint32_t *i, uint32_t len) {
     uint32_t j = *i + 1, start = j;
-    if (j < len && src[j] == '#') {                 /* numeric */
+    if (j < len && src[j] == '#') {
         j++;
         int base = 10, val = 0;
         if (j < len && (src[j] == 'x' || src[j] == 'X')) { base = 16; j++; }
@@ -119,7 +107,6 @@ static int decode_entity(const char *src, uint32_t *i, uint32_t len) {
         }
         return -1;
     }
-    /* named */
     char name[8]; uint32_t k = 0;
     while (j < len && src[j] != ';' && k < sizeof(name) - 1) name[k++] = lc(src[j++]);
     name[k] = 0;
@@ -145,7 +132,6 @@ static int decode_entity(const char *src, uint32_t *i, uint32_t len) {
     else if (strcmp(name, "times") == 0) out = 'x';
     else if (strcmp(name, "deg") == 0)   out = '?';
     else if (name[0] && name[1]) {
-        /* accented latin names: <base><accent>, e.g. eacute, uuml, ntilde */
         char b = name[0];
         if ((b>='a'&&b<='z') &&
             (strcmp(name+1,"acute")==0 || strcmp(name+1,"grave")==0 ||
@@ -158,10 +144,6 @@ static int decode_entity(const char *src, uint32_t *i, uint32_t len) {
     return -1;
 }
 
-/* Decode HTML entities in-place in a URL/attribute string. Only ASCII
- * expansions are applied (e.g. &amp; -> &, &#x2F; -> /); a non-entity '&' or a
- * non-ASCII sentinel is left as the literal '&'. Without this, hrefs such as
- * DuckDuckGo's "...&amp;rut=..." stay malformed and the server 400s the click. */
 static void decode_url_entities(char *s) {
     uint32_t len = (uint32_t)strlen(s), r = 0, w = 0;
     while (r < len) {
@@ -175,7 +157,6 @@ static void decode_url_entities(char *s) {
     s[w] = 0;
 }
 
-/* extract a quoted/bare attribute value (case-insensitive name) into out */
 static int get_attr(const char *tag, const char *attr, char *out, uint32_t cap) {
     uint32_t al = strlen(attr);
     out[0] = 0;
@@ -183,7 +164,6 @@ static int get_attr(const char *tag, const char *attr, char *out, uint32_t cap) 
         uint32_t k = 0;
         while (k < al && lc(p[k]) == attr[k]) k++;
         if (k == al) {
-            /* must be a token boundary before the name (not mid-identifier) */
             char pc = p == tag ? ' ' : p[-1];
             if ((pc>='a'&&pc<='z')||(pc>='A'&&pc<='Z')||(pc>='0'&&pc<='9')||pc=='-') continue;
             const char *q = p + al;
@@ -216,12 +196,11 @@ static int hexval(char c) {
 static int iabs(int x) { return x < 0 ? -x : x; }
 static int clamp255(int x) { return x < 0 ? 0 : x > 255 ? 255 : x; }
 
-/* HSL (h:deg, s/l:percent) -> 8-bit RGB, integer math only (no FPU). */
 static void hsl_to_rgb(int h, int s, int l, int *R, int *G, int *B) {
     h = ((h % 360) + 360) % 360;
     if (s < 0) s = 0; if (s > 100) s = 100;
     if (l < 0) l = 0; if (l > 100) l = 100;
-    int c = (255 * (100 - iabs(2*l - 100)) * s) / 10000;     /* chroma 0..255 */
+    int c = (255 * (100 - iabs(2*l - 100)) * s) / 10000;
     int x = c * (60 - iabs((h % 120) - 60)) / 60;
     int m = 255 * l / 100 - c / 2;
     int r, g, b;
@@ -234,9 +213,6 @@ static void hsl_to_rgb(int h, int s, int l, int *R, int *G, int *B) {
     *R = clamp255(r + m); *G = clamp255(g + m); *B = clamp255(b + m);
 }
 
-/* Digits, with a ceiling. Same reason as the twin in kernel/layout.c: a number
- * in a stylesheet is attacker-supplied and `v = v*10 + d` in a loop is signed
- * overflow as soon as it is a long one. -1 means there were no digits. */
 #define HCSS_NUM_MAX 100000
 static int dec_run(const char **pp) {
     const char *p = *pp; int v = 0, any = 0;
@@ -245,14 +221,12 @@ static int dec_run(const char **pp) {
     return any ? (v > HCSS_NUM_MAX ? HCSS_NUM_MAX : v) : -1;
 }
 
-/* read an int; supports trailing '%' (scaled 0..100 -> 0..255 when pct!=0). p
- * advanced past the number. */
 static int read_num(const char **pp, int as_pct_of_255) {
     const char *p = *pp;
     while (*p == ' ' || *p == ',' || *p == '\t') p++;
     int neg = 0; if (*p == '-') { neg = 1; p++; } else if (*p == '+') p++;
     int v = dec_run(&p);
-    if (*p == '.') { p++; while (*p >= '0' && *p <= '9') p++; }   /* drop fraction */
+    if (*p == '.') { p++; while (*p >= '0' && *p <= '9') p++; }
     int pct = 0; if (*p == '%') { pct = 1; p++; }
     *pp = p;
     if (v < 0) return -1;
@@ -261,7 +235,6 @@ static int read_num(const char **pp, int as_pct_of_255) {
     return v;
 }
 
-/* parse a CSS/HTML colour token -> 0x1RRGGBB (set bit) or HCOL_NONE */
 static uint32_t parse_color_token(const char *v) {
     while (*v == ' ') v++;
     if (v[0] == '#') {
@@ -275,19 +248,18 @@ static uint32_t parse_color_token(const char *v) {
                                        | (uint32_t)(hexval(h[2])*17);
         return HCOL_NONE;
     }
-    /* functional notation: rgb()/rgba()/hsl()/hsla(), space- or comma-separated */
     if ((lc(v[0])=='r'&&lc(v[1])=='g'&&lc(v[2])=='b') ||
         (lc(v[0])=='h'&&lc(v[1])=='s'&&lc(v[2])=='l')) {
         int is_hsl = lc(v[0]) == 'h';
         const char *p = v + 3;
-        if (lc(*p) == 'a') p++;            /* rgba/hsla */
+        if (lc(*p) == 'a') p++;
         while (*p == ' ') p++;
         if (*p != '(') return HCOL_NONE;
         p++;
         if (is_hsl) {
-            int h = read_num(&p, 0);       /* hue: degrees */
-            int s = read_num(&p, 0);       /* % */
-            int l = read_num(&p, 0);       /* % */
+            int h = read_num(&p, 0);
+            int s = read_num(&p, 0);
+            int l = read_num(&p, 0);
             if (h < 0 && s < 0) return HCOL_NONE;
             int R, G, B; hsl_to_rgb(h < 0 ? 0 : h, s, l, &R, &G, &B);
             return 0x1000000u | ((uint32_t)R<<16) | ((uint32_t)G<<8) | (uint32_t)B;
@@ -325,14 +297,13 @@ static uint32_t parse_color_token(const char *v) {
     return HCOL_NONE;
 }
 
-/* pull colour from color="" / style="color:..." in a tag body */
 static uint32_t tag_color(const char *tag) {
     char val[64];
     if (get_attr(tag, "color", val, sizeof(val))) { uint32_t c = parse_color_token(val); if (c) return c; }
     if (get_attr(tag, "style", val, sizeof(val))) {
         for (char *p = val; *p; p++)
             if (lc(p[0])=='c'&&lc(p[1])=='o'&&lc(p[2])=='l'&&lc(p[3])=='o'&&lc(p[4])=='r'
-                && (p == val || p[-1] == ' ' || p[-1] == ';')) {   /* not background-color */
+                && (p == val || p[-1] == ' ' || p[-1] == ';')) {
                 const char *q = p + 5; while (*q == ' ') q++;
                 if (*q == ':') return parse_color_token(q + 1);
             }
@@ -340,20 +311,18 @@ static uint32_t tag_color(const char *tag) {
     return HCOL_NONE;
 }
 
-/* A tiny CSS layer for the run flattener: colour, alignment, bold, italic, hidden.
- * Selectors are cut down to their right-most part. */
 #define CSS_MAX 320
 #define ALIGN_UNSET 0xFF
 typedef struct {
-    char     sel[24];   /* bare ident, lower-cased ('*' for universal) */
-    uint8_t  kind;      /* 0 tag, 1 class, 2 id, 3 universal           */
-    uint32_t color;     /* HCOL_NONE or 0x1RRGGBB                       */
-    uint32_t bg;        /* background colour: HCOL_NONE or 0x1RRGGBB    */
-    uint8_t  align;     /* HALIGN_* or ALIGN_UNSET                      */
-    int8_t   bold;      /* -1 unset, else 0/1                           */
-    int8_t   italic;    /* -1 unset, else 0/1                           */
-    uint8_t  hidden;    /* display:none / visibility:hidden             */
-    uint8_t  fscale;    /* font-size scale 1..3, 0 unset                */
+    char     sel[24];
+    uint8_t  kind;
+    uint32_t color;
+    uint32_t bg;
+    uint8_t  align;
+    int8_t   bold;
+    int8_t   italic;
+    uint8_t  hidden;
+    uint8_t  fscale;
 } css_rule;
 
 static int streqi(const char *a, const char *b) {
@@ -361,7 +330,6 @@ static int streqi(const char *a, const char *b) {
     return *a == *b;
 }
 
-/* is `name` one of the space-separated class names in `cls`? */
 static int cls_has(const char *cls, const char *name) {
     uint32_t nl = strlen(name);
     const char *p = cls;
@@ -377,27 +345,24 @@ static int cls_has(const char *cls, const char *name) {
     return 0;
 }
 
-/* CSS font-size token -> text scale 1..3 (0 = leave unset). Integer only;
- * px/pt treated as px, em/rem/% relative to a 16px base, keywords mapped. */
 static uint8_t css_fontsize_scale(const char *v) {
     while (*v == ' ') v++;
     if ((*v >= '0' && *v <= '9') || *v == '.') {
         const char *p = v; int num = dec_run(&p);
-        if (*p == '.') { p++; while (*p >= '0' && *p <= '9') p++; }   /* drop fraction */
+        if (*p == '.') { p++; while (*p >= '0' && *p <= '9') p++; }
         if (num < 0 && *v != '.') return 0;
         if (num < 0) num = 0;
         if (*p == '%')                              return num >= 200 ? 3 : num >= 125 ? 2 : 1;
         if ((p[0]|32) == 'e' && (p[1]|32) == 'm')   return num >= 2   ? 3 : num >= 1   ? 2 : 1;
-        return num >= 30 ? 3 : num >= 19 ? 2 : 1;   /* px / pt / unitless */
+        return num >= 30 ? 3 : num >= 19 ? 2 : 1;
     }
     char a = v[0]|32;
-    if (a == 'x') return 3;                          /* x-large / xx-large */
-    if (a == 'l') return 2;                          /* large / larger */
-    if (a == 's' || a == 'm') return 1;              /* small / smaller / medium */
+    if (a == 'x') return 3;
+    if (a == 'l') return 2;
+    if (a == 's' || a == 'm') return 1;
     return 0;
 }
 
-/* apply a `prop:val; prop:val` declaration list onto the field set */
 static void css_decl_apply(const char *d, uint32_t n, uint32_t *color, uint8_t *align,
                            int8_t *bold, int8_t *italic, uint8_t *hidden, uint32_t *bg,
                            uint8_t *fscale) {
@@ -427,7 +392,6 @@ static void css_decl_apply(const char *d, uint32_t n, uint32_t *color, uint8_t *
     }
 }
 
-/* reduce one selector (s[a..b)) to its right-most simple selector */
 static void sel_extract(const char *s, uint32_t a, uint32_t b, char *out, uint8_t *kind) {
     out[0] = 0; *kind = 0;
     while (a < b && (s[a]==' '||s[a]=='\t'||s[a]=='\n'||s[a]=='\r')) a++;
@@ -448,13 +412,12 @@ static void sel_extract(const char *s, uint32_t a, uint32_t b, char *out, uint8_
     out[o] = 0;
 }
 
-/* parse a <style> body into rules[*nr..] */
 static void parse_css(css_rule *rules, int *nr, const char *src, uint32_t len) {
     uint32_t i = 0;
     while (i < len && *nr < CSS_MAX) {
         while (i < len && (src[i]==' '||src[i]=='\n'||src[i]=='\t'||src[i]=='\r')) i++;
         if (i >= len) break;
-        if (src[i] == '@') {                 /* skip @media / @font-face etc. */
+        if (src[i] == '@') {
             int depth = 0;
             while (i < len) { char c = src[i++];
                 if (c==';' && depth==0) break;
@@ -489,8 +452,6 @@ static void parse_css(css_rule *rules, int *nr, const char *src, uint32_t len) {
     }
 }
 
-/* overlay every rule matching (tag, class list, id) onto the field set,
- * in tag < class < id specificity order */
 static void css_match(const css_rule *rules, int n, const char *tag, const char *cls,
                       const char *id, uint32_t *color, uint8_t *align,
                       int8_t *bold, int8_t *italic, uint8_t *hidden, uint32_t *bg,
@@ -516,7 +477,6 @@ static void css_match(const css_rule *rules, int n, const char *tag, const char 
     }
 }
 
-/* explicit align="" / inline text-align, or ALIGN_UNSET when absent */
 static uint8_t tag_align(const char *tag) {
     char val[48];
     if (get_attr(tag, "align", val, sizeof(val))) {
@@ -551,7 +511,6 @@ static html_doc *doc_alloc(uint32_t len) {
     return d;
 }
 
-/* a tag that never has a matching close and so must not push a format frame */
 static int is_void_tag(const char *name) {
     return strcmp(name,"br")==0 || strcmp(name,"hr")==0 || strcmp(name,"img")==0 ||
            strcmp(name,"meta")==0 || strcmp(name,"link")==0 || strcmp(name,"input")==0 ||
@@ -570,21 +529,16 @@ static html_doc *html_parse_impl(const char *src, uint32_t len, const char *xcss
     int     pending_brk = 0, space_pending = 0, line_started = 0;
     int     skip = 0, in_title = 0;
     int     list_depth = 0, bq_depth = 0;
-    int     form_link = -1;          /* href index of the enclosing <form action>  */
-    char    skipname[12] = "";       /* tag whose body is being dropped */
+    int     form_link = -1;
+    char    skipname[12] = "";
 
-    /* <style> rules collected up front, applied per opening tag */
     css_rule *rules = (css_rule *)kmalloc(sizeof(css_rule) * CSS_MAX);
     int nrules = 0;
     if (rules && xcss && xcsslen) parse_css(rules, &nrules, xcss, xcsslen);
 
-    /* format stack: open colour/align/css tags push a frame, popped on close */
     struct { char name[12]; uint32_t color; uint32_t bg; uint8_t align; int8_t bold, italic; uint8_t hidden; uint8_t fscale; } fst[FSTACK_MAX];
     int fdepth = 0;
 
-    /* id stack: tracks the innermost element id so runs can be tagged for
-     * getElementById()/innerHTML. Pushed on an id-bearing open tag, popped on
-     * the matching close. */
     struct { char *id; char name[12]; } idst[32];
     int idsp = 0;
 
@@ -637,7 +591,6 @@ static html_doc *html_parse_impl(const char *src, uint32_t len, const char *xcss
                 continue;
             }
 
-            /* format stack: push on opening fmt/css tags, pop on close */
             int fchanged = 0;
             if (!closing && !is_void_tag(name)) {
                 char cls[96]; cls[0] = 0; get_attr(tag, "class", cls, sizeof(cls));
@@ -645,13 +598,12 @@ static html_doc *html_parse_impl(const char *src, uint32_t len, const char *xcss
                 uint32_t col = HCOL_NONE, bgc = HCOL_NONE; uint8_t al = ALIGN_UNSET;
                 int8_t cb = -1, ci = -1; uint8_t hid = 0, fsz = 0;
                 if (rules) css_match(rules, nrules, name, cls, idv, &col, &al, &cb, &ci, &hid, &bgc, &fsz);
-                /* inline style / presentational attrs override the rule set */
                 char sv[160];
                 if (get_attr(tag, "style", sv, sizeof(sv)))
                     css_decl_apply(sv, (uint32_t)strlen(sv), &col, &al, &cb, &ci, &hid, &bgc, &fsz);
                 { uint32_t ic = tag_color(tag); if (ic != HCOL_NONE) col = ic; }
                 { char bgv[40]; if (get_attr(tag, "bgcolor", bgv, sizeof(bgv))) { uint32_t bc = parse_color_token(bgv); if (bc) bgc = bc; } }
-                if (strcmp(name,"body")==0 || strcmp(name,"html")==0) {     /* page-level defaults */
+                if (strcmp(name,"body")==0 || strcmp(name,"html")==0) {
                     if (bgc != HCOL_NONE) d->page_bg = bgc;
                     if (col != HCOL_NONE) d->page_fg = col;
                 }
@@ -660,7 +612,7 @@ static html_doc *html_parse_impl(const char *src, uint32_t len, const char *xcss
                 int has = (col!=HCOL_NONE) || (bgc!=HCOL_NONE) || (al!=ALIGN_UNSET) || (cb>=0) || (ci>=0) || hid || fsz;
                 int is_fmt = has || strcmp(name,"center")==0 || strcmp(name,"font")==0 || strcmp(name,"span")==0;
                 if (is_fmt && fdepth < FSTACK_MAX) {
-                    FLUSH();                       /* preceding text is the parent's */
+                    FLUSH();
                     fst[fdepth].color  = (col != HCOL_NONE)   ? col : CUR_COLOR;
                     fst[fdepth].bg     = (bgc != HCOL_NONE)   ? bgc : CUR_BG;
                     fst[fdepth].align  = (al  != ALIGN_UNSET) ? al  : CUR_ALIGN;
@@ -675,22 +627,21 @@ static html_doc *html_parse_impl(const char *src, uint32_t len, const char *xcss
                 int target = -1;
                 if (strcmp(fst[fdepth-1].name, name) == 0) target = fdepth - 1;
                 else for (int s = fdepth - 1; s >= 0; s--) if (strcmp(fst[s].name, name) == 0) { target = s; break; }
-                if (target >= 0) { FLUSH(); fdepth = target; fchanged = 1; }  /* flush child text first */
+                if (target >= 0) { FLUSH(); fdepth = target; fchanged = 1; }
             }
             if (fchanged) style = EFF_STYLE();
 
-            /* id stack maintenance (independent of the format stack) */
             if (!closing && !is_void_tag(name)) {
                 char idv2[64]; idv2[0] = 0;
                 if (get_attr(tag, "id", idv2, sizeof(idv2)) && idv2[0] && idsp < 32) {
-                    FLUSH();                               /* text so far belongs to the parent id */
+                    FLUSH();
                     idst[idsp].id = arena_push(d, idv2, (uint32_t)strlen(idv2));
                     cpy(idst[idsp].name, name, sizeof(idst[idsp].name));
                     idsp++;
                     d->cur_id = idst[idsp-1].id;
                 }
             } else if (closing && idsp > 0 && strcmp(idst[idsp-1].name, name) == 0) {
-                FLUSH();                                   /* flush this element's text first */
+                FLUSH();
                 idsp--;
                 d->cur_id = idsp ? idst[idsp-1].id : 0;
             }
@@ -698,7 +649,7 @@ static html_doc *html_parse_impl(const char *src, uint32_t len, const char *xcss
             if (strcmp(name, "style") == 0) {
                 if (!closing && rules) {
                     uint32_t s0 = i;
-                    while (i < len) {                  /* scan to </style> */
+                    while (i < len) {
                         if (src[i]=='<' && i+1<len && src[i+1]=='/') {
                             uint32_t k = i+2, z = 0; char nm[8];
                             while (k < len && z < 7 && src[k] != '>' && src[k] != ' ') nm[z++] = lc(src[k++]);
@@ -713,10 +664,9 @@ static html_doc *html_parse_impl(const char *src, uint32_t len, const char *xcss
                 continue;
             }
             if (strcmp(name, "link") == 0) {
-                /* collect <link rel="stylesheet" href="..."> for external CSS */
                 char rel[32]; rel[0] = 0; get_attr(tag, "rel", rel, sizeof(rel));
                 int is_css = 0;
-                for (char *p = rel; *p; p++)            /* "stylesheet" substring, case-insensitive */
+                for (char *p = rel; *p; p++)
                     if (lc(p[0])=='s'&&lc(p[1])=='t'&&lc(p[2])=='y'&&lc(p[3])=='l'&&lc(p[4])=='e') { is_css = 1; break; }
                 if (is_css && d->ncsslinks < d->csslinks_cap) {
                     char href[256]; href[0] = 0; get_attr(tag, "href", href, sizeof(href));
@@ -728,8 +678,8 @@ static html_doc *html_parse_impl(const char *src, uint32_t len, const char *xcss
             }
             if (strcmp(name, "script") == 0) {
                 if (!closing) {
-                    uint32_t s0 = i;                       /* content begins after '>' */
-                    while (i < len) {                      /* scan to </script> */
+                    uint32_t s0 = i;
+                    while (i < len) {
                         if (src[i]=='<' && i+1<len && src[i+1]=='/') {
                             uint32_t k=i+2, z=0; char nm[8];
                             while (k<len && z<7 && src[k]!='>' && src[k]!=' ') nm[z++]=lc(src[k++]);
@@ -743,7 +693,7 @@ static html_doc *html_parse_impl(const char *src, uint32_t len, const char *xcss
                         char *sc = (char *)kmalloc(n + 1);
                         if (sc) { for (uint32_t z=0; z<n; z++) sc[z]=src[s0+z]; sc[n]=0; d->scripts[d->nscripts++]=sc; }
                     }
-                    while (i < len && src[i] != '>') i++; if (i < len) i++;   /* eat </script> */
+                    while (i < len && src[i] != '>') i++; if (i < len) i++;
                 }
                 continue;
             }
@@ -850,13 +800,6 @@ static html_doc *html_parse_impl(const char *src, uint32_t len, const char *xcss
                         r->brk = (uint8_t)pending_brk; r->kind = HRUN_IMG; r->align = CUR_ALIGN;
                         r->indent = CUR_INDENT; r->color = CUR_COLOR; r->bg = CUR_BG; r->img = d->nimgs;
                         r->iw = iw; r->ih = ih; r->pix = 0; r->name = 0; r->fscale = 0;
-                        /* The one run built by hand instead of through
-                         * push_full(), and the one field it forgot. d->runs
-                         * comes straight from kmalloc, which does not zero, so
-                         * an uninitialised elid is whatever the heap held,
-                         * and app_browser's getElementById strcmp()s it. Any
-                         * page with an <img> and a script was one stale
-                         * pointer away from a ring-0 fault. */
                         r->elid = d->cur_id;
                         d->nimgs++; pending_brk = 0;
                     }
@@ -895,11 +838,11 @@ static html_doc *html_parse_impl(const char *src, uint32_t len, const char *xcss
                 continue;
             }
             if ((strcmp(name, "td") == 0 || strcmp(name, "th") == 0) && !closing) {
-                FLUSH(); /* a couple of spaces to separate table cells on a line */
+                FLUSH();
                 push_full(d, "  ", 2, HSTYLE_NORMAL, -1, 0, CUR_COLOR, CUR_ALIGN, CUR_INDENT, CUR_BG, 0);
                 continue;
             }
-            continue;   /* unknown / inline tag: ignored, text flows through */
+            continue;
         }
 
         if (skip) { i++; continue; }
@@ -907,7 +850,7 @@ static html_doc *html_parse_impl(const char *src, uint32_t len, const char *xcss
         if (c == '&') {
             int e = decode_entity(src, &i, len);
             if (CUR_HIDDEN && !in_title) continue;
-            if (e <= ENT_COPY) {                            /* multi-char ASCII expansion */
+            if (e <= ENT_COPY) {
                 const char *rep = (e == ENT_COPY) ? "(c)" : (e == ENT_REG) ? "(r)" : "(tm)";
                 if (!in_title && !pre) {
                     if (space_pending && (seglen > 0 || (pending_brk == 0 && line_started)) && seglen < SEG_MAX - 1)
@@ -917,17 +860,17 @@ static html_doc *html_parse_impl(const char *src, uint32_t len, const char *xcss
                     line_started = 1;
                 } else if (in_title) {
                     for (const char *q = rep; *q && titlelen < TITLE_MAX - 1; q++) title[titlelen++] = *q;
-                } else { /* pre */
+                } else {
                     for (const char *q = rep; *q && seglen < SEG_MAX - 1; q++) seg[seglen++] = *q;
                 }
                 continue;
             }
             if (e >= 0) c = (char)e; else { i++; }
-        } else if ((unsigned char)c >= 0x80) {              /* UTF-8 multibyte */
+        } else if ((unsigned char)c >= 0x80) {
             uint32_t cp; int adv = utf8_decode((const unsigned char *)(src + i), len - i, &cp);
             i += adv > 0 ? (uint32_t)adv : 1;
             int m = fold_cp(cp);
-            if (m < 0) continue;                            /* unrenderable: drop */
+            if (m < 0) continue;
             c = (char)m;
         } else i++;
 
@@ -938,7 +881,7 @@ static html_doc *html_parse_impl(const char *src, uint32_t len, const char *xcss
             continue;
         }
 
-        if (CUR_HIDDEN) continue;                          /* display:none subtree */
+        if (CUR_HIDDEN) continue;
 
         if (pre) {
             if (c == '\n') { FLUSH(); pending_brk = 1; }
@@ -996,6 +939,6 @@ void html_free(html_doc *d) {
     if (d->hrefs) kfree(d->hrefs);
     if (d->imgs)  kfree(d->imgs);
     if (d->scripts) { for (int i = 0; i < d->nscripts; i++) if (d->scripts[i]) kfree(d->scripts[i]); kfree(d->scripts); }
-    if (d->csslinks) kfree(d->csslinks);   /* entries are arena ptrs, freed with arena */
+    if (d->csslinks) kfree(d->csslinks);
     kfree(d);
 }

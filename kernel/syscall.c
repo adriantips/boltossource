@@ -31,25 +31,19 @@ static inline uint64_t rdmsr(uint32_t msr) {
     return ((uint64_t)hi << 32) | lo;
 }
 
-/* Fallback kernel stack for the SYSCALL prologue. The scheduler repoints
- * syscall_kstack_top at the running process's own kernel stack on every
- * switch-in; this default only covers the (unused) pre-first-switch window. */
 static uint8_t   syscall_stack[16384] __attribute__((aligned(16)));
-uint64_t         syscall_kstack_top;     /* read by kernel/syscall.asm */
-uint64_t         syscall_user_rsp;       /* scratch save of user RSP    */
+uint64_t         syscall_kstack_top;
+uint64_t         syscall_user_rsp;
 
 void syscall_init(void) {
     syscall_kstack_top = (uint64_t)(syscall_stack + sizeof syscall_stack);
 
-    /* STAR[63:48]=0x10 -> SYSRET SS=0x18|3, CS=0x20|3 (user data/code).
-     * STAR[47:32]=0x08 -> SYSCALL CS=0x08, SS=0x10 (kernel code/data).      */
     wrmsr(IA32_STAR, ((uint64_t)0x10 << 48) | ((uint64_t)0x08 << 32));
     wrmsr(IA32_LSTAR, (uint64_t)syscall_entry);
-    wrmsr(IA32_FMASK, 0x200);                       /* clear IF on entry */
-    wrmsr(IA32_EFER, rdmsr(IA32_EFER) | 1);         /* EFER.SCE */
+    wrmsr(IA32_FMASK, 0x200);
+    wrmsr(IA32_EFER, rdmsr(IA32_EFER) | 1);
 }
 
-/* a user pointer must be non-null and below the kernel direct map */
 static inline int uok(uint64_t p) { return p != 0 && p < PHYS_BASE; }
 
 static uint64_t do_brk(proc_t *p, uint64_t target) {
@@ -59,7 +53,7 @@ static uint64_t do_brk(proc_t *p, uint64_t target) {
         for (uint64_t va = PG_UP(old); va < PG_UP(target); va += PAGE_SIZE) {
             if (vmm_get_phys(p->cr3, va)) continue;
             uint64_t fr = pmm_alloc_frame();
-            if (!fr) return old;                       /* OOM: leave break put */
+            if (!fr) return old;
             uint8_t *kv = (uint8_t *)P2V(fr);
             for (int i = 0; i < (int)PAGE_SIZE; i++) kv[i] = 0;
             if (vmm_map(p->cr3, va, fr, PTE_PRESENT | PTE_WRITE | PTE_USER) != 0) {
@@ -94,23 +88,16 @@ static uint64_t do_mmap(proc_t *p, uint64_t len, uint64_t prot) {
     return base;
 }
 
-/* Claim the panel for a ring-3 renderer and report its geometry. No framebuffer
- * is mapped into the process: the renderer draws into its own RAM backbuffer and
- * hands it to SYS_FBPRESENT, so the kernel performs every VRAM write (the proven
- * fb_blit path) and is the sole arbiter of the panel: there is no shared-VRAM
- * race with the compositor, which the g_fb_exclusive flag parks. */
 static uint64_t do_fbinfo(proc_t *p, uint64_t uptr) {
     (void)p;
     if (!uok(uptr)) return (uint64_t)-1;
-    if (!fb_present()) return (uint64_t)-1;             /* no panel */
+    if (!fb_present()) return (uint64_t)-1;
     struct { uint64_t ptr; uint32_t w, h, pitch_px; } *u = (void *)uptr;
     u->ptr = 0; u->w = fb_width(); u->h = fb_height(); u->pitch_px = fb_width();
-    g_fb_exclusive = 1;                                  /* compositor steps back */
+    g_fb_exclusive = 1;
     return 0;
 }
 
-/* Copy a ring-3 renderer's packed w*h xRGB backbuffer onto the panel via the
- * kernel's framebuffer path. The buffer must be fully inside the user half. */
 static uint64_t do_fbpresent(uint64_t ubuf) {
     if (!g_fb_exclusive || !fb_present()) return (uint64_t)-1;
     uint64_t bytes = (uint64_t)fb_width() * fb_height() * 4;
@@ -155,7 +142,7 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2,
         vstat st;
         if (vfs_fstat(f, &st) != 0) return (uint64_t)-1;
         uint64_t *u = (uint64_t *)a2;
-        u[0] = st.size; u[1] = (uint64_t)st.is_dir;   /* {size, is_dir} */
+        u[0] = st.size; u[1] = (uint64_t)st.is_dir;
         return 0;
     }
     case SYS_LSEEK: {
@@ -172,26 +159,20 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2,
         return do_brk(p, a1);
     case SYS_YIELD:  return 0;
     case SYS_GETPID: return p ? (uint64_t)p->pid : 0;
-    case SYS_EXIT:   proc_exit((int)a1);   /* no return */
+    case SYS_EXIT:   proc_exit((int)a1);
 
-    /* ---- device syscalls for the ring-3 browser -------------------------- */
     case SYS_FBINFO:
         if (!p) return (uint64_t)-1;
         return do_fbinfo(p, a1);
-    case SYS_GETKEY:                          /* non-blocking; -1 if ring empty */
+    case SYS_GETKEY:
         return (uint64_t)(int64_t)kbd_trygetc();
-    case SYS_HTTPGET: {                        /* (url, buf, cap, status*)      */
+    case SYS_HTTPGET: {
         if (!p || !uok(a1) || !uok(a2) || a3 == 0) return (uint64_t)-1;
         int status = 0;
         int n = http_get((const char *)a1, (char *)a2, (uint32_t)a3, &status, 0, 0);
         if (a4 && uok(a4)) *(int *)a4 = status;
         return (uint64_t)(int64_t)n;
     }
-    /* ---- sockets ---------------------------------------------------------
-     * The stack was reachable from ring 0 only: a program could ask for a URL
-     * through SYS_HTTPGET and nothing else, so no ring-3 program could speak
-     * any other protocol. These give it the connection itself. Because a socket
-     * is a `file`, SYS_READ/SYS_WRITE/SYS_CLOSE above already work on the fd. */
     case SYS_SOCKET: {
         if (!p) return (uint64_t)-1;
         file *f = sock_create((int)a1, (int)a2);
@@ -234,7 +215,6 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2,
         return 0;
     }
 
-    /* ---- the same three, for addresses that do not fit in a register ---- */
     case SYS_CONNECT6: {
         if (!p || !uok(a2)) return (uint64_t)-1;
         file *f = proc_fd_get(p, (int)a1);
@@ -255,10 +235,6 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2,
         int fd = proc_fd_alloc(p, nf);
         if (fd < 0) { vfs_close(nf); return (uint64_t)-1; }
         if (a2) {
-            /* A v4 peer reported here is :: rather than a v4-mapped address:
-             * this kernel has no ::ffff:0:0/96 anywhere else, and inventing
-             * one only at the edge of the ABI would be a lie about what the
-             * connection is. Such a program should be calling SYS_ACCEPT. */
             if (peer.af == NET_AF_INET6) memcpy((void *)a2, peer.v6.b, 16);
             else memset((void *)a2, 0, 16);
         }
@@ -273,12 +249,12 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2,
         return 0;
     }
 
-    case SYS_ABI:                              /* what this kernel promises      */
+    case SYS_ABI:
         return (uint64_t)BOLT_ABI_VERSION;
 
-    case SYS_FBPRESENT:                        /* blit a ring-3 backbuffer       */
+    case SYS_FBPRESENT:
         return do_fbpresent(a1);
-    case SYS_FBEND:                            /* hand the panel back to the GUI */
+    case SYS_FBEND:
         g_fb_exclusive = 0;
         return 0;
     default:         return (uint64_t)-1;

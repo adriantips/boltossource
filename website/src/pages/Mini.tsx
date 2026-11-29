@@ -23,7 +23,6 @@ export default function Mini() {
   )
 }
 
-// The screen as the Mac shows it: Screen Sharing's window around the Pi's 1024x600.
 function MacWindow({ children }: { children: React.ReactNode }) {
   return (
     <div className="overflow-hidden rounded-[12px] border border-white/12 bg-[#1b1c1f] shadow-[0_60px_160px_-40px_rgba(255,255,255,0.18)]">

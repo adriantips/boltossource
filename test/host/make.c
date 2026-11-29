@@ -1,4 +1,3 @@
-/* BoltMake on the host, over a tiny fake filesystem with a clock we control. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,8 +26,6 @@ size_t strlcat(char *d, const char *s, size_t cap) {
 
 void *kmalloc(unsigned long long n) { return malloc(n ? (size_t)n : 1); }
 void  kfree(void *p) { free(p); }
-
-/* ---- a filesystem of 64 files ------------------------------------------- */
 
 #define NFILE 64
 static struct { char path[128]; fs_node node; int used; } files[NFILE];
@@ -73,8 +70,6 @@ static const char *path_of(const fs_node *n) {
     return "?";
 }
 
-/* make.c prints through kprintf; here that is printf with the same format
- * letters, which is all of %s %d %u and a newline. */
 void kprintf(const char *fmt, ...);
 void kprintf(const char *fmt, ...) {
     va_list ap;
@@ -82,8 +77,6 @@ void kprintf(const char *fmt, ...) {
     vprintf(fmt, ap);
     va_end(ap);
 }
-
-/* ---- a shell that knows two commands ------------------------------------ */
 
 static int quiet_shell;
 
@@ -123,8 +116,6 @@ int sh_run_script(const char *text, int argc, char **argv) {
 
 #include "../../kernel/make.c"
 
-/* ---- the script --------------------------------------------------------- */
-
 int main(void) {
     char line[1024];
     while (fgets(line, sizeof line, stdin)) {
@@ -141,8 +132,6 @@ int main(void) {
             const char *body = save ? save : "";
             fs_node *f = fs_lookup(name);
             if (!f) f = fs_create(name, 0);
-            /* A makefile written from a script has \\t for its recipe indent,
-             * because a literal tab does not survive being typed into one. */
             char real[4096];
             int o = 0;
             for (const char *p = body; *p && o < (int)sizeof real - 1; p++) {

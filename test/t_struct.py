@@ -105,7 +105,6 @@ def main():
         assert "area=42" in out, "typedef struct does not declare a usable type:\n" + out[-700:]
         print("  ok: typedef struct { ... } Name declares a type you can use")
 
-        # A field that does not exist is an error that names it, not a zero.
         write_file(vm, "/st/bad.c", BADFIELD)
         out = vm.run("cc /st/bad.c", timeout=120)
         assert "no such field" in out and "z" in out, \

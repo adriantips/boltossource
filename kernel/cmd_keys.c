@@ -5,8 +5,6 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* keys: list and rebind the global shortcuts. */
-
 static void usage(void) {
     kprintf("usage: keys                       list every shortcut\n"
             "       keys ACTION CHORD          bind one (e.g. keys lock Ctrl+Alt+K)\n"

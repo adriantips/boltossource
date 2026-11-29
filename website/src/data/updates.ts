@@ -1,8 +1,5 @@
 import { useEffect, useState } from 'react'
 
-// Each edition's newest version, as release.sh publishes it on this very site
-// (/update/<channel>.json, kept in R2 and served by worker.js). BoltOS asks for
-// the same files when it starts, so what this page says is what a machine sees.
 export type Release = {
   version: string
   date: string
@@ -45,7 +42,7 @@ function load<T>(path: string): Promise<T | null> {
 export function useLatest(id: EditionId) {
   const [v, setV] = useState<Latest | null | undefined>(undefined)
   useEffect(() => { load<Latest>(`/update/${id}.json`).then(setV) }, [id])
-  return v                                     // undefined while loading, null if none
+  return v
 }
 
 export function useHistory(id: EditionId) {

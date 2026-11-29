@@ -1,15 +1,14 @@
-/* File Explorer. */
 #include <stdint.h>
 #include "gui.h"
 #include "fs.h"
 #include "string.h"
 #include "pit.h"
 #include "mouse.h"
-#include "keyboard.h"     /* KEY_COPY/CUT/PASTE/DEL */
+#include "keyboard.h"
 #include "clipboard.h"
 #include "png_enc.h"
 #include "kheap.h"
-#include "commands.h"     /* sh_human, sh_utoa */
+#include "commands.h"
 #include "gfx.h"
 #include "font.h"
 #include "icons.h"
@@ -20,46 +19,44 @@
 #define SBW        10
 #define CELL_W     98
 #define CELL_H     98
-#define ROW_H      32          /* nav-pane row height */
-#define DCLICK_MS 400          /* double-click window (PIT @ 1000 Hz) */
+#define ROW_H      32
+#define DCLICK_MS 400
 
 #define MAXITEM   512
 #define MAXBTN     12
 #define MAXNAVR    16
 #define MAXCRUMB   FS_MAX_DEPTH
 
-/* toolbar / view actions */
 enum { A_BACK = 1, A_FWD, A_UP, A_NEW, A_REN, A_DEL, A_VIEWCLOSE, A_COPY, A_CUT, A_PASTE, A_OPEN,
        A_NEWTXT, A_NEWCSV };
 
-typedef struct { int x, y, w, h; fs_node *node; } irect;   /* grid item / breadcrumb */
-typedef struct { int x, y, w, h; int action; } brect;      /* toolbar button         */
-typedef struct { int x, y, w, h; fs_node *dir; } nrect;    /* nav-pane entry         */
+typedef struct { int x, y, w, h; fs_node *node; } irect;
+typedef struct { int x, y, w, h; int action; } brect;
+typedef struct { int x, y, w, h; fs_node *dir; } nrect;
 
 typedef struct {
-    fs_node *dir;                       /* current directory                       */
-    fs_node *sel;                       /* selected node, or 0                      */
+    fs_node *dir;
+    fs_node *sel;
     int      scroll, content_h;
     int      cw, ch;
 
     fs_node *back[64]; int nback;
     fs_node *fwd[64];  int nfwd;
 
-    irect    items[MAXITEM]; int nitems;       /* hit rects, client-local */
+    irect    items[MAXITEM]; int nitems;
     brect    btns[MAXBTN];   int nbtn;
     nrect    navs[MAXNAVR];  int nnav;
     irect    crumbs[MAXCRUMB]; int ncrumb;
 
     int      renaming; fs_node *rnode; char rbuf[FS_NAME_MAX]; int rlen;
 
-    fs_node *view; int view_scroll, view_h;    /* in-window file viewer */
+    fs_node *view; int view_scroll, view_h;
 
-    uint64_t last_click; fs_node *last_node;    /* double-click tracking */
+    uint64_t last_click; fs_node *last_node;
 
-    int      menu_open, menu_x, menu_y;         /* right-click context menu (client-local) */
+    int      menu_open, menu_x, menu_y;
 } files_t;
 
-/* context-menu rows: label + action id, built per open */
 typedef struct { const char *label; int action; } mrow;
 #define MENU_W 190
 #define MENU_RH 28
@@ -67,7 +64,6 @@ typedef struct { const char *label; int action; } mrow;
 static files_t  F;
 static window_t *FW;
 
-/* left navigation pane shortcuts (resolved against the live fs each frame) */
 static const struct { const char *path, *label; int icon, section; } NAV[] = {
     { "/home",           "Home",           ICON_HOME,      0 },
     { "/home/Desktop",   "Desktop",        ICON_DESKTOPF,  0 },
@@ -80,10 +76,8 @@ static const struct { const char *path, *label; int icon, section; } NAV[] = {
 };
 #define NAV_COUNT ((int)(sizeof(NAV) / sizeof(NAV[0])))
 
-/* ---- small helpers ------------------------------------------------------ */
 static int  is_printable(uint8_t c) { return (c >= 32 && c < 127) || c == '\n' || c == '\t'; }
 static int  name_ends(const char *name, const char *suf);
-/* The well-known folders wear their own icons, here and in the sidebar. */
 static int  icon_for(fs_node *n) {
     if (n->is_dir) {
         if (strcmp(n->name, ".trash") == 0) return n->child ? ICON_TRASH_FULL : ICON_TRASH;
@@ -118,7 +112,6 @@ static fs_node *trash_dir(void) {
     return t ? t : fs_create("/.trash", 1);
 }
 
-/* build "<dir>/<name>" and create the node */
 static fs_node *make_in(fs_node *dir, const char *name, int isdir) {
     char path[FS_PATH_MAX];
     fs_abspath(dir, path, sizeof(path));
@@ -128,7 +121,6 @@ static fs_node *make_in(fs_node *dir, const char *name, int isdir) {
     return fs_create(path, isdir);
 }
 
-/* ---- navigation --------------------------------------------------------- */
 static void reset_pane(files_t *st) { st->sel = 0; st->scroll = 0; st->view = 0; st->renaming = 0; }
 
 static void go(files_t *st, fs_node *d, int record) {
@@ -149,7 +141,6 @@ static void go_fwd(files_t *st) {
 }
 static void go_up(files_t *st) { if (st->dir && st->dir->parent) go(st, st->dir->parent, 1); }
 
-/* case-insensitive "does name end with suffix" (suffix lower-case) */
 static int name_ends(const char *name, const char *suf) {
     int ln = (int)strlen(name), ls = (int)strlen(suf);
     if (ls > ln) return 0;
@@ -164,7 +155,6 @@ static int name_ends(const char *name, const char *suf) {
 static void open_item(files_t *st, fs_node *n) {
     if (!n) return;
     if (n->is_dir) { go(st, n, 1); return; }
-    /* file associations: hand known document types to their editor app */
     if (name_ends(n->name, ".csv")) {
         char p[FS_PATH_MAX]; fs_abspath(n, p, sizeof(p)); sheets_open_path(p); return;
     }
@@ -181,10 +171,9 @@ static void open_item(files_t *st, fs_node *n) {
         name_ends(n->name, ".cfg") || name_ends(n->name, ".sh")) {
         char p[FS_PATH_MAX]; fs_abspath(n, p, sizeof(p)); notes_open_path(p); return;
     }
-    st->view = n; st->view_scroll = 0;            /* everything else: built-in viewer */
+    st->view = n; st->view_scroll = 0;
 }
 
-/* ---- create / rename / delete ------------------------------------------- */
 static void begin_rename(files_t *st, fs_node *n) {
     if (!n) return;
     st->renaming = 1; st->rnode = n;
@@ -193,7 +182,7 @@ static void begin_rename(files_t *st, fs_node *n) {
 }
 static void commit_rename(files_t *st) {
     if (st->renaming && st->rnode && st->rlen > 0 && strcmp(st->rbuf, st->rnode->name) != 0)
-        fs_move(st->rnode, st->rnode->parent, st->rbuf);   /* fails silently on clash */
+        fs_move(st->rnode, st->rnode->parent, st->rbuf);
     st->renaming = 0; st->rnode = 0;
 }
 
@@ -212,9 +201,6 @@ static void new_folder(files_t *st) {
     if (n) { st->sel = n; begin_rename(st, n); }
 }
 
-/* Create a new document with a unique "<base> [(k)]<ext>" name in the current
- * folder, then open it via the file association (so .csv lands in Sheets, a
- * text file in Notepad). */
 static void new_file(files_t *st, const char *base, const char *ext) {
     if (!st->dir) return;
     char name[FS_NAME_MAX];
@@ -235,7 +221,7 @@ static void delete_sel(files_t *st) {
     if (!n || n == fs_root() || strcmp(n->name, ".trash") == 0) return;
 
     if (n->parent && strcmp(n->parent->name, ".trash") == 0) {
-        fs_remove_node(n);                                  /* already trashed -> purge */
+        fs_remove_node(n);
     } else {
         fs_node *tr = trash_dir();
         if (!tr) return;
@@ -252,17 +238,9 @@ static void delete_sel(files_t *st) {
     st->sel = 0;
 }
 
-/* ---- copy / cut / paste ------------------------------------------------- *
- * A one-slot file clipboard: remember a node and whether the pending op moves
- * it (cut) or duplicates it (copy). Paste lands the result in the current dir
- * under a non-clashing name. */
 static fs_node *fclip;
 static int      fclip_cut;
 
-/* Copying here also puts the path on the *system* clipboard, so a file copied
- * in File Explorer can be pasted as text into Notes or a Terminal. fclip is
- * kept alongside it because a cut has to remember the node itself: a move is
- * not a path operation. */
 static void publish_selection(files_t *st) {
     if (!st->sel) return;
     char path[FS_PATH_MAX];
@@ -276,12 +254,10 @@ static void cut_sel (files_t *st) {
     if (st->sel && st->sel != fs_root()) { fclip = st->sel; fclip_cut = 1; publish_selection(st); }
 }
 
-/* true if `anc` is `n` or an ancestor of `n` (guards pasting a dir into itself) */
 static int is_ancestor(fs_node *anc, fs_node *n) {
     for (fs_node *p = n; p; p = p->parent) if (p == anc) return 1;
     return 0;
 }
-/* pick a name unique within `dir`, seeded from `base` (adds " copy"/"~N"). */
 static void unique_name(fs_node *dir, const char *base, char *out, int cap) {
     strncpy(out, base, cap); out[cap - 1] = 0;
     if (!fs_child(dir, out)) return;
@@ -295,7 +271,6 @@ static void unique_name(fs_node *dir, const char *base, char *out, int cap) {
     }
     strncpy(out, cand, cap); out[cap - 1] = 0;
 }
-/* deep-copy `src` into `dir` as `name`; recurses through subdirectories. */
 static fs_node *copy_node_into(fs_node *dir, fs_node *src, const char *name) {
     char path[FS_PATH_MAX]; fs_abspath(dir, path, sizeof(path));
     if (path[0] && path[strlen(path) - 1] != '/') kstrlcat(path, "/", sizeof(path));
@@ -310,7 +285,6 @@ static fs_node *copy_node_into(fs_node *dir, fs_node *src, const char *name) {
     }
     return dst;
 }
-/* Build the context-menu rows for the current selection. Returns the count. */
 static int build_menu(files_t *st, mrow *out, int max) {
     int n = 0;
     if (st->sel) {
@@ -336,9 +310,6 @@ static fs_node *item_at(files_t *st, int lx, int ly) {
     return 0;
 }
 
-/* Paste an image off the system clipboard as a PNG in this directory. The OS
- * grew a PNG writer for screenshots; this is the same one, so "copy a picture,
- * paste it into a folder" costs nothing but the wiring. */
 static int paste_clip_image(files_t *st) {
     int w = 0, h = 0;
     const uint32_t *px = clip_image(&w, &h);
@@ -358,8 +329,6 @@ static int paste_clip_image(files_t *st) {
     return ok;
 }
 
-/* Paste paths off the system clipboard, what somebody copied in another
- * window, or typed with `clip set`. */
 static int paste_clip_files(files_t *st) {
     int n = clip_file_count(), done = 0;
     for (int i = 0; i < n; i++) {
@@ -369,11 +338,6 @@ static int paste_clip_files(files_t *st) {
         if (!src || src == fs_root() || is_ancestor(src, st->dir)) continue;
         char nm[FS_NAME_MAX];
         unique_name(st->dir, src->name, nm, sizeof nm);
-        /* TODO: copy_node_into recurses per fs_node with no size budget, so a
-         * clipboard full of paths pointing at something big (a whole Pictures
-         * folder) blocks the redraw loop for as long as the copy takes. Fine
-         * for the trees this OS ships with; would want a background copy if
-         * that ever stops being true. */
         fs_node *made = copy_node_into(st->dir, src, nm);
         if (made) { st->sel = made; done++; }
     }
@@ -381,27 +345,24 @@ static int paste_clip_files(files_t *st) {
 }
 
 static void paste_into(files_t *st) {
-    /* Nothing cut or copied in this window? Then whatever is on the system
-     * clipboard is what the user means. */
     if (!fclip && st->dir) {
         if (clip_kind() == CLIP_IMAGE) { paste_clip_image(st); return; }
         if (clip_kind() == CLIP_FILES) { paste_clip_files(st); return; }
     }
     if (!fclip || !st->dir) return;
-    if (fclip_cut && is_ancestor(fclip, st->dir)) return;   /* no move into own subtree */
+    if (fclip_cut && is_ancestor(fclip, st->dir)) return;
     char nm[FS_NAME_MAX];
     unique_name(st->dir, fclip->name, nm, sizeof(nm));
     if (fclip_cut) {
         if (fs_move(fclip, st->dir, nm) == 0) st->sel = fclip;
-        fclip = 0;                                          /* a cut is consumed once */
+        fclip = 0;
     } else {
         fs_node *n = copy_node_into(st->dir, fclip, nm);
         if (n) st->sel = n;
     }
 }
 
-/* ---- drawing primitives ------------------------------------------------- */
-static int hover(int x, int y, int w, int h) {       /* desktop coordinates */
+static int hover(int x, int y, int w, int h) {
     int mx = gui_mouse_x(), my = gui_mouse_y();
     return mx >= x && mx < x + w && my >= y && my < y + h;
 }
@@ -412,7 +373,6 @@ static const char *TIP[] = { "", "Back", "Forward", "Up", "New folder", "Rename"
                              "Copy", "Cut", "Paste", "Open", "New text document", "New sheet" };
 static int tip_action, tip_x, tip_y;
 
-/* a glyph button in the command bar; records its hit rect client-local */
 static void tbutton(files_t *st, int cx, int cy, int x, int y, int sz, int glyph, int action, int enabled) {
     int hot = enabled && hover(x, y, sz, sz);
     if (hot) { gfx_rrect(x, y, sz, sz, 8, wash(), wash_a()); tip_action = action; tip_x = x; tip_y = y + sz + 6; }
@@ -421,7 +381,6 @@ static void tbutton(files_t *st, int cx, int cy, int x, int y, int sz, int glyph
         st->btns[st->nbtn++] = (brect){ x - cx, y - cy, sz, sz, action };
 }
 
-/* ---- toolbar + breadcrumb ---------------------------------------------- */
 static void draw_toolbar(files_t *st, window_t *w, int cx, int cy, int cw) {
     (void)w;
     gfx_fill(cx, cy, cw, TOOLBAR_H, COL_PANEL);
@@ -433,7 +392,6 @@ static void draw_toolbar(files_t *st, window_t *w, int cx, int cy, int cw) {
     tbutton(st, cx, cy, bx, by, sz, GLYPH_ARROW_R, A_FWD,  st->nfwd  > 0);  bx += sz + 2;
     tbutton(st, cx, cy, bx, by, sz, GLYPH_ARROW_U, A_UP,   st->dir && st->dir->parent); bx += sz + 10;
 
-    /* the command group on the right */
     int rx = cx + cw - 10;
     rx -= sz; tbutton(st, cx, cy, rx, by, sz, GLYPH_TRASH,  A_DEL,   st->sel != 0);
     rx -= sz; tbutton(st, cx, cy, rx, by, sz, GLYPH_RENAME, A_REN,   st->sel != 0);
@@ -446,7 +404,6 @@ static void draw_toolbar(files_t *st, window_t *w, int cx, int cy, int cw) {
     gfx_fill(rx + sz + 2, by + 8, 1, sz - 16, COL_SEP);
     tbutton(st, cx, cy, rx, by, sz, GLYPH_NEW_FOLDER, A_NEW, 1);
 
-    /* the address bar between them */
     int ax = bx, aw = rx - 10 - bx; if (aw < 80) aw = 80;
     gfx_rrect(ax, by, aw, sz, 9, THEME_DARK ? 0x000000 : 0xFFFFFF, THEME_DARK ? 70 : 255);
     gfx_rrect_stroke(ax, by, aw, sz, 9, 1, THEME_DARK ? 0xFFFFFF : 0x000000, THEME_DARK ? 20 : 30);
@@ -471,7 +428,6 @@ static void draw_toolbar(files_t *st, window_t *w, int cx, int cy, int cw) {
     gfx_clip_pop();
 }
 
-/* ---- navigation pane ---------------------------------------------------- */
 static void draw_nav(files_t *st, int cx, int cy, int ch) {
     int x = cx, y = cy + TOOLBAR_H, h = ch - TOOLBAR_H - STATUS_H;
     uint32_t side = THEME_DARK ? gfx_shade(COL_PANEL, 82) : gfx_shade(COL_PANEL, 98);
@@ -501,7 +457,6 @@ static void draw_nav(files_t *st, int cx, int cy, int ch) {
     }
 }
 
-/* ---- scrollbar (shared by listing + viewer) ----------------------------- */
 static void scrollbar(int x, int y, int h, int content_h, int scroll) {
     if (content_h <= h) return;
     int th = h * h / content_h; if (th < 28) th = 28;
@@ -510,7 +465,6 @@ static void scrollbar(int x, int y, int h, int content_h, int scroll) {
     gfx_rrect(x + 2, ty, 5, th, 3, THEME_DARK ? 0xFFFFFF : 0x000000, THEME_DARK ? 60 : 50);
 }
 
-/* ---- file grid ---------------------------------------------------------- */
 static void draw_listing(files_t *st, window_t *w, int cx, int cy, int cw, int ch) {
     (void)w;
     int X = cx + NAV_W + 1, Y = cy + TOOLBAR_H, CW = cw - NAV_W - 1, CH = ch - TOOLBAR_H - STATUS_H;
@@ -520,7 +474,6 @@ static void draw_listing(files_t *st, window_t *w, int cx, int cy, int cw, int c
     int cols = (CW - 20 - SBW) / CELL_W; if (cols < 1) cols = 1;
     st->nitems = 0;
     int k = 0;
-    /* directories first, then files, the way Explorer groups them */
     for (int pass = 0; pass < 2; pass++) {
         for (fs_node *c = st->dir ? st->dir->child : 0; c; c = c->next) {
             if ((pass == 0) != (c->is_dir != 0)) continue;
@@ -528,7 +481,7 @@ static void draw_listing(files_t *st, window_t *w, int cx, int cy, int cw, int c
             int ix = X + 12 + col * CELL_W;
             int iy = Y + 10 + row * CELL_H - st->scroll;
             k++;
-            if (iy + CELL_H < Y || iy > Y + CH) continue;     /* fully scrolled out */
+            if (iy + CELL_H < Y || iy > Y + CH) continue;
 
             int selnode = (c == st->sel);
             if (selnode) {
@@ -571,14 +524,12 @@ static void draw_listing(files_t *st, window_t *w, int cx, int cy, int cw, int c
     scrollbar(X + CW - SBW, Y, CH, st->content_h, st->scroll);
 }
 
-/* ---- text/hex viewer ---------------------------------------------------- */
 static void draw_viewer(files_t *st, window_t *w, int cx, int cy, int cw, int ch) {
     (void)w;
     fs_node *f = st->view;
     int X = cx + NAV_W + 1, Y = cy + TOOLBAR_H, CW = cw - NAV_W - 1, CH = ch - TOOLBAR_H - STATUS_H;
     gfx_fill(X, Y, CW, CH, COL_PANEL);
 
-    /* header */
     gfx_fill(X, Y + 35, CW, 1, COL_SEP);
     icon_draw(icon_for(f), X + 12, Y + 8, 20, 255);
     text_fit_l(X + 40, Y + 18, f->name, CW - 90, FONT_SEMIBOLD, 13, COL_TEXT);
@@ -587,7 +538,6 @@ static void draw_viewer(files_t *st, window_t *w, int cx, int cy, int cw, int ch
     glyph_draw_c(GLYPH_CLOSE, clx + 14, cly + 14, 16, COL_TEXT, 255);
     if (st->nbtn < MAXBTN) st->btns[st->nbtn++] = (brect){ clx - cx, cly - cy, 28, 28, A_VIEWCLOSE };
 
-    /* detect binary in the first chunk */
     int binary = 0;
     uint32_t scan = f->size < 256 ? f->size : 256;
     for (uint32_t i = 0; i < scan; i++) if (!is_printable(f->data[i])) { binary = 1; break; }
@@ -598,7 +548,6 @@ static void draw_viewer(files_t *st, window_t *w, int cx, int cy, int cw, int ch
     int line_h = 17, py = bY - st->view_scroll, curcol = 0;
 
     if (binary) {
-        /* hex dump: "OOOOOO  XX XX ... " 16 bytes per line */
         for (uint32_t off = 0; off < f->size; off += 16) {
             int ry = py + (int)(off / 16) * line_h;
             if (ry + line_h < Y + 36 || ry > Y + CH) continue;
@@ -629,7 +578,6 @@ static void draw_viewer(files_t *st, window_t *w, int cx, int cy, int cw, int ch
     scrollbar(X + CW - SBW, Y + 36, CH - 36, st->view_h, st->view_scroll);
 }
 
-/* ---- status bar --------------------------------------------------------- */
 static void draw_status(files_t *st, int cx, int cy, int cw, int ch) {
     int y = cy + ch - STATUS_H;
     gfx_fill(cx, y, cw, STATUS_H, COL_PANEL);
@@ -657,8 +605,6 @@ static void draw_status(files_t *st, int cx, int cy, int cw, int ch) {
     }
 }
 
-/* ---- top-level draw ----------------------------------------------------- */
-/* context menu, drawn last so it floats above the listing */
 static void draw_menu(files_t *st, int cx, int cy) {
     if (!st->menu_open) return;
     mrow rows[8]; int nr = build_menu(st, rows, 8);
@@ -700,7 +646,6 @@ static void files_draw(window_t *w, int cx, int cy, int cw, int ch) {
     }
 }
 
-/* ---- input -------------------------------------------------------------- */
 static void clamp_scroll(files_t *st) {
     int CH = st->ch - TOOLBAR_H - STATUS_H;
     int maxs = st->content_h - CH; if (maxs < 0) maxs = 0;
@@ -728,7 +673,7 @@ static void files_key(window_t *w, char c) {
         return;
     }
 
-    if (st->view) {                                  /* viewer scrolling */
+    if (st->view) {
         int page = (st->ch - TOOLBAR_H - STATUS_H - 36) - 24;
         if      (c == 27)  st->view = 0;
         else if (c == 'j') st->view_scroll += 32;
@@ -742,7 +687,7 @@ static void files_key(window_t *w, char c) {
     if      (c == 'j') st->scroll += 32;
     else if (c == 'k') st->scroll -= 32;
     else if (c == ' ') st->scroll += page;
-    else if (c == '\b') go_up(st);                   /* Backspace = Up */
+    else if (c == '\b') go_up(st);
     else if ((unsigned char)c == KEY_COPY)  copy_sel(st);
     else if ((unsigned char)c == KEY_CUT)   cut_sel(st);
     else if ((unsigned char)c == KEY_PASTE) paste_into(st);
@@ -758,15 +703,12 @@ static void files_scroll(window_t *w, int delta) {
     else          { st->scroll      += delta * 40; clamp_scroll(st); }
 }
 
-/* right-click: select the item under the cursor (if any) and pop the context
- * menu there. Right-clicking empty space gives the New-folder/Paste menu. */
 static void files_rclick(window_t *w, int lx, int ly) {
     (void)w;
     files_t *st = &F;
     if (st->renaming || st->view) return;
     fs_node *n = item_at(st, lx, ly);
     if (n) st->sel = n; else st->sel = 0;
-    /* keep the menu fully inside the client area */
     mrow rows[8]; int nr = build_menu(st, rows, 8);
     int mx = lx, my = ly;
     if (mx + MENU_W > st->cw) mx = st->cw - MENU_W;
@@ -775,7 +717,6 @@ static void files_rclick(window_t *w, int lx, int ly) {
     st->menu_x = mx; st->menu_y = my; st->menu_open = 1;
 }
 
-/* run a toolbar / context-menu action by id */
 static void do_action(files_t *st, int action) {
     switch (action) {
     case A_BACK: go_back(st); break;
@@ -798,9 +739,8 @@ static void files_click(window_t *w, int lx, int ly) {
     (void)w;
     files_t *st = &F;
 
-    if (st->renaming) { commit_rename(st); return; }   /* clicking away commits */
+    if (st->renaming) { commit_rename(st); return; }
 
-    /* an open context menu eats the next click: run the hit row, else close */
     if (st->menu_open) {
         mrow rows[8]; int nr = build_menu(st, rows, 8);
         int hit = -1;
@@ -832,7 +772,7 @@ static void files_click(window_t *w, int lx, int ly) {
         if (lx >= r->x && lx < r->x + r->w && ly >= r->y && ly < r->y + r->h) { go(st, r->dir, 1); return; }
     }
 
-    if (st->view) return;                              /* viewer body: nothing else */
+    if (st->view) return;
 
     for (int i = 0; i < st->nitems; i++) {
         irect *r = &st->items[i];
@@ -842,12 +782,11 @@ static void files_click(window_t *w, int lx, int ly) {
             st->last_node = 0; open_item(st, r->node);
         } else {
             st->sel = r->node; st->last_node = r->node; st->last_click = now;
-            gui_begin_item_drag(r->node, r->node->name, icon_for(r->node));   /* allow drag to desktop */
+            gui_begin_item_drag(r->node, r->node->name, icon_for(r->node));
         }
         return;
     }
 
-    /* scrollbar in the content area -> jump */
     int CW = st->cw - NAV_W, CH = st->ch - TOOLBAR_H - STATUS_H;
     if (lx >= NAV_W + CW - SBW && ly >= TOOLBAR_H && ly < TOOLBAR_H + CH) {
         int maxs = st->content_h - CH; if (maxs < 0) maxs = 0;
@@ -856,18 +795,15 @@ static void files_click(window_t *w, int lx, int ly) {
         return;
     }
 
-    st->sel = 0;                                       /* empty area: deselect */
+    st->sel = 0;
 }
 
-/* ---- filesystem seed (a homely tree so the explorer isn't bare) --------- */
 static void seed_dir(const char *p)  { if (!fs_lookup(p)) fs_create(p, 1); }
 static void seed_file(const char *p, const char *text) {
     if (fs_lookup(p)) return;
     fs_node *f = fs_create(p, 0);
     if (f) fs_write(f, text, (uint32_t)strlen(text));
 }
-/* Generate a small 24-bit BMP gradient so the Pictures folder has real content
- * for the Photos viewer. BMP is bottom-up BGR with rows padded to 4 bytes. */
 static void seed_sample_bmp(const char *path) {
     if (fs_lookup(path)) return;
     enum { IW = 192, IH = 128, ROW = IW * 3, PAD = (4 - (ROW & 3)) & 3, STRIDE = ROW + PAD };
@@ -876,14 +812,14 @@ static void seed_sample_bmp(const char *path) {
     memset(bmp, 0, sizeof(bmp));
     bmp[0] = 'B'; bmp[1] = 'M';
     bmp[2] = (uint8_t)fsz; bmp[3] = (uint8_t)(fsz >> 8); bmp[4] = (uint8_t)(fsz >> 16); bmp[5] = (uint8_t)(fsz >> 24);
-    bmp[10] = 54;                                   /* pixel data offset */
-    bmp[14] = 40;                                   /* DIB header size   */
+    bmp[10] = 54;
+    bmp[14] = 40;
     bmp[18] = (uint8_t)IW; bmp[19] = (uint8_t)(IW >> 8);
     bmp[22] = (uint8_t)IH; bmp[23] = (uint8_t)(IH >> 8);
-    bmp[26] = 1;                                    /* planes */
-    bmp[28] = 24;                                   /* bpp    */
+    bmp[26] = 1;
+    bmp[28] = 24;
     for (int y = 0; y < IH; y++) {
-        uint8_t *row = bmp + 54 + (IH - 1 - y) * STRIDE;   /* bottom-up */
+        uint8_t *row = bmp + 54 + (IH - 1 - y) * STRIDE;
         for (int x = 0; x < IW; x++) {
             uint8_t r = (uint8_t)(x * 255 / (IW - 1));
             uint8_t g = (uint8_t)(y * 255 / (IH - 1));
@@ -921,11 +857,6 @@ static void files_seed(void) {
     trash_dir();
 }
 
-/* open a node from elsewhere (e.g. a desktop-icon double-click) */
-/* Open a node the way a double-click in the explorer does: a known document
- * type goes to its app, anything else to the explorer's own viewer. The Start
- * menu's file results come through here rather than carrying a second copy of
- * the association table that would drift from this one. */
 void files_launch(fs_node *n) {
     if (!n || !FW) return;
     F.view = 0;
@@ -959,7 +890,6 @@ void files_app_init(void) {
     F.dir = fs_lookup("/home");
     if (!F.dir) F.dir = fs_root();
 
-    /* seed the desktop with a few shortcuts so drag-to-desktop has company */
     gui_desktop_add(fs_lookup("/"),                 "This PC",     ICON_PC);
     gui_desktop_add(fs_lookup("/home"),             "Home",        ICON_HOME);
     gui_desktop_add(fs_lookup("/home/Documents"),   "Documents",   ICON_DOCS);

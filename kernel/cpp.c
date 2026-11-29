@@ -6,9 +6,6 @@
 #include "string.h"
 #include <stdio.h>
 
-/* The C preprocessor (see include/cpp.h). A macro table, a conditional stack, and one
- * recursive routine that walks a file line by line. */
-
 #define MAX_MACROS     512
 #define MAX_PARAMS     16
 #define MAX_INCDIRS    8
@@ -19,10 +16,10 @@
 
 typedef struct {
     char  name[NAME_MAX_];
-    char *body;                       /* heap; 0 for a bare #define NAME     */
+    char *body;
     char  params[MAX_PARAMS][NAME_MAX_];
-    int   nparams;                    /* -1 = object-like, >=0 function-like */
-    int   expanding;                  /* guards self-referential macros      */
+    int   nparams;
+    int   expanding;
     int   used;
 } macro;
 
@@ -32,7 +29,6 @@ static int     nincdir;
 static char    once[MAX_ONCE][FS_PATH_MAX];
 static int     nonce;
 
-/* ------------------------------------------------------------------ output */
 typedef struct { char *b; uint32_t len, cap; int oom; } obuf;
 
 static void ob_init(obuf *o) { o->b = (char *)kmalloc(4096); o->len = 0;
@@ -52,7 +48,6 @@ static void ob_put(obuf *o, char c) {
 static void ob_puts(obuf *o, const char *s) { while (*s) ob_put(o, *s++); }
 static void ob_putn(obuf *o, const char *s, uint32_t n) { for (uint32_t i = 0; i < n; i++) ob_put(o, s[i]); }
 
-/* ------------------------------------------------------------------ macros */
 static int ident_char(char c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
 }
@@ -118,18 +113,12 @@ void cpp_define_cli(const char *namevalue) {
     if (m->body) { memcpy(m->body, val, vl); m->body[vl] = 0; }
 }
 
-/* ------------------------------------------------------- macro expansion --*/
-/* Expand macros in `in` (one logical line) into `out`. Recursion is bounded by
- * `depth`; a macro currently being expanded is left alone, which is what stops
- * `#define X X + 1` from running away. */
 static void expand(const char *in, obuf *out, int depth);
 
-/* Collect one macro argument, honouring nesting and strings, stopping at a
- * top-level comma or the closing paren. Returns the position after it. */
 static const char *collect_arg(const char *p, obuf *arg, int *last) {
     int par = 0;
     while (*p) {
-        if (*p == '"' || *p == '\'') {          /* copy a literal verbatim */
+        if (*p == '"' || *p == '\'') {
             char q = *p;
             ob_put(arg, *p++);
             while (*p && *p != q) {
@@ -152,8 +141,6 @@ static void expand(const char *in, obuf *out, int depth) {
     if (depth > 16) { ob_puts(out, in); return; }
     const char *p = in;
     while (*p) {
-        /* String and character literals pass through untouched: a macro name
-         * inside "quotes" is text, not a macro. */
         if (*p == '"' || *p == '\'') {
             char q = *p;
             ob_put(out, *p++);
@@ -173,14 +160,13 @@ static void expand(const char *in, obuf *out, int depth) {
         macro *m = macro_find(s, len);
         if (!m || m->expanding) { ob_putn(out, s, (uint32_t)len); continue; }
 
-        if (m->nparams < 0) {                        /* object-like */
+        if (m->nparams < 0) {
             m->expanding = 1;
             if (m->body) expand(m->body, out, depth + 1);
             m->expanding = 0;
             continue;
         }
 
-        /* Function-like: only expands when the next thing really is a '('. */
         const char *q = p;
         while (*q == ' ' || *q == '\t') q++;
         if (*q != '(') { ob_putn(out, s, (uint32_t)len); continue; }
@@ -195,13 +181,11 @@ static void expand(const char *in, obuf *out, int depth) {
             ob_put(&args[nargs], 0);
             nargs++;
         }
-        /* `f()` with one empty argument is zero arguments. */
         if (nargs == 1 && m->nparams == 0 && args[0].b && args[0].b[0] == 0) nargs = 0;
 
-        /* Substitute the parameters into the body, then expand the result. */
         obuf sub; ob_init(&sub);
         for (const char *b = m->body ? m->body : ""; *b; ) {
-            if (*b == '#' && b[1] != '#') {          /* stringify */
+            if (*b == '#' && b[1] != '#') {
                 const char *bs = b + 1;
                 while (*bs == ' ') bs++;
                 if (ident_start(*bs)) {
@@ -252,9 +236,6 @@ static void expand(const char *in, obuf *out, int depth) {
     }
 }
 
-/* -------------------------------------------------- #if expression parsing */
-/* A small precedence-climbing evaluator over the already-expanded text. Only
- * integers exist here, which is exactly what the standard says #if sees. */
 typedef struct { const char *p; int bad; } ev;
 
 static void ev_ws(ev *e) { while (*e->p == ' ' || *e->p == '\t') e->p++; }
@@ -290,8 +271,6 @@ static long ev_primary(ev *e) {
         return v;
     }
     if (ident_start(*e->p)) {
-        /* Any identifier still standing after expansion is an undefined macro,
-         * which the standard says evaluates to 0. */
         while (ident_char(*e->p)) e->p++;
         return 0;
     }
@@ -316,12 +295,12 @@ static int ev_binop(const char *p, int *len) {
 }
 static int ev_prec(int op) {
     switch (op) {
-    case 2: return 1;                     /* ||          */
-    case 1: return 2;                     /* &&          */
-    case 3: case 4: return 3;             /* == !=       */
-    case 5: case 6: case 7: case 8: return 4;   /* < <= > >= */
-    case 9: case 10: return 5;            /* + -         */
-    case 11: case 12: return 6;           /* * /         */
+    case 2: return 1;
+    case 1: return 2;
+    case 3: case 4: return 3;
+    case 5: case 6: case 7: case 8: return 4;
+    case 9: case 10: return 5;
+    case 11: case 12: return 6;
     default: return 0;
     }
 }
@@ -351,8 +330,6 @@ static long ev_expr(ev *e, int minprec) {
     }
 }
 
-/* Replace `defined X` / `defined(X)` with 1 or 0 before macro expansion, since
- * `defined` must see the name and not its replacement. */
 static void resolve_defined(const char *in, obuf *out) {
     const char *p = in;
     while (*p) {
@@ -394,7 +371,6 @@ static int eval_cond(const char *text) {
     return v != 0;
 }
 
-/* ------------------------------------------------------------- the driver */
 typedef struct {
     obuf out;
     char err[192];
@@ -419,13 +395,12 @@ static void dirname_of(const char *path, char *out, uint32_t cap) {
 
 static void process(cppctx *c, const char *src, const char *path, int depth);
 
-/* Locate and process an included file. */
 static void do_include(cppctx *c, const char *spec, int angled,
                        const char *from, int line, int depth) {
     char cand[FS_PATH_MAX];
     fs_node *f = 0;
 
-    if (!angled) {                                  /* the includer's own dir */
+    if (!angled) {
         char dir[FS_PATH_MAX];
         dirname_of(from, dir, sizeof dir);
         snprintf(cand, sizeof cand, "%s%s%s", dir,
@@ -440,7 +415,7 @@ static void do_include(cppctx *c, const char *spec, int angled,
     if (!f) { f = fs_lookup(spec); if (f) { strncpy(cand, spec, sizeof cand - 1); cand[sizeof cand - 1] = 0; } }
 
     if (!f || f->is_dir || !f->data) { cpp_fail(c, from, line, "cannot find include", spec); return; }
-    for (int i = 0; i < nonce; i++) if (!strcmp(once[i], cand)) return;   /* #pragma once */
+    for (int i = 0; i < nonce; i++) if (!strcmp(once[i], cand)) return;
 
     char *text = (char *)kmalloc(f->size + 1);
     if (!text) { cpp_fail(c, from, line, "out of memory including", spec); return; }
@@ -454,8 +429,6 @@ static void process(cppctx *c, const char *src, const char *path, int depth) {
     if (c->failed) return;
     if (depth > MAX_DEPTH) { cpp_fail(c, path, 0, "include nesting too deep", 0); return; }
 
-    /* One entry per open conditional: whether this branch emits, and whether
-     * any branch of this #if has already been taken. */
     struct { int emit, taken, parent; } cond[MAX_COND];
     int ncond = 0;
     int emitting = 1;
@@ -468,7 +441,6 @@ static void process(cppctx *c, const char *src, const char *path, int depth) {
         if (!*p) break;
         line++;
 
-        /* Take one logical line, joining backslash continuations. */
         uint32_t n = 0;
         for (;;) {
             while (*p && *p != '\n' && n < sizeof buf - 1) buf[n++] = *p++;
@@ -489,11 +461,10 @@ static void process(cppctx *c, const char *src, const char *path, int depth) {
                 ob_put(&x, 0);
                 if (x.b) { ob_puts(&c->out, x.b); kfree(x.b); }
             }
-            ob_put(&c->out, '\n');            /* keep line numbers lined up */
+            ob_put(&c->out, '\n');
             continue;
         }
 
-        /* A directive. */
         l++;
         while (*l == ' ' || *l == '\t') l++;
         const char *ds = l;
@@ -542,9 +513,6 @@ static void process(cppctx *c, const char *src, const char *path, int depth) {
             ncond--;
             emitting = ncond ? cond[ncond - 1].emit : 1;
         } else if (!emitting) {
-            /* Everything else inside a false branch is skipped entirely:
-             * including #include and #error, which is the whole point of
-             * conditional compilation. */
         } else if (IS("include")) {
             char spec[FS_PATH_MAX];
             int angled = 0;
@@ -569,7 +537,7 @@ static void process(cppctx *c, const char *src, const char *path, int depth) {
             macro *m = macro_slot(ns, nl);
             if (!m) { cpp_fail(c, path, line, "too many macros", 0); return; }
             m->nparams = -1;
-            if (*l == '(') {                       /* function-like: no space */
+            if (*l == '(') {
                 l++;
                 m->nparams = 0;
                 while (*l && *l != ')') {
@@ -609,14 +577,13 @@ static void process(cppctx *c, const char *src, const char *path, int depth) {
         } else if (IS("warning")) {
             kprintf("%s:%d: warning: %s\n", path ? path : "<input>", line, l);
         } else if (IS("line")) {
-            /* accepted and ignored */
         } else {
             cpp_fail(c, path, line, "unknown directive #", ds);
             return;
         }
         #undef IS
 
-        ob_put(&c->out, '\n');                 /* directives keep their line */
+        ob_put(&c->out, '\n');
     }
 
     if (ncond) cpp_fail(c, path, line, "unterminated #if", 0);

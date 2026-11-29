@@ -14,16 +14,12 @@
 #include "kprintf.h"
 #include <stdio.h>
 
-/* SSH-2 server and client (choices in include/ssh.h). Packets (RFC 4253), auth (4252),
- * channels (4254). A session runs the real shell with kputc redirected into the channel. */
-
 #define SSH_VERSION_STR   "SSH-2.0-BoltOS_1.0"
 #define MAXPKT            35000
-#define BLOCK             16          /* AES block; also the padding multiple  */
-#define MACLEN            32          /* hmac-sha2-256                          */
+#define BLOCK             16
+#define MACLEN            32
 #define IOTIMEOUT         30000
 
-/* Message numbers (RFC 4250 section 4.1). */
 #define MSG_DISCONNECT        1
 #define MSG_IGNORE            2
 #define MSG_UNIMPLEMENTED     3
@@ -50,13 +46,10 @@
 #define MSG_CHANNEL_SUCCESS  99
 #define MSG_CHANNEL_FAILURE 100
 
-/* ------------------------------------------------------------------ buffers */
-/* A growable byte buffer. SSH is all length-prefixed fields, so nearly every
- * routine here is "append some fields, then take the length". */
 typedef struct {
     uint8_t *b;
     uint32_t len, cap;
-    int      oom;          /* sticky: one check at the end beats one per put */
+    int      oom;
 } buf;
 
 static void buf_init(buf *o, uint32_t cap) {
@@ -87,21 +80,16 @@ static void put_u32(buf *o, uint32_t v) {
 static void put_str(buf *o, const void *p, uint32_t n) { put_u32(o, n); put_raw(o, p, n); }
 static void put_cstr(buf *o, const char *s) { put_str(o, s, (uint32_t)strlen(s)); }
 
-/* An SSH mpint: two's-complement big-endian, no redundant leading bytes, and a
- * leading zero when the top bit would otherwise read as a sign. Getting this
- * wrong makes our exchange hash disagree with the peer's, and the handshake
- * then fails with nothing to see, so it gets its own function. */
 static void put_mpint(buf *o, const uint8_t *v, uint32_t n) {
     uint32_t i = 0;
-    while (i < n && v[i] == 0) i++;              /* strip leading zeros */
-    if (i == n) { put_u32(o, 0); return; }       /* the value is zero   */
+    while (i < n && v[i] == 0) i++;
+    if (i == n) { put_u32(o, 0); return; }
     int pad = (v[i] & 0x80) ? 1 : 0;
     put_u32(o, (n - i) + (uint32_t)pad);
     if (pad) put_u8(o, 0);
     put_raw(o, v + i, n - i);
 }
 
-/* ---------------------------------------------------------------- readers --*/
 typedef struct { const uint8_t *b; uint32_t len, pos; int bad; } rdr;
 
 static void rd_init(rdr *r, const uint8_t *b, uint32_t len) {
@@ -118,7 +106,6 @@ static uint32_t rd_u32(rdr *r) {
     r->pos += 4;
     return v;
 }
-/* Points into the packet, so the result must not outlive it. */
 static const uint8_t *rd_str(rdr *r, uint32_t *out_len) {
     uint32_t n = rd_u32(r);
     if (r->bad || n > r->len - r->pos) { r->bad = 1; *out_len = 0; return r->b; }
@@ -134,9 +121,6 @@ static void rd_cstr(rdr *r, char *out, uint32_t cap) {
     out[n] = 0;
 }
 
-/* =========================== AES-128-CTR ================================= */
-/* The counter is the whole 16-byte block, incremented big-endian, and the
- * keystream runs continuously across packets in one direction. */
 typedef struct { aes128_ctx k; uint8_t ctr[16]; } ctr_state;
 
 static void ctr_init(ctr_state *s, const uint8_t key[16], const uint8_t iv[16]) {
@@ -154,14 +138,13 @@ static void ctr_xor(ctr_state *s, uint8_t *data, uint32_t len) {
         for (int i = 0; i < 16; i++) data[i] ^= ks[i];
         data += 16; len -= 16;
     }
-    if (len) {                                   /* only if a peer misframes */
+    if (len) {
         aes128_encrypt(&s->k, s->ctr, ks);
         ctr_bump(s->ctr);
         for (uint32_t i = 0; i < len; i++) data[i] ^= ks[i];
     }
 }
 
-/* ========================== connection state ============================= */
 typedef struct {
     struct tcp_conn *tcp;
     uint32_t  seq_in, seq_out;
@@ -172,13 +155,10 @@ typedef struct {
     char      peer_version[256];
     int       is_server;
 
-    uint8_t   pkt[MAXPKT];     /* the current inbound packet's payload */
+    uint8_t   pkt[MAXPKT];
     uint32_t  pktlen;
 } ssh_conn;
 
-/* ------------------------------------------------------------ raw stream ---*/
-/* Read exactly n bytes. tcp_recv returns whatever has arrived, so everything
- * above this can be written as though the stream were already framed. */
 static int rx_exact(ssh_conn *s, uint8_t *out, uint32_t n, uint32_t timeout_ms) {
     uint32_t got = 0;
     while (got < n) {
@@ -192,9 +172,6 @@ static int tx_all(ssh_conn *s, const uint8_t *p, uint32_t n) {
     return tcp_send(s->tcp, p, n) < 0 ? -1 : 0;
 }
 
-/* ------------------------------------------------------------- packet i/o --*/
-/* Before NEWKEYS a packet is plaintext with no MAC; after it, the packet is
- * encrypted and an HMAC over (sequence number || plaintext) is appended. */
 static int pkt_send(ssh_conn *s, const uint8_t *payload, uint32_t plen) {
     uint32_t blk = s->encrypted ? BLOCK : 8;
     uint32_t base = 4 + 1 + plen;
@@ -220,7 +197,7 @@ static int pkt_send(ssh_conn *s, const uint8_t *payload, uint32_t plen) {
         m[0] = (uint8_t)(s->seq_out >> 24); m[1] = (uint8_t)(s->seq_out >> 16);
         m[2] = (uint8_t)(s->seq_out >> 8);  m[3] = (uint8_t)s->seq_out;
         memcpy(m + 4, p, total);
-        hmac_sha256(s->mac_out, 32, m, 4 + total, macbuf);  /* MAC the plaintext */
+        hmac_sha256(s->mac_out, 32, m, 4 + total, macbuf);
         kfree(m);
         ctr_xor(&s->enc, p, total);
         memcpy(p + total, macbuf, MACLEN);
@@ -265,7 +242,6 @@ static int pkt_recv(ssh_conn *s, uint32_t timeout_ms) {
         uint8_t want[32];
         hmac_sha256(s->mac_in, 32, m, 4 + total, want);
         kfree(m);
-        /* Constant time: a check that returns early leaks where it failed. */
         uint8_t diff = 0;
         for (int i = 0; i < MACLEN; i++) diff |= (uint8_t)(want[i] ^ mac[i]);
         if (diff) { kfree(full); return -1; }
@@ -291,7 +267,6 @@ static void send_disconnect(ssh_conn *s, uint32_t reason, const char *msg) {
     buf_free(&o);
 }
 
-/* ============================== host key ================================= */
 static uint8_t hk_priv[32];
 static uint8_t hk_pub[65];
 static int     hk_loaded;
@@ -313,9 +288,6 @@ int ssh_hostkey_load(void) {
         return 0;
     }
 
-    /* First use: make one and keep it. A host key that changed every boot would
-     * warn the user on every connection, which teaches them to click through
-     * the one warning that means somebody is intercepting them. */
     crypto_rand_stir(0, 0);
     crypto_rand_bytes(hk_priv, 32);
     p256_clamp_priv(hk_priv);
@@ -327,7 +299,7 @@ int ssh_hostkey_load(void) {
     if (!f) f = fs_create(SSH_HOSTKEY_PATH, 0);
     if (!f) { kprintf("ssh: cannot create %s\n", SSH_HOSTKEY_PATH); return -1; }
     if (fs_write(f, hk_priv, 32) != 0) { kprintf("ssh: cannot write the host key\n"); return -1; }
-    f->mode = 0600;                    /* a private key is not world-readable */
+    f->mode = 0600;
     f->uid  = 0;
     hk_loaded = 1;
     kprintf("ssh: generated a host key at %s\n", SSH_HOSTKEY_PATH);
@@ -363,13 +335,10 @@ void ssh_hostkey_fingerprint(char *out, uint32_t cap) {
 
     char b[64];
     uint32_t n = b64(h, 32, b, sizeof b);
-    while (n && b[n-1] == '=') b[--n] = 0;      /* OpenSSH strips the padding */
+    while (n && b[n-1] == '=') b[--n] = 0;
     snprintf(out, cap, "SHA256:%s", b);
 }
 
-/* ========================= version exchange ============================== */
-/* Send our identification line and read the peer's. The peer may send banner
- * lines first; RFC 4253 says to ignore anything before the SSH- line. */
 static int version_exchange(ssh_conn *s) {
     const char *v = SSH_VERSION_STR "\r\n";
     if (tx_all(s, (const uint8_t *)v, (uint32_t)strlen(v)) != 0) return -1;
@@ -389,30 +358,25 @@ static int version_exchange(ssh_conn *s) {
     return -1;
 }
 
-/* ============================== KEXINIT ================================== */
-/* One algorithm per slot. Every extra name is more negotiation surface facing
- * a peer who has not authenticated yet, and this set is still in a current
- * OpenSSH's default proposal, so real clients need nothing relaxed. */
 static void build_kexinit(buf *o) {
     uint8_t cookie[16];
     crypto_rand_bytes(cookie, 16);
     put_u8(o, MSG_KEXINIT);
     put_raw(o, cookie, 16);
-    put_cstr(o, "curve25519-sha256");            /* kex                     */
-    put_cstr(o, "ecdsa-sha2-nistp256");          /* host key                */
-    put_cstr(o, "aes128-ctr");                   /* cipher c2s              */
-    put_cstr(o, "aes128-ctr");                   /* cipher s2c              */
-    put_cstr(o, "hmac-sha2-256");                /* mac c2s                 */
-    put_cstr(o, "hmac-sha2-256");                /* mac s2c                 */
-    put_cstr(o, "none");                         /* compression c2s         */
-    put_cstr(o, "none");                         /* compression s2c         */
-    put_cstr(o, "");                             /* languages c2s           */
-    put_cstr(o, "");                             /* languages s2c           */
-    put_u8(o, 0);                                /* first_kex_packet_follows*/
-    put_u32(o, 0);                               /* reserved                */
+    put_cstr(o, "curve25519-sha256");
+    put_cstr(o, "ecdsa-sha2-nistp256");
+    put_cstr(o, "aes128-ctr");
+    put_cstr(o, "aes128-ctr");
+    put_cstr(o, "hmac-sha2-256");
+    put_cstr(o, "hmac-sha2-256");
+    put_cstr(o, "none");
+    put_cstr(o, "none");
+    put_cstr(o, "");
+    put_cstr(o, "");
+    put_u8(o, 0);
+    put_u32(o, 0);
 }
 
-/* Is `name` one of the comma-separated names in the list? */
 static int name_in_list(const uint8_t *list, uint32_t len, const char *name) {
     uint32_t nl = (uint32_t)strlen(name), i = 0;
     while (i < len) {
@@ -424,12 +388,10 @@ static int name_in_list(const uint8_t *list, uint32_t len, const char *name) {
     return 0;
 }
 
-/* Check the peer offered everything we insist on, and say which one failed:
- * "no matching cipher" is a diagnosable message, a dropped connection is not. */
 static int check_kexinit(const uint8_t *p, uint32_t len, const char **why) {
     rdr r; rd_init(&r, p, len);
     if (rd_u8(&r) != MSG_KEXINIT) { *why = "not a KEXINIT"; return -1; }
-    r.pos += 16;                                  /* cookie */
+    r.pos += 16;
     static const struct { const char *want, *label; } need[] = {
         { "curve25519-sha256",   "key exchange" },
         { "ecdsa-sha2-nistp256", "host key algorithm" },
@@ -448,10 +410,6 @@ static int check_kexinit(const uint8_t *p, uint32_t len, const char **why) {
     return 0;
 }
 
-/* =========================== key derivation ============================== */
-/* K1 = HASH(K || H || X || session_id), and longer keys extend by rehashing.
- * SHA-256 covers every length we need in one block, but the loop is written out
- * anyway so a future algorithm with a longer key does not silently truncate. */
 static void derive(const buf *kmp, const uint8_t H[32], char letter,
                    const uint8_t sid[32], uint8_t *out, uint32_t outlen) {
     uint8_t block[32];
@@ -477,9 +435,6 @@ static void derive(const buf *kmp, const uint8_t H[32], char letter,
     }
 }
 
-/* ============================ server: key exchange ======================= */
-/* H = HASH(V_C || V_S || I_C || I_S || K_S || Q_C || Q_S || K), every field a
- * length-prefixed string except K, which is an mpint. */
 static int server_kex(ssh_conn *s, const buf *my_kexinit, const uint8_t *peer_kexinit,
                       uint32_t peer_kexinit_len) {
     if (pkt_recv(s, IOTIMEOUT) != 0) return -1;
@@ -491,7 +446,6 @@ static int server_kex(ssh_conn *s, const buf *my_kexinit, const uint8_t *peer_ke
     if (r.bad || qcl != 32) return -1;
     uint8_t Q_C[32]; memcpy(Q_C, qc, 32);
 
-    /* Our ephemeral half. */
     uint8_t eph_priv[32], Q_S[32], K[32];
     crypto_rand_bytes(eph_priv, 32);
     static const uint8_t basepoint[32] = { 9 };
@@ -503,27 +457,20 @@ static int server_kex(ssh_conn *s, const buf *my_kexinit, const uint8_t *peer_ke
     if (ks.oom || kmp.oom) { buf_free(&ks); buf_free(&kmp); return -1; }
 
     buf h; buf_init(&h, 1024);
-    put_cstr(&h, s->peer_version);                /* V_C */
-    put_cstr(&h, SSH_VERSION_STR);                /* V_S */
-    put_str(&h, peer_kexinit, peer_kexinit_len);  /* I_C */
-    put_str(&h, my_kexinit->b, my_kexinit->len);  /* I_S */
-    put_str(&h, ks.b, ks.len);                    /* K_S */
+    put_cstr(&h, s->peer_version);
+    put_cstr(&h, SSH_VERSION_STR);
+    put_str(&h, peer_kexinit, peer_kexinit_len);
+    put_str(&h, my_kexinit->b, my_kexinit->len);
+    put_str(&h, ks.b, ks.len);
     put_str(&h, Q_C, 32);
     put_str(&h, Q_S, 32);
-    put_raw(&h, kmp.b, kmp.len);                  /* K, already an mpint */
+    put_raw(&h, kmp.b, kmp.len);
     if (h.oom) { buf_free(&ks); buf_free(&kmp); buf_free(&h); return -1; }
 
     uint8_t H[32];
     sha256(h.b, h.len, H);
     buf_free(&h);
 
-    /* Sign with the host key. ECDSA signs the digest of its message, and the
-     * message here is H, so what gets signed is SHA-256(H), not H. Signing H
-     * directly produces a signature that verifies fine against itself and is
-     * rejected by every real client, which is a really confusing failure.
-     *
-     * A fresh nonce every time, and a retry if the arithmetic rejects one,
-     * because a repeated nonce would publish the private key. */
     uint8_t Hh[32];
     sha256(H, 32, Hh);
     uint8_t sr[32], ss[32];
@@ -554,14 +501,12 @@ static int server_kex(ssh_conn *s, const buf *my_kexinit, const uint8_t *peer_ke
     buf_free(&reply); buf_free(&sigblob); buf_free(&ks);
     if (rc != 0) { buf_free(&kmp); return -1; }
 
-    /* NEWKEYS in both directions, then the keys take effect. */
     uint8_t nk = MSG_NEWKEYS;
     if (pkt_send(s, &nk, 1) != 0) { buf_free(&kmp); return -1; }
     if (pkt_recv(s, IOTIMEOUT) != 0 || s->pktlen < 1 || s->pkt[0] != MSG_NEWKEYS) {
         buf_free(&kmp); return -1;
     }
 
-    /* The session id is the first exchange hash and never changes afterwards. */
     memcpy(s->session_id, H, 32);
 
     uint8_t iv_c2s[16], iv_s2c[16], key_c2s[16], key_s2c[16];
@@ -573,13 +518,12 @@ static int server_kex(ssh_conn *s, const buf *my_kexinit, const uint8_t *peer_ke
     derive(&kmp, H, 'F', s->session_id, s->mac_out, 32);
     buf_free(&kmp);
 
-    ctr_init(&s->dec, key_c2s, iv_c2s);           /* we read what the client wrote */
+    ctr_init(&s->dec, key_c2s, iv_c2s);
     ctr_init(&s->enc, key_s2c, iv_s2c);
     s->encrypted = 1;
     return 0;
 }
 
-/* ============================ server: auth =============================== */
 static int send_auth_failure(ssh_conn *s) {
     buf o; buf_init(&o, 64);
     put_u8(&o, MSG_USERAUTH_FAILURE);
@@ -590,11 +534,7 @@ static int send_auth_failure(ssh_conn *s) {
     return rc;
 }
 
-/* Returns 0 once a user has authenticated, with the name in `user_out` and the
- * uid in `uid_out`. Adopting that identity is the caller's job, so that it can
- * also put the previous one back: see serve_one(). */
 static int server_auth(ssh_conn *s, char *user_out, uint32_t cap, int *uid_out) {
-    /* SSH_MSG_SERVICE_REQUEST for ssh-userauth comes first. */
     if (pkt_recv(s, IOTIMEOUT) != 0) return -1;
     if (s->pktlen < 1 || s->pkt[0] != MSG_SERVICE_REQUEST) return -1;
     {
@@ -609,8 +549,6 @@ static int server_auth(ssh_conn *s, char *user_out, uint32_t cap, int *uid_out) 
         if (rc != 0) return -1;
     }
 
-    /* A handful of attempts, then the connection goes. The account table does
-     * its own exponential backoff, so this only bounds the packet loop. */
     for (int tries = 0; tries < 6; tries++) {
         if (pkt_recv(s, IOTIMEOUT) != 0) return -1;
         if (s->pktlen < 1) return -1;
@@ -626,13 +564,13 @@ static int server_auth(ssh_conn *s, char *user_out, uint32_t cap, int *uid_out) 
         if (r.bad) return -1;
 
         if (!strcmp(method, "password")) {
-            rd_u8(&r);                                  /* FALSE: not a change */
+            rd_u8(&r);
             char pw[128];
             rd_cstr(&r, pw, sizeof pw);
             if (r.bad) return -1;
 
             int uid = users_auth(user, pw);
-            memset(pw, 0, sizeof pw);                   /* do not leave it lying about */
+            memset(pw, 0, sizeof pw);
             if (uid >= 0) {
                 uint8_t ok = MSG_USERAUTH_SUCCESS;
                 if (pkt_send(s, &ok, 1) != 0) return -1;
@@ -643,29 +581,23 @@ static int server_auth(ssh_conn *s, char *user_out, uint32_t cap, int *uid_out) 
             }
             kprintf("sshd: failed password for %s\n", user);
         }
-        if (send_auth_failure(s) != 0) return -1;       /* "none" lands here too */
+        if (send_auth_failure(s) != 0) return -1;
     }
     send_disconnect(s, 2, "too many authentication failures");
     return -1;
 }
 
-/* ========================== server: the session ========================== */
-/* Output from a command is captured with console_set_sink and buffered, then
- * sent as one CHANNEL_DATA: a packet per character would work but would put
- * an encrypt and a MAC behind every byte of a directory listing. */
 static buf     *sink_target;
 static uint32_t sink_dropped;
 
 static void ssh_sink(char c) {
     if (!sink_target) return;
-    if (sink_target->len > 1u << 20) { sink_dropped++; return; }   /* runaway output */
-    /* The console emits bare newlines; a terminal on the other end wants CRLF. */
+    if (sink_target->len > 1u << 20) { sink_dropped++; return; }
     if (c == '\n') put_u8(sink_target, '\r');
     put_u8(sink_target, (uint8_t)c);
 }
 
 static int send_channel_data(ssh_conn *s, uint32_t peer_ch, const uint8_t *d, uint32_t n) {
-    /* Stay well inside the peer's initial window and any sane packet limit. */
     while (n) {
         uint32_t chunk = n > 16384 ? 16384 : n;
         buf o; buf_init(&o, chunk + 32);
@@ -684,7 +616,6 @@ static int send_str_data(ssh_conn *s, uint32_t peer_ch, const char *t) {
     return send_channel_data(s, peer_ch, (const uint8_t *)t, (uint32_t)strlen(t));
 }
 
-/* Run one shell command and return everything it printed. */
 static int run_command(ssh_conn *s, uint32_t peer_ch, char *line) {
     buf out; buf_init(&out, 4096);
     if (out.oom) return -1;
@@ -704,15 +635,12 @@ static int run_command(ssh_conn *s, uint32_t peer_ch, char *line) {
     return rc;
 }
 
-/* Close a channel the way a client expects: an exit status first, then EOF,
- * then CLOSE. Without the status the client has no idea how the command ended
- * and reports 255: indistinguishable from the connection having failed. */
 static void close_channel(ssh_conn *s, uint32_t peer_ch, uint32_t status) {
     buf o; buf_init(&o, 64);
     put_u8(&o, MSG_CHANNEL_REQUEST);
     put_u32(&o, peer_ch);
     put_cstr(&o, "exit-status");
-    put_u8(&o, 0);                       /* want_reply: never, for this one */
+    put_u8(&o, 0);
     put_u32(&o, status);
     if (!o.oom) pkt_send(s, o.b, o.len);
     buf_free(&o);
@@ -730,13 +658,11 @@ static void close_channel(ssh_conn *s, uint32_t peer_ch, uint32_t status) {
 
 static void send_prompt(ssh_conn *s, uint32_t peer_ch) {
     char path[FS_PATH_MAX], p[FS_PATH_MAX + 16];
-    fs_abspath(fs_cwd(), path, sizeof path);      /* the same prompt the console shows */
+    fs_abspath(fs_cwd(), path, sizeof path);
     snprintf(p, sizeof p, "bolt:%s> ", path);
     send_str_data(s, peer_ch, p);
 }
 
-/* The interactive session. Line-oriented and echoing: the client is in raw mode
- * once it has a pty, so nothing else puts the characters on their screen. */
 static int server_session(ssh_conn *s, const char *user) {
     uint32_t peer_ch = 0, my_ch = 0;
     int have_channel = 0, shell_started = 0, running = 1;
@@ -776,7 +702,7 @@ static int server_session(ssh_conn *s, const char *user) {
                 buf o; buf_init(&o, 96);
                 put_u8(&o, MSG_CHANNEL_OPEN_FAILURE);
                 put_u32(&o, sender);
-                put_u32(&o, 3);                       /* unknown channel type */
+                put_u32(&o, 3);
                 put_cstr(&o, "only one session channel is supported");
                 put_cstr(&o, "");
                 if (!o.oom) pkt_send(s, o.b, o.len);
@@ -788,8 +714,8 @@ static int server_session(ssh_conn *s, const char *user) {
             put_u8(&o, MSG_CHANNEL_OPEN_CONFIRMATION);
             put_u32(&o, peer_ch);
             put_u32(&o, my_ch);
-            put_u32(&o, 1u << 20);                    /* our receive window */
-            put_u32(&o, 16384);                       /* max packet         */
+            put_u32(&o, 1u << 20);
+            put_u32(&o, 16384);
             int rc = o.oom ? -1 : pkt_send(s, o.b, o.len);
             buf_free(&o);
             if (rc != 0) return -1;
@@ -797,7 +723,7 @@ static int server_session(ssh_conn *s, const char *user) {
         }
 
         case MSG_CHANNEL_REQUEST: {
-            rd_u32(&r);                               /* recipient channel */
+            rd_u32(&r);
             char req[64]; rd_cstr(&r, req, sizeof req);
             uint8_t want_reply = rd_u8(&r);
             if (r.bad) return -1;
@@ -805,12 +731,10 @@ static int server_session(ssh_conn *s, const char *user) {
             int ok = 0;
             if (!strcmp(req, "pty-req") || !strcmp(req, "env") ||
                 !strcmp(req, "window-change")) {
-                ok = 1;                               /* accepted and ignored */
+                ok = 1;
             } else if (!strcmp(req, "shell")) {
                 ok = 1; shell_started = 1;
             } else if (!strcmp(req, "exec")) {
-                /* One command, then the channel closes, what scp-style and
-                 * scripted use looks like, and what the test drives. */
                 char cmd[512]; rd_cstr(&r, cmd, sizeof cmd);
                 ok = 1;
                 if (want_reply) { uint8_t y = MSG_CHANNEL_SUCCESS;
@@ -858,15 +782,15 @@ static int server_session(ssh_conn *s, const char *user) {
                     send_prompt(s, peer_ch);
                 } else if (c == 0x7F || c == '\b') {
                     if (linelen) { linelen--; send_str_data(s, peer_ch, "\b \b"); }
-                } else if (c == 0x03) {               /* Ctrl+C: abandon the line */
+                } else if (c == 0x03) {
                     linelen = 0;
                     send_str_data(s, peer_ch, "^C\r\n");
                     send_prompt(s, peer_ch);
-                } else if (c == 0x04) {               /* Ctrl+D on an empty line */
+                } else if (c == 0x04) {
                     if (!linelen) { send_str_data(s, peer_ch, "\r\n"); running = 0; break; }
                 } else if ((unsigned char)c >= 32 && linelen < sizeof line - 1) {
                     line[linelen++] = c;
-                    send_channel_data(s, peer_ch, (const uint8_t *)&c, 1);   /* echo */
+                    send_channel_data(s, peer_ch, (const uint8_t *)&c, 1);
                 }
             }
             break;
@@ -879,8 +803,6 @@ static int server_session(ssh_conn *s, const char *user) {
             break;
 
         default: {
-            /* Anything we do not implement gets a proper UNIMPLEMENTED rather
-             * than silence, so the peer can decide what to do about it. */
             buf o; buf_init(&o, 16);
             put_u8(&o, MSG_UNIMPLEMENTED);
             put_u32(&o, s->seq_in - 1);
@@ -895,7 +817,6 @@ static int server_session(ssh_conn *s, const char *user) {
     return 0;
 }
 
-/* ============================ server: one connection ==================== */
 static int serve_one(struct tcp_conn *tc, const netaddr *peer) {
     ssh_conn *s = (ssh_conn *)kmalloc(sizeof(ssh_conn));
     if (!s) return -1;
@@ -936,17 +857,9 @@ static int serve_one(struct tcp_conn *tc, const netaddr *peer) {
         if (server_auth(s, user, sizeof user, &uid) != 0) break;
         kprintf("sshd: %s authenticated\n", user);
 
-        /* The identity is process-wide, and sshd runs on the console's own
-         * thread, so the session has to hand it back afterwards. Without
-         * this, whoever signed in over SSH would still be the current user at
-         * the console once the server stopped: an unprivileged user could
-         * start sshd, have someone log in as root, and inherit root. */
         int caller_uid = users_current_uid();
         fs_node *caller_cwd = fs_cwd();
         users_login(uid);
-        /* And into that account's home, the way signing in anywhere else
-         * starts. The working directory is process-wide for the same reason
-         * the identity is, so it goes back with it. */
         fs_node *home = fs_lookup(users_home());
         if (home && home->is_dir) fs_set_cwd(home);
         rc = server_session(s, user);
@@ -987,14 +900,10 @@ int ssh_server_run(uint16_t port) {
 }
 
 
-/* The client: the same machinery with the roles swapped. Host keys are checked against
- * /etc/ssh/known_hosts, and a changed key is refused, not asked about. */
-
 #define MSG_USERAUTH_BANNER   53
 #define MSG_CHANNEL_EXTENDED_DATA 95
 #define SSH_KNOWN_HOSTS "/etc/ssh/known_hosts"
 
-/* The SHA-256 fingerprint of any public key blob, in OpenSSH's format. */
 static void blob_fingerprint(const uint8_t *blob, uint32_t len, char *out, uint32_t cap) {
     uint8_t h[32];
     sha256(blob, len, h);
@@ -1004,9 +913,6 @@ static void blob_fingerprint(const uint8_t *blob, uint32_t len, char *out, uint3
     snprintf(out, cap, "SHA256:%s", b);
 }
 
-/* An mpint as it arrives: possibly with a leading zero the sender added to
- * keep it positive, possibly shorter than 32 bytes because leading zeros are
- * not sent: into the fixed 32 bytes p256 wants. */
 static int mpint_to_32(const uint8_t *p, uint32_t n, uint8_t out[32]) {
     while (n && p[0] == 0) { p++; n--; }
     if (n > 32) return -1;
@@ -1015,9 +921,6 @@ static int mpint_to_32(const uint8_t *p, uint32_t n, uint8_t out[32]) {
     return 0;
 }
 
-/* ---- known hosts -------------------------------------------------------- *
- *  "host fingerprint" a line, which is not OpenSSH's format, that stores the
- *  whole key, but is what this can compare and what a person can read. */
 static int known_hosts_find(const char *host, char *fp_out, uint32_t cap) {
     fs_node *f = fs_lookup(SSH_KNOWN_HOSTS);
     if (!f || !f->data) return 0;
@@ -1050,7 +953,6 @@ static void known_hosts_add(const char *host, const char *fp) {
     f->mode = 0644;
 }
 
-/* Walk the file for `sshkey known`. 0 when there is no line i. */
 int ssh_known_hosts_list(int idx, char *host, uint32_t hcap, char *fp, uint32_t fcap) {
     fs_node *f = fs_lookup(SSH_KNOWN_HOSTS);
     if (!f || !f->data) return 0;
@@ -1077,8 +979,6 @@ int ssh_known_hosts_list(int idx, char *host, uint32_t hcap, char *fp, uint32_t 
     return 0;
 }
 
-/* Drop one host's line, so a machine that was legitimately rebuilt can be
- * connected to again without hand-editing the file. */
 int ssh_known_hosts_forget(const char *host) {
     fs_node *f = fs_lookup(SSH_KNOWN_HOSTS);
     if (!f || !f->data) return -1;
@@ -1101,7 +1001,6 @@ int ssh_known_hosts_forget(const char *host) {
     return rc;
 }
 
-/* ---- key exchange ------------------------------------------------------- */
 static int client_kex(ssh_conn *s, const buf *my_kexinit,
                       const uint8_t *peer_kexinit, uint32_t peer_kexinit_len,
                       const char *host) {
@@ -1127,8 +1026,6 @@ static int client_kex(ssh_conn *s, const buf *my_kexinit,
     uint32_t siglen; const uint8_t *sig = rd_str(&r, &siglen);
     if (r.bad || qslen != 32) return -1;
 
-    /* Copy what is still needed: the shared secret goes into the same packet
-     * buffer these point at the moment anything else is received. */
     uint8_t hostblob[256];
     if (kslen > sizeof hostblob) return -1;
     memcpy(hostblob, ks, kslen);
@@ -1141,11 +1038,11 @@ static int client_kex(ssh_conn *s, const buf *my_kexinit,
 
     buf kmp; buf_init(&kmp, 64); put_mpint(&kmp, K, 32);
     buf h; buf_init(&h, 1024);
-    put_cstr(&h, SSH_VERSION_STR);                /* V_C: ours, we are the client */
-    put_cstr(&h, s->peer_version);                /* V_S */
-    put_str(&h, my_kexinit->b, my_kexinit->len);  /* I_C */
-    put_str(&h, peer_kexinit, peer_kexinit_len);  /* I_S */
-    put_str(&h, hostblob, kslen);                 /* K_S */
+    put_cstr(&h, SSH_VERSION_STR);
+    put_cstr(&h, s->peer_version);
+    put_str(&h, my_kexinit->b, my_kexinit->len);
+    put_str(&h, peer_kexinit, peer_kexinit_len);
+    put_str(&h, hostblob, kslen);
     put_str(&h, Q_C, 32);
     put_str(&h, Q_S, 32);
     put_raw(&h, kmp.b, kmp.len);
@@ -1155,7 +1052,6 @@ static int client_kex(ssh_conn *s, const buf *my_kexinit,
     sha256(h.b, h.len, H);
     buf_free(&h);
 
-    /* The host key, out of its blob: name, curve name, then the point. */
     rdr hb; rd_init(&hb, hostblob, kslen);
     char alg[40]; rd_cstr(&hb, alg, sizeof alg);
     char curve[40]; rd_cstr(&hb, curve, sizeof curve);
@@ -1168,7 +1064,6 @@ static int client_kex(ssh_conn *s, const buf *my_kexinit,
     uint8_t hostpub[65];
     memcpy(hostpub, pub, 65);
 
-    /* And the signature: name, then r and s as mpints inside a second string. */
     rdr sb; rd_init(&sb, sigcopy, siglen);
     char salg[40]; rd_cstr(&sb, salg, sizeof salg);
     uint32_t rslen; const uint8_t *rs = rd_str(&sb, &rslen);
@@ -1182,7 +1077,6 @@ static int client_kex(ssh_conn *s, const buf *my_kexinit,
         return -1;
     }
 
-    /* ECDSA signs the digest of its message, and the message is H. */
     uint8_t Hh[32];
     sha256(H, 32, Hh);
     if (p256_ecdsa_verify(Hh, 32, hostpub, sr, ss2) != 0) {
@@ -1191,8 +1085,6 @@ static int client_kex(ssh_conn *s, const buf *my_kexinit,
         return -1;
     }
 
-    /* Now that the key is proved to belong to whoever is on the other end,
-     * whether it is the right whoever is a separate question. */
     char fp[80], known[80];
     blob_fingerprint(hostblob, kslen, fp, sizeof fp);
     if (known_hosts_find(host, known, sizeof known)) {
@@ -1225,8 +1117,8 @@ static int client_kex(ssh_conn *s, const buf *my_kexinit,
     derive(&kmp, H, 'B', s->session_id, iv_s2c,  16);
     derive(&kmp, H, 'C', s->session_id, key_c2s, 16);
     derive(&kmp, H, 'D', s->session_id, key_s2c, 16);
-    derive(&kmp, H, 'E', s->session_id, s->mac_out, 32);   /* we are the client: */
-    derive(&kmp, H, 'F', s->session_id, s->mac_in,  32);   /* c2s out, s2c in    */
+    derive(&kmp, H, 'E', s->session_id, s->mac_out, 32);
+    derive(&kmp, H, 'F', s->session_id, s->mac_in,  32);
     buf_free(&kmp);
 
     ctr_init(&s->enc, key_c2s, iv_c2s);
@@ -1235,7 +1127,6 @@ static int client_kex(ssh_conn *s, const buf *my_kexinit,
     return 0;
 }
 
-/* ---- authentication ----------------------------------------------------- */
 static int client_auth(ssh_conn *s, const char *user, const char *password) {
     buf o; buf_init(&o, 64);
     put_u8(&o, MSG_SERVICE_REQUEST);
@@ -1258,7 +1149,7 @@ static int client_auth(ssh_conn *s, const char *user, const char *password) {
     put_cstr(&a, user);
     put_cstr(&a, "ssh-connection");
     put_cstr(&a, "password");
-    put_u8(&a, 0);                                /* not a change request */
+    put_u8(&a, 0);
     put_cstr(&a, password ? password : "");
     rc = a.oom ? -1 : pkt_send(s, a.b, a.len);
     buf_free(&a);
@@ -1272,7 +1163,7 @@ static int client_auth(ssh_conn *s, const char *user, const char *password) {
             kprintf("ssh: authentication failed for '%s'\n", user);
             return -1;
         }
-        if (t == MSG_USERAUTH_BANNER) {           /* the server has something to say */
+        if (t == MSG_USERAUTH_BANNER) {
             rdr r; rd_init(&r, s->pkt, s->pktlen);
             rd_u8(&r);
             uint32_t n; const uint8_t *m = rd_str(&r, &n);
@@ -1284,10 +1175,6 @@ static int client_auth(ssh_conn *s, const char *user, const char *password) {
     }
 }
 
-/* ---- the session -------------------------------------------------------- */
-/* One channel. `command` runs a single command and ends; without one the
- * session is a shell and the keyboard is forwarded to it until the far end
- * closes the channel or Ctrl+D is pressed. */
 static int client_session(ssh_conn *s, const char *command) {
     const uint32_t local_ch = 0, window = 1u << 20, maxpkt = 32768;
 
@@ -1325,7 +1212,7 @@ static int client_session(ssh_conn *s, const char *command) {
     put_u32(&req, peer_ch);
     if (command) {
         put_cstr(&req, "exec");
-        put_u8(&req, 1);                          /* want a reply */
+        put_u8(&req, 1);
         put_cstr(&req, command);
     } else {
         put_cstr(&req, "shell");
@@ -1337,13 +1224,10 @@ static int client_session(ssh_conn *s, const char *command) {
 
     int exit_status = 0, open = 1, sent_eof = 0;
     while (open) {
-        /* Anything typed goes to the far end. Only in shell mode: a command
-         * was given on our own command line, and its input is not the
-         * keyboard. */
         if (!command) {
             int c;
             while ((c = kbd_trygetc()) >= 0) {
-                if (c == 4) {                     /* Ctrl+D: close our side */
+                if (c == 4) {
                     if (!sent_eof) {
                         buf e; buf_init(&e, 16);
                         put_u8(&e, MSG_CHANNEL_EOF);
@@ -1355,16 +1239,14 @@ static int client_session(ssh_conn *s, const char *command) {
                     continue;
                 }
                 uint8_t ch = (uint8_t)c;
-                kputc((char)c);                   /* local echo: the far end
-                                                   * runs a line shell, not a
-                                                   * pty, and echoes nothing */
+                kputc((char)c);
                 send_channel_data(s, peer_ch, &ch, 1);
             }
         }
 
         if (pkt_recv(s, 200) != 0) {
             if (!tcp_is_open(s->tcp)) break;
-            continue;                             /* just nothing yet */
+            continue;
         }
         if (s->pktlen < 1) continue;
         rdr r; rd_init(&r, s->pkt, s->pktlen);
@@ -1378,7 +1260,7 @@ static int client_session(ssh_conn *s, const char *command) {
             break;
         }
         case MSG_CHANNEL_EXTENDED_DATA: {
-            rd_u32(&r); rd_u32(&r);               /* channel, data type code */
+            rd_u32(&r); rd_u32(&r);
             uint32_t n; const uint8_t *d = rd_str(&r, &n);
             if (!r.bad) for (uint32_t i = 0; i < n; i++) kputc((char)d[i]);
             break;
@@ -1405,8 +1287,7 @@ static int client_session(ssh_conn *s, const char *command) {
             open = 0;
             break;
         default:
-            break;                                /* window adjust, success,
-                                                   * failure: nothing to do */
+            break;
         }
     }
     return exit_status;

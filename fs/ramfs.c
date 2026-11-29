@@ -13,16 +13,12 @@
 static fs_node *root_;
 static fs_node *cwd_;
 
-/* persistence state (see bottom of file) */
-static blkdev_t *g_disk;       /* backing disk, or 0 for RAM-only */
-static uint64_t g_base;        /* first LBA of the BoltFS partition (0 = whole disk) */
-static uint64_t g_cap;         /* usable sectors from g_base (partition length) */
-static int      g_autosave;    /* flush on every mutation once mounted */
+static blkdev_t *g_disk;
+static uint64_t g_base;
+static uint64_t g_cap;
+static int      g_autosave;
 static void     fs_autosave(void);
 
-/* --------------------------------------------------------------------------
- *  node allocation
- * --------------------------------------------------------------------------*/
 static fs_node *node_new(const char *name, int is_dir, fs_node *parent) {
     fs_node *n = (fs_node *)kmalloc(sizeof(fs_node));
     if (!n) return 0;
@@ -31,14 +27,12 @@ static fs_node *node_new(const char *name, int is_dir, fs_node *parent) {
     n->is_dir = is_dir;
     n->parent = parent;
     n->mtime  = pit_ticks();
-    /* A new node belongs to whoever made it, with the conventional default
-     * mode. Nodes restored from disk have theirs overwritten by the loader. */
     n->mode = (uint16_t)(is_dir ? FS_MODE_DIR : FS_MODE_FILE);
     int uid = users_current_uid();
     int gid = users_current_gid();
     n->uid  = (uint16_t)(uid < 0 ? 0 : uid);
     n->gid  = (uint16_t)(gid < 0 ? 0 : gid);
-    if (parent) {                               /* append to sibling list */
+    if (parent) {
         if (!parent->child) parent->child = n;
         else {
             fs_node *c = parent->child;
@@ -50,15 +44,10 @@ static fs_node *node_new(const char *name, int is_dir, fs_node *parent) {
 }
 
 void fs_init(void) {
-    /* Through node_new, so the root is built the same way as every other
-     * directory: it used to be assembled by hand and came out with no mode,
-     * owner or mtime at all, which fs_may() then had to read as a node from
-     * an image predating permissions. */
     root_ = node_new("/", 1, 0);
     if (!root_) panic("fs_init: no memory for the filesystem root");
     cwd_ = root_;
 
-    /* seed a small tree so the file commands have something to show */
     fs_create("/etc", 1);
     fs_create("/home", 1);
     fs_create("/tmp", 1);
@@ -73,8 +62,6 @@ void fs_init(void) {
         "Files live in the kernel heap and reset on reboot.\n"
         "Create one with:  write notes.txt hello world\n", 122);
 
-    /* A JavaScript demo page: open it in the Browser (address: /home/jsdemo.html)
-     * to see the BoltJS engine read and rewrite the DOM. */
     f = fs_create("/home/jsdemo.html", 0);
     if (f) {
         const char *js =
@@ -97,10 +84,6 @@ void fs_init(void) {
         fs_write(f, js, (uint32_t)strlen(js));
     }
 
-    /* BoltJS async demo: Promises + JSON.parse + Promise.all + new Promise.
-     * Run it from the shell with:  js /home/promise.js
-     * (timers/fetch need the browser's pump; this file is pump-free on purpose
-     * so it verifies the microtask queue deterministically.) */
     f = fs_create("/home/promise.js", 0);
     if (f) {
         const char *js =
@@ -117,7 +100,6 @@ void fs_init(void) {
         fs_write(f, js, (uint32_t)strlen(js));
     }
 
-    /* fetch() over the real network:  js /home/fetch.js  */
     f = fs_create("/home/fetch.js", 0);
     if (f) {
         const char *js =
@@ -129,14 +111,6 @@ void fs_init(void) {
         fs_write(f, js, (uint32_t)strlen(js));
     }
 
-    /* An example project, so that the Code app's tree and the `build` command
-     * have something real on a machine nobody has written anything on yet. It
-     * is deliberately the smallest shape that is still a project: a header, two
-     * sources that need each other, and the build file naming them.
-     *
-     *     build /home/Documents/hello        from the shell
-     *     Code -> hello -> main.c -> Run     from the desktop
-     */
     fs_create("/home/Documents", 1);
     fs_create("/home/Documents/hello", 1);
     f = fs_create("/home/Documents/hello/greet.h", 0);
@@ -182,13 +156,11 @@ void fs_init(void) {
     }
 }
 
-/* Permissions: one check for the shell, the VFS and the GUI. Standard owner/group/other
- * bits, root skips it, and old mode-0 nodes are treated as unowned. */
 int fs_may(fs_node *n, int want) {
     if (!n) return 0;
-    if (n->mode == 0) return 1;                  /* pre-permissions node */
+    if (n->mode == 0) return 1;
     int uid = users_current_uid();
-    if (uid <= 0) return 1;                      /* root, or nobody logged in yet */
+    if (uid <= 0) return 1;
     int bits;
     if      ((int)n->uid == uid)                 bits = (n->mode >> 6) & 7;
     else if ((int)n->gid == users_current_gid()) bits = (n->mode >> 3) & 7;
@@ -217,7 +189,7 @@ int fs_chmod(const char *path, int mode) {
     fs_node *n = fs_lookup(path);
     if (!n) return -1;
     int uid = users_current_uid();
-    if (uid > 0 && (int)n->uid != uid) return -2;   /* only the owner, or root */
+    if (uid > 0 && (int)n->uid != uid) return -2;
     n->mode = (uint16_t)(mode & FS_MODE_MASK);
     fs_autosave();
     return 0;
@@ -226,7 +198,7 @@ int fs_chmod(const char *path, int mode) {
 int fs_chown(const char *path, int uid, int gid) {
     fs_node *n = fs_lookup(path);
     if (!n) return -1;
-    if (users_current_uid() > 0) return -2;         /* giving a file away needs root */
+    if (users_current_uid() > 0) return -2;
     if (uid >= 0) n->uid = (uint16_t)uid;
     if (gid >= 0) n->gid = (uint16_t)gid;
     fs_autosave();
@@ -254,9 +226,6 @@ int fs_chdir(const char *path) {
     return 0;
 }
 
-/* --------------------------------------------------------------------------
- *  lookup / path resolution
- * --------------------------------------------------------------------------*/
 fs_node *fs_child(fs_node *dir, const char *name) {
     if (!dir || !dir->is_dir) return 0;
     for (fs_node *c = dir->child; c; c = c->next)
@@ -288,24 +257,21 @@ fs_node *fs_lookup(const char *path) {
     return cur;
 }
 
-/* Resolve everything up to the last component; return the parent dir and copy
- * the final name into leaf_out. */
 fs_node *fs_parent_of(const char *path, char *leaf_out, uint32_t leaf_cap) {
     char buf[FS_PATH_MAX];
     if (!path || !leaf_cap || strlen(path) >= sizeof buf) return 0;
     strncpy(buf, path, sizeof(buf));
-    /* strip a single trailing slash */
     uint32_t L = (uint32_t)strlen(buf);
     if (L > 1 && buf[L - 1] == '/') buf[L - 1] = 0;
 
     char *slash = strrchr(buf, '/');
     if (strlen(slash ? slash + 1 : buf) >= leaf_cap) return 0;
-    if (!slash) {                               /* bare name -> cwd */
+    if (!slash) {
         strncpy(leaf_out, buf, leaf_cap);
         return cwd_;
     }
     strncpy(leaf_out, slash + 1, leaf_cap);
-    if (slash == buf) return root_;             /* "/leaf" */
+    if (slash == buf) return root_;
     *slash = 0;
     return fs_lookup(buf);
 }
@@ -318,8 +284,6 @@ static int subtree_fits(fs_node *n, unsigned depth, unsigned pathlen) {
     return 1;
 }
 
-/* Mutations must respect the limits the disk parser enforces. Otherwise a
- * perfectly successful mkdir/move could create an image we cannot load back. */
 static int location_fits(fs_node *tree, fs_node *parent, const char *name) {
     if (!name || !name[0] || strlen(name) >= FS_NAME_MAX || strchr(name, '/') ||
         !strcmp(name, ".") || !strcmp(name, "..")) return 0;
@@ -336,15 +300,12 @@ fs_node *fs_create(const char *path, int is_dir) {
     fs_node *parent = fs_parent_of(path, leaf, sizeof(leaf));
     if (!parent || !parent->is_dir) return 0;
     if (!location_fits(0, parent, leaf)) return 0;
-    if (fs_child(parent, leaf)) return 0;       /* already exists */
+    if (fs_child(parent, leaf)) return 0;
     fs_node *n = node_new(leaf, is_dir, parent);
     if (n) fs_autosave();
     return n;
 }
 
-/* --------------------------------------------------------------------------
- *  remove
- * --------------------------------------------------------------------------*/
 static void node_free_tree(fs_node *n) {
     fs_node *c = n->child;
     while (c) { fs_node *nx = c->next; node_free_tree(c); c = nx; }
@@ -355,7 +316,7 @@ static void node_free_tree(fs_node *n) {
 int fs_remove_node(fs_node *n) {
     if (!n || n == root_) return -1;
     fs_node *parent = n->parent;
-    if (parent) {                               /* unlink from sibling list */
+    if (parent) {
         if (parent->child == n) parent->child = n->next;
         else {
             fs_node *c = parent->child;
@@ -373,9 +334,6 @@ int fs_remove(const char *path) {
     return fs_remove_node(fs_lookup(path));
 }
 
-/* --------------------------------------------------------------------------
- *  read/write
- * --------------------------------------------------------------------------*/
 int fs_write(fs_node *n, const void *data, uint32_t len) {
     if (!n || n->is_dir) return -1;
     if (n->cap < len || !n->data) {
@@ -410,9 +368,6 @@ int fs_append(fs_node *n, const void *data, uint32_t len) {
     return 0;
 }
 
-/* --------------------------------------------------------------------------
- *  move / rename
- * --------------------------------------------------------------------------*/
 static int is_ancestor(fs_node *anc, fs_node *n) {
     for (fs_node *p = n; p; p = p->parent) if (p == anc) return 1;
     return 0;
@@ -420,11 +375,11 @@ static int is_ancestor(fs_node *anc, fs_node *n) {
 
 int fs_move(fs_node *n, fs_node *newparent, const char *newname) {
     if (!n || n == root_ || !newparent || !newparent->is_dir) return -1;
-    if (is_ancestor(n, newparent)) return -1;   /* no moving into own subtree */
+    if (is_ancestor(n, newparent)) return -1;
     if (!location_fits(n, newparent, newname)) return -1;
     if (fs_child(newparent, newname)) return -1;
 
-    fs_node *op = n->parent;                     /* unlink from old parent */
+    fs_node *op = n->parent;
     if (op) {
         if (op->child == n) op->child = n->next;
         else {
@@ -446,9 +401,6 @@ int fs_move(fs_node *n, fs_node *newparent, const char *newname) {
     return 0;
 }
 
-/* --------------------------------------------------------------------------
- *  helpers
- * --------------------------------------------------------------------------*/
 void fs_abspath(fs_node *n, char *out, uint32_t cap) {
     if (!n) { strncpy(out, "?", cap); return; }
     if (n == root_) { strncpy(out, "/", cap); return; }
@@ -481,46 +433,37 @@ static int count_rec(fs_node *n) {
 }
 int fs_count_nodes(void) { return root_ ? count_rec(root_) - 1 : 0; }
 
-/* BoltFS on disk. A commit writes the whole tree into the slot that isn't live, flushes,
- * then flips the superblock generation, so a power cut leaves the old or the new image. */
-#define BFS_MAGIC1  "BOLTFS1"          /* v1: single in-place image (legacy) */
-#define BFS_MAGIC2  "BOLTFS2"          /* v2: A/B slots + mirrored superblock */
+#define BFS_MAGIC1  "BOLTFS1"
+#define BFS_MAGIC2  "BOLTFS2"
 #define BFS_NOPAR   0xFFFFFFFFu
-#define BFS_SB_A    0u                 /* sector offsets within the partition */
+#define BFS_SB_A    0u
 #define BFS_SB_B    1u
 #define BFS_SLOT0   2u
 
-/* v1 superblock, still parsed so an image written by an older build is
- * migrated rather than reformatted out from under the user. */
 struct bfs_super1 {
     char     magic[8];
     uint32_t version;
     uint32_t node_count;
     uint64_t blob_bytes;
-    uint32_t checksum;                 /* sum32 over the blob */
+    uint32_t checksum;
     uint32_t reserved;
 };
 
 struct bfs_super {
-    char     magic[8];                 /* BFS_MAGIC2                          */
-    uint32_t version;                  /* 2                                   */
-    uint32_t slot;                     /* which blob slot this generation uses */
-    uint64_t generation;               /* newest valid superblock wins         */
+    char     magic[8];
+    uint32_t version;
+    uint32_t slot;
+    uint64_t generation;
     uint32_t node_count;
-    uint32_t clean;                    /* 1 = fs_shutdown ran; 0 = still live  */
+    uint32_t clean;
     uint64_t blob_bytes;
-    uint32_t blob_sum;                 /* FNV-1a over the blob                 */
-    uint32_t slot_sectors;             /* sectors per slot at write time       */
-    uint64_t mounts;                   /* lifetime mount count (diagnostics)   */
-    uint32_t hdr_sum;                  /* FNV-1a over the bytes before it      */
+    uint32_t blob_sum;
+    uint32_t slot_sectors;
+    uint64_t mounts;
+    uint32_t hdr_sum;
     uint32_t reserved;
 };
 
-/* `version` doubles as the record layout: 2 = bfs_rec2 (no ownership),
- * 3 = bfs_rec (with mode/uid/gid). Commits always write 3. */
-
-/* v2 record, still read so an image written before ownership existed keeps its
- * files. 56 bytes; `pad` was always zero. */
 struct bfs_rec2 {
     uint32_t parent;
     uint32_t is_dir;
@@ -530,12 +473,11 @@ struct bfs_rec2 {
     char     name[FS_NAME_MAX];
 };
 
-/* v3 record: the same, plus the owner and mode. 64 bytes. */
 struct bfs_rec {
-    uint32_t parent;                   /* index of parent record, BFS_NOPAR for root */
+    uint32_t parent;
     uint32_t is_dir;
-    uint32_t size;                     /* file data length (0 for dirs) */
-    uint16_t mode;                     /* permission bits                    */
+    uint32_t size;
+    uint16_t mode;
     uint16_t uid;
     uint16_t gid;
     uint16_t reserved;
@@ -545,16 +487,14 @@ struct bfs_rec {
 
 #define BFS_VERSION 3
 
-static uint64_t g_slot_sectors;        /* usable sectors in each blob slot */
-static uint32_t g_slot;                /* live slot (0/1) */
-static uint64_t g_gen;                 /* live generation */
+static uint64_t g_slot_sectors;
+static uint32_t g_slot;
+static uint64_t g_gen;
 static uint64_t g_mounts;
-static int      g_readonly;            /* recovery mode: never write */
-static int      g_unclean;             /* mounted after an unclean shutdown */
+static int      g_readonly;
+static int      g_unclean;
 static const char bfs_oom[] = "out of memory while loading filesystem";
 
-/* FNV-1a/32. Stronger than the old byte sum, which could not tell a torn write
- * (a run of stale sectors mixed into fresh ones) from the real thing. */
 static uint32_t fnv32(const uint8_t *p, uint64_t n) {
     uint32_t h = 2166136261u;
     for (uint64_t i = 0; i < n; i++) { h ^= p[i]; h *= 16777619u; }
@@ -589,8 +529,6 @@ static void emit(fs_node *n, uint32_t parent_idx, uint8_t **pp) {
     for (fs_node *c = n->child; c; c = c->next) emit(c, myidx, pp);
 }
 
-/* Serialise the whole tree into a freshly allocated, sector-padded buffer.
- * *sectors gets the sector count, *blob the exact byte length. NULL on error. */
 static uint8_t *serialise(uint32_t *cnt_out, uint64_t *blob_out, uint64_t *sectors_out) {
     uint32_t cnt = 0; uint64_t blob = 0;
     measure(root_, &cnt, &blob);
@@ -637,7 +575,6 @@ static int sb_write(uint64_t lba, const struct bfs_super *sb) {
     return blk_write(g_disk, lba, 1, sec);
 }
 
-/* Read and validate one superblock. 0 on success. */
 static int sb_read(uint64_t lba, struct bfs_super *out) {
     uint8_t sec[BLK_SECTOR];
     if (blk_read(g_disk, lba, 1, sec) != 0) return -1;
@@ -653,8 +590,6 @@ static int sb_read(uint64_t lba, struct bfs_super *out) {
     return 0;
 }
 
-/* The commit. `clean` marks the image as cleanly shut down; every ordinary
- * autosave passes 0 so a crash is always detectable afterwards. */
 static int fs_commit(int clean) {
     if (!g_disk) return -1;
     if (g_readonly) return -1;
@@ -669,18 +604,12 @@ static int fs_commit(int clean) {
     kfree(buf);
     if (rc != 0) goto io_fail;
 
-    /* Barrier. Without it a caching disk may still be holding the blob when the
-     * superblock naming it lands, and a power cut in between would leave a
-     * superblock pointing at garbage: the exact failure this design exists to
-     * prevent. */
     if (blk_flush(g_disk) != 0) goto io_fail;
 
     struct bfs_super sb;
     sb_fill(&sb, next, g_gen + 1, cnt, blob, sum, clean);
     if (sb_write(g_base + BFS_SB_A, &sb) != 0) goto io_fail;
     if (blk_flush(g_disk) != 0) goto io_fail;
-    /* B is written only after A is durable, so the two can never be torn in a
-     * way that loses both. */
     if (sb_write(g_base + BFS_SB_B, &sb) != 0) goto io_fail;
     if (blk_flush(g_disk) != 0) goto io_fail;
 
@@ -689,16 +618,10 @@ static int fs_commit(int clean) {
     return 0;
 
 io_fail:
-    /* The primary might now name the new slot even though its flush failed.
-     * Retrying with stale g_slot would overwrite that live image. Fence all
-     * later commits until a reboot resolves which generation is durable. */
     g_readonly = 1;
     g_autosave = 0;
     kprintf("[--] fs: write/flush failed; disk protected READ-ONLY until reboot.\n"
             "     Recent changes are only in RAM; save a copy before rebooting.\n");
-    /* The worst thing this could do is happen quietly. Someone who is told
-     * copies their work off; someone who is not keeps working and loses the
-     * day at the next reboot. */
     notify_error("Storage", "Disk write failed. Changes are RAM-only -- copy "
                             "your work elsewhere before rebooting.");
     return -1;
@@ -709,9 +632,6 @@ int fs_shutdown(void) { return fs_commit(1); }
 
 static void fs_autosave(void) { if (g_autosave) fs_commit(0); }
 
-/* Build a detached tree. The mount and fsck share this parser, so fsck cannot
- * approve an image the loader would reject. No live nodes change on corruption
- * or allocation failure. fsck skips file payload allocations (copy_data = 0). */
 static fs_node *decode_tree(const uint8_t *buf, uint64_t blob, uint32_t cnt,
                            uint32_t version, int copy_data, const char **error) {
     uint32_t recsz = version >= 3 ? sizeof(struct bfs_rec) : sizeof(struct bfs_rec2);
@@ -730,9 +650,6 @@ static fs_node *decode_tree(const uint8_t *buf, uint64_t blob, uint32_t cnt,
         if (version >= 3) {
             memcpy(&r, buf + off, sizeof r);
         } else {
-            /* v2: no ownership on disk. mode 0 means "unowned", which fs_may
-             * treats as allowed, so an upgraded install keeps working until the
-             * first chmod gives its files real bits. */
             struct bfs_rec2 o;
             memcpy(&o, buf + off, sizeof o);
             r.parent = o.parent; r.is_dir = o.is_dir; r.size = o.size;
@@ -799,7 +716,6 @@ static int rebuild(const uint8_t *buf, uint64_t blob, uint32_t cnt, uint32_t ver
     return 0;
 }
 
-/* Load the blob a validated superblock points at, checksum it, rebuild. */
 static int load_slot(const struct bfs_super *sb) {
     uint64_t sectors = (sb->blob_bytes + BLK_SECTOR - 1) / BLK_SECTOR;
     if (sb->slot > 1 || sectors > g_slot_sectors) return -1;
@@ -816,8 +732,6 @@ static int load_slot(const struct bfs_super *sb) {
     return rc;
 }
 
-/* Legacy v1 image: superblock at base+0, blob immediately after it. Loaded once
- * so an existing install keeps its files; the next commit writes v2. */
 static int load_v1(void) {
     uint8_t sec0[BLK_SECTOR];
     if (blk_read(g_disk, g_base, 1, sec0) != 0) return -1;
@@ -834,15 +748,12 @@ static int load_v1(void) {
     if (!buf) return -2;
     if (blk_read(g_disk, g_base + 1, (uint32_t)sectors, buf) != 0) { kfree(buf); return -1; }
 
-    uint32_t sum = 0;                                /* v1 used a plain byte sum */
+    uint32_t sum = 0;
     for (uint64_t i = 0; i < sb->blob_bytes; i++) sum += buf[i];
     if (sum != sb->checksum) { kfree(buf); return -1; }
 
-    /* A v1 image predates ownership entirely, so it uses the v2 record layout. */
     int rc = rebuild(buf, sb->blob_bytes, sb->node_count, 2);
     kfree(buf);
-    /* Migration writes slot 1 first, away from the old v1 blob. If that blob
-     * extends into slot 1 there is no safe in-place migration. */
     if (!rc && 1 + sectors > BFS_SLOT0 + g_slot_sectors) {
         g_readonly = 1;
         kprintf("[--] fs: v1 image too large for safe migration; keeping disk READ-ONLY\n");
@@ -850,8 +761,6 @@ static int load_v1(void) {
     return rc;
 }
 
-/* fsck: check the on-disk image without trusting any of it. Runs after an unclean
- * shutdown, or whenever you ask. */
 static void chk_note(fs_check_report *r, const char *msg) {
     if (r->nissue < FS_CHECK_MAX_ISSUES) {
         strncpy(r->issue[r->nissue], msg, FS_CHECK_ISSUE_LEN - 1);
@@ -875,7 +784,6 @@ int fs_check(int repair, fs_check_report *rep) {
     if (!okb) chk_note(rep, "mirror superblock unreadable or corrupt");
     if (!oka && !okb) { chk_note(rep, "no valid superblock: image unreadable"); return -1; }
 
-    /* Prefer the newest valid generation, exactly as the mount path does. */
     const struct bfs_super *sb = oka ? &a : &b;
     if (oka && okb && b.generation > a.generation) sb = &b;
     if (oka && okb && a.generation != b.generation)
@@ -909,7 +817,6 @@ int fs_check(int repair, fs_check_report *rep) {
     fs_node *tree = decode_tree(buf, sb->blob_bytes, sb->node_count, sb->version, 0, &error);
     kfree(buf);
     if (!tree) { chk_note(rep, error); return -1; }
-    /* Walk without recursion beyond the parser's enforced FS_MAX_DEPTH. */
     fs_node *n = tree;
     while (n) {
         if (n->is_dir) rep->dirs++;
@@ -921,9 +828,6 @@ int fs_check(int repair, fs_check_report *rep) {
     node_free_tree(tree);
     rep->structure_ok = 1;
 
-    /* Repair here means: re-establish the invariants a healthy image has:
-     * both superblocks valid, agreeing, and marked clean. The in-RAM tree is
-     * authoritative at this point, so a fresh commit is the repair. */
     if (repair && !g_readonly && (rep->nissue > 0 || !sb->clean)) {
         if (fs_commit(1) == 0) rep->repaired = 1;
         else chk_note(rep, "repair commit failed");
@@ -936,8 +840,6 @@ void fs_persist_set_readonly(int ro) { g_readonly = ro ? 1 : 0; }
 int  fs_persist_readonly(void) { return g_readonly; }
 uint64_t fs_generation(void) { return g_gen; }
 
-/* A selected disk is either an existing BoltFS image or a verified-empty
- * scratch disk. `fresh` is explicit: a failed load must NEVER imply format. */
 static int fs_attach_partition(int *fresh) {
     blk_part part;
     *fresh = 0;
@@ -953,12 +855,9 @@ static int fs_attach_partition(int *fresh) {
         *fresh = 1;
         kprintf("[ok] fs: wrote MBR, BoltFS partition @ LBA %lu\n", (unsigned long)g_base);
     } else {
-        /* Legacy raw BoltFS images have no partition table. Their headers are
-         * validated below; nothing may be written unless a complete tree loads. */
         g_base = 0;
         g_cap = g_disk->sectors;
     }
-    /* Two superblock sectors, then the partition split evenly into two slots. */
     g_slot_sectors = g_cap > BFS_SLOT0 ? (g_cap - BFS_SLOT0) / 2 : 0;
     return 0;
 }
@@ -984,7 +883,6 @@ void fs_persist_init(void) {
     const char *media = blk_media(g_disk);
     const char *model = g_disk->model[0] ? g_disk->model : "disk";
 
-    /* Newest valid superblock first, then its mirror, then a legacy v1 image. */
     struct bfs_super a, b;
     int oka = sb_read(g_base + BFS_SB_A, &a) == 0;
     int okb = sb_read(g_base + BFS_SB_B, &b) == 0;
@@ -1022,7 +920,7 @@ void fs_persist_init(void) {
         if (rc == -2) oom = 1;
         if (!rc) {
             loaded = migrated = 1;
-            g_slot = 0; g_gen = 0; g_unclean = 0;   /* migrate into slot 1 */
+            g_slot = 0; g_gen = 0; g_unclean = 0;
             kprintf("[ok] fs: loaded a v1 image from %s '%s' (%d nodes); migration pending\n",
                     media, model, fs_count_nodes());
         }
@@ -1043,11 +941,6 @@ void fs_persist_init(void) {
 
     g_mounts++;
 
-    /* An unclean shutdown, or an explicit boot-menu request, means the image is
-     * checked before anything is allowed to depend on it. A just-migrated v1
-     * image is skipped: there is no v2 superblock on the disk to check until the
-     * commit below writes one, and checking anyway would report a scary (and
-     * meaningless) failure on a perfectly good upgrade. */
     if (loaded && !migrated && (g_unclean || (boot_flags() & BOOT_FSCK))) {
         fs_check_report rep;
         kprintf("[--] fs: %s; checking the filesystem\n",
@@ -1069,24 +962,14 @@ void fs_persist_init(void) {
     }
 
     g_autosave = 1;
-    fs_commit(0);               /* persist the tree (loaded or freshly seeded) */
+    fs_commit(0);
 }
 
-/* ---------------------------------------------------------------------------
- *  Export the live tree as a complete, clean v2 image onto another disk or
- *  partition, without disturbing this system's own mount. The installer uses it
- *  to seed the target: the machine you are installing FROM writes its current
- *  filesystem to the machine you are installing TO.
- *
- *  The result is generation 1, slot 0, marked clean, with both superblocks
- *  written: exactly what a first boot on the target expects to find.
- * ------------------------------------------------------------------------- */
 int fs_export_image(blkdev_t *dev, uint64_t base, uint64_t cap) {
     if (!dev || base > dev->sectors || cap > dev->sectors - base || cap <= BFS_SLOT0) return -1;
     uint64_t slot_sectors = (cap - BFS_SLOT0) / 2;
     if (slot_sectors == 0) return -1;
 
-    /* serialise() sizes against the live mount's slots, so measure here. */
     uint32_t cnt = 0; uint64_t blob = 0;
     measure(root_, &cnt, &blob);
     uint64_t sectors = (blob + BLK_SECTOR - 1) / BLK_SECTOR;
@@ -1105,8 +988,6 @@ int fs_export_image(blkdev_t *dev, uint64_t base, uint64_t cap) {
     if (rc != 0) return -1;
     if (blk_flush(dev) != 0) return -1;
 
-    /* sb_fill reads g_slot_sectors/g_mounts for the live mount, so build the
-     * target's superblock by hand rather than borrowing that state. */
     struct bfs_super sb;
     memset(&sb, 0, sizeof sb);
     memcpy(sb.magic, BFS_MAGIC2, 8);
@@ -1130,11 +1011,6 @@ int fs_export_image(blkdev_t *dev, uint64_t base, uint64_t cap) {
     return blk_flush(dev);
 }
 
-/* Give up the backing disk: stop autosaving and forget it, leaving the tree
- * live in RAM. The installer calls this when the disk it is about to erase is
- * the one this system is persisting to: the usual situation when installing
- * from live media with a single disk attached. Continuing to autosave into a
- * disk being repartitioned underneath us would corrupt both. */
 void fs_persist_detach(void) {
     g_autosave = 0;
     g_disk     = 0;

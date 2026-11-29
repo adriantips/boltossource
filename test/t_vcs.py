@@ -45,7 +45,6 @@ def main():
         assert "[main 0] first" in out, "the first commit was not recorded:\n" + out
         print("  ok: add and commit")
 
-        # --- change a file: status and diff have to notice ------------------
         vm.run('write -a /work/a.c "int twice(int n) { return n * 2; }"')
         out = vm.run("vcs status")
         assert "modified" in out and "a.c" in out, "a changed file was not noticed:\n" + out
@@ -63,12 +62,10 @@ def main():
         assert "second" in out and "first" in out, "log is missing a message:\n" + out
         print("  ok: log walks the history")
 
-        # --- a commit that changes nothing is refused -----------------------
         out = vm.run('vcs commit -m "again"')
         assert "nothing to commit" in out, "an empty commit was allowed:\n" + out
         print("  ok: a commit that changes nothing is refused")
 
-        # --- go back ---------------------------------------------------------
         out = vm.run("vcs checkout 0", timeout=90)
         assert "restored 2 file" in out, "checkout did not restore the commit:\n" + out
         out = vm.run("cat /work/a.c")
@@ -76,16 +73,14 @@ def main():
         assert "twice" not in out, "checkout did not undo the change:\n" + out
         print("  ok: checkout puts an earlier commit back on disk")
 
-        # --- branches --------------------------------------------------------
         out = vm.run("vcs branch spike")
         assert "branch spike" in out, "the branch was not created:\n" + out
         out = vm.run("vcs branch")
         assert "* spike" in out, "the new branch is not checked out:\n" + out
         print("  ok: a branch starts here and is checked out")
 
-        # --- and it all survives a reboot ------------------------------------
         vm.run("sync")
-        vm.clear()               # so reach_shell waits for the NEXT boot menu
+        vm.clear()
         vm.reset()
         reach_shell(vm)
         out = vm.run("cd /work ; vcs log")

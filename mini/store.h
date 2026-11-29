@@ -1,4 +1,3 @@
-/* Files on the SD card past its partitions (mini/store.c). Boot core only. */
 #pragma once
 #include <stdint.h>
 
@@ -6,20 +5,20 @@
 enum { STORE_USED = 1, STORE_DONE = 2 };
 
 typedef struct {
-    char     name[48];                    /* "pkg/localai.bpk", "ai/qwen3-0.6b-q4_0.gguf" */
-    uint64_t lba, sectors;                /* where it is on the card, how much it has   */
-    uint64_t size;                        /* bytes: expected, then actual once done     */
-    uint64_t written;                     /* bytes written from the start so far        */
+    char     name[48];
+    uint64_t lba, sectors;
+    uint64_t size;
+    uint64_t written;
     uint32_t flags;
-    uint8_t  sha256[32];                  /* once done                                  */
-    char     meta[140];                   /* whatever its owner wants to remember       */
-} store_entry_t;                          /* 256 bytes                                  */
+    uint8_t  sha256[32];
+    char     meta[140];
+} store_entry_t;
 
-int  store_open(int create);              /* 0: open; else store_why() says why          */
+int  store_open(int create);
 int  store_is_open(void);
 const char *store_why(void);
 int  store_count(void);
-const store_entry_t *store_at(int i);     /* 0..STORE_MAX-1, NULL for an empty slot      */
+const store_entry_t *store_at(int i);
 const store_entry_t *store_find(const char *name);
 const store_entry_t *store_create(const char *name, uint64_t size);
 int  store_write(const store_entry_t *e, uint64_t off, const void *buf, uint32_t len);

@@ -16,7 +16,6 @@ from boltvm import BoltVM, ROOT
 OUT = Path(ROOT) / "test" / "out"
 
 
-# --------------------------------------------------------------- PNG reader --
 def read_png(path):
     """Decode an 8-bit truecolour PNG to (w, h, [ (r,g,b), ... ]).
 
@@ -44,7 +43,7 @@ def read_png(path):
         pos += 12 + ln
     assert w is not None, "no IHDR"
 
-    raw = zlib.decompress(idat)          # fails loudly if the zlib stream is wrong
+    raw = zlib.decompress(idat)
     stride = w * 3
     assert len(raw) == (stride + 1) * h, "raw length %d, expected %d" % (
         len(raw), (stride + 1) * h)
@@ -55,10 +54,10 @@ def read_png(path):
         line = bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
         if ft == 0:
             pass
-        elif ft == 1:                     # Sub
+        elif ft == 1:
             for i in range(3, stride):
                 line[i] = (line[i] + line[i - 3]) & 0xFF
-        elif ft == 2:                     # Up
+        elif ft == 2:
             for i in range(stride):
                 line[i] = (line[i] + prev[i]) & 0xFF
         else:
@@ -68,7 +67,6 @@ def read_png(path):
     return w, h, px
 
 
-# ------------------------------------------------------------- host encoder --
 def host_tests():
     cc = os.environ.get("BOLTOS_HOST_CC") or shutil.which("clang") or shutil.which("gcc")
     if not cc and Path(r"C:\msys64\ucrt64\bin\clang.exe").exists():
@@ -139,7 +137,6 @@ def host_tests():
           % (ratio, raw // 1024, sizes["desktop.png"][2] // 1024))
 
 
-# ---------------------------------------------------------------- the guest --
 def reach_shell(vm, timeout=180):
     return vm.reach_shell(timeout, "2")
 
@@ -154,9 +151,6 @@ def guest_tests():
         assert path.endswith(".png"), "not a PNG path: " + path
         print("  ok: `screenshot` captures from a text shell, with no desktop running")
 
-        # The reported byte count is the encoded size. A capture that came out
-        # tiny would mean the framebuffer read back blank; one near the raw
-        # 2.3 MB would mean the deflate is not doing anything.
         size = int(out.split(" bytes")[0].rsplit(" ", 1)[1])
         assert 2000 < size < 600000, "implausible PNG size %d bytes" % size
 
@@ -165,9 +159,6 @@ def guest_tests():
         assert leaf in out, "the file is not on disk:\n" + out
         print("  ok: it lands in Pictures as a %d-byte PNG" % size)
 
-        # That the bytes are a valid PNG is settled by the host leg above, which
-        # decodes them with an independent zlib. What is left to check here is
-        # that the OS put the right bytes in the right place.
         out = vm.run("screenshot /home/named.png", timeout=120)
         assert "/home/named.png" in out, "an explicit path was not honoured:\n" + out
         print("  ok: an explicit path is honoured")

@@ -10,14 +10,9 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* mic: record from the sound card's input. QEMU can't put sound into a guest, so in tests
- * the recordings are (correctly) silent. */
-
 #define MAX_SECS   30
-#define CHUNK      1024          /* frames per read: 4 KB of a 64 KB kernel stack */
+#define CHUNK      1024
 
-/* Don't trust the PIT here: under this much polling it misses ticks and runs slow.
- * Count samples instead, which is the one clock that's always right. */
 static uint64_t now_ms(void) {
     return hpet_present() ? hpet_us() / 1000u : pit_ticks();
 }
@@ -41,20 +36,10 @@ static void status(void) {
             audio_capture_active() ? "open" : "closed");
 }
 
-/* Drain the ring until `wanted` frames have come out of it, into `sink` when
- * there is one and over a scratch buffer when there is not. Returns the frames
- * taken: short only if the engine stopped producing and the guard expired.
- *
- * The drain has to keep up: the ring is 0.68 s long and wraps whether anybody
- * is reading or not, so a loop that slept between reads would record a track
- * with holes in it and no error anywhere. */
 static uint32_t drain(int16_t *sink, uint32_t wanted, int *peak) {
     int16_t chunk[CHUNK * 2];
     uint32_t total = 0, idle = 0;
     int hi = 0;
-    /* The guard: four times the length asked for, on a clock that under-counts
-     * rather than over-counts, so it only ever fires on an engine that has
-     * actually stopped. */
     uint64_t deadline = now_ms() + (uint64_t)(wanted / (AUDIO_RATE / 1000u)) * 4u + 2000u;
 
     while (total < wanted) {
@@ -64,8 +49,6 @@ static uint32_t drain(int16_t *sink, uint32_t wanted, int *peak) {
 
         uint32_t got = audio_capture_read(dst, want);
         if (!got) {
-            /* Check the clock rarely: reading it is an MMIO or port access per
-             * iteration, and this loop runs a million times a second. */
             if (++idle >= 4096) { idle = 0; if (now_ms() > deadline) break; }
             __asm__ volatile("pause");
             continue;

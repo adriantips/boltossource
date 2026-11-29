@@ -1,15 +1,9 @@
-// The October 2026 redesign. Every number here comes out of a commit message
-// in c8aa34b..442c533 -- measured under QEMU TCG with `display bench`, which
-// is the slow case on purpose. Commit subjects are quoted exactly.
-
 export const revamp = {
   dates: 'October 13 – 14, 2026',
   first: '6a34804',
   last: '442c533',
 }
 
-// [before, after]: the September desktop against this one, same app, same
-// resolution, both maximised where the app allows it.
 export type Pair = { before: string; after: string; title: string; note: string }
 
 export const pairs: Pair[] = [
@@ -111,7 +105,6 @@ export const features: Feature[] = [
   },
 ]
 
-// The apps that were rebuilt rather than just re-typed.
 export const rebuilt = [
   { k: 'clock_win', name: 'Clock' },
   { k: 'media_win', name: 'Media' },
@@ -124,7 +117,6 @@ export const rebuilt = [
   { k: 'settings_win', name: 'Settings' },
 ]
 
-// Bugs the redesign walked into. The site likes the bugs that shaped a thing.
 export const found = [
   {
     title: 'The heap was sitting on the kernel',

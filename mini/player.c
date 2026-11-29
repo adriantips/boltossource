@@ -1,4 +1,3 @@
-/* YouTube on the Pi: ask the player API where the video is, then fetch and decode it. */
 #include <stdint.h>
 #include "mini.h"
 #include "web.h"
@@ -15,7 +14,7 @@
 #define BIG      ((uint8_t *)(uintptr_t)MINI_BIG_BASE)
 #define BLOCK    (64u * 1024)
 #define CHUNK    (1024u * 1024)
-#define AHEAD    (48ull * 1024 * 1024)          /* stop fetching this far past playback */
+#define AHEAD    (48ull * 1024 * 1024)
 
 enum { S_IDLE, S_LOADING, S_PLAYING, S_PAUSED, S_ERROR = -1 };
 
@@ -28,49 +27,41 @@ static struct {
     char url[2048], host[160], path[1900];
     uint64_t file_len;
     uint8_t  have[(MINI_BIG_SIZE / BLOCK) / 8];
-    /* the download */
     struct tls_conn *tc;
-    int      in_body;                    /* reading a response's body                 */
-    uint64_t req_at, req_end, body_at;   /* this request's range; the next byte to land */
+    int      in_body;
+    uint64_t req_at, req_end, body_at;
     char     hdr[4096]; int hdr_len;
-    uint64_t want;                       /* fetch from here on                         */
+    uint64_t want;
     uint64_t last_byte_ms;
     int      failures;
-    /* the media */
     mp4_t    mp4; int have_mp4;
     h264    *dec;
-    int      next;                       /* the next sample to decode                  */
+    int      next;
     int64_t  first_pts;
-    uint64_t clock0;                     /* now_ms() when video time 0 was             */
+    uint64_t clock0;
     uint64_t paused_ms;
-    int      hide_before;                /* after a seek: decode, but don't show, earlier frames */
-    int      shown;                      /* the ring slot on screen, -1 none           */
+    int      hide_before;
+    int      shown;
     int      buffering, at_end;
     int      len_ms, pos_ms;
     int      dropped, shown_n, last_sec;
     uint64_t stat_at;
 } P;
 
-/* The decoder's side, shared with the core it runs on. */
 #define RING 5
 static struct {
     volatile int run, solo, started, flushed, eos, err, buffering, quit;
-    volatile int next;                   /* the next sample to decode                 */
-    /* The pause handshake: ack catches up to req. Each on its own cache line: the
-     * decoding core writing ack beside req kept breaking this core's exclusive
-     * access to req, and an atomic increment of it never finished. */
+    volatile int next;
     volatile uint32_t req __attribute__((aligned(64)));
     volatile uint32_t ack __attribute__((aligned(64)));
     uint8_t pad_ __attribute__((aligned(64)));
-    volatile uint32_t wr, rd;            /* the ring: [rd, wr) decoded, not yet shown */
+    volatile uint32_t wr, rd;
     surface_t ring[RING];
     volatile int ring_ms[RING];
     volatile int decoded, skipped;
     volatile uint64_t dec_us;
 } W;
 
-/* Is this sample a picture nothing else refers to (nal_ref_idc 0)? Those can be
- * skipped when playback is behind. */
 static int disposable(const uint8_t *s, int len) {
     int nl = (P.mp4.avcc[4] & 3) + 1, o = 0;
     while (o + nl < len) {
@@ -86,15 +77,13 @@ static int disposable(const uint8_t *s, int len) {
 }
 
 static int have_range(uint64_t a, uint64_t b) {
-    __atomic_thread_fence(__ATOMIC_ACQUIRE);              /* the bytes, after the bits that say so */
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
     if (b > P.file_len) b = P.file_len;
     for (uint64_t k = a / BLOCK; k * BLOCK < b; k++) if (!(P.have[k >> 3] >> (k & 7) & 1)) return 0;
     return 1;
 }
-/* The request's blocks that are complete: requests start on a block, and its bytes
- * arrive in order, so a block is whole once body_at is past its end (or at the file's). */
 static void mark_arrived(void) {
-    __atomic_thread_fence(__ATOMIC_RELEASE);              /* the bytes before the bits */
+    __atomic_thread_fence(__ATOMIC_RELEASE);
     for (uint64_t k = P.req_at / BLOCK; k * BLOCK < P.body_at; k++)
         if ((k + 1) * BLOCK <= P.body_at || P.body_at >= P.file_len) P.have[k >> 3] |= (uint8_t)(1 << (k & 7));
 }
@@ -113,7 +102,6 @@ static void fail(const char *why) {
     kprintf("[yt] %s\n", why);
 }
 
-/* ---- the download ----------------------------------------------------------------------- */
 static void drop_conn(void) {
     if (P.tc) tls_close(P.tc);
     P.tc = 0; P.in_body = 0; P.hdr_len = 0;
@@ -126,7 +114,6 @@ static int connect_cdn(void) {
     return P.tc ? 0 : -1;
 }
 
-/* The next range to ask for: the first missing block from `want`, a megabyte of it. */
 static int next_range(uint64_t *a, uint64_t *b) {
     uint64_t lim = P.file_len < MINI_BIG_SIZE ? P.file_len : MINI_BIG_SIZE;
     for (uint64_t k = P.want / BLOCK; k * BLOCK < lim; k++) {
@@ -150,7 +137,6 @@ static int send_request(uint64_t a, uint64_t b) {
     return 0;
 }
 
-/* The body's bytes land at their file offsets. */
 static void take(const uint8_t *p, int n) {
     uint64_t room = P.req_end - P.body_at;
     if ((uint64_t)n > room) n = (int)room;
@@ -159,7 +145,6 @@ static void take(const uint8_t *p, int n) {
     mark_arrived();
 }
 
-/* A slice of the download: at most `ms` of it. 1 if anything arrived. */
 static int dl_tick(int ms) {
     uint64_t end = now_ms() + (uint64_t)ms;
     int got = 0;
@@ -175,7 +160,7 @@ static int dl_tick(int ms) {
         }
         uint8_t buf[16384];
         int n = tls_recv(P.tc, buf, sizeof buf, 1);
-        if (n == 0) { drop_conn(); return got; }               /* closed: reconnect next time */
+        if (n == 0) { drop_conn(); return got; }
         if (n < 0) {
             if (now_ms() - P.last_byte_ms > 15000) { drop_conn(); if (++P.failures > 4) fail("The video stopped arriving"); }
             return got;
@@ -194,7 +179,6 @@ static int dl_tick(int ms) {
             const char *sp = strchr(P.hdr, ' ');
             if (sp) status = (int)(sp[1] - '0') * 100 + (sp[2] - '0') * 10 + (sp[3] - '0');
             if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
-                /* The CDN sends us to another of its servers: go there, same range. */
                 const char *loc = strcasestr(P.hdr, "\r\nLocation: ");
                 char u[2048] = "";
                 if (loc) {
@@ -209,7 +193,7 @@ static int dl_tick(int ms) {
                 const char *path = strchr(u + 8, '/');
                 snprintf(P.path, sizeof P.path, "%s", path ? path : "/");
                 kprintf("[yt] the video moved to %s\n", P.host);
-                P.body_at = P.req_end;                      /* ask again from the same place */
+                P.body_at = P.req_end;
                 return got;
             }
             if (status != 206 && status != 200) {
@@ -233,7 +217,6 @@ static int dl_tick(int ms) {
     return got;
 }
 
-/* Blocking: until [a, b) has arrived, or the time is up. */
 static int fetch_now(uint64_t a, uint64_t b, uint32_t ms) {
     P.want = a;
     uint64_t end = now_ms() + ms;
@@ -241,7 +224,6 @@ static int fetch_now(uint64_t a, uint64_t b, uint32_t ms) {
     return have_range(a, b);
 }
 
-/* ---- pictures --------------------------------------------------------------------------------- */
 static void to_rgb(const h264_pic *p, surface_t *s) {
     if (!s->px || s->w != p->w || s->h != p->h) {
         if (s->px) kfree(s->px);
@@ -278,17 +260,14 @@ static int64_t video_now(void) {
     return (int64_t)(now_ms() - P.clock0);
 }
 
-/* ---- decoding ----------------------------------------------------------------------------------- */
 static int pic_ms(const h264_pic *p) { return (int)((p->pts - P.first_pts) * 1000 / P.mp4.video.timescale); }
 
-/* One step of the decoder's work: a picture out into the ring, or a sample in.
- * 0 if there is nothing it can do now. Runs on the decoding core. */
 static int decode_step(void) {
-    if (W.wr - W.rd >= RING - 1) return 0;                   /* full: one slot is on screen */
+    if (W.wr - W.rd >= RING - 1) return 0;
     h264_pic pic;
     if (h264_output(P.dec, &pic)) {
         int ms = pic_ms(&pic);
-        if (ms < P.hide_before) return 1;                    /* before a seek's target */
+        if (ms < P.hide_before) return 1;
         uint32_t k = W.wr % RING;
         to_rgb(&pic, &W.ring[k]);
         W.ring_ms[k] = ms;
@@ -306,7 +285,7 @@ static int decode_step(void) {
     if (!have_range(s->off, s->off + s->size)) { W.buffering = 1; return 0; }
     W.buffering = 0;
     if (sample_ms(s) + 150 < video_now() && disposable(BIG + s->off, (int)s->size)) {
-        W.next++; W.skipped++;                               /* behind: skip a picture nobody needs */
+        W.next++; W.skipped++;
         return 1;
     }
     uint64_t t0 = now_us();
@@ -321,7 +300,7 @@ static void worker(void *arg) {
     (void)arg;
     for (;;) {
         while (!__atomic_load_n(&W.run, __ATOMIC_ACQUIRE)) {
-            if (__atomic_load_n(&W.quit, __ATOMIC_ACQUIRE)) return;   /* the video closed: core 1 goes back to the pool */
+            if (__atomic_load_n(&W.quit, __ATOMIC_ACQUIRE)) return;
             uint32_t q = __atomic_load_n(&W.req, __ATOMIC_ACQUIRE);
             if (__atomic_load_n(&W.ack, __ATOMIC_RELAXED) != q) __atomic_store_n(&W.ack, q, __ATOMIC_RELEASE);
             for (int i = 0; i < 64; i++) __asm__ volatile("yield");
@@ -330,11 +309,10 @@ static void worker(void *arg) {
     }
 }
 
-/* Stop the decoding core at a step boundary, so its state can be changed. */
 static void pause_worker(void) {
     if (!W.started || W.solo) { W.run = 0; return; }
     __atomic_store_n(&W.run, 0, __ATOMIC_RELEASE);
-    uint32_t r = W.req + 1;                                 /* only this core writes it */
+    uint32_t r = W.req + 1;
     __atomic_store_n(&W.req, r, __ATOMIC_SEQ_CST);
     uint64_t end = now_ms() + 2000;
     while (__atomic_load_n(&W.ack, __ATOMIC_ACQUIRE) != r && now_ms() < end) __asm__ volatile("yield");
@@ -360,13 +338,12 @@ static void restart_at(int ms) {
     resume_worker();
 }
 
-/* ---- the API ---------------------------------------------------------------------------------- */
 int bigmem_take_for_video(void);
 void bigmem_video_done(void);
 
 int player_open(const char *id, char *title, int title_cap, char *meta, int meta_cap) {
     player_close();
-    bigmem_take_for_video();                                /* the high window is the file's: a package gives it back */
+    bigmem_take_for_video();
     P.state = S_LOADING;
     snprintf(P.msg, sizeof P.msg, "Asking YouTube for the video\x85");
     char body[600];
@@ -412,7 +389,6 @@ int player_open(const char *id, char *title, int title_cap, char *meta, int meta
     kfree(buf);
     if (P.state == S_ERROR) return -1;
 
-    /* The CDN: host and path, then the head of the file with its index. */
     url_host(P.url, P.host, sizeof P.host);
     const char *path = strchr(P.url + 8, '/');
     snprintf(P.path, sizeof P.path, "%s", path ? path : "/");
@@ -424,7 +400,7 @@ int player_open(const char *id, char *title, int title_cap, char *meta, int meta
     if (off + size > MINI_BIG_SIZE || !fetch_now(0, off + size, 20000)) { fail("The video's index didn't arrive"); return -1; }
     if (mp4_parse(BIG + off, size, &P.mp4) < 0 || !(P.dec = h264_open(P.mp4.avcc, P.mp4.avcc_len))) { fail("The video's format isn't one this plays"); return -1; }
     P.have_mp4 = 1;
-    if (!W.started) {                                          /* the decoding core, once */
+    if (!W.started) {
         W.started = 1;
         W.solo = cpu_start(1, worker, 0) != 0;
         kprintf("[yt] decoding on %s\n", W.solo ? "this core (no second one)" : "the second core");
@@ -441,8 +417,6 @@ int player_open(const char *id, char *title, int title_cap, char *meta, int meta
 
 void player_close(void) {
     pause_worker();
-    /* Give the decoding core back (a language model uses it too); the next
-     * video starts it again. */
     if (W.started && !W.solo) {
         __atomic_store_n(&W.quit, 1, __ATOMIC_RELEASE);
         uint64_t end = now_ms() + 2000;
@@ -459,8 +433,6 @@ void player_close(void) {
     bigmem_video_done();
 }
 
-/* Something else needs the video's memory (a language model) while its
- * page isn't on screen: stop it, and let the page say why. */
 void player_stop(const char *why) {
     if (P.state == S_IDLE) return;
     player_close();
@@ -469,8 +441,6 @@ void player_stop(const char *why) {
     kprintf("[yt] stopped: %s\n", why);
 }
 
-/* Each turn of the loop while the watch page is up: fetch, and show what is due.
- * 1 if the page should be drawn again, 2 if only the picture changed. */
 int player_tick(void) {
     if (P.state != S_PLAYING && P.state != S_PAUSED) return 0;
     if (now_ms() >= P.stat_at) {
@@ -491,13 +461,12 @@ int player_tick(void) {
     if (P.state == S_PAUSED) return 0;
     int changed = 0;
     uint32_t rd = W.rd, wr = __atomic_load_n(&W.wr, __ATOMIC_ACQUIRE);
-    /* Buffering: nothing decoded to show, and the decoder waits for bytes. */
     int starved = rd == wr && W.buffering;
     if (starved && !P.buffering) { P.buffering = 1; P.paused_ms = (uint64_t)video_now(); snprintf(P.msg, sizeof P.msg, "Buffering\x85"); return 1; }
     if (!starved && P.buffering && rd != wr) { P.buffering = 0; P.clock0 = now_ms() - P.paused_ms; P.msg[0] = 0; changed = 1; }
     if (rd != wr) {
         int now = (int)video_now();
-        while (rd + 1 != wr && W.ring_ms[(rd + 1) % RING] <= now) { rd++; P.dropped++; }   /* a newer one is due: skip */
+        while (rd + 1 != wr && W.ring_ms[(rd + 1) % RING] <= now) { rd++; P.dropped++; }
         if (W.ring_ms[rd % RING] <= now) {
             P.shown = (int)(rd % RING);
             P.pos_ms = W.ring_ms[rd % RING];
@@ -505,7 +474,7 @@ int player_tick(void) {
             __atomic_store_n(&W.rd, rd + 1, __ATOMIC_RELEASE);
             if (!changed) changed = 2;
         } else if (rd != W.rd) __atomic_store_n(&W.rd, rd, __ATOMIC_RELEASE);
-    } else if (W.eos && !P.at_end) {                          /* the end */
+    } else if (W.eos && !P.at_end) {
         P.at_end = 1;
         P.state = S_PAUSED; P.paused_ms = (uint64_t)P.pos_ms;
         snprintf(P.msg, sizeof P.msg, "Space plays it again");

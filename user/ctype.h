@@ -1,5 +1,4 @@
 #pragma once
-/* BoltOS userland <ctype.h> (ASCII, inline). */
 static inline int isdigit(int c) { return c >= '0' && c <= '9'; }
 static inline int isalpha(int c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
 static inline int isalnum(int c) { return isdigit(c) || isalpha(c); }

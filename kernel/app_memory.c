@@ -1,9 +1,8 @@
-/* Memory: flip two cards, find the pairs. */
 #include <stdint.h>
 #include "gui.h"
 #include "pit.h"
 #include "string.h"
-#include "commands.h"     /* sh_utoa */
+#include "commands.h"
 
 #define ROWS 4
 #define COLS 4
@@ -15,10 +14,10 @@
 enum { DOWN = 0, UP, MATCHED };
 
 typedef struct {
-    int      val[NCARD];      /* 0..7 symbol id */
+    int      val[NCARD];
     int      st[NCARD];
-    int      first, second;   /* currently flipped card indices, -1 if none */
-    uint64_t flip_back_at;    /* tick to hide a non-matching pair */
+    int      first, second;
+    uint64_t flip_back_at;
     int      moves, pairs, won;
     uint32_t rng;
 } mem_t;
@@ -36,7 +35,7 @@ static uint32_t rnd(void) { M.rng = M.rng * 1103515245u + 12345u; return M.rng >
 static void new_game(void) {
     for (int i = 0; i < NCARD; i++) { M.val[i] = i / 2; M.st[i] = DOWN; }
     M.rng ^= (uint32_t)pit_ticks() * 2654435761u + 9u;
-    for (int i = NCARD - 1; i > 0; i--) {        /* Fisher-Yates shuffle */
+    for (int i = NCARD - 1; i > 0; i--) {
         int j = rnd() % (i + 1);
         int t = M.val[i]; M.val[i] = M.val[j]; M.val[j] = t;
     }
@@ -56,7 +55,7 @@ static void mem_tick(window_t *w) {
 static void mem_click(window_t *w, int lx, int ly) {
     (void)w;
     if (lx >= nb_x && lx < nb_x + nb_w && ly >= nb_y && ly < nb_y + nb_h) { new_game(); return; }
-    if (M.second >= 0) return;                    /* waiting for the flip-back */
+    if (M.second >= 0) return;
 
     int gx = PAD, gy = HEADH + PAD;
     int avail = (w->w - 2 * PAD < w->h - HEADH - 2 * PAD ? w->w - 2 * PAD : w->h - HEADH - 2 * PAD);
@@ -70,12 +69,12 @@ static void mem_click(window_t *w, int lx, int ly) {
     if (M.first < 0) { M.first = idx; return; }
 
     M.second = idx; M.moves++;
-    if (M.val[M.first] == M.val[M.second]) {      /* match */
+    if (M.val[M.first] == M.val[M.second]) {
         M.st[M.first] = MATCHED; M.st[M.second] = MATCHED;
         M.first = M.second = -1;
         if (++M.pairs == NCARD / 2) M.won = 1;
     } else {
-        M.flip_back_at = pit_ticks() + 700;       /* show briefly, then hide */
+        M.flip_back_at = pit_ticks() + 700;
     }
 }
 
@@ -83,7 +82,6 @@ static void mem_draw(window_t *win, int cx, int cy, int cw, int ch) {
     (void)win;
     g_fill(cx, cy, cw, ch, COL_PANEL);
 
-    /* header */
     g_fill(cx, cy, cw, HEADH, COL_PANEL_2);
     char info[32], t[8];
     info[0] = 0;
@@ -99,7 +97,6 @@ static void mem_draw(window_t *win, int cx, int cy, int cw, int ch) {
     g_text(nb_x + 11, nb_y + 5, nb, 0xFFFFFF, 1);
     nb_x -= cx; nb_y -= cy;
 
-    /* board */
     int gx = cx + PAD, gy = cy + HEADH + PAD;
     int avail = (cw - 2 * PAD < ch - HEADH - 2 * PAD ? cw - 2 * PAD : ch - HEADH - 2 * PAD);
     int cs = (avail - (COLS - 1) * GAP) / COLS;
@@ -108,7 +105,7 @@ static void mem_draw(window_t *win, int cx, int cy, int cw, int ch) {
         int x = gx + c * (cs + GAP), y = gy + r * (cs + GAP);
         if (M.st[i] == DOWN) {
             g_round(x, y, cs, cs, 10, COL_PANEL_3, 255);
-            gui_icon(ICON_START, x + cs / 2 - 8, y + cs / 2 - 8, 1, COL_ACCENT_DIM);  /* bolt back */
+            gui_icon(ICON_START, x + cs / 2 - 8, y + cs / 2 - 8, 1, COL_ACCENT_DIM);
         } else {
             int matched = (M.st[i] == MATCHED);
             uint32_t col = SCOL[M.val[i]];

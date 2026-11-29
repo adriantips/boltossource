@@ -1,4 +1,3 @@
-/* The models on offer, and downloading one from Hugging Face onto the card. */
 #include "ai.h"
 #include "dl.h"
 #include "crypto.h"
@@ -31,7 +30,7 @@ void model_path(int i, char *out, int cap) { snprintf(out, (size_t)cap, "localai
 #define BUF (512u << 10)
 
 static struct {
-    int i, state;                             /* the one being fetched, MS_*          */
+    int i, state;
     dl_t *d;
     const store_entry_t *e;
     char path[48];
@@ -55,7 +54,7 @@ int model_state(int i, uint64_t *got, uint64_t *total, uint32_t *rate) {
     if (D.i == i && D.state == MS_CHECKING) { if (got) *got = D.check_at; return MS_CHECKING; }
     char p[48]; model_path(i, p, sizeof p);
     const store_entry_t *e = store_find(p);
-    if (e && e->size != md->size) e = 0;                       /* an older file under this name */
+    if (e && e->size != md->size) e = 0;
     if (got) *got = e ? e->written : 0;
     if (!e) return MS_NONE;
     if (e->flags & STORE_DONE) return MS_READY;
@@ -100,12 +99,12 @@ static void stop(const char *why) {
 }
 
 int model_download(int i) {
-    if (D.i == i) return 0;                                    /* already on its way */
+    if (D.i == i) return 0;
     if (D.i >= 0) { snprintf(D.err, sizeof D.err, "Another model is downloading; one at a time"); return -1; }
     const model_t *md = &ai_models[i];
     D.err[0] = 0;
     if (store_open(1) != 0) { snprintf(D.err, sizeof D.err, "%s", store_why()); return -1; }
-    if (model_state(i, 0, 0, 0) == MS_READY) return 0;           /* nothing to do */
+    if (model_state(i, 0, 0, 0) == MS_READY) return 0;
     model_path(i, D.path, sizeof D.path);
     D.e = store_find(D.path);
     uint64_t from = 0;
@@ -140,7 +139,6 @@ int model_delete(int i) {
     return store_remove(p);
 }
 
-/* Read it all back and hash it: a few megabytes a turn. */
 static int check_step(void) {
     const model_t *md = &ai_models[D.i];
     uint64_t want = (md->size + 511) & ~511ull;
@@ -168,8 +166,6 @@ static int check_step(void) {
     return 1;
 }
 
-/* Models from an older version of the list, still on the card: their
- * space back. */
 void models_tidy(void) {
     for (int i = 0; i < STORE_MAX; i++) {
         const store_entry_t *e = store_at(i);

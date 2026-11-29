@@ -1,4 +1,3 @@
-/* boot0's main, at EL3: clocks, PMIC rails, CPU to 1008 MHz, DRAM, a quick check. */
 #include "hw.h"
 #include "boot0.h"
 #include "buildid.h"
@@ -8,20 +7,15 @@
 static uint64_t sysreg_el(void)    { uint64_t v; __asm__ volatile("mrs %0, CurrentEL" : "=r"(v)); return (v >> 2) & 3; }
 static uint64_t sysreg_midr(void)  { uint64_t v; __asm__ volatile("mrs %0, midr_el1" : "=r"(v)); return v; }
 
-/* ---- the watchdog (H6-style, the same one the kernel feeds) ---------------- */
 void wdt_start(void) {
-    w32(WDT + 0x00, 0);                            /* no interrupt                 */
-    w32(WDT + 0x14, 0x16AA0000u | 1);              /* on expiry: reset the system  */
-    w32(WDT + 0x18, 0x16AA0000u | (0xBu << 4));    /* 16 s                         */
+    w32(WDT + 0x00, 0);
+    w32(WDT + 0x14, 0x16AA0000u | 1);
+    w32(WDT + 0x18, 0x16AA0000u | (0xBu << 4));
     w32(WDT + 0x18, 0x16AA0000u | (0xBu << 4) | 1);
-    w32(WDT + 0x10, (0x0A57u << 1) | 1);           /* restart the count            */
+    w32(WDT + 0x10, (0x0A57u << 1) | 1);
 }
 void wdt_stop(void) { w32(WDT + 0x18, 0x16AA0000u); }
 
-/* ---- a quick look at the DRAM ---------------------------------------------- *
- *  Non-destructive (each word is put back), because the last run's log and
- *  what the kernel keeps across a restart are in DRAM: one word every 4 KiB
- *  over all of it, then 1 MiB word by word, timed.                           */
 static int dram_check(uint64_t size) {
     int bad = 0;
     for (uint64_t off = 0; off < size; off += 4096) {
@@ -31,7 +25,7 @@ static int dram_check(uint64_t size) {
         if (*p != want && bad++ < 4) logf("  check: %lx reads %08x, wrote %08x\n", DRAM_BASE + off, *p, want);
         *p = o;
     }
-    volatile uint32_t *q = (volatile uint32_t *)(uintptr_t)(DRAM_BASE + 0x08000000);   /* 0x48000000 */
+    volatile uint32_t *q = (volatile uint32_t *)(uintptr_t)(DRAM_BASE + 0x08000000);
     uint32_t t0 = now_us();
     for (uint32_t i = 0; i < (1u << 18); i++) q[i] = i * 0x9E3779B9u;
     for (uint32_t i = 0; i < (1u << 18); i++)
@@ -71,8 +65,6 @@ void boot0_main(void) {
         logf("  back to FEL\n");
         return_to_fel();
     }
-    /* Next: boot1 from the card (step 4). Until then: red on, green blinking
-     * fast if the DRAM is up, slowly if it is not. */
     for (;;) {
         unsigned ms = size ? 150 : 600;
         led_green(1); mdelay(ms);

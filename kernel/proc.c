@@ -21,16 +21,15 @@ static int next_pid = 1;
 proc_t *proc_current(void) { return sched_current_proc(); }
 int     proc_pid_of(proc_t *p) { return p ? p->pid : -1; }
 
-void proc_init(void) { /* nothing global to set up yet */ }
+void proc_init(void) {   }
 
 void proc_release(proc_t *p) {
     if (!p) return;
-    g_fb_exclusive = 0;              /* it may have owned the screen */
+    g_fb_exclusive = 0;
     for (int i = 0; i < PROC_MAX_FD; i++)
         if (p->fds[i]) { vfs_close(p->fds[i]); p->fds[i] = 0; }
 }
 
-/* -------------------------------------------------------------- fd table ---*/
 int proc_fd_alloc(proc_t *p, file *f) {
     for (int i = 0; i < PROC_MAX_FD; i++)
         if (!p->fds[i]) { p->fds[i] = f; return i; }
@@ -47,18 +46,10 @@ int proc_fd_close(proc_t *p, int fd) {
     return 0;
 }
 
-/* ---------------------------------------------------------- stack builder --*/
 static inline void poke64(uint8_t *page_kv, uint64_t frame_off, uint64_t v) {
     *(uint64_t *)(page_kv + frame_off) = v;
 }
 
-/* Lay out the SysV entry stack: argc, argv[], NULL, envp NULL, AT_NULL.
- *
- * `argv` is the full vector including argv[0]. It used to be argv[0] plus at
- * most one more, which meant no program could take an option and an operand at
- * the same time: `netget HOST PATH PORT` silently became `netget HOST`, using
- * defaults for the rest, which is the kind of bug that looks like the network
- * being broken. Returns the initial user RSP, or 0 on failure. */
 static uint64_t setup_user_stack(uint64_t cr3, int argc, const char **argv) {
     if (argc < 1 || argc > PROC_MAX_ARGV) return 0;
     uint64_t base = USER_STACK_TOP - (uint64_t)USER_STACK_PGS * PAGE_SIZE;
@@ -74,39 +65,34 @@ static uint64_t setup_user_stack(uint64_t cr3, int argc, const char **argv) {
         }
         if (i == USER_STACK_PGS - 1) top_frame = fr;
     }
-    /* everything we write lives in the top page: [TOP-PAGE_SIZE, TOP) */
     uint8_t *tk = (uint8_t *)P2V(top_frame);
-    uint64_t page_va = USER_STACK_TOP - PAGE_SIZE;     /* user VA of top page base */
+    uint64_t page_va = USER_STACK_TOP - PAGE_SIZE;
     #define OFF(uva) ((uva) - page_va)
 
-    /* Copy the strings down from the very top, remembering where each landed.
-     * They must all fit in the top page along with the vector below them. */
     uint64_t uva[PROC_MAX_ARGV];
     uint64_t cur = USER_STACK_TOP;
     for (int i = 0; i < argc; i++) {
         uint64_t slen = strlen(argv[i]) + 1;
         cur = (cur - slen) & ~0xFull;
-        if (cur <= page_va + (uint64_t)(argc + 5) * 8 + 64) return 0;   /* no room */
+        if (cur <= page_va + (uint64_t)(argc + 5) * 8 + 64) return 0;
         for (uint64_t j = 0; j < slen; j++) tk[OFF(cur) + j] = (uint8_t)argv[i][j];
         uva[i] = cur;
     }
 
-    /* vector: argc, argv[0..argc-1], NULL, envp NULL, AT_NULL(key,val) */
     uint64_t nq = (uint64_t)argc + 5;
-    uint64_t sp = (cur - nq * 8) & ~0xFull;             /* 16-aligned argc slot */
+    uint64_t sp = (cur - nq * 8) & ~0xFull;
     uint64_t o  = OFF(sp);
-    poke64(tk, o, (uint64_t)argc);                       /* argc            */
+    poke64(tk, o, (uint64_t)argc);
     uint64_t k = o + 8;
     for (int i = 0; i < argc; i++) { poke64(tk, k, uva[i]); k += 8; }
-    poke64(tk, k,      0); k += 8;                        /* argv terminator */
-    poke64(tk, k,      0); k += 8;                        /* envp terminator */
-    poke64(tk, k,      0); k += 8;                        /* auxv AT_NULL k  */
-    poke64(tk, k,      0);                                /* auxv AT_NULL v  */
+    poke64(tk, k,      0); k += 8;
+    poke64(tk, k,      0); k += 8;
+    poke64(tk, k,      0); k += 8;
+    poke64(tk, k,      0);
     #undef OFF
     return sp;
 }
 
-/* --------------------------------------------------------------- exec ------*/
 int proc_exec(const char *path) { return proc_exec_argv(path, 0); }
 
 int proc_exec_argv(const char *path, const char *arg1) {
@@ -151,7 +137,6 @@ int proc_exec_vec(const char *path, int argc, const char **argv) {
     p->alive     = 1;
     strncpy(p->name, path, sizeof p->name);
 
-    /* stdin/stdout/stderr -> /dev/console */
     p->fds[0] = vfs_open("/dev/console", O_RDONLY);
     p->fds[1] = vfs_open("/dev/console", O_WRONLY);
     p->fds[2] = vfs_open("/dev/console", O_WRONLY);
@@ -160,15 +145,6 @@ int proc_exec_vec(const char *path, int argc, const char **argv) {
         proc_release(p); kfree(p); vmm_free_address_space(cr3); return -1;
     }
 
-    /* Before it is runnable, not after. sched_add_user() can have the process
-     * picked up by another CPU and writing to the console before this line
-     * finishes, and kprintf has no lock, so the banner and the program's own
-     * first output interleave character by character:
-     *
-     *   [esum=55 fact=720 ... band=8xec] /n/p pid=2 entry=0x401000
-     *
-     * which reads as a miscompiled program rather than as a race in the order
-     * of two statements. Cost two runs of t_ccnative to believe. */
     kprintf("[exec] %s pid=%d entry=0x%lx brk=0x%lx\n", path, p->pid, entry, brk_end);
 
     if (sched_add_user(entry, ustack, cr3, p, p->name) < 0) {
@@ -177,22 +153,11 @@ int proc_exec_vec(const char *path, int argc, const char **argv) {
     return p->pid;
 }
 
-/* ---------------------------------------------------------- fault kill -----*/
-/* Tear down the running ring-3 process after it faulted, and hand the
- * scheduler's choice of the next thread back to the ISR epilogue.
- *
- * This runs on the faulting thread's own kernel stack, which is why the
- * ordering matters: everything that touches this process is finished before
- * sched_exit_current() retires the slot, and schedule() then returns a frame on
- * some *other* thread's stack, so the epilogue's `mov rsp, rax` steps off this
- * stack and never comes back to it. */
 struct registers *proc_fault_kill(struct registers *r) {
     proc_t *p = proc_current();
     if (!p) return 0;
 
     crash_record("ring-3 fault", p->name, r);
-    /* Before anything is torn down: the address space is still loaded, so
-     * this is the only moment the process's stack can be read. */
     core_write(p->pid, p->name, r);
 
     const char *why =
@@ -203,9 +168,6 @@ struct registers *proc_fault_kill(struct registers *r) {
     kprintf("[fault] killed pid=%d (%s): %s at RIP 0x%lx\n",
             p->pid, p->name, why, r->rip);
 
-    /* A program vanishing from the screen with an explanation only on the
-     * serial line is the desktop equivalent of failing silently. Say it where
-     * the person using the machine will see it, and say where the evidence is. */
     { char msg[NOTE_TEXT_MAX];
       snprintf(msg, sizeof msg, "%s crashed (%s). Core dumped -- see 'core show'.",
                p->name, why);
@@ -217,10 +179,9 @@ struct registers *proc_fault_kill(struct registers *r) {
     proc_note_exit(p->pid, p->exit_code);
 
     sched_exit_current();
-    return schedule(r);              /* pick someone else; never returns here */
+    return schedule(r);
 }
 
-/* --------------------------------------------------------------- exit ------*/
 void proc_exit(int code) {
     proc_t *p = proc_current();
     if (p) {
@@ -230,18 +191,13 @@ void proc_exit(int code) {
         proc_note_exit(p->pid, code);
         kprintf("[exit] pid=%d code=%d\n", p->pid, code);
     } else {
-        g_fb_exclusive = 0;      /* no proc to release, but free the panel anyway */
+        g_fb_exclusive = 0;
     }
-    sched_exit_current();                 /* scheduler will never resume us */
+    sched_exit_current();
     __asm__ volatile("sti");
-    for (;;) __asm__ volatile("hlt");     /* park until the next tick reaps */
+    for (;;) __asm__ volatile("hlt");
 }
 
-/* ---------------------------------------------------- exit status ----------*/
-/* A ring of finished processes. Small on purpose: nothing here needs the whole
- * history, only "what happened to the program I just started", and a caller
- * that waits longer than sixteen other programs take to finish has bigger
- * problems than a lost status. */
 #define EXIT_RING 16
 static struct { int pid, code; } exits[EXIT_RING];
 static int exits_at;
@@ -272,6 +228,6 @@ int proc_wait(int pid, int *code, uint64_t timeout_ms) {
     for (;;) {
         if (proc_exit_status(pid, code)) return 0;
         if (pit_ticks() > until) return -1;
-        __asm__ volatile("hlt");           /* the timer tick reschedules us */
+        __asm__ volatile("hlt");
     }
 }

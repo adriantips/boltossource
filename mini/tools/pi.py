@@ -30,8 +30,6 @@ try:
 except ImportError:
     usb = None
 
-# BOLTOS_PI=192.168.86.236 reaches it over the LAN instead (Ethernet or Wi-Fi),
-# for when the USB-C link is down; the DFU commands still need the cable.
 PI = "http://" + os.environ.get("BOLTOS_PI", "10.77.0.1")
 
 
@@ -56,7 +54,7 @@ def set_time():
     print("  the Pi's clock is now %s" % time.strftime("%H:%M") if r else "  could not reach the Pi")
     return r is not None
 
-VID, PID = 0x1F3A, 0x1010          # U-Boot's sunxi download gadget
+VID, PID = 0x1F3A, 0x1010
 DFU_DETACH, DFU_DNLOAD, DFU_UPLOAD, DFU_GETSTATUS, DFU_CLRSTATUS, DFU_GETSTATE, DFU_ABORT = range(7)
 ST_IDLE, ST_DNLOAD_SYNC, ST_DNBUSY, ST_DNLOAD_IDLE, ST_MANIFEST_SYNC, ST_MANIFEST, \
     ST_MANIFEST_WAIT_RESET, ST_UPLOAD_IDLE, ST_ERROR = 2, 3, 4, 5, 6, 7, 8, 9, 10
@@ -134,7 +132,7 @@ class Dfu:
                 pct = 100 * (blk + 1) // n
                 sys.stdout.write("\r  %s: %3d%%  (%d KiB)" % (what, pct, len(data) >> 10))
                 sys.stdout.flush()
-        self._out(DFU_DNLOAD, n, b"")                     # end of file: manifest
+        self._out(DFU_DNLOAD, n, b"")
         while True:
             st, state, poll = self.status()
             if st != 0:
@@ -156,7 +154,7 @@ class Dfu:
             if len(chunk) < self.xfer:
                 break
             if blk == 1 and out[:4] != LOG_MAGIC:
-                break                                    # nothing was logged here
+                break
             if blk == 1:
                 limit = min(limit, 16 + int.from_bytes(out[4:8], "little"))
         self.idle()
@@ -208,15 +206,10 @@ def print_log(raw):
     print("---- end of log ----")
 
 
-# ---- the boot ROM's FEL mode ------------------------------------------------
-# With no card to boot (or no valid one), the H618's ROM is a USB device that
-# can read and write memory and call code: two bulk endpoints, every message
-# wrapped as "AWUC" request -> data -> "AWUS" reply, and on top of that a
-# 16-byte FEL request (version, write, exec, read) answered by an 8-byte status.
 FEL_PID = 0xEFE8
 FEL_VERSION, FEL_WRITE, FEL_EXEC, FEL_READ = 0x001, 0x101, 0x102, 0x103
 FEL_CHUNK = 64 * 1024
-SRAM, FEL_HOLE, FEL_HOLE_END = 0x20000, 0x21000, 0x22000      # mini/boot/boot.h
+SRAM, FEL_HOLE, FEL_HOLE_END = 0x20000, 0x21000, 0x22000
 BOOT0_REPORT, THUNK = 0x50000, 0x53A00
 H616_SOC = 0x1823
 
@@ -306,7 +299,6 @@ class Fel:
         return struct.unpack("<I", self.read(addr, 4))[0]
 
     def icache_flush(self):
-        # ICIALLU; DSB; ISB; BX LR, so code just written is what runs.
         self.write(THUNK, struct.pack("<4I", 0xEE070F15, 0xF57FF04F, 0xF57FF06F, 0xE12FFF1E))
         self.exec(THUNK)
 
@@ -319,7 +311,7 @@ def wait_for_fel(timeout):
     while True:
         dev = usb.core.find(idVendor=VID, idProduct=FEL_PID)
         if dev is not None:
-            time.sleep(0.5)                 # let it finish enumerating
+            time.sleep(0.5)
             try:
                 fel = Fel(dev)
                 v = fel.version()
@@ -370,9 +362,8 @@ def fel_main(args, timeout):
             raise SystemExit("%s is not BoltBoot" % args[1])
         n = struct.unpack_from("<I", img, 0x10)[0]
         boot0 = img[:n]
-        struct.pack_into("<I", boot0, 0x18, 1)               # flags: from FEL, come back
+        struct.pack_into("<I", boot0, 0x18, 1)
         fel.write(BOOT0_REPORT, b"\0" * 8)
-        # Everything but the 4 KiB the ROM keeps its stacks in, while it runs.
         fel.write(SRAM, bytes(boot0[:FEL_HOLE - SRAM]))
         fel.write(FEL_HOLE_END, bytes(boot0[FEL_HOLE_END - SRAM:]))
         fel.icache_flush()

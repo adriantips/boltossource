@@ -7,10 +7,6 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* BoltMake. Doesn't compare timestamps: mtime here is ticks since boot, so last week's
- * object can look newer than today's source. Each target remembers its prerequisites'
- * size and mtime in .make.stamp and rebuilds when any of them differ. */
-
 #define MK_MAX_VARS    64
 #define MK_MAX_RULES   96
 #define MK_MAX_PRE     24
@@ -19,21 +15,16 @@
 #define MK_MAX_DEPTH   16
 #define MK_LINE        512
 
-/* A prerequisite list is MK_MAX_PRE * FS_PATH_MAX (six kilobytes) and
- * build() recurses. On a 64 KB kernel stack that is a stack overflow at about
- * nine levels of dependency, which is not deep for a makefile. So each level's
- * list lives on the heap and is allocated the first time that depth is
- * reached. */
 typedef char PreList[MK_MAX_PRE][FS_PATH_MAX];
 
 typedef struct { char name[40]; char *value; } Var;
 
 typedef struct {
-    char *target;                       /* may hold one '%' */
+    char *target;
     char *pre[MK_MAX_PRE]; int npre;
     char *cmd[MK_MAX_CMDS]; int ncmd;
     int   phony, pattern, done;
-    int   share_from;                   /* `a b: dep`, whose recipe is mine */
+    int   share_from;
 } Rule;
 
 typedef struct {
@@ -43,16 +34,10 @@ typedef struct {
     int         live;
 } Stamp;
 
-/* Strings this file makes up itself. A chunk list rather than one buffer that
- * doubles: the rules, the variables and the stamps all hold pointers into it,
- * and stamp_put() adds more of them *during* the build, long after the parse
- * handed those pointers out. A realloc there would move every string already
- * in use, which is a bug that shows up as a rule built for a target with a
- * shredded name. Chunks never move. */
 typedef struct Chunk { struct Chunk *next; uint32_t len, cap; } Chunk;
 
 typedef struct {
-    char  *text;                        /* the makefile, chopped up in place */
+    char  *text;
     Var    vars[MK_MAX_VARS];   int nvar;
     Rule   rules[MK_MAX_RULES]; int nrule;
     Stamp  stamps[MK_MAX_STAMPS]; int nstamp;
@@ -64,8 +49,6 @@ typedef struct {
     int    dry, silent, quiet, failed, built;
     char   err[160];
 } MK;
-
-/* ---- odds and ends ------------------------------------------------------- */
 
 static int mk_space(char c) { return c == ' ' || c == '\t' || c == '\r'; }
 
@@ -111,10 +94,6 @@ static void var_set(MK *m, const char *name, const char *value, int append) {
     m->nvar++;
 }
 
-/* $(NAME), ${NAME}, $@, $<, $^ and $$. An unknown name expands to nothing,
- * which is make's rule and is occasionally the reason a recipe runs with an
- * argument missing rather than refusing, as elsewhere, matching the tool
- * people already know beats being cleverer than it. */
 static void mk_expand(MK *m, const char *in, char *out, int cap,
                       const char *tgt, const char *first, const char *all) {
     int o = 0;
@@ -136,16 +115,12 @@ static void mk_expand(MK *m, const char *in, char *out, int cap,
             if (*p == close) p++;
             val = var_get(m, name);
         } else {
-            /* A bare $x is a one-letter variable in make. Nothing here defines
-             * one, so it disappears: same as an unknown $(NAME). */
             if (*p) p++;
         }
         for (const char *v = val; v && *v && o < cap - 1; v++) out[o++] = *v;
     }
     out[o] = 0;
 }
-
-/* ---- the stamp file ------------------------------------------------------ */
 
 static void stamp_path(MK *m, char *out, uint32_t cap) {
     strlcpy(out, m->stampdir, cap);
@@ -270,8 +245,6 @@ static void stamp_save(MK *m) {
     kfree(buf);
 }
 
-/* ---- parsing ------------------------------------------------------------- */
-
 static Rule *rule_find(MK *m, const char *target) {
     for (int i = 0; i < m->nrule; i++)
         if (!m->rules[i].pattern && !strcmp(m->rules[i].target, target))
@@ -291,9 +264,6 @@ static void mark_phony(MK *m, const char *names) {
         Rule *r = rule_find(m, one);
         if (r) r->phony = 1;
         else {
-            /* .PHONY often comes before the rule it names. Remembering it as a
-             * bodiless rule is the cheapest way to have it still be true when
-             * the real one turns up. */
             if (m->nrule >= MK_MAX_RULES) return;
             Rule *nr = &m->rules[m->nrule++];
             memset(nr, 0, sizeof *nr);
@@ -316,14 +286,6 @@ static int parse(MK *m, char *text) {
         char *end = line + strlen(line);
         while (end > line && mk_space(end[-1])) *--end = 0;
 
-        /* A tab means a recipe, as it has always meant. So do leading spaces,
-         * once a rule is open, which is not how make(1) behaves and is a
-         * deliberate difference. Tabs are awkward to get into a file on this
-         * machine: `write` takes no escapes and the interactive shell reads a
-         * typed Tab as a completion request, so a makefile written from the
-         * shell cannot contain one. "Missing separator" is make's most famous
-         * papercut anyway, and nothing in this subset needs an indented line
-         * to mean anything else. */
         if (line[0] == '\t' || (cur && (line[0] == ' ') && line[1])) {
             char *c = line + 1;
             while (mk_space(*c)) c++;
@@ -341,8 +303,6 @@ static int parse(MK *m, char *text) {
         if (!*s || *s == '#') continue;
         cur = 0;
 
-        /* An assignment is an '=' with no ':' before it: except for ':=',
-         * where the colon is part of the operator. */
         char *eq = strchr(s, '=');
         char *colon = strchr(s, ':');
         if (eq && (!colon || colon > eq || (colon + 1 == eq))) {
@@ -378,13 +338,6 @@ static int parse(MK *m, char *text) {
 
         if (!strncmp(targets, ".PHONY", 6)) { mark_phony(m, prereqs); continue; }
 
-        /* Several targets on one line share one recipe, which is how
-         * `a.o b.o: common.h` is written. The recipe attaches to the last of
-         * them and the earlier ones are pointed at it, here, while it is still
-         * known that they were on one line. Working it out afterwards from
-         * matching prerequisite lists does not work: `all: prog` followed by
-         * `install: prog` looks identical and is not the same thing, and the
-         * version that guessed gave `all` install's recipe. */
         int mine[MK_MAX_PRE];
         int ntarget = 0;
         const char *t = targets;
@@ -432,7 +385,6 @@ static int parse(MK *m, char *text) {
             m->rules[mine[k]].share_from = mine[ntarget - 1];
     }
 
-    /* The recipe went to the last target on its line; hand it to the others. */
     for (int i = 0; i < m->nrule; i++) {
         Rule *r = &m->rules[i];
         if (r->ncmd || r->share_from < 0 || r->share_from >= m->nrule) continue;
@@ -443,10 +395,6 @@ static int parse(MK *m, char *text) {
     return 0;
 }
 
-/* ---- building ------------------------------------------------------------ */
-
-/* `%.o` against `main.o` gives the stem "main". Returns 0 if it does not
- * match. One % per pattern, which is all make ever had either. */
 static int stem_of(const char *pattern, const char *name, char *stem, uint32_t cap) {
     const char *pc = strchr(pattern, '%');
     if (!pc) return 0;
@@ -476,9 +424,6 @@ static void stem_into(const char *pattern, const char *stem, char *out, uint32_t
 
 static int build(MK *m, const char *target, int depth);
 
-/* One rule, already matched to a concrete target and a concrete prerequisite
- * list. Returns 0 if the target is now current. */
-/* This depth's prerequisite list, made on first use. */
 static PreList *scratch_at(MK *m, int depth) {
     if (depth < 0 || depth >= MK_MAX_DEPTH) return 0;
     if (!m->scratch[depth]) {
@@ -505,8 +450,6 @@ static int run_rule(MK *m, const char *target, Rule *r,
 
     if (!stale) return 0;
     if (!r->ncmd) {
-        /* A rule with prerequisites and no recipe is a dependency statement,
-         * not a build step. Nothing to run and nothing to complain about. */
         return 0;
     }
 
@@ -540,9 +483,6 @@ static int run_rule(MK *m, const char *target, Rule *r,
     m->built = 1;
     if (!m->dry) {
         for (int i = 0; i < npre; i++) {
-            /* Re-looked-up on purpose: the recipe may have replaced the file,
-             * and the node it had before is not necessarily the node it has
-             * now. */
             fs_node *pf = fs_lookup(pre[i]);
             if (pf) stamp_put(m, target, pre[i], pf->size, pf->mtime);
         }
@@ -563,11 +503,6 @@ static int build(MK *m, const char *target, int depth) {
 
     Rule *r = rule_find(m, target);
     if (r) {
-        /* Three states, not two. Without the middle one a cycle is not an
-         * error, it is a rule that quietly reports success because it is
-         * already being built, and the recipe then runs against a
-         * prerequisite that does not exist yet, which is a much worse message
-         * to have to debug than "this depends on itself". */
         if (r->done == 1) {
             kprintf("make: circular dependency: '%s' depends on itself\n", target);
             m->failed = 1;
@@ -581,8 +516,6 @@ static int build(MK *m, const char *target, int depth) {
         return rc;
     }
 
-    /* No explicit rule. A pattern rule counts if its stem also produces
-     * prerequisites that exist or can themselves be made. */
     for (int i = 0; i < m->nrule; i++) {
         Rule *pr = &m->rules[i];
         if (!pr->pattern) continue;
@@ -598,16 +531,14 @@ static int build(MK *m, const char *target, int depth) {
         return run_rule(m, target, pr, *pre, pr->npre, depth);
     }
 
-    if (fs_lookup(target)) return 0;        /* a source file; nothing to do */
+    if (fs_lookup(target)) return 0;
 
     kprintf("make: no rule to make target '%s'\n", target);
     m->failed = 1;
     return -1;
 }
 
-/* ---- the entry point ----------------------------------------------------- */
-
-static int mk_depth;   /* a recipe that runs `make` must not do so forever */
+static int mk_depth;
 
 int make_run(const char *path, const char *const *goals, int ngoal,
              int dry, int silent, char *err, uint32_t errcap) {
@@ -636,8 +567,6 @@ int make_run(const char *path, const char *const *goals, int ngoal,
     m->dry = dry;
     m->silent = silent;
 
-    /* The stamp file belongs beside the makefile, not in whatever directory
-     * happens to be current. */
     strlcpy(m->stampdir, path, sizeof m->stampdir);
     char *slash = strrchr(m->stampdir, '/');
     if (slash) *slash = 0;

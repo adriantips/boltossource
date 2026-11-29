@@ -2,9 +2,6 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/* The VFS: disks, /dev and /proc all go through the same struct file and ops table. */
-
-/* open() flags (subset, values mirror Linux for libc convenience) */
 #define O_RDONLY 0x000
 #define O_WRONLY 0x001
 #define O_RDWR   0x002
@@ -12,7 +9,6 @@
 #define O_TRUNC  0x200
 #define O_APPEND 0x400
 
-/* lseek whence */
 #define SEEK_SET 0
 #define SEEK_CUR 1
 #define SEEK_END 2
@@ -28,17 +24,17 @@ typedef struct file_ops {
 
 typedef struct file {
     const file_ops *ops;
-    void           *priv;     /* backend handle: fs_node*, dev id, procbuf*   */
-    uint64_t        pos;      /* current offset                               */
-    int             flags;    /* O_* flags from open                          */
+    void           *priv;
+    uint64_t        pos;
+    int             flags;
 } file;
 
 typedef struct { uint64_t size; int is_dir; } vstat;
 
 void    vfs_init(void);
-file   *vfs_open (const char *path, int flags);   /* 0 on failure              */
+file   *vfs_open (const char *path, int flags);
 int64_t vfs_read (file *f, void *buf, uint64_t len);
 int64_t vfs_write(file *f, const void *buf, uint64_t len);
 int64_t vfs_lseek(file *f, int64_t off, int whence);
 void    vfs_close(file *f);
-int     vfs_fstat(file *f, vstat *st);            /* 0 ok, -1 err              */
+int     vfs_fstat(file *f, vstat *st);

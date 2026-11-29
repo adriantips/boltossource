@@ -1,4 +1,3 @@
-/* Register access, delays, GPIO and logging for the firmware. */
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
@@ -12,13 +11,11 @@ static inline void     clrset32(uintptr_t a, uint32_t clr, uint32_t set) { w32(a
 #define dsb()  __asm__ volatile("dsb sy" ::: "memory")
 #define isb()  __asm__ volatile("isb" ::: "memory")
 
-/* The Generic Timer's counter: 24 MHz from the crystal, running since power-on. */
 static inline uint64_t ticks(void) { uint64_t v; __asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(v)); return v; }
 static inline void udelay(uint32_t us) { uint64_t end = ticks() + (uint64_t)us * 24; while (ticks() < end) { } }
 static inline void mdelay(uint32_t ms) { udelay(ms * 1000u); }
 static inline uint32_t now_us(void)    { return (uint32_t)(ticks() / 24); }
 
-/* ---- the H618's blocks ----------------------------------------------------- */
 #define CCU          0x03001000u
 #define PIO          0x0300B000u
 #define UART0        0x05000000u
@@ -32,7 +29,6 @@ void gpio_out(int bank, int pin, int val);
 void led_green(int on);
 void led_red(int on);
 
-/* ---- log ------------------------------------------------------------------- */
 void log_init(void);
 void log_putc(char c);
 void log_puts(const char *s);

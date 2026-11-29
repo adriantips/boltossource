@@ -16,13 +16,13 @@ struct idt_ptr { uint16_t limit; uint64_t base; } __attribute__((packed));
 static struct idt_entry idt[256];
 static struct idt_ptr   idtp;
 
-extern uint64_t isr_stub_table[256];   /* from isr.asm */
+extern uint64_t isr_stub_table[256];
 
 static void set_gate(int n, uint64_t handler) {
     idt[n].off_lo  = handler & 0xFFFF;
-    idt[n].sel     = 0x08;              /* kernel code selector */
+    idt[n].sel     = 0x08;
     idt[n].ist     = 0;
-    idt[n].flags   = 0x8E;             /* present, DPL0, 64-bit interrupt gate */
+    idt[n].flags   = 0x8E;
     idt[n].off_mid = (handler >> 16) & 0xFFFF;
     idt[n].off_hi  = (handler >> 32) & 0xFFFFFFFF;
     idt[n].zero    = 0;
@@ -35,7 +35,6 @@ void idt_init(void) {
     __asm__ volatile("lidt %0" :: "m"(idtp) : "memory");
 }
 
-/* Load the already-built IDT on the calling CPU (application processors). */
 void idt_load(void) {
     __asm__ volatile("lidt %0" :: "m"(idtp) : "memory");
 }

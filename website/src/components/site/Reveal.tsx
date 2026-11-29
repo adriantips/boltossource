@@ -16,9 +16,6 @@ export function Reveal({ delay = 0, y = 28, children, ...rest }: Props) {
   )
 }
 
-// Line-by-line headline reveal: each line slides up out of a clipping mask.
-// The observer sits on the wrapper, not the lines -- a line parked below its
-// own overflow:hidden mask is clipped to nothing, so it never "enters view".
 export function MaskLines({ lines, className, delay = 0 }: { lines: React.ReactNode[]; className?: string; delay?: number }) {
   return (
     <motion.span className={className ?? 'block'} initial="hidden" whileInView="show" viewport={{ once: true, margin: '-40px' }}>

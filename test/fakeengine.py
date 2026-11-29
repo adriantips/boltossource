@@ -64,12 +64,10 @@ def serve(conn, aus):
     send(0x84, bytes([0, 0, 0, 0]) + url[0].encode() + b"\0Fake engine")
     stop = [False]
     acks = [0]
-    acked = [0]                  # the last frame the client showed
+    acked = [0]
     want_key = [False]
 
     def frames():
-        # As boltweb does: never more than two frames unacknowledged, and a
-        # keyframe as soon as the client asks for one.
         no, i = 0, 0
         while not stop[0]:
             if want_key[0]:
@@ -128,7 +126,7 @@ def main():
     aus = encode(w, h)
     print("fake engine on port %d, %d frames of %dx%d" % (a.port, len(aus), w, h), flush=True)
     s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    s.bind(("127.0.0.1", a.port)); s.listen(1)      # QEMU's user networking reaches the host here
+    s.bind(("127.0.0.1", a.port)); s.listen(1)
     while True:
         c, addr = s.accept()
         print("client %s" % (addr,), flush=True)

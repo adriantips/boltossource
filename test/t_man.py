@@ -24,7 +24,6 @@ def main():
         out = vm.run("help build")
         assert "usage: build" in out and "build.txt" in out, out
 
-        # -k is how you find a command whose name you do not know.
         out = vm.run("man -k backtrace")
         assert "core" in out, "-k did not find the command that shows a backtrace:\n" + out
         print("  ok: `man -k` searches the pages, not just the names")

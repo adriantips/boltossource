@@ -5,8 +5,6 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* notify: post and read notifications from the shell. */
-
 static void usage(void) {
     kprintf("usage: notify [-l LEVEL] [-s SOURCE] TEXT   post a notification\n"
             "       notify list [-a]                     list unread (-a: all)\n"
@@ -24,7 +22,7 @@ static void print_one(const notification_t *e) {
 
 static int list(int all) {
     int n = notify_count(), shown = 0;
-    for (int i = n - 1; i >= 0; i--) {              /* oldest first, like a log */
+    for (int i = n - 1; i >= 0; i--) {
         const notification_t *e = notify_at(i);
         if (!e || (!all && e->read)) continue;
         if (!shown++) kprintf("    ID   time   level    source       text\n");
@@ -35,7 +33,6 @@ static int list(int all) {
     return 0;
 }
 
-/* An id typed at the prompt. Returns 0 (never a live id) if it is not a number. */
 static uint32_t parse_id(const char *s) {
     uint32_t v = 0;
     if (!s || !*s) return 0;
@@ -73,7 +70,6 @@ int cmd_notify(int argc, char **argv) {
 
     if (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0) { usage(); return 0; }
 
-    /* everything else posts */
     int level = NOTE_INFO;
     const char *source = "Shell";
     int i = 1;
@@ -87,7 +83,6 @@ int cmd_notify(int argc, char **argv) {
     }
     if (i >= argc) { usage(); return 1; }
 
-    /* remaining words join with single spaces, so an unquoted message works */
     char text[NOTE_TEXT_MAX];
     int n = 0;
     for (; i < argc && n < (int)sizeof(text) - 1; i++) {

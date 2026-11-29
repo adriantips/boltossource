@@ -1,8 +1,3 @@
-/* The Code app's Python and C/C++ on a Mac, for testing. Apple Silicon only.
- *
- *   cc -O2 -Imini -o build/pyhost mini/tools/pyhost.c mini/gc.c mini/numfmt.c \
- *      mini/py_obj.c mini/py_parse.c mini/py_eval.c mini/py_lib.c mini/cc*.c
- *   build/pyhost prog.py [input lines...]     (or prog.c, prog.cpp) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -69,7 +64,6 @@ int rt_readline(const char *prompt, char *buf, int cap) {
 }
 
 static void host_path(const char *p, char *out, size_t cap) {
-    /* the program's own folder stands in for the card's */
     const char *base = strrchr(p, '/');
     snprintf(out, cap, "%s/%s", cwd, base ? base + 1 : p);
 }
@@ -136,5 +130,4 @@ int main(int argc, char **argv) {
     return result;
 }
 
-/* until the C interpreter is linked in */
 __attribute__((weak)) int cc_main(const char *src, const char *path, int cpp) { (void)src; (void)path; (void)cpp; rt_fail(0, "no C here"); }

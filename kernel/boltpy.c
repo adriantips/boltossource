@@ -1,5 +1,3 @@
-/* BoltPy: an integer-only subset of Python 3.
- * Lexer (with INDENT/DEDENT), recursive-descent parser, interpreter. */
 #include <stdint.h>
 #include <stddef.h>
 #include "boltpy.h"
@@ -9,21 +7,15 @@
 #include "keyboard.h"
 
 #define BPY_VERSION "BoltPython 1.0 (integer-only Python 3 subset)"
-#define MAX_DEPTH   180          /* call-recursion guard (kernel stack is small) */
+#define MAX_DEPTH   180
 #define ARENA_BLK   (96 * 1024)
-#define RANGE_CAP   200000       /* materialised range()/list() element limit    */
+#define RANGE_CAP   200000
 
-/* ---------------------------------------------------------------------------
- *  Arena allocator
- * ------------------------------------------------------------------------- */
 typedef struct ablk { struct ablk *next; uint32_t used, cap; } ablk;
 
 struct bpy_vm;
-static uint8_t emergency[256];    /* returned on OOM so callers don't deref 0   */
+static uint8_t emergency[256];
 
-/* ---------------------------------------------------------------------------
- *  Values
- * ------------------------------------------------------------------------- */
 typedef struct Str  { uint32_t len; char *b; } Str;
 typedef struct Value Value;
 typedef struct List { uint32_t len, cap; Value *items; } List;
@@ -37,17 +29,11 @@ struct Value {
     union { int64_t i; Str *s; List *l; Func *fn; int bi; } u;
 };
 
-/* ---------------------------------------------------------------------------
- *  Scopes
- * ------------------------------------------------------------------------- */
 typedef struct Scope {
     char **names; Value *vals; int n, cap;
     char **gdecl; int ngdecl;
 } Scope;
 
-/* ---------------------------------------------------------------------------
- *  VM
- * ------------------------------------------------------------------------- */
 enum { F_NONE, F_RET, F_BREAK, F_CONT };
 
 struct bpy_vm {
@@ -60,13 +46,10 @@ struct bpy_vm {
     Value  retval;
     int    depth;
     int    (*input)(char *, int);
-    Value  last;            /* last top-level expression value (REPL echo)      */
+    Value  last;
     int    last_is_expr;
 };
 
-/* ---------------------------------------------------------------------------
- *  AST
- * ------------------------------------------------------------------------- */
 enum {
     ND_NUM, ND_STR, ND_NAME, ND_TRUE, ND_FALSE, ND_NONE, ND_LIST,
     ND_UNARY, ND_BIN, ND_BOOL, ND_NOT, ND_CALL, ND_INDEX, ND_SLICE, ND_ATTR,
@@ -86,9 +69,6 @@ struct Node {
     int      line;
 };
 
-/* ---------------------------------------------------------------------------
- *  forward declarations
- * ------------------------------------------------------------------------- */
 static void  *aalloc(bpy_vm *, uint32_t);
 static Value  eval(bpy_vm *, Node *);
 static void   exec(bpy_vm *, Node *);
@@ -98,9 +78,6 @@ static Value  call_method(bpy_vm *, Value, const char *, Value *, int);
 static int    builtin_index(const char *);
 static Value  call_builtin(bpy_vm *, int, Value *, int, char **, Value *, int);
 
-/* ---------------------------------------------------------------------------
- *  arena
- * ------------------------------------------------------------------------- */
 static void *aalloc(bpy_vm *vm, uint32_t n) {
     n = (n + 7u) & ~7u;
     ablk *b = vm->arena;
@@ -123,9 +100,6 @@ static char *adup(bpy_vm *vm, const char *s, uint32_t len) {
 }
 static char *adups(bpy_vm *vm, const char *s) { return adup(vm, s, (uint32_t)strlen(s)); }
 
-/* ---------------------------------------------------------------------------
- *  errors
- * ------------------------------------------------------------------------- */
 static void err(bpy_vm *vm, const char *msg) {
     if (vm->error) return;
     vm->error = 1;
@@ -139,7 +113,7 @@ static void err2(bpy_vm *vm, const char *a, const char *b) {
     for (const char *p = b; *p && i < 190; p++) buf[i++] = *p;
     buf[i] = 0; err(vm, buf);
 }
-static char *i64str(int64_t v, char *buf) {                 /* buf >= 24 */
+static char *i64str(int64_t v, char *buf) {
     char tmp[24]; int i = 0; uint64_t u;
     int neg = v < 0;
     u = neg ? (uint64_t)(-(v + 1)) + 1u : (uint64_t)v;
@@ -150,9 +124,6 @@ static char *i64str(int64_t v, char *buf) {                 /* buf >= 24 */
     buf[j] = 0; return buf;
 }
 
-/* ---------------------------------------------------------------------------
- *  value constructors / helpers
- * ------------------------------------------------------------------------- */
 static Value v_none(void)        { Value v; v.t = VT_NONE; v.u.i = 0; return v; }
 static Value v_int(int64_t i)    { Value v; v.t = VT_INT;  v.u.i = i; return v; }
 static Value v_bool(int b)       { Value v; v.t = VT_BOOL; v.u.i = b ? 1 : 0; return v; }
@@ -204,7 +175,6 @@ static const char *type_name(Value v) {
     }
 }
 
-/* string-builder over the arena */
 typedef struct { bpy_vm *vm; char *b; uint32_t len, cap; } SB;
 static void sb_init(SB *s, bpy_vm *vm) { s->vm = vm; s->cap = 64; s->len = 0; s->b = (char *)aalloc(vm, s->cap); }
 static void sb_putc(SB *s, char c) {
@@ -258,7 +228,6 @@ static void print_value(bpy_vm *vm, Value v, int repr) {
     for (uint32_t i = 0; i < s.len; i++) kputc(s.b[i]);
 }
 
-/* equality / ordering ----------------------------------------------------- */
 static int str_cmp(Str *a, Str *b) {
     uint32_t n = a->len < b->len ? a->len : b->len;
     for (uint32_t i = 0; i < n; i++) {
@@ -281,7 +250,6 @@ static int val_eq(Value a, Value b) {
     default: return a.u.fn == b.u.fn;
     }
 }
-/* returns -1/0/1; sets *ok=0 if uncomparable */
 static int val_cmp(Value a, Value b, int *ok) {
     *ok = 1;
     int an = (a.t == VT_INT || a.t == VT_BOOL), bn = (b.t == VT_INT || b.t == VT_BOOL);
@@ -290,9 +258,6 @@ static int val_cmp(Value a, Value b, int *ok) {
     *ok = 0; return 0;
 }
 
-/* ---------------------------------------------------------------------------
- *  Lexer
- * ------------------------------------------------------------------------- */
 enum { TK_EOF, TK_NL, TK_INDENT, TK_DEDENT, TK_NAME, TK_NUM, TK_STR, TK_OP };
 typedef struct { uint8_t k; const char *s; int64_t num; int line; } Tok;
 
@@ -329,7 +294,7 @@ static int lex(bpy_vm *vm, const char *src, Tok **out, int *outn) {
                 else if (*L.p == '\t') { col += 8 - (col % 8); L.p++; }
                 else break;
             }
-            if (*L.p == '\n') { L.p++; L.line++; continue; }     /* blank line   */
+            if (*L.p == '\n') { L.p++; L.line++; continue; }
             if (*L.p == '#')  { while (*L.p && *L.p != '\n') L.p++; continue; }
             if (*L.p == 0) break;
             if (col > L.ind[L.nind - 1]) {
@@ -409,13 +374,9 @@ static int lex(bpy_vm *vm, const char *src, Tok **out, int *outn) {
             L.p++;
             Str *st = (Str *)aalloc(vm, sizeof(Str));
             st->len = sb.len; st->b = adup(vm, sb.b, sb.len);
-            /* store as TK_STR: pointer kept in .s but length may include NULs;
-             * use a Str* re-packed into s via separate token field. Simplify:
-             * stash Str* in .num as pointer. */
             tok_add(&L, TK_STR, (const char *)st, 0);
             continue;
         }
-        /* operators / punctuation (longest match first) */
         {
             static const char *o3[] = { "//=", "**=", "<<=", ">>=", 0 };
             static const char *o2[] = { "**", "//", "<<", ">>", "<=", ">=", "==", "!=",
@@ -444,9 +405,6 @@ static int lex(bpy_vm *vm, const char *src, Tok **out, int *outn) {
     return vm->error;
 }
 
-/* ---------------------------------------------------------------------------
- *  Parser
- * ------------------------------------------------------------------------- */
 typedef struct { bpy_vm *vm; Tok *t; int i; int n; } P;
 
 static Tok *cur(P *p)  { return &p->t[p->i]; }
@@ -478,7 +436,6 @@ static Node *parse_expr(P *p);
 static Node *parse_stmt(P *p);
 static Node *parse_suite(P *p);
 
-/* node-list helper (append to kids) */
 static void kids_add(bpy_vm *vm, Node *parent, Node *child) {
     Node **na = (Node **)aalloc(vm, (uint32_t)(parent->nk + 1) * sizeof(Node *));
     for (int i = 0; i < parent->nk; i++) na[i] = parent->kids[i];
@@ -489,7 +446,7 @@ static Node *parse_atom(P *p) {
     bpy_vm *vm = p->vm;
     Tok *t = cur(p);
     if (t->k == TK_NUM)  { adv(p); Node *n = nnew(vm, ND_NUM); n->num = t->num; return n; }
-    if (t->k == TK_STR)  { adv(p); Node *n = nnew(vm, ND_STR); n->s = (const char *)t->s; return n; } /* s holds Str* */
+    if (t->k == TK_STR)  { adv(p); Node *n = nnew(vm, ND_STR); n->s = (const char *)t->s; return n; }
     if (t->k == TK_NAME) {
         adv(p);
         if (strcmp(t->s, "True") == 0)  return nnew(vm, ND_TRUE);
@@ -598,7 +555,7 @@ static Node *parse_cmp(P *p) {
         else if (is_kw(p, "not") && nxt(p)->k == TK_NAME && strcmp(nxt(p)->s, "in") == 0) op = "not in";
         else if (is_kw(p, "is")) op = "is";
         else break;
-        if (op[0] == 'n' && op[1] == 'o') { adv(p); adv(p); }   /* "not in" */
+        if (op[0] == 'n' && op[1] == 'o') { adv(p); adv(p); }
         else if (op[0] == 'i' && op[1] == 's') { adv(p); if (is_kw(p, "not")) { adv(p); op = "is not"; } }
         else adv(p);
         Node *rhs = parse_bor(p);
@@ -623,7 +580,7 @@ static Node *parse_or(P *p) {
     while (is_kw(p, "or")) { adv(p); Node *n = nnew(p->vm, ND_BOOL); n->s = "or"; n->a = l; n->b = parse_and(p); l = n; }
     return l;
 }
-static Node *parse_expr(P *p) {       /* ternary: A if C else B */
+static Node *parse_expr(P *p) {
     Node *e = parse_or(p);
     if (is_kw(p, "if")) {
         adv(p);
@@ -706,7 +663,7 @@ static Node *parse_simple_line(P *p) {
     return blk;
 }
 
-static Node *parse_suite(P *p) {        /* called after ':' is consumed */
+static Node *parse_suite(P *p) {
     bpy_vm *vm = p->vm;
     if (cur(p)->k == TK_NL) {
         adv(p);
@@ -721,12 +678,12 @@ static Node *parse_suite(P *p) {        /* called after ':' is consumed */
         if (cur(p)->k == TK_DEDENT) adv(p);
         return blk;
     }
-    return parse_simple_line(p);        /* one-liner suite */
+    return parse_simple_line(p);
 }
 
 static Node *parse_if(P *p) {
     bpy_vm *vm = p->vm;
-    adv(p);                              /* 'if' */
+    adv(p);
     Node *root = nnew(vm, ND_IF);
     root->a = parse_expr(p); expect_op(p, ":"); root->b = parse_suite(p);
     Node *tail = root;
@@ -798,9 +755,6 @@ static Node *parse_program(bpy_vm *vm, Tok *t, int n) {
     return blk;
 }
 
-/* ---------------------------------------------------------------------------
- *  Scopes
- * ------------------------------------------------------------------------- */
 static int scope_find(Scope *s, const char *name) {
     for (int i = 0; i < s->n; i++) if (strcmp(s->names[i], name) == 0) return i;
     return -1;
@@ -822,18 +776,15 @@ static int scope_is_global(Scope *s, const char *name) {
     return 0;
 }
 
-/* ---------------------------------------------------------------------------
- *  evaluator helpers
- * ------------------------------------------------------------------------- */
 static int64_t ipow(int64_t b, int64_t e) {
     int64_t r = 1; while (e > 0) { if (e & 1) r *= b; b *= b; e >>= 1; } return r;
 }
-static int64_t ifloordiv(int64_t a, int64_t b) {       /* python floor division */
+static int64_t ifloordiv(int64_t a, int64_t b) {
     int64_t q = a / b, r = a % b;
     if (r != 0 && ((r < 0) != (b < 0))) q--;
     return q;
 }
-static int64_t imod(int64_t a, int64_t b) {            /* python modulo */
+static int64_t imod(int64_t a, int64_t b) {
     int64_t r = a % b;
     if (r != 0 && ((r < 0) != (b < 0))) r += b;
     return r;
@@ -918,7 +869,6 @@ static Value binop(bpy_vm *vm, const char *op, Value a, Value b) {
         if (an && b.t == VT_LIST) return list_repeat(vm, b.u.l, a.u.i);
     }
     if (strcmp(op, "%") == 0 && a.t == VT_STR) {
-        /* very small printf-less %s/%d formatting: "x=%d" % v  or % (a,b) */
         SB s; sb_init(&s, vm);
         List tmp; Value one[1];
         List *args; if (b.t == VT_LIST) args = b.u.l; else { one[0] = b; tmp.items = one; tmp.len = 1; args = &tmp; }
@@ -946,13 +896,11 @@ static Value binop(bpy_vm *vm, const char *op, Value a, Value b) {
     return v_none();
 }
 
-/* normalise + bounds-check a single index for str/list (python semantics) */
 static int norm_index(int64_t idx, uint32_t len, uint32_t *out) {
     if (idx < 0) idx += (int64_t)len;
     if (idx < 0 || idx >= (int64_t)len) return 0;
     *out = (uint32_t)idx; return 1;
 }
-/* clamp a slice bound */
 static int64_t clamp_slice(int64_t v, int64_t len, int def) {
     if (def && v == INT64_MIN) return 0;
     if (v < 0) v += len;
@@ -1008,7 +956,6 @@ static Value do_slice(bpy_vm *vm, Value base, Value lo, Value hi, Value step, in
     }
 }
 
-/* membership test for "in" */
 static int do_contains(bpy_vm *vm, Value item, Value cont) {
     if (cont.t == VT_LIST) {
         for (uint32_t i = 0; i < cont.u.l->len; i++) if (val_eq(item, cont.u.l->items[i])) return 1;
@@ -1028,9 +975,6 @@ static int do_contains(bpy_vm *vm, Value item, Value cont) {
     return 0;
 }
 
-/* ---------------------------------------------------------------------------
- *  assignment targets
- * ------------------------------------------------------------------------- */
 static void assign_to(bpy_vm *vm, Node *target, Value val) {
     if (target->k == ND_NAME) {
         Scope *s = vm->cur;
@@ -1051,9 +995,6 @@ static void assign_to(bpy_vm *vm, Node *target, Value val) {
     err(vm, "SyntaxError: cannot assign to this expression");
 }
 
-/* ---------------------------------------------------------------------------
- *  expression evaluation
- * ------------------------------------------------------------------------- */
 static Value eval(bpy_vm *vm, Node *n) {
     if (vm->error) return v_none();
     switch (n->k) {
@@ -1087,8 +1028,8 @@ static Value eval(bpy_vm *vm, Node *n) {
     case ND_NOT: { Value a = eval(vm, n->a); if (vm->error) return v_none(); return v_bool(!truthy(a)); }
     case ND_BOOL: {
         Value a = eval(vm, n->a); if (vm->error) return v_none();
-        if (n->s[0] == 'a') { if (!truthy(a)) return a; return eval(vm, n->b); }   /* and */
-        if (truthy(a)) return a; return eval(vm, n->b);                            /* or  */
+        if (n->s[0] == 'a') { if (!truthy(a)) return a; return eval(vm, n->b); }
+        if (truthy(a)) return a; return eval(vm, n->b);
     }
     case ND_BIN: {
         if (strcmp(n->s, "in") == 0 || strcmp(n->s, "not in") == 0) {
@@ -1120,13 +1061,10 @@ static Value eval(bpy_vm *vm, Node *n) {
         return do_slice(vm, base, lo, hi, step, hl, hh, hs);
     }
     case ND_ATTR: {
-        /* bare attribute access only meaningful as a bound method via CALL;
-         * reaching here means it was used as a value -> unsupported */
         err2(vm, "AttributeError: attribute access unsupported here: ", n->s);
         return v_none();
     }
     case ND_CALL: {
-        /* method call?  obj.method(args) */
         if (n->a->k == ND_ATTR) {
             Value base = eval(vm, n->a->a); if (vm->error) return v_none();
             Value args[16]; int na = n->nk; if (na > 16) na = 16;
@@ -1146,9 +1084,6 @@ static Value eval(bpy_vm *vm, Node *n) {
     }
 }
 
-/* ---------------------------------------------------------------------------
- *  calling
- * ------------------------------------------------------------------------- */
 static Value call_value(bpy_vm *vm, Value callee, Value *args, int nargs, char **kw, Value *kwv, int nkw) {
     if (callee.t == VT_BUILTIN) return call_builtin(vm, callee.u.bi, args, nargs, kw, kwv, nkw);
     if (callee.t == VT_FUNC) {
@@ -1171,9 +1106,6 @@ static Value call_value(bpy_vm *vm, Value callee, Value *args, int nargs, char *
     return v_none();
 }
 
-/* ---------------------------------------------------------------------------
- *  statement execution
- * ------------------------------------------------------------------------- */
 static void exec_block(bpy_vm *vm, Node *blk) {
     for (int i = 0; i < blk->nk; i++) {
         if (vm->error || vm->flow != F_NONE) return;
@@ -1233,7 +1165,6 @@ static void exec(bpy_vm *vm, Node *n) {
         return;
     }
     case ND_FOR: {
-        /* fast path: for i in range(...) without materialising the list */
         Node *it = n->a;
         if (it->k == ND_CALL && it->a->k == ND_NAME && strcmp(it->a->s, "range") == 0 && n->nn == 1 && it->nk >= 1 && it->nk <= 3) {
             int64_t a0 = 0, b0 = 0, st = 1;
@@ -1261,7 +1192,6 @@ static void exec(bpy_vm *vm, Node *n) {
             Value item = (seq.t == VT_LIST) ? seq.u.l->items[i] : v_strn(vm, seq.u.s->b + i, 1);
             if (n->nn == 1) scope_set(vm, vm->cur, n->names[0], item);
             else {
-                /* unpack item (must be list/str) into n->nn names */
                 if (item.t == VT_LIST && (int)item.u.l->len == n->nn)
                     for (int k = 0; k < n->nn; k++) scope_set(vm, vm->cur, n->names[k], item.u.l->items[k]);
                 else { err(vm, "ValueError: cannot unpack loop item"); return; }
@@ -1295,9 +1225,6 @@ static void exec(bpy_vm *vm, Node *n) {
     }
 }
 
-/* ---------------------------------------------------------------------------
- *  builtins
- * ------------------------------------------------------------------------- */
 static int64_t to_int(bpy_vm *vm, Value v, int *ok) {
     *ok = 1;
     if (v.t == VT_INT || v.t == VT_BOOL) return v.u.i;
@@ -1319,7 +1246,6 @@ static uint32_t val_len(bpy_vm *vm, Value v, int *ok) {
     *ok = 0; err2(vm, "TypeError: object has no len(): ", type_name(v)); return 0;
 }
 
-/* builtin index constants */
 enum {
     B_PRINT, B_LEN, B_RANGE, B_STR, B_INT, B_BOOL, B_ABS, B_MIN, B_MAX, B_SUM,
     B_ORD, B_CHR, B_HEX, B_TYPE, B_INPUT, B_LIST, B_REPR, B_SORTED, B_REVERSED,
@@ -1425,7 +1351,7 @@ static Value call_builtin(bpy_vm *vm, int idx, Value *a, int n, char **kw, Value
     case B_DIVMOD: { if (n < 2 || (a[0].t != VT_INT && a[0].t != VT_BOOL) || (a[1].t != VT_INT && a[1].t != VT_BOOL)) { err(vm, "TypeError: divmod() needs two ints"); return v_none(); }
                   int64_t x = a[0].u.i, y = a[1].u.i;
                   if (y == 0) { err(vm, "ZeroDivisionError: integer division or modulo by zero"); return v_none(); }
-                  int64_t q = x / y, rmd = x % y;          /* C truncates; convert to floor */
+                  int64_t q = x / y, rmd = x % y;
                   if (rmd != 0 && ((rmd < 0) != (y < 0))) { q -= 1; rmd += y; }
                   List *l = list_new(vm, 2); list_push(vm, l, v_int(q)); list_push(vm, l, v_int(rmd)); return v_list(l); }
     case B_TYPE: { if (n != 1) { err(vm, "TypeError: type() takes one argument"); return v_none(); }
@@ -1451,7 +1377,7 @@ static Value call_builtin(bpy_vm *vm, int idx, Value *a, int n, char **kw, Value
         if (n < 1 || a[0].t != VT_LIST) { err(vm, "TypeError: sorted() needs a list"); return v_none(); }
         List *src = a[0].u.l; List *r = list_new(vm, src->len + 1);
         for (uint32_t i = 0; i < src->len; i++) list_push(vm, r, src->items[i]);
-        for (uint32_t i = 1; i < r->len; i++) {     /* insertion sort (stable) */
+        for (uint32_t i = 1; i < r->len; i++) {
             Value key = r->items[i]; int32_t j = (int32_t)i - 1;
             while (j >= 0) { int ok; int c = val_cmp(r->items[j], key, &ok);
                              if (!ok) { err(vm, "TypeError: unorderable elements in sorted()"); return v_none(); }
@@ -1488,9 +1414,6 @@ static Value call_builtin(bpy_vm *vm, int idx, Value *a, int n, char **kw, Value
     }
 }
 
-/* ---------------------------------------------------------------------------
- *  methods on list / str
- * ------------------------------------------------------------------------- */
 static Value call_method(bpy_vm *vm, Value base, const char *name, Value *a, int n) {
     if (base.t == VT_LIST) {
         List *l = base.u.l;
@@ -1539,7 +1462,7 @@ static Value call_method(bpy_vm *vm, Value base, const char *name, Value *a, int
         }
         if (strcmp(name, "split") == 0) {
             List *r = list_new(vm, 8);
-            if (n == 0) {       /* split on whitespace runs */
+            if (n == 0) {
                 uint32_t i = 0;
                 while (i < s->len) {
                     while (i < s->len && (s->b[i] == ' ' || s->b[i] == '\t' || s->b[i] == '\n' || s->b[i] == '\r')) i++;
@@ -1600,9 +1523,6 @@ static Value call_method(bpy_vm *vm, Value base, const char *name, Value *a, int
     return v_none();
 }
 
-/* ---------------------------------------------------------------------------
- *  default input reader (PS/2 keyboard, line-edited, echoed)
- * ------------------------------------------------------------------------- */
 static int default_input(char *buf, int cap) {
     int len = 0;
     for (;;) {
@@ -1615,9 +1535,6 @@ static int default_input(char *buf, int cap) {
 static int (*g_input)(char *, int) = default_input;
 void bpy_set_input(int (*reader)(char *buf, int cap)) { g_input = reader ? reader : default_input; }
 
-/* ---------------------------------------------------------------------------
- *  public API
- * ------------------------------------------------------------------------- */
 const char *bpy_version(void) { return BPY_VERSION; }
 
 static void vm_init(bpy_vm *vm) {

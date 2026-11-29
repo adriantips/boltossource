@@ -1,8 +1,6 @@
 #pragma once
 #include <stdint.h>
 
-/* Network settings that survive a reboot: /etc/network.conf (plain key value lines) and
- * /etc/wifi.conf (mode 0600). */
 #define NETCFG_PATH   "/etc/network.conf"
 #define WIFICFG_PATH  "/etc/wifi.conf"
 #define NETCFG_HOSTS  "/etc/hosts"
@@ -12,35 +10,28 @@
 #define NETCFG_HOST_MAX 32
 
 typedef struct {
-    int      use_dhcp;         /* 1 = DHCP (default), 0 = the static values below */
-    uint32_t ip, mask, gw, dns;/* host order; used when use_dhcp is 0             */
+    int      use_dhcp;
+    uint32_t ip, mask, gw, dns;
     char     hostname[NETCFG_HOST_MAX];
     int      ntp_enabled;
-    uint32_t ntp_server;       /* host order; 0 = use the default pool address    */
-    int      sim_radio;        /* bring up the built-in 802.11 radio at boot      */
+    uint32_t ntp_server;
+    int      sim_radio;
 } netcfg_t;
 
 extern netcfg_t g_netcfg;
 
-/* Load /etc/network.conf and apply it. Called during net bring-up, before DHCP
- * so a static configuration wins without a pointless DHCP round trip. Returns 1
- * if a saved configuration was found. */
 int  netcfg_load(void);
 int  netcfg_save(void);
-void netcfg_apply(void);         /* push g_netcfg into the live net_* globals  */
+void netcfg_apply(void);
 
-/* Remember/forget a Wi-Fi network. Credentials are stored 0600. */
 int  netcfg_wifi_save(const char *ssid, const char *psk);
-int  netcfg_wifi_find(const char *ssid, char *psk_out, int cap);   /* 1 = found */
+int  netcfg_wifi_find(const char *ssid, char *psk_out, int cap);
 int  netcfg_wifi_count(void);
 const char *netcfg_wifi_ssid(int i);
 int  netcfg_wifi_forget(const char *ssid);
 
-/* /etc/hosts. Checked before DNS, so a machine can name its own peers and a
- * lookup for something local never leaves the wire. 0 if not found. */
 uint32_t netcfg_hosts_lookup(const char *name);
 int      netcfg_hosts_add(const char *name, uint32_t ip);
 
-/* Parse/format dotted-quad. netcfg_parse_ip returns 0 on success. */
 int  netcfg_parse_ip(const char *s, uint32_t *out);
-void netcfg_format_ip(uint32_t ip, char *out);   /* out >= 16 */
+void netcfg_format_ip(uint32_t ip, char *out);

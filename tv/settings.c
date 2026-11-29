@@ -1,4 +1,3 @@
-/* Settings, laid out like a TV's: categories on the left, controls on the right. */
 #include <stdint.h>
 #include "tv.h"
 #include "string.h"
@@ -31,16 +30,11 @@ void settings_defaults(void) {
     tvs.adblock = 1;
 }
 
-/* ---- picture ------------------------------------------------------------- *
- * One 3x256 table, applied as the canvas is copied to the panel: brightness
- * and the picture mode folded together, so it is one lookup per channel per
- * pixel, and no pass at all when it would be the identity. */
 static uint8_t lut[768];
 static int lut_identity = 1;
 
 static int clamp255(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
 
-/* Contrast about mid-grey, in 1/100ths. */
 static int curve(int v, int contrast, int lift) {
     return clamp255(((v - 128) * contrast) / 100 + 128 + lift);
 }
@@ -52,12 +46,12 @@ void settings_apply_picture(void) {
         for (int v = 0; v < 256; v++) {
             int o = v;
             switch (tvs.picture) {
-            case 1: o = curve(v, 116, 2); if (c == 2) o = clamp255(o + 3); break;     /* Vivid  */
-            case 2: o = curve(v, 92, -4);                                              /* Cinema */
+            case 1: o = curve(v, 116, 2); if (c == 2) o = clamp255(o + 3); break;
+            case 2: o = curve(v, 92, -4);
                     if (c == 0) o = clamp255(o * 102 / 100);
                     if (c == 2) o = clamp255(o * 92 / 100);
                     break;
-            case 3: if (c == 1) o = v * 95 / 100;                                      /* Warm   */
+            case 3: if (c == 1) o = v * 95 / 100;
                     if (c == 2) o = v * 84 / 100;
                     break;
             }
@@ -69,15 +63,14 @@ const uint8_t *settings_picture_lut(void) { return lut_identity ? 0 : lut; }
 void tv_set_brightness(int pct) { tvs.brightness = pct < 10 ? 10 : pct > 100 ? 100 : pct; settings_apply_picture(); }
 int  tv_brightness(void) { return tvs.brightness; }
 
-/* ---- the page model ------------------------------------------------------ */
 enum { IT_SLIDER, IT_CHOICE, IT_SWITCH, IT_ACTION, IT_INFO, IT_HEAD };
 typedef struct {
     int kind;
     const char *label;
-    char value[96];            /* filled each frame for CHOICE and INFO */
-    int *pv;                   /* SLIDER / SWITCH target                */
+    char value[96];
+    int *pv;
     int lo, hi, step;
-    int id;                    /* what a CHOICE / ACTION does           */
+    int id;
 } item_t;
 
 enum { C_PICTURE, C_SOUND, C_BACKGROUND, C_NETWORK, C_STREAMING, C_SLEEP, C_CLOCK, C_UPDATE, C_ABOUT, C_POWER, C_COUNT };
@@ -90,14 +83,13 @@ static const struct { const char *name; int glyph; } CATS[C_COUNT] = {
 
 enum { A_PICTURE_MODE = 1, A_FILM, A_SLEEP, A_TZ, A_RESTART, A_OFF, A_UPDATE, A_ENGINE };
 
-/* ---- updates (kernel/sysupdate.c does the work) --------------------------- */
-static int upd_auto = 1;                  /* the switch's own copy             */
+static int upd_auto = 1;
 
 static int tv_online(void) { return netsvc_state() == NET_UP; }
 static const sysupd_host_t tv_host = {
     .product = "BoltOS TV", .version = BOLT_VERSION, .online = tv_online,
 #ifdef UPDATE_CHANNEL
-    .channel = UPDATE_CHANNEL,            /* release.sh --channel: a test one  */
+    .channel = UPDATE_CHANNEL,
 #else
     .channel = "tv",
 #endif
@@ -111,7 +103,7 @@ static void mbytes(char *out, int cap, uint32_t b) {
 
 static item_t items[24];
 static int nitems;
-static int cat, col, row;        /* col 0 = categories, 1 = items */
+static int cat, col, row;
 static float cat_y = -1, row_y = -1, scroll_y;
 static uint64_t last_tick;
 static glasscache_t gc_left, gc_right;
@@ -279,7 +271,7 @@ static void build(void) {
 void settings_open_about(void) { cat = C_ABOUT; col = 0; row = 0; }
 void settings_open_streaming(void) { cat = C_STREAMING; col = 0; row = 0; }
 
-static osk_t kb;                 /* the engine's address, being typed */
+static osk_t kb;
 
 static int focusable(int i) {
     return i >= 0 && i < nitems && items[i].kind != IT_INFO && items[i].kind != IT_HEAD;
@@ -299,7 +291,7 @@ static void choose(item_t *it, int dir) {
     switch (it->id) {
     case A_PICTURE_MODE: tvs.picture = (tvs.picture + 4 + dir) % 4; settings_apply_picture(); break;
     case A_FILM: {
-        int f = tvs.film + dir;                       /* -1 .. n-1, wrapping */
+        int f = tvs.film + dir;
         if (f < -1) f = tv_nfilms - 1;
         if (f >= tv_nfilms) f = -1;
         tvs.film = f;
@@ -396,7 +388,6 @@ static void settings_key(tvkey_t k) {
     }
 }
 
-/* geometry */
 #define LX 56
 #define LW 520
 #define RX (LX + LW + 32)
@@ -448,7 +439,6 @@ static void settings_draw(uint64_t now) {
     int a = (int)(vt * 255);
     int slide = (int)((1.0f - vt) * S(40));
 
-    /* categories */
     int lx = S(LX) - slide, ly = S(56), lw = S(LW), lh = tv_h - S(112);
     ui_glass(&gc_left, lx, ly, lw, lh, S(40), 160, a);
     art_tile(ART_SETTINGS, lx + S(36), ly + S(34), S(56), a);
@@ -464,7 +454,6 @@ static void settings_draw(uint64_t now) {
         if (i == cat && col == 1) art_glyph(GL_CHEV_R, lx + lw - S(50), cy, S(24), 0xFFFFFF, a * 150 / 255);
     }
 
-    /* the page */
     int rx = S(RX) + slide, rw = tv_w - S(RX) - S(56), ry = S(56), rh = tv_h - S(112);
     ui_glass(&gc_right, rx, ry, rw, rh, S(40), 160, a);
     ui_text(FONT_SEMIBOLD, S(40), rx + S(44), ry + S(62), CATS[cat].name, 0xFFFFFF, a, 0);

@@ -1,4 +1,3 @@
-/* Sixteen sounds, all synthesised at startup from noise, sines and envelopes. */
 #include <stdint.h>
 #include "strike.h"
 #include "audio.h"
@@ -6,7 +5,7 @@
 #include "math.h"
 #include "string.h"
 
-#define CHUNK   2048                        /* frames pushed at a time (42 ms) */
+#define CHUNK   2048
 #define VOICES  8
 
 typedef struct { const int16_t *pcm; int len, pos, vol, pan, on; } voice_t;
@@ -24,8 +23,6 @@ static float noise(void) {
     return (float)((int32_t)(nseed >> 8) & 0xFFFF) / 32767.5f - 1.0f;
 }
 
-/* One-pole low pass. Dull is what makes a noise burst sound like it came out
- * of something, rather than like static. */
 typedef struct { float z; } lp_t;
 static float lp(lp_t *s, float x, float a) { s->z += (x - s->z) * a; return s->z; }
 
@@ -35,11 +32,6 @@ static int16_t clip(float v) {
     return (int16_t)v;
 }
 
-/* ---- the sounds themselves ---------------------------------------------- */
-
-/* A gunshot: a crack (bright noise, very fast decay), a body (filtered noise,
- * slower) and a thump (a falling sine). Change three numbers and it is a
- * different gun; that is the whole weapon-sound design. */
 static void gen_shot(int16_t *out, int len, float bright, float body, float thump,
                      float amp) {
     lp_t f1 = { 0 }, f2 = { 0 };
@@ -60,14 +52,11 @@ static void gen_tone(int16_t *out, int len, float f0, float f1, float decay, flo
         float t = (float)i / (float)len;
         float f = f0 + (f1 - f0) * t;
         ph += f * 2.0f * 3.14159265f / 48000.0f;
-        /* a little second harmonic, so it is a beep and not a test signal */
         float v = sinf(ph) * 0.8f + sinf(ph * 2.0f) * 0.2f;
         out[i] = clip(v * expf(-t * decay) * amp * 22000.0f);
     }
 }
 
-/* A short filtered click. Footsteps, magazine, bolt: all the same shape with
- * different filters, which is also true of the real ones. */
 static void gen_click(int16_t *out, int len, float bright, float decay, float amp) {
     lp_t f = { 0 };
     for (int i = 0; i < len; i++) {
@@ -76,7 +65,6 @@ static void gen_click(int16_t *out, int len, float bright, float decay, float am
     }
 }
 
-/* Two clacks and a spring: a magazine out, a magazine in. */
 static void gen_reload(int16_t *out, int len) {
     for (int i = 0; i < len; i++) out[i] = 0;
     int a = len / 12, b = len / 2, c = (len * 5) / 6;
@@ -95,7 +83,6 @@ static void gen_reload(int16_t *out, int len) {
     }
 }
 
-/* A rising or falling three-note figure, for won and lost. */
 static void gen_sting(int16_t *out, int len, int up) {
     static const float maj[3] = { 392.0f, 494.0f, 587.0f };
     static const float min_[3] = { 392.0f, 330.0f, 262.0f };
@@ -123,7 +110,7 @@ static int alloc_sfx(int id, int ms) {
 
 int st_sfx_init(void) {
     if (ready) return 0;
-    if (!audio_pcm_ok()) return -1;          /* no codec: stay silent, quietly */
+    if (!audio_pcm_ok()) return -1;
 
     static const int ms[S_COUNT] = {
         [S_SHOT_PISTOL] = 170, [S_SHOT_RIFLE] = 200, [S_SHOT_SNIPER] = 380,
@@ -177,8 +164,6 @@ void st_sfx_play(int id, int vol, int pan) {
     if (vol <= 0) return;
     if (vol > 255) vol = 255;
 
-    /* Steal the oldest voice rather than dropping the new sound: the one you
-     * just caused is always more interesting than the one already fading. */
     int slot = -1, most = -1;
     for (int i = 0; i < VOICES; i++) {
         if (!voices[i].on) { slot = i; break; }
@@ -206,8 +191,6 @@ void st_sfx_pump(void) {
     for (int v = 0; v < VOICES; v++) {
         voice_t *vo = &voices[v];
         if (!vo->on) continue;
-        /* Constant-power-ish pan, done with two integers because this runs
-         * 16,000 times per buffer and nothing here needs a cosine. */
         int lg = (vo->vol * (128 - vo->pan)) >> 8;
         int rg = (vo->vol * (128 + vo->pan)) >> 8;
         if (lg < 0) lg = 0;

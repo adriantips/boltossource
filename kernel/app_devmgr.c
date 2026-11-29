@@ -1,4 +1,3 @@
-/* Device Manager: everything on the PCI bus, grouped the way you'd go looking for it. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"
@@ -7,7 +6,7 @@
 #include "smp.h"
 #include "usb.h"
 #include "keyboard.h"
-#include "commands.h"   /* sh_human */
+#include "commands.h"
 #include "string.h"
 
 #define MAXDEV    160
@@ -15,8 +14,6 @@
 #define ROW_H     20
 #define HEAD_H    42
 
-/* Categories, in the order Windows lists them, which is roughly "the thing
- * you are looking for is near the top". */
 enum {
     CAT_CPU = 0, CAT_DISK, CAT_STORAGE, CAT_DISPLAY, CAT_NET, CAT_AUDIO,
     CAT_USB, CAT_INPUT, CAT_BRIDGE, CAT_OTHER, NCAT
@@ -35,20 +32,19 @@ static const char *CATNAME[NCAT] = {
     "Other devices",
 };
 
-/* Where a device came from decides which properties make sense to show. */
 enum { SRC_PCI = 0, SRC_CPU, SRC_BLK, SRC_FIXED };
 
 typedef struct {
     char    name[52];
-    char    detail[64];       /* second line in the properties pane */
+    char    detail[64];
     uint8_t cat;
     uint8_t src;
-    uint8_t ok;               /* 0 = the kernel has no driver bound  */
-    struct pci_dev pci;       /* valid when src == SRC_PCI           */
-    int     blk_index;        /* valid when src == SRC_BLK           */
+    uint8_t ok;
+    struct pci_dev pci;
+    int     blk_index;
 } dev_t;
 
-typedef struct { int cat; int dev; } row_t;   /* dev < 0 => the category header */
+typedef struct { int cat; int dev; } row_t;
 
 static struct {
     dev_t   dev[MAXDEV];
@@ -56,20 +52,10 @@ static struct {
     int     open_cat[NCAT];
     row_t   row[MAXROW];
     int     nrow;
-    int     sel;              /* index into dev[], or -1 */
+    int     sel;
     int     scroll;
     int     rows, cw, ch;
-    /* The selected device's BARs, probed once when the selection changes.
-     *
-     * pci_bar() sizes a BAR the only way a BAR can be sized: it clears the
-     * device's MEM/IO decode bits, writes all-ones, reads the mask back and
-     * puts everything as it was. That is a window (short, but real) in
-     * which the device does not answer its own registers, and the first
-     * version of this ran it from the draw callback, so selecting the xHCI
-     * controller meant flickering its decode off ten times a second
-     * underneath the USB driver polling it. Once per selection is the same
-     * information at none of the risk. */
-    int     bar_for;          /* which dev[] index bars[] belongs to, or -1 */
+    int     bar_for;
     struct pci_bar bars[6];
     uint8_t bar_ok[6];
 } D;
@@ -83,9 +69,6 @@ static void probe_bars(void) {
 }
 
 
-/* PCI class/subclass -> one of our categories. The subclass matters more than
- * the class here: 0x0C03 is USB and 0x0C05 is the SMBus, and putting them in
- * the same bucket would defeat the point of the bucket. */
 static int pci_category(const struct pci_dev *d) {
     switch (d->class) {
     case 0x01: return CAT_STORAGE;
@@ -94,16 +77,13 @@ static int pci_category(const struct pci_dev *d) {
     case 0x04: return CAT_AUDIO;
     case 0x06: return CAT_BRIDGE;
     case 0x09: return CAT_INPUT;
-    case 0x0D: return CAT_NET;                       /* wireless */
+    case 0x0D: return CAT_NET;
     case 0x0C: return d->subclass == 0x03 ? CAT_USB : CAT_BRIDGE;
     case 0x00: case 0x05: case 0x08: return CAT_BRIDGE;
     default:   return CAT_OTHER;
     }
 }
 
-/* A friendlier name than "serial bus controller 0c:03". Subclasses BoltOS has
- * a driver for get named after the driver, because that is the information you
- * want: "xHCI" means the USB app will see your keyboard. */
 static const char *pci_kind(const struct pci_dev *d) {
     if (d->class == 0x01) switch (d->subclass) {
         case 0x01: return "IDE controller";
@@ -129,16 +109,13 @@ static const char *pci_kind(const struct pci_dev *d) {
     return pci_class_name(d->class);
 }
 
-/* Does the kernel actually drive this, or is it just sitting on the bus? The
- * best answer is a lookup table of what has a driver compiled in, and it
- * being a table is the point: add a driver, add a line. */
 static int pci_has_driver(const struct pci_dev *d) {
     if (d->class == 0x01 && (d->subclass == 0x01 || d->subclass == 0x06 || d->subclass == 0x08)) return 1;
     if (d->class == 0x02) return 1;
-    if (d->class == 0x03) return 1;                              /* the firmware framebuffer */
+    if (d->class == 0x03) return 1;
     if (d->class == 0x04) return 1;
     if (d->class == 0x0C && d->subclass == 0x03 && d->prog_if == 0x30) return 1;
-    if (d->class == 0x06) return 1;                              /* bridges need no driver */
+    if (d->class == 0x06) return 1;
     return 0;
 }
 
@@ -155,7 +132,6 @@ static void scan(void) {
     D.sel  = -1;
     D.bar_for = -1;
 
-    /* --- processors ---------------------------------------------------- */
     char brand[49];
     hw_cpu_brand(brand);
     if (!brand[0]) strlcpy(brand, "x86-64 processor", sizeof brand);
@@ -168,7 +144,6 @@ static void scan(void) {
         snprintf(e->detail, sizeof e->detail, "Logical core %d of %d", i, ncpu);
     }
 
-    /* --- disks ---------------------------------------------------------- */
     for (int i = 0; i < blk_count(); i++) {
         blkdev_t *b = blk_get(i);
         if (!b) continue;
@@ -182,8 +157,7 @@ static void scan(void) {
         snprintf(e->detail, sizeof e->detail, "%s  %s  %s", b->name, blk_media(b), sz);
     }
 
-    /* --- the PCI bus ----------------------------------------------------- */
-    static struct pci_dev bus[128];        /* static: 128 * 12 bytes is a lot of stack */
+    static struct pci_dev bus[128];
     int n = pci_scan(bus, 128);
     for (int i = 0; i < n; i++) {
         dev_t *e = push(pci_category(&bus[i]), SRC_PCI);
@@ -198,7 +172,6 @@ static void scan(void) {
                  bus[i].bus, bus[i].slot, bus[i].func);
     }
 
-    /* --- the things that are not on a bus we can enumerate ---------------- */
     dev_t *e = push(CAT_INPUT, SRC_FIXED);
     if (e) { strlcpy(e->name, "Standard PS/2 keyboard", sizeof e->name);
              strlcpy(e->detail, "i8042 controller, port 0x60", sizeof e->detail); }
@@ -221,14 +194,12 @@ static void scan(void) {
              strlcpy(e->detail, "MC146818, ports 0x70/0x71", sizeof e->detail); }
 }
 
-/* Flatten the tree into rows once per draw, so hit-testing a click is the same
- * arithmetic as drawing and cannot drift from it. */
 static void build_rows(void) {
     D.nrow = 0;
     for (int c = 0; c < NCAT; c++) {
         int count = 0;
         for (int i = 0; i < D.ndev; i++) if (D.dev[i].cat == c) count++;
-        if (!count) continue;                       /* empty categories are noise */
+        if (!count) continue;
         if (D.nrow < MAXROW) { D.row[D.nrow].cat = c; D.row[D.nrow].dev = -1; D.nrow++; }
         if (!D.open_cat[c]) continue;
         for (int i = 0; i < D.ndev && D.nrow < MAXROW; i++)
@@ -236,17 +207,12 @@ static void build_rows(void) {
     }
 }
 
-/* ------------------------------------------------------------- drawing ---- */
-
-/* A triangle, pointing right when collapsed and down when open. */
 static void chevron(int x, int y, int open, uint32_t col) {
     for (int i = 0; i < 5; i++)
         if (open) g_fill(x + i, y + 2 + i, 9 - 2 * i, 1, col);
         else      g_fill(x + 2 + i, y + i, 1, 9 - 2 * i, col);
 }
 
-/* A small box per category, tinted by what is in it. Cheaper than a real icon
- * set and it makes the tree scannable, which is all an icon is for here. */
 static void cat_glyph(int x, int y, int cat) {
     static const uint32_t tint[NCAT] = {
         0xFF8A65, 0x9CCC65, 0x4DB6AC, 0xBA68C8,
@@ -264,7 +230,6 @@ static void devmgr_draw(window_t *w, int cx, int cy, int cw, int ch) {
 
     g_fill(cx, cy, cw, ch, COL_PANEL);
 
-    /* toolbar */
     g_text(cx + 14, cy + 14, "Devices on this machine", COL_TEXT, 1);
     char cnt[40];
     snprintf(cnt, sizeof cnt, "%d device%s", D.ndev, D.ndev == 1 ? "" : "s");
@@ -274,8 +239,6 @@ static void devmgr_draw(window_t *w, int cx, int cy, int cw, int ch) {
     g_text(cx + cw - bw - 24 - g_text_width(cnt, 1), cy + 14, cnt, COL_TEXT_DIM, 1);
     g_hline(cx + 10, cy + HEAD_H - 6, cw - 20, COL_PANEL_3);
 
-    /* The properties pane goes under the tree when the window is narrow:
-     * side by side below ~560px leaves neither half readable. */
     int stacked = cw < 560;
     int tree_w  = stacked ? cw : (cw * 3) / 5;
     int top     = cy + HEAD_H;
@@ -304,8 +267,6 @@ static void devmgr_draw(window_t *w, int cx, int cy, int cw, int ch) {
         } else {
             dev_t *d = &D.dev[rw->dev];
             if (rw->dev == D.sel) g_fill(cx + 4, y, tree_w - 8, ROW_H, COL_ACCENT_DIM);
-            /* A device with nothing bound to it gets the yellow bang, same as
-             * Windows, for the same reason: it is the only row that matters. */
             g_round(cx + 46, y + 7, 6, 6, 3, d->ok ? COL_GOOD : COL_WARN, 255);
             char nm[64];
             int maxc = (tree_w - 68) / 8;
@@ -320,7 +281,6 @@ static void devmgr_draw(window_t *w, int cx, int cy, int cw, int ch) {
     }
     g_clear_clip();
 
-    /* scrollbar, only when there is something to scroll */
     if (D.nrow > D.rows) {
         int bx = cx + tree_w - 7, bh = tree_h * D.rows / D.nrow;
         if (bh < 18) bh = 18;
@@ -329,7 +289,6 @@ static void devmgr_draw(window_t *w, int cx, int cy, int cw, int ch) {
         g_round(bx, by, 4, bh, 2, COL_TEXT_DIM, 255);
     }
 
-    /* ---- properties pane ------------------------------------------------ */
     int px, py, pw, phh;
     if (stacked) { px = cx + 10; py = top + tree_h + 8; pw = cw - 20; phh = ch - HEAD_H - tree_h - 16; }
     else         { px = cx + tree_w + 4; py = top; pw = cw - tree_w - 14; phh = tree_h; }
@@ -344,7 +303,6 @@ static void devmgr_draw(window_t *w, int cx, int cy, int cw, int ch) {
     g_set_clip(px, py, pw, phh);
 
     int y = py + 14;
-    /* the name can be long; wrap it across at most two lines */
     int cols = (pw - 28) / 8;
     if (cols < 4) cols = 4;
     const char *p = d->name;
@@ -352,7 +310,6 @@ static void devmgr_draw(window_t *w, int cx, int cy, int cw, int ch) {
         char t[80];
         int k = 0;
         while (p[k] && k < cols && k < (int)sizeof(t) - 1) { t[k] = p[k]; k++; }
-        /* break on the last space so a word does not split */
         if (p[k] && line == 0) { int b = k; while (b > 0 && t[b - 1] != ' ') b--; if (b > cols / 2) k = b; }
         t[k] = 0;
         g_text(px + 14, y, t, COL_TEXT, 1);
@@ -433,8 +390,6 @@ static void devmgr_draw(window_t *w, int cx, int cy, int cw, int ch) {
         g_text(px + 14, y, line[0] ? line : "-", COL_TEXT_DIM, 1); y += 18;
     }
 
-    /* Windows puts this at the bottom of the properties tab and it is the only
-     * line most people read, so it gets the same billing. */
     int sy = py + phh - 26;
     if (sy > y) {
         g_hline(px + 14, sy - 8, pw - 28, COL_PANEL_3);
@@ -446,7 +401,6 @@ static void devmgr_draw(window_t *w, int cx, int cy, int cw, int ch) {
     g_clear_clip();
 }
 
-/* --------------------------------------------------------------- input ---- */
 static void devmgr_scroll(window_t *w, int delta) {
     (void)w;
     D.scroll -= delta * 3;
@@ -482,8 +436,6 @@ static void devmgr_click(window_t *w, int lx, int ly) {
     gui_request_redraw();
 }
 
-/* Arrows walk the flattened rows, which means they walk into and out of open
- * categories for free. Left/right fold the category the cursor is in. */
 static void devmgr_key(window_t *w, char c) {
     (void)w;
     unsigned char u = (unsigned char)c;
@@ -498,7 +450,6 @@ static void devmgr_key(window_t *w, char c) {
         int i = (cur < 0) ? (step > 0 ? -1 : D.nrow) : cur;
         for (i += step; i >= 0 && i < D.nrow; i += step)
             if (D.row[i].dev >= 0) { D.sel = D.row[i].dev; break; }
-        /* keep the selection on screen */
         for (int k = 0; k < D.nrow; k++)
             if (D.row[k].dev == D.sel) {
                 if (k < D.scroll) D.scroll = k;
@@ -516,7 +467,6 @@ static void devmgr_key(window_t *w, char c) {
 void devmgr_app_init(void) {
     memset(&D, 0, sizeof D);
     D.sel = -1;
-    /* The two people open this for are the two that are usually wrong. */
     D.open_cat[CAT_DISPLAY] = 1;
     D.open_cat[CAT_NET]     = 1;
     scan();

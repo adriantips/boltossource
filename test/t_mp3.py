@@ -19,9 +19,6 @@ from wavcheck import read_wav, freq_windows, held_tone, seconds
 OUT = Path(ROOT) / "test" / "out"
 LOGIN_USER, LOGIN_PASS = "user", "bolt"
 
-# Decoders disagree only in the last place or two of the float pipeline. 85 dB
-# is roughly "one LSB of a 16-bit sample"; anything wrong enough to hear lands
-# tens of dB below it, so there is no grey zone to argue about.
 MIN_SNR_DB = 80.0
 MAX_PEAK_LSB = 4
 
@@ -48,25 +45,16 @@ def host_cc():
 def build_harness():
     OUT.mkdir(parents=True, exist_ok=True)
     exe = OUT / ("mp3-host.exe" if os.name == "nt" else "mp3-host")
-    # -fno-builtin, not -ffreestanding: see test/host/fuzz.h for why the latter
-    # is poison in a host build. The two -Wno- flags are the kernel's headers
-    # arguing with the host's about dllimport and FP_NAN.
     subprocess.run([host_cc(), "-std=c11", "-O2", "-g", "-Wall", "-Wextra", "-Werror",
                     "-fno-builtin", "-Wno-inconsistent-dllimport", "-Wno-macro-redefined",
                     "-iquote", str(Path(ROOT) / "include"),
                     str(Path(ROOT) / "test" / "host" / "mp3.c"),
-                    # Linked rather than included, so their statics stay their
-                    # own and nothing in the shipping sources has to be renamed
-                    # to suit a test. What is under test here is the dispatch a
-                    # player goes through, not only the decoder beneath it.
                     str(Path(ROOT) / "kernel" / "sound.c"),
                     str(Path(ROOT) / "kernel" / "wav.c"),
                     "-o", str(exe)],
                    check=True)
     return exe
 
-
-# ---- material the encoder has to work at ----------------------------------
 
 def make_wav(path, rate, chans, kind, secs=1.5):
     n = int(rate * secs)
@@ -75,8 +63,6 @@ def make_wav(path, rate, chans, kind, secs=1.5):
     for i in range(n):
         t = i / rate
         if kind == "chirp":
-            # Rising through the spectrum, so no one granule is representative
-            # and every scalefactor band gets used somewhere in the file.
             f = 200 + 4000 * t / secs
             l = math.sin(2 * math.pi * f * t) * 0.6
             r = math.sin(2 * math.pi * f * 1.5 * t) * 0.4
@@ -88,8 +74,6 @@ def make_wav(path, rate, chans, kind, secs=1.5):
             l *= 0.5
             r *= 0.5
         elif kind == "clicks":
-            # Transients: what short blocks are for, and the only way to make an
-            # encoder emit block types 1, 2 and 3 at all.
             l = 0.9 if (i % (rate // 6)) < 40 else 0.0
             r = 0.9 if (i % (rate // 9)) < 30 else 0.0
         else:
@@ -125,8 +109,6 @@ def diff(ref, refchans, mine, tag):
     """SNR of ours against the reference over everything they both cover."""
     n = min(len(ref) // refchans, len(mine) // 2)
     assert n > 4000, "%s: only %d frames to compare" % (tag, n)
-    # The first and last granule of a file are the encoder's own padding and
-    # are not the same thing in both decoders; skip a granule either end.
     lo, hi = 1152, n - 1152
     err = peak = 0
     energy = 0
@@ -147,7 +129,6 @@ def diff(ref, refchans, mine, tag):
 
 
 CASES = [
-    # (kind, rate, channels, lame args, what it is there to exercise)
     ("chirp",  44100, 2, ["-b", "192"], "MPEG-1 44.1 kHz, the ordinary case"),
     ("chirp",  44100, 1, ["-b", "128"], "mono, where the side info is 17 bytes"),
     ("chirp",  48000, 2, ["-b", "256"], "MPEG-1 48 kHz"),
@@ -196,9 +177,6 @@ def differential(exe, lame, mpg123):
 
         refs, refchans, refrate = read_wav_samples(ref)
         tag = "%-6s %5d %s" % (kind, rate, " ".join(args))
-        # Not the source rate: LAME resamples when the bitrate is too low to
-        # carry it (48 kbps of 24 kHz comes back as 22.05), so the thing worth
-        # asserting is that the two decoders read the same rate out of the file.
         got = re.search(r"at (\d+) Hz", r.stderr)
         assert got and int(got.group(1)) == refrate, (
             "mpg123 decoded %s at %d Hz and we read %s -- the comparison would "
@@ -229,9 +207,6 @@ def shipping_path(exe, lame):
                        capture_output=True, text=True, check=True)
         frames = pcm.stat().st_size // 4
         want = 2.0 * 48000
-        # A few percent over is the encoder's own delay and padding, which are
-        # audio as far as a decoder is concerned; a resampler that had the ratio
-        # upside down would be out by tens of percent.
         assert abs(frames - want) < 0.10 * want, (
             "a 2.0 s %d Hz file came out as %.2f s at 48 kHz"
             % (rate, frames / 48000.0))
@@ -248,8 +223,6 @@ def seeking(exe, lame):
     full, part = OUT / "seekfull.pcm", OUT / "seekpart.pcm"
     rate, secs = 44100, 30.0
 
-    # A slow chirp: no two moments sound alike, so "where did this land" has
-    # exactly one answer and a correlation can find it.
     n = int(rate * secs)
     a = array.array("h")
     for i in range(n):
@@ -276,8 +249,6 @@ def seeking(exe, lame):
                            capture_output=True, check=True)
             got = read_pcm(part)
             assert len(got) > 12000 * 2, "seeking to %d ms decoded nothing" % ms
-            # Correlate a window from 2000 frames in (past the reservoir refill)
-            # against the straight decode, over +/- 3 s of where it was asked for.
             lo = max(0, (ms - 3000) * 48)
             hi = min(len(ref) // 2 - 4000, (ms + 3000) * 48)
             best = None
@@ -304,8 +275,6 @@ def adversarial_wav(path):
     itself, so the regression is guarded on a bare checkout: any classifier that
     goes looking for frame headers before it checks for "RIFF" will claim it.
     """
-    # 0xFF 0xFB: sync, MPEG-1, Layer III, no CRC. 0x90: 128 kbps at 44.1 kHz,
-    # no padding. 0x00: stereo, no emphasis. 144 * 128000 / 44100 = 417 bytes.
     hdr = bytes((0xFF, 0xFB, 0x90, 0x00))
     frame = 417
     data = bytearray()
@@ -341,12 +310,6 @@ def classifying(exe, lame):
     seeds = Path(ROOT) / "test" / "seeds" / "mp3"
     positives = sorted(seeds.glob("*.mp3")) if seeds.is_dir() else []
 
-    # The negatives this test makes for itself. Everything below them is a
-    # bonus: assets/audio/*.wav, build/ and esp/ are all gitignored build
-    # output, so on a fresh checkout, and in the CI host job, which never runs
-    # build.sh: they are simply absent, and a set assembled hopefully out of
-    # globs shrinks in silence and still passes. The files that exposed the bug
-    # were two large WAVs of exactly this kind, so the test carries its own now.
     negatives = [(adversarial_wav(OUT / "neg-planted.wav"),
                   "a WAV with real MPEG frame headers planted in its samples")]
     for rate, chans, kind, secs in ((44100, 2, "noise", 8.0),
@@ -358,34 +321,22 @@ def classifying(exe, lame):
         negatives.append((p, "%d Hz %s %s WAV, %.0f s" % (
             rate, "mono" if chans == 1 else "stereo", kind, secs)))
 
-    # And then whatever else this checkout happens to have, because the full
-    # negative set for this classifier is every other format the machine can
-    # open. Tracked files first, so CI gets them too.
     for pat, what in (("assets/wallpapers/*.png", "PNG"),
                       ("assets/wallpapers/*.jpg", "JPEG"),
                       ("assets/fonts/*.ttf", "TrueType"),
                       ("kernel/mp3.c", "C source"),
                       ("README.md", "Markdown"),
                       ("iso/boltos.iso", "an ISO image"),
-                      # Build output: present after build.sh, absent in CI.
                       ("assets/audio/*.wav", "a system sound"),
                       ("build/kernel.elf", "ELF64"),
                       ("build/*.EFI", "PE32+"),
                       ("esp/EFI/BOOT/*.EFI", "PE32+")):
         for p in sorted(Path(ROOT).glob(pat))[:2]:
-            # build.sh copies BOOTX64.EFI from build/ to esp/, so the same
-            # binary matches two patterns. A listing that is going to be read as
-            # evidence must not count one file twice, that is the same kind of
-            # small lie as the glob that matched nothing.
             if p.is_file() and not any(q.name == p.name and
                                        q.stat().st_size == p.stat().st_size
                                        for q, _ in negatives):
                 negatives.append((p, what))
 
-    # Before trusting the planted file as a negative, prove it is a real one.
-    # The same bytes with the 44-byte RIFF header removed have to classify as an
-    # MP3, if they do not, the plant failed and "it was not called an MP3"
-    # means nothing. A negative example nobody could mistake is not a test.
     planted = negatives[0][0]
     body = OUT / "neg-planted-body.bin"
     body.write_bytes(planted.read_bytes()[44:])
@@ -412,9 +363,6 @@ def classifying(exe, lame):
         "files that are not MP3s were opened as MP3s, which is how a .wav comes "
         "out as static:\n  " + "\n  ".join(wrong))
 
-    # Say what was tested, not how much. A count cannot be checked by a reader;
-    # this listing is how boltos-d8 spotted that an `esp/*.EFI` glob one
-    # directory too shallow had been matching nothing at all, in silence.
     print("  ok: the planted headers do read as an MP3 with the RIFF header off, "
           "and as a WAV with it on")
     print("  ok: %d MP3s opened as MP3s, and %d files of other kinds not:"
@@ -427,7 +375,6 @@ def host_tests():
     exe = build_harness()
     lame, mpg123 = tool("lame"), tool("mpg123")
 
-    # A real file to tear up, if there is an encoder to make one with.
     sample = None
     if lame:
         make_wav(OUT / "mp3src.wav", 44100, 2, "noise", secs=1.0)
@@ -438,7 +385,6 @@ def host_tests():
     subprocess.run([str(exe), "--selftest"] + ([sample] if sample else []), check=True)
 
     if not (lame and mpg123):
-        # Classifying needs no reference decoder, only files: run it anyway.
         classifying(str(exe), lame)
         print("  SKIP the differential half: %s missing. Nothing below this line "
               "has been checked against another decoder."
@@ -449,8 +395,6 @@ def host_tests():
     shipping_path(str(exe), lame)
     seeking(str(exe), lame)
 
-
-# ---- and on the machine itself --------------------------------------------
 
 def shell(vm, line, wait_for, timeout=90):
     """Type into the GUI Terminal and wait for a line, not for a fixed time --
@@ -479,11 +423,6 @@ def qemu_tests():
         print("SKIP mp3 qemu: lame missing, so there is no MP3 to serve")
         return 0
 
-    # Sixteen seconds of a steady tone. Steady because a capture can be checked
-    # for a pitch and not for a chirp; sixteen because the player repeats by
-    # default and everything below has to finish inside one pass of the track:
-    # a loop back to zero reads exactly like a stall. At 96 kbps that is about
-    # 190 KB, which fits in cmd_download's 256 KB buffer with room to spare.
     src, mp3 = OUT / "guest-src.wav", OUT / "guest.mp3"
     rate, hz, guest_secs = 44100, 880, 16.0
     a = array.array("h")
@@ -518,12 +457,6 @@ def qemu_tests():
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
     try:
-        # The desktop, not the serial shell, and that is forced rather than
-        # chosen: media_pump() is called from the top of the compositor's main
-        # loop, so on a machine with no framebuffer: `-vga none`, which is how
-        # t_net.py gets a shell with networking: the compositor is not running
-        # and nothing would feed the codec. The GUI Terminal runs the same shell
-        # and echoes to the same serial port, so the commands are identical.
         with BoltVM(name="mp3", net=True, audio="hda", wav="mp3-capture.wav") as vm:
             vm.sign_in(LOGIN_USER, LOGIN_PASS, timeout=180)
             vm.open_app("Terminal")
@@ -541,10 +474,6 @@ def qemu_tests():
             assert "State   : playing" in out, \
                 "the track opened but did not start:\n" + out[-800:]
 
-            # Nothing is typed for four seconds. The player is fed from the
-            # compositor's loop one decoder step at a time, so a position that
-            # has moved on its own is the evidence that the incremental decode
-            # keeps the codec fed, which is the part of this that MP3 changed.
             time.sleep(4.0)
             out = shell(vm, "media status", "Device  :", timeout=60)
             assert "State   : playing" in out, \
@@ -557,16 +486,8 @@ def qemu_tests():
             print("  ok: unattended for four seconds and the position moved to %s"
                   % pos.group(0).split()[-1])
 
-            # The one case nothing else covers: a track playing while the compositor is busy.
             before, duration = position_s(out)
             t0 = time.time()
-            # What each command is waited on for is not the obvious string.
-            # The Terminal echoes what is typed, so waiting for "left" after
-            # `snap left` matches the echo and returns before the command has
-            # run; and `display brightness` prints "bright", not "brightness".
-            # Both markers below appear only in the output: "snap:" prefixes
-            # every line snap emits, and "modes" is the last line display
-            # prints, which makes it an end-of-output marker as well.
             for zone, bright in (("left", 55), ("right", 100),
                                  ("max", 70), ("restore", 85)):
                 shell(vm, "snap " + zone, "snap:", timeout=60)
@@ -577,10 +498,6 @@ def qemu_tests():
 
             assert "State   : playing" in out, \
                 "the track stopped while the desktop was busy:\n" + out[-800:]
-            # The player repeats, so a position that went backwards wrapped
-            # rather than stalled. Adding a lap is only fair while the work
-            # took less than a lap: past that the count is ambiguous, and the
-            # test says so rather than guessing which way.
             assert worked < duration - 2, (
                 "the compositor work took %.0f s of a %d s track, so the "
                 "position is ambiguous. Shorten the loop or lengthen the track."
@@ -588,8 +505,6 @@ def qemu_tests():
             advanced = after - before
             if advanced < 0:
                 advanced += duration
-            # A second of slack for the status command itself, and the position
-            # has one-second resolution at each end.
             assert advanced >= worked - 2.0, (
                 "%.0f s of compositor work passed and the track advanced %d s "
                 "(%d -> %d of %d). The decode is not keeping up when the screen "
@@ -605,10 +520,6 @@ def qemu_tests():
 
     rate_c, chans, frames, samples = read_wav(wav_path)
     total = seconds(frames, rate_c)
-    # Four seconds of it were played unattended, so that is the floor. The
-    # backend records only while a stream is running, which is why this is a
-    # measure of audio that actually left the machine rather than of elapsed
-    # wall time.
     assert total >= 3.0, (
         "only %.2f s reached the sound card across four seconds of playing. "
         "Most of it never left the machine, whatever the decoder said." % total)

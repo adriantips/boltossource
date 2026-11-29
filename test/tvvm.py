@@ -39,7 +39,7 @@ class VM:
                 "-audiodev", "none,id=snd", "-no-reboot"]
         if net:
             args += ["-netdev", "user,id=n0", "-device", "e1000,netdev=n0"]
-        if uefi and uefi_img:                   # firmware booting a whole disk image
+        if uefi and uefi_img:
             args += ["-drive", "if=pflash,format=raw,readonly=on,file=" + FIRMWARE,
                      "-drive", "file=%s,format=raw,if=ide" % img]
         elif uefi:
@@ -101,7 +101,7 @@ class VM:
     def shot(self, name):
         path = os.path.join(self.out, name + ".png")
         r = self.cmd("screendump", filename=path, format="png")
-        if "error" in r:                      # a QEMU built without libpng
+        if "error" in r:
             ppm = path[:-4] + ".ppm"
             self.cmd("screendump", filename=ppm)
             try:

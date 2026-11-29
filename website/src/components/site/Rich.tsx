@@ -1,6 +1,5 @@
 import { Fragment } from 'react'
 
-// Just enough markup for the content files: `code`, **strong** and *em*.
 export function Rich({ text }: { text: string }) {
   const parts = text.split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)/g)
   return (

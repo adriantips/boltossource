@@ -30,7 +30,6 @@ def build_with_sdk():
 
 
 def guest_tests():
-    # net=False on purpose: the whole point is that nothing has to be fetched.
     with BoltVM("boltcraft", net=False) as vm:
         vm.reach_shell(180, "2")
 
@@ -38,9 +37,6 @@ def guest_tests():
         assert "boltcraft" in out, "/bin/boltcraft was not seeded:\n" + out
         print("  ok: /bin/boltcraft is on a machine that has never seen a network")
 
-        # It grabs the panel and runs until escape. In safe mode there is no
-        # framebuffer, so SYS_FBGRAB fails and it exits saying so, which is
-        # still the ELF loading and running, which is what is being checked.
         out = vm.run("run boltcraft -seed 1234", timeout=40)
         for bad in ("no such file", "not found", "cannot exec", "bad elf"):
             assert bad not in out.lower(), \
@@ -74,10 +70,6 @@ def desktop_test():
         time.sleep(2)
         after = vm.screenshot("boltcraft-launcher")
 
-        # A taskbar button and no window is exactly what this looked like when
-        # the window was being placed at x=2192 on a 1024-wide screen, and
-        # "nothing in the log" was perfectly happy with it. So look at the
-        # pixels: the window is 470x400 at 150,90 and must have covered them.
         frac = changed_fraction(before, after, (150, 90, 150 + 470, 90 + 400))
         assert frac > 0.5, \
             "the launcher window never painted -- only %.0f%% of where it " \

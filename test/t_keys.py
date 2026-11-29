@@ -13,8 +13,6 @@ def reach_shell(vm, timeout=180):
 
 def text_leg():
     """Everything that can be checked without a desktop, which is most of it."""
-    # snapshot=True: the overlay lives as long as this QEMU, so /etc/keys.conf
-    # survives the reboots below without writing into the shared iso/ images.
     with BoltVM(name="keys", extra=["-vga", "none"]) as vm:
         reach_shell(vm)
 
@@ -28,13 +26,11 @@ def text_leg():
         assert "F12" in out, out
         print("  ok: every action lists its chord, and the defaults are unchanged")
 
-        # A bare letter would take that key away from every program.
         out = vm.run("keys lock k")
         assert "no modifier" in out, "a bare letter was accepted:\n" + out
-        out = vm.run("keys lock Ctrl+Alt+L")     # unchanged, so still fine
+        out = vm.run("keys lock Ctrl+Alt+L")
         assert "lock = Ctrl+Alt+L" in out, out
 
-        # Two actions cannot share one chord.
         out = vm.run("keys show-desktop Ctrl+Alt+L")
         assert "already" in out, "a duplicate chord was accepted:\n" + out
         print("  ok: a bare key and a duplicate chord are both refused")
@@ -51,13 +47,11 @@ def text_leg():
         assert "show-desktop = Win+D" in out, out
         print("  ok: it is written to /etc/keys.conf")
 
-        # F-keys are the exception to the bare-key rule; nothing types one.
         out = vm.run("keys screenshot F9")
         assert "screenshot = F9" in out, out
         out = vm.run("keys start-menu none")
         assert "start-menu = none" in out, "unbinding is not allowed:\n" + out
 
-        # It has to survive a reboot, or it is a preference nobody would set.
         vm.clear()
         vm.type("reboot\n")
         vm.expect("BoltFS committed and marked clean", timeout=60)
@@ -68,7 +62,6 @@ def text_leg():
         assert "* start-menu" in out and "none" in out, out
         print("  ok: bindings reload from the file at boot")
 
-        # A config file with rubbish in it must not cost you your keyboard.
         vm.run("write /etc/keys.conf \"lock = Ctrl+Alt+J\"")
         vm.run("write -a /etc/keys.conf \"nonsense-action = Ctrl+P\"")
         vm.run("write -a /etc/keys.conf \"show-desktop = Ctrl+Alt+J\"")
@@ -105,14 +98,10 @@ def desktop_leg():
 
         vm.open_app("Terminal")
 
-        # Rebind the desktop switcher onto a chord nothing else uses, then use
-        # it. desk-2 lives on Win+2 by default; move it to Ctrl+Alt+F2.
         vm.clear()
         vm.type("keys desk-2 Ctrl+Alt+F2\n")
         vm.expect("desk-2 = Ctrl+Alt+F2", timeout=30)
 
-        # The new chord works: switch to desktop 2, where nothing is open, so
-        # typing reaches no window at all.
         vm.key("f2", ctrl=True, alt=True)
         time.sleep(1.0)
         vm.clear()
@@ -122,17 +111,13 @@ def desktop_leg():
             "the rebound chord did not switch desktops:\n" + vm.serial()[-600:]
         print("  ok: a rebound chord fires")
 
-        # And the old chord is an ordinary keystroke again. Win+2 must not
-        # switch desktops, and the proof is stronger than "nothing happened":
-        # the '2' should land in the Terminal as a character, so submitting the
-        # line asks the shell to run a command called "2".
         vm.key("1", meta=True)
         time.sleep(1.0)
         vm.clear()
         vm.type("echo back-on-one\n")
         vm.expect("back-on-one", timeout=30)
 
-        vm.key("2", meta=True)                  # no longer bound to anything
+        vm.key("2", meta=True)
         time.sleep(0.5)
         vm.clear()
         vm.key("ret")

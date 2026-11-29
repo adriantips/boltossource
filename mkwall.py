@@ -8,7 +8,7 @@ import os
 import re
 import sys
 
-QUALITY = 88          # high enough that the sky gradient stays free of banding
+QUALITY = 88
 RES_TABLE = "kernel/settings.c"
 
 
@@ -31,9 +31,9 @@ def resolutions(path):
 def fit(im, w, h, Image):
     """Centre-crop to the target aspect, then resample. Never distorts."""
     sw, sh = im.size
-    if sw * h > sh * w:                       # source wider: trim left/right
+    if sw * h > sh * w:
         cw, ch = sh * w // h, sh
-    else:                                     # source taller: trim top/bottom
+    else:
         cw, ch = sw, sw * h // w
     box = ((sw - cw) // 2, (sh - ch) // 2, (sw - cw) // 2 + cw, (sh - ch) // 2 + ch)
     return im.resize((w, h), Image.LANCZOS, box=box)
@@ -53,9 +53,6 @@ def main(argv):
     im = Image.open(master).convert("RGB")
     for w, h in resolutions(RES_TABLE):
         path = os.path.join(outdir, "%s-%dx%d.jpg" % (stem, w, h))
-        # 4:2:0 and baseline: the two things kernel/image.c's JPEG decoder can
-        # actually read back. Progressive would fail at decode time, silently,
-        # as a procedural gradient on someone's desktop.
         fit(im, w, h, Image).save(path, "JPEG", quality=QUALITY, optimize=True,
                                   progressive=False, subsampling="4:2:0")
         print("      %s: %dx%d, %d bytes"

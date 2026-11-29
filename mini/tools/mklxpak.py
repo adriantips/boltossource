@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-# Packs folders into an "lx pack", the read-only file tree Mini's Linux layer serves.
-#
-#     mklxpak.py OUT.pak DIR [DIR...]     merge DIRs into the root, earlier ones win
-#     mklxpak.py --list PAK               what's inside
-#
-# Format, little-endian:
-#   header (64 bytes): "LXPAK1\0\0", u32 entries, u32 flags, u64 index off,
-#     u64 names off, u64 names size, u64 data off, u64 pack size, u64 reserved
-#   index: 32-byte entries, breadth-first, entry 0 is the root:
-#     u32 name off, u32 parent, u32 st_mode, u32 mtime,
-#     u64 data off (file) or first child (folder), u64 size or child count
-#   then the names, then the data, each file 512-byte aligned
 import os, struct, sys, hashlib, stat
 
 ALIGN = 512
@@ -35,7 +23,7 @@ def walk(roots):
                 try:
                     st = os.stat(p)
                 except FileNotFoundError:
-                    continue                      # a dangling link
+                    continue
                 if not stat.S_ISREG(st.st_mode):
                     continue
                 mode = 0o100755 if st.st_mode & 0o111 else 0o100644
@@ -53,7 +41,7 @@ def build(out, roots):
         children.setdefault(parent, []).append(r)
     order, idx = [''], {'': 0}
     i = 0
-    while i < len(order):                         # breadth first: siblings together
+    while i < len(order):
         d = order[i]
         if tree[d][0] is None:
             for c in sorted(children.get(d, [])):
@@ -69,7 +57,6 @@ def build(out, roots):
     index_off = 64
     names_off = index_off + 32 * n
     data_off = (names_off + len(names) + ALIGN - 1) // ALIGN * ALIGN
-    # Lay the data out; identical contents share one copy.
     place, by_hash, pos = {}, {}, data_off
     for r in order:
         p, mode, _ = tree[r]

@@ -1,4 +1,3 @@
-/* Icon atlases from mkicons.py, embedded as PNGs and decoded on first use. */
 #include <stdint.h>
 #include "icons.h"
 #include "gui.h"
@@ -18,8 +17,8 @@ PNG(glyphs_16) PNG(glyphs_20) PNG(glyphs_24) PNG(cursors_32)
 typedef struct {
     int            size;
     const uint8_t *png, *end;
-    uint32_t      *px;          /* apps: premultiplied ARGB          */
-    uint8_t       *mask;        /* glyphs: alpha only                */
+    uint32_t      *px;
+    uint8_t       *mask;
     int            w, h;
     int            failed;
 } atlas_t;
@@ -46,7 +45,6 @@ static int load_app(atlas_t *a) {
     if (a->failed) return 0;
     image_t *im = decode(a);
     if (!im || !im->px) { a->failed = 1; if (im) image_free(im); kprintf("[icons] apps-%d.png did not decode\n", a->size); return 0; }
-    /* premultiply in place and keep the decoder's buffer */
     int n = im->w * im->h;
     for (int i = 0; i < n; i++) {
         uint32_t c = im->px[i], al = c >> 24;
@@ -76,7 +74,6 @@ static int load_glyph(atlas_t *a) {
     return 1;
 }
 
-/* the smallest atlas at least `size`, else the biggest */
 static int pick(const atlas_t *set, int n, int size) {
     for (int i = 0; i < n; i++) if (set[i].size >= size) return i;
     return n - 1;
@@ -91,7 +88,6 @@ static void calendar_face(int x, int y, int size, int alpha) {
     char day[4]; int d = t.day ? t.day : 1, k = 0;
     if (d >= 10) day[k++] = (char)('0' + d / 10);
     day[k++] = (char)('0' + d % 10); day[k] = 0;
-    /* the band is rows 8..42 of the 128-unit drawing; the page below it */
     int band_cy = y + size * 25 / 128;
     int mpx = size * 15 / 128; if (mpx < 7) mpx = 7;
     int dpx = size * 50 / 128;
@@ -109,7 +105,6 @@ void icon_draw(int id, int x, int y, int size, int alpha) {
     int ai = pick(apps, NAPP, size);
     atlas_t *a = &apps[ai];
     if (!load_app(a)) {
-        /* no atlas: a plain tile, so the shell still has something to click */
         gfx_rrect(x + size / 16, y + size / 16, size - size / 8, size - size / 8, size / 5, 0x6B7280, alpha);
         return;
     }
@@ -124,7 +119,6 @@ void icon_draw_c(int id, int cx, int cy, int size, int alpha) {
     icon_draw(id, cx - size / 2, cy - size / 2, size, alpha);
 }
 
-/* A mask scaled to an odd size: bilinear on the alpha, into a small buffer. */
 static uint8_t gbuf[48 * 48];
 
 void glyph_draw(int id, int x, int y, int size, uint32_t color, int alpha) {
@@ -139,7 +133,7 @@ void glyph_draw(int id, int x, int y, int size, uint32_t color, int alpha) {
     if (size == s) { gfx_mask(x, y, src, s, s, a->w, color, alpha); return; }
     if (size > 48) size = 48;
     for (int j = 0; j < size; j++) {
-        int vy = ((j * 2 + 1) * s * 128) / size - 128;      /* (j+.5)*s/size - .5 in 8.8 */
+        int vy = ((j * 2 + 1) * s * 128) / size - 128;
         if (vy < 0) vy = 0;
         int sy = vy >> 8, fy = vy & 0xFF;
         int sy1 = sy + 1 < s ? sy + 1 : s - 1;
@@ -170,15 +164,13 @@ int cursor_image(int kind, const uint32_t **px, int *stride) {
 
 void icons_preload(void) {
     load_app(&cursors);
-    load_app(&apps[0]);       /* 16: title bars, menus      */
-    load_app(&apps[4]);       /* 40: the dock and Start     */
-    load_app(&apps[5]);       /* 48: desktop icons, Files   */
+    load_app(&apps[0]);
+    load_app(&apps[4]);
+    load_app(&apps[5]);
     load_glyph(&glyphs[0]);
     load_glyph(&glyphs[1]);
 }
 
-/* The old entry point: a 16*scale square, colour ignored now that icons
- * carry their own. */
 void gui_icon(int id, int x, int y, int scale, uint32_t color) {
     (void)color;
     if (scale < 1) scale = 1;

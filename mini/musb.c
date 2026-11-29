@@ -1,4 +1,3 @@
-/* The USB-C port as a USB device. On a Mac the Pi shows up as an Ethernet adapter. */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"
@@ -31,23 +30,20 @@
 #define M_FADDR     (MUSB + 0x98)
 #define M_ISCR      (MUSB + 0x400)
 
-#define PHY_CTRL    0x05100400u           /* the PHY block's base            */
+#define PHY_CTRL    0x05100400u
 #define PHY_PHYCTL  (PHY_CTRL + 0x10)
 #define PHY_OTGCTL  (PHY_CTRL + 0x20)
 #define PMU2        0x05310800u
 #define CCU         0x03001000u
 #define SRAMC       0x03000000u
 
-/* POWER */
 #define P_HSENAB    0x20
 #define P_SOFTCONN  0x40
 #define P_HSMODE    0x10
-/* INTRUSB */
 #define I_SUSPEND   0x01
 #define I_RESUME    0x02
 #define I_RESET     0x04
 #define I_DISCON    0x20
-/* CSR0 (peripheral) */
 #define C0_RXPKTRDY 0x0001
 #define C0_TXPKTRDY 0x0002
 #define C0_SENTSTALL 0x0004
@@ -56,7 +52,6 @@
 #define C0_SENDSTALL 0x0020
 #define C0_SVDRXPKTRDY 0x0040
 #define C0_SVDSETUPEND 0x0080
-/* TXCSR / RXCSR */
 #define TX_PKTRDY   0x0001
 #define TX_FIFONE   0x0002
 #define TX_FLUSH    0x0008
@@ -70,23 +65,21 @@
 #define EP_OUT  2
 #define EP_INT  3
 
-/* ---- descriptors ----------------------------------------------------------------- */
-#define VID 0x1D6B                       /* Linux Foundation, as Linux gadgets use */
+#define VID 0x1D6B
 #define PID 0x0104
 
 static const uint8_t dev_desc[18] = {
-    18, 1, 0x00, 0x02,                   /* USB 2.0                          */
-    0x02, 0x00, 0x00,                    /* class: Communications            */
+    18, 1, 0x00, 0x02,
+    0x02, 0x00, 0x00,
     64,
     VID & 0xFF, VID >> 8, PID & 0xFF, PID >> 8,
-    0x00, 0x01,                          /* bcdDevice 1.00                   */
-    1, 2, 3,                             /* manufacturer, product, serial    */
+    0x00, 0x01,
+    1, 2, 3,
     1
 };
 
 static const uint8_t qual_desc[10] = { 10, 6, 0x00, 0x02, 0x02, 0x00, 0x00, 64, 1, 0 };
 
-/* Built per speed: only the bulk packet size differs. */
 static uint8_t cfg_desc[80];
 static int cfg_len;
 
@@ -94,19 +87,16 @@ static void build_config(int hs, int other) {
     uint8_t *p = cfg_desc;
     int bulk = hs ? 512 : 64;
     *p++ = 9; *p++ = other ? 7 : 2; *p++ = 0; *p++ = 0; *p++ = 2; *p++ = 1; *p++ = 0;
-    *p++ = 0x80; *p++ = 250;                 /* bus-powered: the Pi runs off this port */
-    /* interface 0: communications, ECM */
+    *p++ = 0x80; *p++ = 250;
     *p++ = 9; *p++ = 4; *p++ = 0; *p++ = 0; *p++ = 1; *p++ = 0x02; *p++ = 0x06; *p++ = 0x00; *p++ = 4;
-    *p++ = 5; *p++ = 0x24; *p++ = 0x00; *p++ = 0x10; *p++ = 0x01;            /* header 1.10    */
-    *p++ = 5; *p++ = 0x24; *p++ = 0x06; *p++ = 0; *p++ = 1;                  /* union 0 -> 1   */
-    *p++ = 13; *p++ = 0x24; *p++ = 0x0F; *p++ = 5;                           /* ethernet       */
-    *p++ = 0; *p++ = 0; *p++ = 0; *p++ = 0;                                  /* statistics     */
-    *p++ = 0xEA; *p++ = 0x05;                                                /* 1514           */
+    *p++ = 5; *p++ = 0x24; *p++ = 0x00; *p++ = 0x10; *p++ = 0x01;
+    *p++ = 5; *p++ = 0x24; *p++ = 0x06; *p++ = 0; *p++ = 1;
+    *p++ = 13; *p++ = 0x24; *p++ = 0x0F; *p++ = 5;
+    *p++ = 0; *p++ = 0; *p++ = 0; *p++ = 0;
+    *p++ = 0xEA; *p++ = 0x05;
     *p++ = 0; *p++ = 0; *p++ = 0;
     *p++ = 7; *p++ = 5; *p++ = 0x80 | EP_INT; *p++ = 3; *p++ = 16; *p++ = 0; *p++ = hs ? 8 : 32;
-    /* interface 1 alt 0: data, idle */
     *p++ = 9; *p++ = 4; *p++ = 1; *p++ = 0; *p++ = 0; *p++ = 0x0A; *p++ = 0; *p++ = 0; *p++ = 0;
-    /* interface 1 alt 1: data, two bulk endpoints */
     *p++ = 9; *p++ = 4; *p++ = 1; *p++ = 1; *p++ = 2; *p++ = 0x0A; *p++ = 0; *p++ = 0; *p++ = 6;
     *p++ = 7; *p++ = 5; *p++ = 0x80 | EP_IN; *p++ = 2; *p++ = (uint8_t)bulk; *p++ = (uint8_t)(bulk >> 8); *p++ = 0;
     *p++ = 7; *p++ = 5; *p++ = EP_OUT;       *p++ = 2; *p++ = (uint8_t)bulk; *p++ = (uint8_t)(bulk >> 8); *p++ = 0;
@@ -133,27 +123,23 @@ static int string_desc(int idx, uint8_t *out) {
     return 2 + 2 * n;
 }
 
-/* ---- state ------------------------------------------------------------------------- */
 enum { EP0_IDLE, EP0_IN, EP0_OUT };
 static struct {
     int live, hs, configured, data_alt, addr_pending, addr;
     int ep0_state;
     uint8_t ep0_buf[256]; int ep0_len, ep0_off, ep0_zlp;
-    int out_len;                                   /* OUT data stage remaining */
+    int out_len;
     uint64_t resets, configs, resumes;
 } u;
 
 static netif_t usb0;
 
-/* Frames to the Mac: a ring the network stack fills and ep1 drains. */
 #define TXQ 64
 static struct { uint16_t len; uint8_t data[1536]; } txq[TXQ];
 static uint32_t txq_head, txq_tail;
 static int tx_off, tx_zlp;
-/* The frame coming in from the Mac. */
 static uint8_t rx_frame[2048];
 static int rx_len, rx_overflow;
-/* Notifications on ep3. */
 static uint8_t note[32]; static int note_len, note_off, note_pending;
 
 static void fifo_write(int ep, const uint8_t *p, int n) {
@@ -203,16 +189,12 @@ static void link_state(int up) {
     shell_request_frame();
 }
 
-/* ---- ep0 --------------------------------------------------------------------------- */
 static void ep0_send_chunk(void) {
     int n = u.ep0_len - u.ep0_off;
     if (n > 64) n = 64;
     if (n < 0) n = 0;
     fifo_write(0, u.ep0_buf + u.ep0_off, n);
     u.ep0_off += n;
-    /* The last packet ends the data stage, unless it was a full one and
-     * the host asked for more than we have, when a zero-length one must
-     * follow to say "that was all". */
     int last = u.ep0_off >= u.ep0_len && !(n == 64 && u.ep0_zlp);
     if (u.ep0_off >= u.ep0_len && n == 64) u.ep0_zlp = 0;
     w16(M_CSR0, (uint16_t)(C0_TXPKTRDY | (last ? C0_DATAEND : 0)));
@@ -235,9 +217,7 @@ static void ep0_stall(void) { w16(M_CSR0, C0_SVDRXPKTRDY | C0_SENDSTALL); u.ep0_
 
 static void queue_notifications(void) {
     uint8_t *n = note;
-    /* NETWORK_CONNECTION: connected */
     n[0] = 0xA1; n[1] = 0x00; n[2] = 1; n[3] = 0; n[4] = 0; n[5] = 0; n[6] = 0; n[7] = 0;
-    /* CONNECTION_SPEED_CHANGE: up and down, bits/s */
     uint32_t bps = u.hs ? 480000000u : 12000000u;
     n[8] = 0xA1; n[9] = 0x2A; n[10] = 0; n[11] = 0; n[12] = 0; n[13] = 0; n[14] = 8; n[15] = 0;
     for (int i = 0; i < 4; i++) { n[16 + i] = (uint8_t)(bps >> (8 * i)); n[20 + i] = (uint8_t)(bps >> (8 * i)); }
@@ -250,11 +230,11 @@ static void handle_setup(const uint8_t *s) {
     uint16_t length = (uint16_t)(s[6] | s[7] << 8);
     uint8_t buf[256];
 
-    if ((type & 0x60) == 0x00) {                           /* standard        */
+    if ((type & 0x60) == 0x00) {
         switch (req) {
-        case 6: {                                          /* GET_DESCRIPTOR  */
+        case 6: {
             int dt = value >> 8, di = value & 0xFF, n;
-            u.hs = (r8(M_POWER) & P_HSMODE) != 0;          /* settled by now  */
+            u.hs = (r8(M_POWER) & P_HSMODE) != 0;
             if (dt == 1) { ep0_reply(dev_desc, 18, length); return; }
             if (dt == 2) { build_config(u.hs, 0); ep0_reply(cfg_desc, cfg_len, length); return; }
             if (dt == 7) { build_config(!u.hs, 1); ep0_reply(cfg_desc, cfg_len, length); return; }
@@ -263,11 +243,11 @@ static void handle_setup(const uint8_t *s) {
             ep0_stall();
             return;
         }
-        case 5:                                            /* SET_ADDRESS     */
+        case 5:
             u.addr = value & 0x7F; u.addr_pending = 1;
             ep0_ack();
             return;
-        case 9:                                            /* SET_CONFIGURATION */
+        case 9:
             u.hs = (r8(M_POWER) & P_HSMODE) != 0;
             u.configured = value == 1;
             u.data_alt = 0;
@@ -277,7 +257,7 @@ static void handle_setup(const uint8_t *s) {
             return;
         case 8: buf[0] = (uint8_t)u.configured; ep0_reply(buf, 1, length); return;
         case 0: buf[0] = buf[1] = 0; ep0_reply(buf, 2, length); return;
-        case 11:                                           /* SET_INTERFACE   */
+        case 11:
             if (index == 1) {
                 u.data_alt = value;
                 ep_setup();
@@ -287,8 +267,8 @@ static void handle_setup(const uint8_t *s) {
             ep0_ack();
             return;
         case 10: buf[0] = (uint8_t)(index == 1 ? u.data_alt : 0); ep0_reply(buf, 1, length); return;
-        case 1: case 3:                                    /* CLEAR/SET_FEATURE */
-            if ((type & 0x1F) == 2 && req == 1) {           /* endpoint halt off */
+        case 1: case 3:
+            if ((type & 0x1F) == 2 && req == 1) {
                 int ep = index & 0x0F;
                 w8(M_INDEX, (uint8_t)ep);
                 if (index & 0x80) w16(M_TXCSR, TX_MODE | TX_CLRTOG);
@@ -301,15 +281,15 @@ static void handle_setup(const uint8_t *s) {
         ep0_stall();
         return;
     }
-    if ((type & 0x60) == 0x20) {                           /* class (CDC)     */
-        if (!(type & 0x80) && length > 0) {                /* OUT data: take it, ignore it */
+    if ((type & 0x60) == 0x20) {
+        if (!(type & 0x80) && length > 0) {
             u.out_len = length;
             u.ep0_state = EP0_OUT;
             w16(M_CSR0, C0_SVDRXPKTRDY);
             return;
         }
         if (type & 0x80) { memset(buf, 0, sizeof buf); ep0_reply(buf, length > 64 ? 64 : length, length); return; }
-        ep0_ack();                                         /* SET_ETHERNET_PACKET_FILTER & co */
+        ep0_ack();
         return;
     }
     ep0_stall();
@@ -346,7 +326,6 @@ static void ep0_irq(void) {
     }
 }
 
-/* ---- bulk ------------------------------------------------------------------------------ */
 static int usb0_tx(netif_t *nif, const void *frame, int len) {
     (void)nif;
     if (!u.configured || u.data_alt != 1) return -1;
@@ -362,7 +341,7 @@ static void bulk_in_pump(void) {
     w8(M_INDEX, EP_IN);
     for (int guard = 0; guard < 16; guard++) {
         uint16_t csr = r16(M_TXCSR);
-        if (csr & TX_PKTRDY) break;                        /* both buffers full */
+        if (csr & TX_PKTRDY) break;
         if (tx_zlp) {
             w16(M_TXCSR, (uint16_t)(csr | TX_PKTRDY));
             tx_zlp = 0;
@@ -377,7 +356,7 @@ static void bulk_in_pump(void) {
         tx_off += n;
         w16(M_TXCSR, (uint16_t)(csr | TX_PKTRDY));
         if (tx_off >= len) {
-            if (n == mp) tx_zlp = 1;                       /* exact multiple: ZLP next */
+            if (n == mp) tx_zlp = 1;
             else { txq_tail++; tx_off = 0; }
         }
     }
@@ -395,7 +374,7 @@ static void bulk_out_pump(void) {
         else { uint8_t junk[512]; fifo_read(EP_OUT, junk, n > 512 ? 512 : n); rx_overflow = 1; }
         rx_len += n;
         w16(M_RXCSR, (uint16_t)(csr & ~RX_PKTRDY));
-        if (n < mp) {                                      /* short: end of frame */
+        if (n < mp) {
             if (!rx_overflow && rx_len > 0) {
                 w8(M_INDEX, 0);
                 net_rx(&usb0, rx_frame, rx_len);
@@ -421,7 +400,6 @@ static void notify_pump(void) {
     w8(M_INDEX, 0);
 }
 
-/* ---- bring-up --------------------------------------------------------------------------- */
 static void fifo_cfg(int ep, int tx, int size_log2, int dbl, int addr) {
     w8(M_INDEX, (uint8_t)ep);
     uint8_t sz = (uint8_t)((size_log2 - 3) | (dbl ? 0x10 : 0));
@@ -430,12 +408,11 @@ static void fifo_cfg(int ep, int tx, int size_log2, int dbl, int addr) {
 }
 
 static void make_macs(void) {
-    /* From the H618's unique chip ID, so two Pis on one Mac would differ. */
     uint32_t h = 0x811C9DC5u;
     for (int i = 0; i < 4; i++) { h ^= r32(0x03006200u + 4u * (uint32_t)i); h *= 16777619u; }
     uint8_t m[6] = { 0x02, 0xB0, (uint8_t)(h >> 24), (uint8_t)(h >> 16), (uint8_t)(h >> 8), (uint8_t)(h & 0xFE) };
-    memcpy(usb0.mac, m, 6);                                /* the Pi's end     */
-    m[5] |= 1;                                             /* the Mac's end    */
+    memcpy(usb0.mac, m, 6);
+    m[5] |= 1;
     static const char hx[] = "0123456789ABCDEF";
     for (int i = 0; i < 6; i++) { host_mac_str[2 * i] = hx[m[i] >> 4]; host_mac_str[2 * i + 1] = hx[m[i] & 15]; }
     host_mac_str[12] = 0;
@@ -444,40 +421,34 @@ static void make_macs(void) {
 int musb_init(void) {
     if (g_plat != PLAT_H618) return -1;
 
-    /* Clocks and resets: OTG and PHY0, plus PHY2 and its bus clock, which
-     * the H616/H618's PHY0 needs (U-Boot: needs_phy2_siddq). Reset the OTG
-     * block so whatever U-Boot's DFU left behind is gone, and the Mac sees
-     * a clean unplug-and-replug. */
-    clr32(CCU + 0xA8C, 1u << 24);                          /* OTG reset on     */
+    clr32(CCU + 0xA8C, 1u << 24);
     delay_us(100);
-    set32(CCU + 0xA70, (1u << 29) | (1u << 30));           /* PHY0 gate, reset off */
-    set32(CCU + 0xA78, (1u << 29) | (1u << 30));           /* PHY2 gate, reset off */
-    set32(CCU + 0xA8C, (1u << 6));                         /* EHCI2 bus gate    */
-    set32(CCU + 0xA8C, (1u << 8) | (1u << 24));            /* OTG gate, reset off */
+    set32(CCU + 0xA70, (1u << 29) | (1u << 30));
+    set32(CCU + 0xA78, (1u << 29) | (1u << 30));
+    set32(CCU + 0xA8C, (1u << 6));
+    set32(CCU + 0xA8C, (1u << 8) | (1u << 24));
     delay_us(100);
-    clr32(PMU2 + 0x10, 1u << 3);                           /* PHY2: SIDDQ off   */
+    clr32(PMU2 + 0x10, 1u << 3);
     uint32_t v = r32(PHY_PHYCTL);
-    v |= 1u << 5;                                          /* VBUSVLDEXT        */
-    v &= ~(1u << 3);                                       /* SIDDQ off         */
+    v |= 1u << 5;
+    v &= ~(1u << 3);
     w32(PHY_PHYCTL, v);
-    set32(PHY_OTGCTL, 1);                                  /* PHY0 -> MUSB      */
+    set32(PHY_OTGCTL, 1);
 
-    /* Allwinner glue: FIFO RAM, pull-ups, ID and VBUS forced to "device". */
     w32(SRAMC + 0x04, (r32(SRAMC + 0x04) & ~3u) | 1u);
     v = r32(M_ISCR);
-    v &= ~((1u << 6) | (1u << 5) | (1u << 4));             /* don't clear status */
-    v |= (1u << 16) | (1u << 17);                          /* DP/DM, ID pull-ups */
-    v = (v & ~(3u << 14)) | (3u << 14);                    /* ID forced high    */
-    v = (v & ~(3u << 12)) | (3u << 12);                    /* VBUS forced valid */
+    v &= ~((1u << 6) | (1u << 5) | (1u << 4));
+    v |= (1u << 16) | (1u << 17);
+    v = (v & ~(3u << 14)) | (3u << 14);
+    v = (v & ~(3u << 12)) | (3u << 12);
     w32(M_ISCR, v);
-    w8(M_VEND0, 0);                                        /* PIO mode          */
+    w8(M_VEND0, 0);
 
-    /* The core: FIFOs, interrupt sources, high speed, then the pull-up. */
     w8(M_INDEX, 0);
     w8(M_FADDR, 0);
-    fifo_cfg(EP_IN, 1, 9, 1, 64);                          /* 2 x 512 at 64     */
-    fifo_cfg(EP_OUT, 0, 9, 1, 64 + 1024);                  /* 2 x 512 at 1088   */
-    fifo_cfg(EP_INT, 1, 6, 0, 64 + 2048);                  /* 64 at 2112        */
+    fifo_cfg(EP_IN, 1, 9, 1, 64);
+    fifo_cfg(EP_OUT, 0, 9, 1, 64 + 1024);
+    fifo_cfg(EP_INT, 1, 6, 0, 64 + 2048);
     w8(M_INDEX, 0);
     w16(M_INTRTXE, 0x000F);
     w16(M_INTRRXE, 0x000E);
@@ -499,8 +470,6 @@ int musb_init(void) {
 
 int musb_configured(void) { return u.configured; }
 
-/* Frames waiting to go to the Mac: the main loop does not sleep while there
- * are, or the 1 kHz tick would cap the link at 16 packets a millisecond. */
 int musb_busy(void) { return u.live && txq_head != txq_tail; }
 
 void musb_poll(void) {
@@ -524,8 +493,6 @@ void musb_poll(void) {
             kprintf("[usb-c] bus reset from the host (%s speed)\n", u.hs ? "high" : "full");
     }
     if (usb & I_DISCON) { u.configured = 0; u.data_alt = 0; link_state(0); }
-    /* The Mac woke from sleep: its driver starts again thinking the link is down,
-     * and won't ask (SET_INTERFACE) again. Say it's up once more. */
     if ((usb & I_RESUME) && u.configured && u.data_alt == 1) {
         u.resumes++;
         if (u.resumes <= 3 || u.resumes % 50 == 0) kprintf("[usb-c] the Mac woke the link: connected again\n");
@@ -534,10 +501,6 @@ void musb_poll(void) {
     if (tx & 1) ep0_irq();
     if ((usb & I_SUSPEND) && u.configured) kprintf("[usb-c] the Mac suspended the link\n");
     if (u.configured && u.data_alt == 1) {
-        /* Say "connected" again every few seconds. When the Mac sleeps, its ECM
-         * driver can come back believing the link is down with no bus reset or
-         * resume for us to see, and only a fresh notice brings it round. If it
-         * isn't reading the interrupt endpoint, the notice just waits there. */
         static uint64_t again_at;
         if (!note_pending && now_ms() >= again_at) {
             again_at = now_ms() + 2000;
@@ -546,7 +509,7 @@ void musb_poll(void) {
             w8(M_INDEX, 0);
             if (!busy) {
                 memset(note, 0, 8);
-                note[0] = 0xA1; note[1] = 0x00; note[2] = 1;  /* NETWORK_CONNECTION: connected */
+                note[0] = 0xA1; note[1] = 0x00; note[2] = 1;
                 note_len = 8; note_off = 0; note_pending = 1;
             }
         }

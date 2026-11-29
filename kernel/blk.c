@@ -4,10 +4,6 @@
 #include "string.h"
 #include "kprintf.h"
 
-/* ===========================================================================
- *  Generic block layer: a small registry plus transport-agnostic MBR helpers.
- * ===========================================================================*/
-
 #define BLK_MAX 8
 static blkdev_t g_dev[BLK_MAX];
 static int      g_n;
@@ -23,20 +19,19 @@ blkdev_t *blk_get(int i)       { return (i >= 0 && i < g_n) ? &g_dev[i] : 0; }
 
 const char *blk_media(const blkdev_t *d) {
     if (!d) return "";
-    if (d->name[0] == 'n') return "NVMe";        /* nvme* */
+    if (d->name[0] == 'n') return "NVMe";
     return d->is_ssd ? "SSD" : "HDD";
 }
 
-/* Does this device carry a BoltFS partition? */
 int blk_boltfs_partition(blkdev_t *d, blk_part *out) {
     blk_part parts[4];
     if (blk_read_mbr(d, parts) <= 0) return 0;
     int found = -1;
     for (int i = 0; i < 4; i++) {
         if (!parts[i].present) continue;
-        if (parts[i].type == 0xEE) return 0;  /* GPT, including a hybrid MBR */
+        if (parts[i].type == 0xEE) return 0;
         if (parts[i].type != BLK_PART_BOLTFS) continue;
-        if (found >= 0) return 0;             /* ambiguous root */
+        if (found >= 0) return 0;
         found = i;
     }
     if (found < 0) return 0;
@@ -47,9 +42,6 @@ int blk_boltfs_partition(blkdev_t *d, blk_part *out) {
 int blk_is_blank_scratch(blkdev_t *d) {
     if (!d || d->is_boot || !d->write || d->sector_size != BLK_SECTOR ||
         d->sectors < 4096 || d->sectors > (64ull << 20) / BLK_SECTOR) return 0;
-    /* Bound the scan to the small scratch images shipped by build.sh. A real
-     * multi-terabyte disk must not stall boot while we look for its last byte
-     * of data. An empty first sector is never evidence of an empty disk. */
     uint8_t buf[32 * BLK_SECTOR];
     for (uint64_t lba = 0; lba < d->sectors; lba += 32) {
         uint32_t n = d->sectors - lba < 32 ? (uint32_t)(d->sectors - lba) : 32;
@@ -63,8 +55,6 @@ static int raw_boltfs(blkdev_t *d) {
     uint8_t sec[BLK_SECTOR];
     for (uint64_t lba = 0; lba < 2; lba++) {
         if (blk_read(d, lba, 1, sec) != 0) return 0;
-        /* Never reinterpret partitioned media as a whole-disk image, even
-         * if stale BoltFS bytes happen to remain in the gap after its MBR. */
         if (!lba && sec[BLK_MBR_SIG_OFF] == 0x55 && sec[BLK_MBR_SIG_OFF + 1] == 0xAA) return 0;
         if (!memcmp(sec, "BOLTFS1", 8) || !memcmp(sec, "BOLTFS2", 8)) return 1;
     }
@@ -76,8 +66,6 @@ static int media_rank(blkdev_t *d) {
 }
 
 blkdev_t *blk_fs_disk(void) {
-    /* Existing data wins over a faster empty disk. Never use an unrelated
-     * partition just because it happens to be on the first NVMe controller. */
     for (int i = 0; i < g_n; i++) {
         blkdev_t *d = &g_dev[i];
         if (d->sector_size == BLK_SECTOR && d->is_boot &&
@@ -108,11 +96,10 @@ int blk_write(blkdev_t *d, uint64_t lba, uint32_t count, const void *buf) {
 }
 int blk_flush(blkdev_t *d) {
     if (!d) return -1;
-    if (!d->flush) return 0;            /* driver writes are already durable */
+    if (!d->flush) return 0;
     return d->flush(d);
 }
 
-/* ---------------------------------------------------------------- MBR ------*/
 static uint32_t rd_le32(const uint8_t *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
@@ -173,14 +160,6 @@ int blk_write_mbr_single(blkdev_t *d, uint8_t type, uint64_t start) {
     return blk_write(d, 0, 1, sec);
 }
 
-/* ---------------------------------------------------------------- resume --
- *  Called once on the way back from S3, before anything tries to use a disk.
- *  Each driver knows what its own controller lost; this only orders the work,
- *  says what happened, and counts what did not come back.
- *
- *  A device with no hook is a device whose transport survives on its own:
- *  ATA PIO is port I/O and nothing else, and that is success, not a gap.
- * ------------------------------------------------------------------------*/
 int blk_resume_all(void) {
     int failed = 0;
     for (int i = 0; i < g_n; i++) {

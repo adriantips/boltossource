@@ -1,10 +1,9 @@
-/* Live TV: every film is a channel, always on. */
 #include <stdint.h>
 #include "tv.h"
 #include "string.h"
 #include "stdio.h"
 
-static int chan;                       /* current channel */
+static int chan;
 static int guide, gfocus;
 static uint64_t banner_t0, digits_t0, last_tick;
 static char digits[4];
@@ -105,7 +104,6 @@ static void draw_banner(uint64_t now) {
     int y = tv_h - S(72) - h + (int)((1.0f - k) * S(60));
     ui_glass(&gc_banner, x, y, w, h, S(40), 165, a);
 
-    /* the number, on a tile in the film's own colour */
     int nx = x + S(36), ny = y + S(34), ns = S(128);
     gfx_rrect_vgrad(nx, ny, ns, ns, S(28), f->tint, 0x101418, a);
     gfx_rrect_stroke2(nx, ny, ns, ns, S(28), 0xFFFFFF, a * 120 / 255, a * 20 / 255);
@@ -164,7 +162,7 @@ static void draw_guide(void) {
         int sx = x + S(36), sy = ry + (rh - S(8) - th) / 2;
         if (px) gfx_image_rr(sx, sy, tw, th, px, sw, sh, S(14), a);
         else gfx_rrect(sx, sy, tw, th, S(14), f->tint, a);
-        if (i == chan) {                         /* what is on now */
+        if (i == chan) {
             gfx_rrect(sx + S(8), sy + S(8), S(56), S(26), S(7), 0xFF3B30, a);
             ui_text(FONT_BOLD, S(15), sx + S(36), sy + S(21), "LIVE", 0xFFFFFF, a, 1);
         }

@@ -1,18 +1,14 @@
-/* BoltCC: a small C / C++ / C# compiler.
- * source -> lexer -> parser -> AST -> stack bytecode -> VM. */
 #include <stdint.h>
 #include "boltcc.h"
 #include "ccir.h"
 #include "string.h"
 #include "kprintf.h"
 #include "kheap.h"
-#include "commands.h"   /* sh_readline: the debugger reads commands */
+#include "commands.h"
 
-/* ----------------------------------------------------------- diagnostics --- */
 static void *g_errjmp[5];
 static int   g_haderr;
 
-/* ------------------------------------------------------------------ token --- */
 enum {
     TK_EOF, TK_NUM, TK_STR, TK_ID,
     TK_PLUS, TK_MINUS, TK_STAR, TK_SLASH, TK_PCT,
@@ -27,11 +23,9 @@ enum {
 
 typedef struct { int kind; long ival; const char *str; int line; } Tok;
 
-/* ------------------------------------------------------------------- AST ---- */
 enum {
     N_NUM, N_STR, N_VAR, N_CALL, N_BIN, N_UN, N_ASSIGN, N_INDEX,
     N_PREINC, N_PREDEC, N_POSTINC, N_POSTDEC, N_TERN, N_LOGAND, N_LOGOR,
-    /* statements */
     N_BLOCK, N_VARDECL, N_DECLS, N_IF, N_WHILE, N_FOR, N_RET, N_BREAK, N_CONT, N_EXPRSTMT, N_EMPTY,
     N_ASSIGNIDX, N_ARRLIT, N_FIELD, N_ASSIGNFLD,
 };
@@ -39,34 +33,28 @@ enum {
 typedef struct Node Node;
 struct Node {
     int   kind, op;
-    int   line;             /* source line, for diagnostics and the debugger    */
+    int   line;
     long  ival;
-    const char *str;        /* var/call name, string literal, static-ns flag   */
-    int   isstatic;         /* N_VAR: a C# static namespace path (Console/Math) */
-    int   stype;            /* N_VARDECL: struct type index, or -1             */
-    Node *a, *b, *c, *d;    /* operands / sub-statements                        */
-    Node **kids; int nkids; /* call args / block statements                     */
+    const char *str;
+    int   isstatic;
+    int   stype;
+    Node *a, *b, *c, *d;
+    Node **kids; int nkids;
 };
 
 typedef struct {
     const char *name;
     const char **params; int nparams;
     Node *body;
-    int   entry;            /* code pc, filled at codegen                       */
-    const char **locnames;  /* slot -> name, for the debugger; from the AST arena */
+    int   entry;
+    const char **locnames;
     int   nlocnames;
-    int   declared_only;    /* a prototype with no definition in this file      */
+    int   declared_only;
 } Func;
 
-/* --------------------------------------------------------------- bytecode --- */
-/* The opcodes and Instr live in include/ccir.h now, because kernel/ccnative.c
- * compiles the same bytecode to x86-64 rather than interpreting it, and two
- * backends over one IR have to agree about what an instruction is. */
 enum { B_LEN, B_STR, B_INT, B_ABS, B_MIN, B_MAX, B_CHR, B_ORD,
        B_POW, B_SQRT, B_GCD, B_UPPER, B_LOWER, B_SUBSTR };
 
-/* Structs: a name and an ordered list of field names. The compiler is untyped, so a field
- * access is a name lookup at runtime. */
 #define MAX_STRUCTS   32
 #define STRUCT_FIELDS 32
 
@@ -76,16 +64,8 @@ typedef struct {
     int         nfields;
 } StructType;
 
-/* ------------------------------------------------------------- VM values --- */
-/* t: 0 int, 1 string, 2 array. An array keeps its element count in `i` and
- * points `s` at a block of Vals in the runtime arena: reusing the two
- * fields rather than widening Val, which every (Val){a,b,c} literal in here
- * would otherwise have to be rewritten for. Arrays are references, so
- * passing one to a function passes the array and not a copy, exactly as a C
- * array decays to a pointer. */
 typedef struct { int t; long i; char *s; } Val;
 
-/* --------------------------------------------------------------- context --- */
 #define MAX_FUNCS    128
 #define MAX_GLOBALS  256
 #define MAX_LOCALS   96
@@ -93,31 +73,24 @@ typedef struct { int t; long i; char *s; } Val;
 
 typedef struct {
     int lang;
-    int module;             /* compiling an object: names may be left open     */
-    /* lexer */
+    int module;
     const char *src;
     Tok  *toks; int ntok, tokcap, ti;
-    int   curline;          /* the line codegen is on; stamped into each Instr */
-    /* arenas */
+    int   curline;
     char *strarena; int strpos, strcap;
     char *astarena; int astpos, astcap;
-    /* program */
     Func funcs[MAX_FUNCS]; int nfunc;
     StructType structs[MAX_STRUCTS]; int nstruct;
     const char *gname[MAX_GLOBALS]; Node *ginit[MAX_GLOBALS]; int nglob;
-    /* codegen */
     Instr *code; int ncode, codecap;
     const char *loc[MAX_LOCALS]; int nloc, maxloc;
-    const char *slotname[MAX_LOCALS];   /* every slot, never popped (debugger) */
+    const char *slotname[MAX_LOCALS];
     struct { int contfix[64]; int ncont; int brk[64]; int nbrk; } loops[MAX_LOOP]; int nloop;
     int curfunc_nlocals;
 } CC;
 
 static CC *C;
 
-/* Set by the VM while a program runs, so an error raised deep inside a builtin
- * can still say which line of the user's program it happened on. A message
- * with no location tells you only that something went wrong. */
 static int   g_rt_line;
 static void (*g_rt_backtrace)(void);
 
@@ -131,7 +104,6 @@ static void cc_error(const char *msg, const char *detail) {
     __builtin_longjmp(g_errjmp, 1);
 }
 
-/* ------------------------------------------------------------- allocators -- */
 static void *ast_alloc(int n) {
     n = (n + 7) & ~7;
     if (C->astpos + n > C->astcap) cc_error("program too large (AST arena full)", 0);
@@ -142,10 +114,7 @@ static Node *node(int kind) {
     Node *x = (Node *)ast_alloc(sizeof(Node));
     memset(x, 0, sizeof(*x));
     x->kind = kind;
-    x->stype = -1;             /* zeroing would name struct type 0 instead */
-    /* The token the parser is looking at is the best approximation of where
-     * this construct lives, and it is right for every construct that starts
-     * with its own keyword or operand. */
+    x->stype = -1;
     x->line = (C && C->toks && C->ti < C->ntok) ? C->toks[C->ti].line : 0;
     return x;
 }
@@ -156,7 +125,6 @@ static const char *intern(const char *s, int n) {
     return d;
 }
 
-/* ================================================================ LEXER ==== */
 static int is_sp(char c)    { return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v'; }
 static int is_dig(char c)   { return c >= '0' && c <= '9'; }
 static int is_alpha(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
@@ -174,7 +142,7 @@ static void push_tok(int kind, long ival, const char *str, int line) {
     t->kind = kind; t->ival = ival; t->str = str; t->line = line;
 }
 
-static int esc_char(const char **p) {  /* *p points at the char after backslash */
+static int esc_char(const char **p) {
     char c = **p; (*p)++;
     switch (c) {
     case 'n': return '\n'; case 't': return '\t'; case 'r': return '\r';
@@ -193,7 +161,7 @@ static void lex(void) {
         if (is_sp(c)) { p++; continue; }
         if (c == '/' && p[1] == '/') { while (*p && *p != '\n') p++; continue; }
         if (c == '/' && p[1] == '*') { p += 2; while (*p && !(*p == '*' && p[1] == '/')) { if (*p == '\n') line++; p++; } if (*p) p += 2; continue; }
-        if (c == '#') { while (*p && *p != '\n') p++; continue; }   /* preprocessor: skip line */
+        if (c == '#') { while (*p && *p != '\n') p++; continue; }
 
         if (is_dig(c)) {
             long v = 0;
@@ -207,7 +175,7 @@ static void lex(void) {
                 while (is_dig(*p)) { v = v * 10 + (*p - '0'); p++; }
                 if (*p == '.') cc_error("floating point is not supported (kernel has no FPU)", 0);
             }
-            while (*p == 'u' || *p == 'U' || *p == 'l' || *p == 'L') p++;  /* int suffixes */
+            while (*p == 'u' || *p == 'U' || *p == 'l' || *p == 'L') p++;
             push_tok(TK_NUM, v, 0, line); continue;
         }
         if (is_alpha(c)) {
@@ -228,7 +196,6 @@ static void lex(void) {
             if (*p == '\'') p++;
             push_tok(TK_NUM, v, 0, line); continue;
         }
-        /* operators / punctuation */
         #define TWO(a,b,k) if (c==a && p[1]==b) { push_tok(k,0,0,line); p+=2; continue; }
         TWO('=','=',TK_EQ) TWO('!','=',TK_NE) TWO('<','=',TK_LE) TWO('>','=',TK_GE)
         TWO('&','&',TK_ANDAND) TWO('|','|',TK_OROR) TWO('+','+',TK_INC) TWO('-','-',TK_DEC)
@@ -258,11 +225,10 @@ static void lex(void) {
     }
     push_tok(TK_EOF, 0, 0, line);
 
-    /* collapse namespace qualifiers:  std::cout -> cout , a::b::c -> c */
     int w = 0;
     for (int r = 0; r < C->ntok; r++) {
         if (C->toks[r].kind == TK_ID && r + 1 < C->ntok && C->toks[r + 1].kind == TK_SCOPE) {
-            r++;            /* drop the ID and the :: */
+            r++;
             continue;
         }
         C->toks[w++] = C->toks[r];
@@ -270,7 +236,6 @@ static void lex(void) {
     C->ntok = w;
 }
 
-/* =============================================================== PARSER ==== */
 static Tok *cur(void)      { return &C->toks[C->ti]; }
 static int  curk(void)     { return C->toks[C->ti].kind; }
 static Tok *adv(void)      { return &C->toks[C->ti++]; }
@@ -284,18 +249,12 @@ static Node *parse_assign(void);
 static Node *parse_stmt(void);
 static Node *parse_block(void);
 
-/* ---- struct types -------------------------------------------------------- */
 static int struct_find(const char *name) {
     for (int i = 0; i < C->nstruct; i++)
         if (strcmp(C->structs[i].name, name) == 0) return i;
     return -1;
 }
 
-/* Is `name` a field of any struct declared so far? The parser has no types, so
- * `a.b` cannot be resolved by looking at what `a` is, but it can be told
- * apart from `s.Length` by asking whether anything declared a field called b.
- * A program with a field named Length keeps the built-in meaning, which is
- * stated in the manual rather than guessed at here. */
 static int struct_field_anywhere(const char *name) {
     for (int i = 0; i < C->nstruct; i++)
         for (int f = 0; f < C->structs[i].nfields; f++)
@@ -320,9 +279,6 @@ static int is_type_kw(Tok *t) {
     return 0;
 }
 
-/* `struct NAME { type field; ... }`: the fields in order, and nothing else.
- * The type is registered before its body is read, so a field can refer to the
- * struct being defined: that is what a linked list is made of. */
 static int parse_struct_body(const char *name) {
     if (C->nstruct >= MAX_STRUCTS) cc_error("too many struct types", 0);
     int idx = C->nstruct++;
@@ -331,13 +287,12 @@ static int parse_struct_body(const char *name) {
     s->nfields = 0;
     expect(TK_LBRACE, "{");
     while (curk() != TK_RBRACE && curk() != TK_EOF) {
-        parse_type();                                /* the field's own type */
+        parse_type();
         do {
             if (curk() != TK_ID) cc_error("expected a field name", 0);
             if (s->nfields >= STRUCT_FIELDS) cc_error("too many fields in", s->name);
             s->fields[s->nfields++] = cur()->str;
             adv();
-            /* An array field is still one slot: it holds the array. */
             while (curk() == TK_LBRACK) {
                 adv();
                 if (curk() != TK_RBRACK) parse_assign();
@@ -350,9 +305,6 @@ static int parse_struct_body(const char *name) {
     return idx;
 }
 
-/* Consume a (possibly compound) type specifier. Returns the struct type it
- * names, or -1, which is all of a type this compiler has ever needed, since
- * every value carries its own kind at runtime. */
 static int parse_type(void) {
     int stype = -1;
     if (id_is(cur(), "typedef")) adv();
@@ -363,9 +315,6 @@ static int parse_type(void) {
         if (nm) adv();
         if (curk() == TK_LBRACE) {
             stype = parse_struct_body(nm);
-            /* `typedef struct {...} Point;`: the name after the body is
-             * another name for the same shape, registered as one so that
-             * `Point p;` finds it the way `struct Point p;` does. */
             if (curk() == TK_ID && C->toks[C->ti + 1].kind == TK_SEMI) {
                 const char *alias = cur()->str;
                 if (!nm || strcmp(alias, nm) != 0) {
@@ -381,25 +330,20 @@ static int parse_type(void) {
             if (stype < 0) cc_error("no such struct", nm);
         }
     }
-    /* leading type keywords / a user type name */
     else if (is_type_kw(cur())) { while (is_type_kw(cur())) adv(); }
     else if (curk() == TK_ID && (C->toks[C->ti + 1].kind == TK_ID ||
                                  C->toks[C->ti + 1].kind == TK_STAR ||
                                  C->toks[C->ti + 1].kind == TK_LT)) {
-        stype = struct_find(cur()->str);             /* a typedef'd struct name */
+        stype = struct_find(cur()->str);
         adv();
     }
-    /* template args  <...>  (balanced) */
     if (curk() == TK_LT) { int d = 0; do { if (curk()==TK_LT) d++; else if (curk()==TK_GT) d--; adv(); } while (d > 0 && curk() != TK_EOF); }
     int ptr = 0;
     while (curk() == TK_STAR || curk() == TK_AMP) { adv(); ptr = 1; }
-    while (curk() == TK_LBRACK) { adv(); accept(TK_RBRACK); }    /* array []        */
-    /* `struct Point *p;` declares a variable that will hold a reference, not
-     * storage to be allocated, so the struct type is deliberately dropped. */
+    while (curk() == TK_LBRACK) { adv(); accept(TK_RBRACK); }
     return ptr ? -1 : stype;
 }
 
-/* arg list:  ( e , e , ... ) -> fills kids */
 static void parse_args(Node *call) {
     expect(TK_LP, "(");
     Node *tmp[64]; int n = 0;
@@ -419,7 +363,6 @@ static Node *parse_primary(void) {
     if (t->kind == TK_LP)  { adv(); Node *e = parse_expr(); expect(TK_RP, ")"); return e; }
     if (t->kind == TK_ID) {
         adv();
-        /* C# static namespace path: Console.WriteLine, Math.Abs, System.Console.* */
         if (strcmp(t->str, "Console") == 0 || strcmp(t->str, "Math") == 0 ||
             strcmp(t->str, "Convert") == 0 || strcmp(t->str, "System") == 0) {
             char path[64]; int pl = 0;
@@ -443,13 +386,13 @@ static Node *parse_primary(void) {
 static Node *parse_postfix(void) {
     Node *e = parse_primary();
     for (;;) {
-        if (curk() == TK_LP) {                       /* call */
+        if (curk() == TK_LP) {
             Node *call = node(N_CALL);
             call->str = (e->kind == N_VAR) ? e->str : 0;
             if (!call->str) cc_error("call of non-function", 0);
             parse_args(call);
             e = call;
-        } else if (curk() == TK_LBRACK) {            /* index */
+        } else if (curk() == TK_LBRACK) {
             adv(); Node *idx = parse_expr(); expect(TK_RBRACK, "]");
             Node *n = node(N_INDEX); n->a = e; n->b = idx; e = n;
         } else if (curk() == TK_DOT || curk() == TK_ARROW) {
@@ -457,10 +400,6 @@ static Node *parse_postfix(void) {
             adv();
             if (curk() != TK_ID) cc_error("expected member name", 0);
             const char *m = cur()->str; adv();
-            /* A struct field. `p->f` and `p.f` are the same operation, because
-             * a struct value here is already a reference, which is also why
-             * the built-in pseudo-members below are only reachable through
-             * `.`, where they always were. */
             if (arrow || struct_field_anywhere(m)) {
                 Node *fn = node(N_FIELD); fn->a = e; fn->str = m; e = fn;
                 continue;
@@ -469,10 +408,6 @@ static Node *parse_postfix(void) {
             if (strcmp(m, "Length") == 0)        call->str = "len";
             else if (strcmp(m, "length") == 0)   { call->str = "len"; if (curk()==TK_LP){adv();accept(TK_RP);} }
             else if (strcmp(m, "ToString") == 0) { call->str = "str"; if (curk()==TK_LP){adv();accept(TK_RP);} }
-            /* In a program with structs, an unrecognised member is a
-             * mistyped field far more often than it is a reach for one of the
-             * three pseudo-members below, and saying so names the actual
-             * problem. */
             else if (C->nstruct) cc_error("no such field", m);
             else cc_error("unsupported member", m);
             call->nkids = 1; call->kids = (Node **)ast_alloc(sizeof(Node *)); call->kids[0] = e;
@@ -490,9 +425,6 @@ static Node *parse_unary(void) {
     if (k == TK_NOT)   { adv(); Node *n = node(N_UN); n->op = OP_NOT; n->a = parse_unary(); return n; }
     if (k == TK_PLUS)  { adv(); return parse_unary(); }
     if (k == TK_TILDE) { adv(); Node *n = node(N_UN); n->op = OP_BXOR; n->a = parse_unary(); return n; }
-    /* &x and *p. A struct and an array are already references here, so both
-     * are the identity, but only on a reference. OP_REF says so at runtime
-     * rather than letting `&i` on an integer look as though it worked. */
     if (k == TK_AMP || k == TK_STAR) {
         adv(); Node *n = node(N_UN); n->op = OP_REF; n->a = parse_unary(); return n; }
     if (k == TK_INC)   { adv(); Node *n = node(N_PREINC); n->a = parse_unary(); return n; }
@@ -500,7 +432,6 @@ static Node *parse_unary(void) {
     return parse_postfix();
 }
 
-/* precedence-climbing for binary operators */
 static int bin_prec(int k, int *op) {
     switch (k) {
     case TK_STAR:  *op = OP_MUL; return 11; case TK_SLASH: *op = OP_DIV; return 11;
@@ -556,14 +487,14 @@ static Node *parse_assign(void) {
     case TK_PCTEQ:   op = OP_MOD; break;
     default: return l;
     }
-    if (l->kind == N_INDEX) {                 /* a[i] = v, and a[i] op= v */
+    if (l->kind == N_INDEX) {
         adv();
         Node *n = node(N_ASSIGNIDX);
         n->op = op; n->a = l->a; n->b = l->b; n->c = parse_assign();
         return n;
     }
-    if (l->kind == N_FIELD) {                 /* s.f = v, and s.f op= v */
-        adv();                                /* the '=' itself */
+    if (l->kind == N_FIELD) {
+        adv();
         Node *n = node(N_ASSIGNFLD);
         n->op = op; n->a = l->a; n->str = l->str; n->b = parse_assign();
         return n;
@@ -575,15 +506,14 @@ static Node *parse_assign(void) {
 }
 static Node *parse_expr(void) { return parse_assign(); }
 
-/* C++ cout chain handled at statement scope:  cout << a << b << endl;  */
 static Node *parse_cout(void) {
-    adv();                                  /* 'cout' */
+    adv();
     Node *blk = node(N_BLOCK);
     Node *tmp[64]; int n = 0;
     while (accept(TK_SHL)) {
         Node *item;
         if (id_is(cur(), "endl")) { adv(); item = node(N_STR); item->str = "\n"; }
-        else item = parse_binexpr(10);      /* additive+ : do NOT consume the '<<' chain */
+        else item = parse_binexpr(10);
         Node *call = node(N_CALL); call->str = "print";
         call->nkids = 1; call->kids = (Node **)ast_alloc(sizeof(Node *)); call->kids[0] = item;
         Node *es = node(N_EXPRSTMT); es->a = call;
@@ -595,20 +525,16 @@ static Node *parse_cout(void) {
     return blk;
 }
 
-/* a declaration begins a statement when it looks like `type name` */
 static int looks_like_decl(void) {
     if (is_type_kw(cur())) return 1;
     if (id_is(cur(), "struct") || id_is(cur(), "typedef")) return 1;
-    if (curk() == TK_ID && C->toks[C->ti + 1].kind == TK_ID) return 1;   /* UserType v */
-    /* `Point *p;`: a typedef'd struct name followed by a star, which the
-     * rule above does not catch because the next token is not an identifier. */
+    if (curk() == TK_ID && C->toks[C->ti + 1].kind == TK_ID) return 1;
     if (curk() == TK_ID && struct_find(cur()->str) >= 0) return 1;
     return 0;
 }
 
-static Node *parse_vardecl(void) {       /* one or more: type a [=e] (, b [=e])* ; */
+static Node *parse_vardecl(void) {
     int stype = parse_type();
-    /* `struct Point { ... };` on its own declares a type and no variable. */
     if (curk() == TK_SEMI) { adv(); return node(N_EMPTY); }
     Node *blk = node(N_DECLS);
     Node *tmp[32]; int n = 0;
@@ -616,26 +542,25 @@ static Node *parse_vardecl(void) {       /* one or more: type a [=e] (, b [=e])*
         if (curk() != TK_ID) cc_error("expected variable name", 0);
         const char *nm = cur()->str; adv();
         Node *d = node(N_VARDECL); d->str = nm; d->stype = stype;
-        if (curk() == TK_LBRACK) {                       /* an array declaration */
+        if (curk() == TK_LBRACK) {
             adv();
             d->ival = 1;
-            if (curk() != TK_RBRACK) d->b = parse_assign();   /* the size, if given */
+            if (curk() != TK_RBRACK) d->b = parse_assign();
             expect(TK_RBRACK, "]");
-            while (curk() == TK_LBRACK) {                /* extra dimensions are
-                                                          * flattened, not modelled */
+            while (curk() == TK_LBRACK) {
                 adv();
                 if (curk() != TK_RBRACK) parse_assign();
                 expect(TK_RBRACK, "]");
             }
         }
         if (accept(TK_ASSIGN)) {
-            if (curk() == TK_LBRACE) {                   /* = { a, b, c } */
+            if (curk() == TK_LBRACE) {
                 adv();
                 Node *lit = node(N_ARRLIT);
                 Node *tmp2[256]; int m = 0;
                 if (curk() != TK_RBRACE) {
                     do {
-                        if (curk() == TK_RBRACE) break;  /* a trailing comma */
+                        if (curk() == TK_RBRACE) break;
                         if (m < 256) tmp2[m++] = parse_assign();
                     } while (accept(TK_COMMA));
                 }
@@ -675,7 +600,7 @@ static Node *parse_stmt(void) {
         adv(); expect(TK_LP, "(");
         Node *n = node(N_FOR);
         if (curk() != TK_SEMI) {
-            if (looks_like_decl()) n->a = parse_vardecl();           /* consumes its ';' */
+            if (looks_like_decl()) n->a = parse_vardecl();
             else { Node *e = node(N_EXPRSTMT); e->a = parse_expr(); expect(TK_SEMI, ";"); n->a = e; }
         } else adv();
         if (curk() != TK_SEMI) n->b = parse_expr();
@@ -715,14 +640,9 @@ static Node *parse_block(void) {
     return blk;
 }
 
-/* skip the wrapper keywords C#/C++ put around top-level code */
-static int skip_top_noise(void) {  /* returns 1 if it consumed something */
+static int skip_top_noise(void) {
     if (id_is(cur(), "using")) { while (curk() != TK_SEMI && curk() != TK_EOF) adv(); accept(TK_SEMI); return 1; }
     if (id_is(cur(), "namespace")) { adv(); while (curk()!=TK_LBRACE && curk()!=TK_EOF) adv(); accept(TK_LBRACE); return 1; }
-    /* C++ and C# wrap top-level code in a class, and the body is unwrapped by
-     * skipping to the brace and dropping it. `struct` means that there too,
-     * but in C it declares a record, and swallowing it here is why every
-     * `struct Point { ... };` came back as "no such struct: Point". */
     if (id_is(cur(), "class") || (id_is(cur(), "struct") && C->lang != BCC_C)) {
         adv(); while (curk()!=TK_LBRACE && curk()!=TK_EOF) adv(); accept(TK_LBRACE); return 1;
     }
@@ -730,25 +650,20 @@ static int skip_top_noise(void) {  /* returns 1 if it consumed something */
                                   "sealed","abstract","virtual","override","partial",
                                   "const","readonly","extern","inline","unsafe",0 };
     for (int i = 0; mods[i]; i++) if (id_is(cur(), mods[i])) { adv(); return 1; }
-    if (curk() == TK_RBRACE) { adv(); return 1; }   /* close of namespace/class */
+    if (curk() == TK_RBRACE) { adv(); return 1; }
     if (curk() == TK_SEMI)   { adv(); return 1; }
     return 0;
 }
 
-static int func_find(const char *nm);      /* defined with the rest of codegen */
+static int func_find(const char *nm);
 
 static void parse_func_or_global(void) {
     parse_type();
-    /* `struct Point { ... };` at file scope declares a type and stops there,
-     * which is how every header that matters begins. */
     if (curk() == TK_SEMI) { adv(); return; }
     if (curk() != TK_ID) cc_error("expected a name at top level", 0);
     const char *nm = cur()->str; adv();
 
-    if (curk() == TK_LP) {                              /* function */
-        /* A name already seen as a prototype is this definition's slot, not a
-         * second one; otherwise func_find would answer with the declaration
-         * and codegen would call a function with no body. */
+    if (curk() == TK_LP) {
         int prev = func_find(nm);
         Func *f;
         if (prev >= 0 && C->funcs[prev].declared_only) f = &C->funcs[prev];
@@ -768,11 +683,6 @@ static void parse_func_or_global(void) {
                 const char *pn = 0;
                 if (curk() == TK_ID) { pn = cur()->str; adv(); }
                 while (curk() == TK_LBRACK) { adv(); accept(TK_RBRACK); }
-                /* `int f(int);` names no parameter, and a prototype never has
-                 * to. It is still a parameter: the count is what a call gets
-                 * checked against, and for a declaration it is the only thing
-                 * anybody reads. Not counting it made every call to a header's
-                 * prototype "wrong argument count". */
                 if (np < 32) ps[np++] = pn ? pn : "";
             } while (accept(TK_COMMA));
         }
@@ -782,20 +692,11 @@ static void parse_func_or_global(void) {
         f->params = (const char **)ast_alloc(np * (int)sizeof(char *));
         for (int i = 0; i < np; i++) f->params[i] = ps[i];
 
-        /* A prototype: `int f(int);` with no body: is what a header is made
-         * of. The slot used to be released here, on the grounds that a name
-         * declared and never defined should not look like a function with an
-         * empty body. It is kept now, marked, because when the output is an
-         * object that name is a function another object defines, and knowing
-         * its argument count is the whole point of the declaration. A later
-         * definition in this file reuses the slot, and a call to one that is
-         * still only declared is refused unless an object is what is being
-         * written. */
         if (accept(TK_SEMI)) { f->declared_only = 1; f->body = 0; return; }
 
         f->declared_only = 0;
         f->body = parse_block();
-    } else {                                            /* global variable(s) */
+    } else {
         for (;;) {
             while (curk() == TK_LBRACK) { adv(); accept(TK_RBRACK); }
             if (C->nglob >= MAX_GLOBALS) cc_error("too many globals", 0);
@@ -817,7 +718,6 @@ static void parse_program(void) {
     }
 }
 
-/* =============================================================== CODEGEN ==== */
 static int emit(int op, long a, long b, const char *s) {
     if (C->ncode >= C->codecap) {
         int nc = C->codecap ? C->codecap * 2 : 512;
@@ -855,9 +755,6 @@ static int func_find(const char *nm) {
 
 static void gen_expr(Node *n);
 
-/* Every node carries its line; recording it as codegen walks in means each
- * instruction knows where it came from without threading a parameter through
- * every generator. */
 static void at_line(Node *n) { if (n && n->line) C->curline = n->line; }
 static void gen_stmt(Node *n);
 
@@ -883,7 +780,6 @@ static int builtin_id(const char *nm) {
     return -1;
 }
 
-/* normalise a C# static path to a simple intrinsic name */
 static const char *normalize_call(const char *nm) {
     if (!strncmp(nm, "System.", 7)) nm += 7;
     if (!strcmp(nm, "Console.WriteLine")) return "__wl";
@@ -952,8 +848,6 @@ static void gen_expr(Node *n) {
     case N_INDEX: gen_expr(n->a); gen_expr(n->b); emit(OP_INDEX, 0, 0, 0); break;
     case N_FIELD: gen_expr(n->a); emit(OP_FIELD, 0, 0, n->str); break;
     case N_ARRLIT:
-        /* Build the array, then fill it element by element, leaving the array
-         * itself on the stack for whatever is consuming the expression. */
         emit(OP_PUSHI, n->nkids, 0, 0);
         emit(OP_NEWARR, 0, 0, 0);
         for (int i = 0; i < n->nkids; i++) {
@@ -961,15 +855,13 @@ static void gen_expr(Node *n) {
             emit(OP_PUSHI, i, 0, 0);
             gen_expr(n->kids[i]);
             emit(OP_ASTORE, 0, 0, 0);
-            emit(OP_POP, 0, 0, 0);          /* drop the stored value */
+            emit(OP_POP, 0, 0, 0);
         }
         break;
     case N_ASSIGNFLD:
         if (n->op == 0) {
             gen_expr(n->a); gen_expr(n->b);
         } else {
-            /* s.f op= v is s.f = s.f op v; the object expression is evaluated
-             * twice, which matters only if it has side effects. */
             gen_expr(n->a);
             gen_expr(n->a); emit(OP_FIELD, 0, 0, n->str);
             gen_expr(n->b); emit(n->op, 0, 0, 0);
@@ -980,8 +872,6 @@ static void gen_expr(Node *n) {
         if (n->op == 0) {
             gen_expr(n->a); gen_expr(n->b); gen_expr(n->c);
         } else {
-            /* a[i] op= v is a[i] = a[i] op v; the subscript is evaluated twice,
-             * which matters only for a subscript with side effects. */
             gen_expr(n->a); gen_expr(n->b);
             gen_expr(n->a); gen_expr(n->b); emit(OP_INDEX, 0, 0, 0);
             gen_expr(n->c); emit(n->op, 0, 0, 0);
@@ -1038,22 +928,19 @@ static void gen_stmt(Node *n) {
         int save = C->nloc;
         for (int i = 0; i < n->nkids; i++) gen_stmt(n->kids[i]);
         C->nloc = save; break; }
-    case N_DECLS:    /* declarations do NOT open a scope (stay live in the block) */
+    case N_DECLS:
         for (int i = 0; i < n->nkids; i++) gen_stmt(n->kids[i]);
         break;
     case N_VARDECL: {
         int idx = loc_add(n->str);
-        if (n->a) {                                  /* initialised */
+        if (n->a) {
             gen_expr(n->a);
             emit(OP_STOREL, idx, 0, 0);
-        } else if (n->ival) {                        /* `int a[N];` */
+        } else if (n->ival) {
             if (n->b) gen_expr(n->b); else emit(OP_PUSHI, 0, 0, 0);
-            /* `struct Point pts[N];` fills the array with N structs, because
-             * an array of uninitialised slots would make pts[0].x a field
-             * access on an integer, which is true but useless. */
             emit(n->stype >= 0 ? OP_NEWSTRUCTARR : OP_NEWARR, n->stype, 0, 0);
             emit(OP_STOREL, idx, 0, 0);
-        } else if (n->stype >= 0) {                  /* `struct Point p;` */
+        } else if (n->stype >= 0) {
             emit(OP_NEWSTRUCT, n->stype, 0, 0);
             emit(OP_STOREL, idx, 0, 0);
         }
@@ -1087,7 +974,7 @@ static void gen_stmt(Node *n) {
         if (n->b) { gen_expr(n->b); je = emit(OP_JZ, 0, 0, 0); }
         C->loops[C->nloop].nbrk = 0; C->loops[C->nloop].ncont = 0; C->nloop++;
         gen_stmt(n->d);
-        int contpc = C->ncode;                       /* continue -> the post step */
+        int contpc = C->ncode;
         if (n->c) { gen_expr(n->c); emit(OP_POP, 0, 0, 0); }
         emit(OP_JMP, top, 0, 0);
         int end = C->ncode;
@@ -1111,7 +998,6 @@ static void gen_stmt(Node *n) {
     }
 }
 
-/* =============================================================== runtime ==== */
 static Val   g_globstore[MAX_GLOBALS];
 static char *g_rt; static int g_rtpos, g_rtcap;
 
@@ -1129,15 +1015,14 @@ static char *itoa_rt(long v) {
     for (int i = 0; i < n; i++) out[i] = tmp[n - 1 - i];
     out[n] = 0; return out;
 }
-static const char *val_cstr(Val v) {        /* read-only view for printing */
+static const char *val_cstr(Val v) {
     return v.t == 1 ? (v.s ? v.s : "") : itoa_rt(v.i);
 }
 
-/* ================================================================== VM ===== */
 typedef struct {
     int retpc;
-    int fn;                 /* index into C->funcs, or -1 for the preamble */
-    int callline;           /* the line the call was made from             */
+    int fn;
+    int callline;
     Val locals[MAX_LOCALS];
 } Frame;
 
@@ -1151,10 +1036,10 @@ static void do_printf(Val *args, int argc) {
         if (*p != '%') { kputc(*p); continue; }
         p++;
         if (*p == '%') { kputc('%'); continue; }
-        while (*p == '-' || *p == '+' || *p == ' ' || *p == '0' || *p == '#') p++;  /* flags */
-        while (is_dig(*p)) p++;                                                      /* width */
-        if (*p == '.') { p++; while (is_dig(*p)) p++; }                              /* prec  */
-        while (*p == 'l' || *p == 'h' || *p == 'z') p++;                             /* len   */
+        while (*p == '-' || *p == '+' || *p == ' ' || *p == '0' || *p == '#') p++;
+        while (is_dig(*p)) p++;
+        if (*p == '.') { p++; while (is_dig(*p)) p++; }
+        while (*p == 'l' || *p == 'h' || *p == 'z') p++;
         Val a = (ai < argc) ? args[ai++] : (Val){0,0,0};
         switch (*p) {
         case 'd': case 'i': case 'u': print_cstr(itoa_rt(a.t == 1 ? 0 : a.i)); break;
@@ -1170,7 +1055,6 @@ static void do_printf(Val *args, int argc) {
     }
 }
 
-/* .NET-style Console.Write/WriteLine: {0} {1} substitution, else concatenation */
 static void do_csprint(Val *args, int argc, int nl) {
     if (argc == 0) { if (nl) kputc('\n'); return; }
     if (argc >= 2 && args[0].t == 1 && strchr(args[0].s, '{')) {
@@ -1178,7 +1062,7 @@ static void do_csprint(Val *args, int argc, int nl) {
             if (*p == '{' && is_dig(p[1])) {
                 int idx = 0; p++;
                 while (is_dig(*p)) { idx = idx * 10 + (*p - '0'); p++; }
-                while (*p && *p != '}') p++;            /* skip :format */
+                while (*p && *p != '}') p++;
                 int ai = idx + 1;
                 if (ai < argc) print_cstr(val_cstr(args[ai]));
             } else if (*p == '{' && p[1] == '{') { kputc('{'); p++; }
@@ -1203,8 +1087,6 @@ static long need_int(Val v, const char *what) { if (v.t != 0) cc_error("runtime:
 static Val   *g_vm_st;
 static Frame *g_vm_frames;
 
-/* The call stack, for a runtime error. Walking outwards from the innermost
- * frame is the order a reader wants: what failed, then what asked for it. */
 static Frame *g_bt_frames;
 static int   *g_bt_fp;
 
@@ -1220,23 +1102,17 @@ static void vm_backtrace(void) {
     }
 }
 
-/* The debugger needs a shell to read commands from. BoltRT links this same
- * compiler into a standalone Windows executable, where there is none, so it
- * is compiled out there, and boltcc_debug() falls back to an ordinary run. */
 #ifndef BOLTCC_NO_DEBUGGER
-/* The source-level debugger for the VM. Every instruction knows its line, every frame knows
- * its function, and the hook is a single null check when no one is debugging. */
 struct dbg_state {
-    int    active;              /* a debug session is running               */
-    int    stepping;            /* stop at the next new line                */
-    int    lastline;            /* the line we last stopped on              */
-    int    quit;                /* the user asked to stop the program       */
-    int    bp[32]; int nbp;     /* breakpoint lines                         */
-    const char *src;            /* the preprocessed unit, for `list`        */
+    int    active;
+    int    stepping;
+    int    lastline;
+    int    quit;
+    int    bp[32]; int nbp;
+    const char *src;
 };
 static struct dbg_state g_dbg;
 
-/* Print `count` source lines starting at `from` (1-based), marking `mark`. */
 static void dbg_list(int from, int count, int mark) {
     if (!g_dbg.src) { kprintf("  (no source available)\n"); return; }
     if (from < 1) from = 1;
@@ -1257,7 +1133,6 @@ static void dbg_print_val(Val v) {
     else          kprintf("%s", val_cstr(v));
 }
 
-/* The interactive stop. Returns when the user resumes. */
 static void dbg_stop(int line, Frame *frames, int fp) {
     int fn = frames[fp].fn;
     const char *fname = (fn >= 0 && fn < C->nfunc) ? C->funcs[fn].name : "main";
@@ -1344,9 +1219,8 @@ static void dbg_stop(int line, Frame *frames, int fp) {
     }
 }
 
-/* Called before every instruction while a debug session is active. */
 static void dbg_step(int line, Frame *frames, int fp) {
-    if (!line || line == g_dbg.lastline) return;   /* same source line */
+    if (!line || line == g_dbg.lastline) return;
     int hit = g_dbg.stepping;
     for (int k = 0; !hit && k < g_dbg.nbp; k++) if (g_dbg.bp[k] == line) hit = 1;
     if (!hit) { g_dbg.lastline = line; return; }
@@ -1410,10 +1284,6 @@ static void vm_run(int start_ip) {
             Val b = POP(), a = POP(); int eq;
             if (a.t == 1 && b.t == 1) eq = strcmp(a.s ? a.s : "", b.s ? b.s : "") == 0;
             else if (a.t == 0 && b.t == 0) eq = a.i == b.i;
-            /* Two references are equal when they are the same object, which is
-             * what comparing two pointers means. A reference is never equal to
-             * an integer, so `p == 0` on a struct that exists is false and on
-             * one that was never assigned (an integer 0) is true. */
             else if (a.t >= 2 && b.t >= 2) eq = (a.s == b.s);
             else eq = 0;
             PUSH(VI(in->op == OP_EQ ? eq : !eq)); break; }
@@ -1424,9 +1294,6 @@ static void vm_run(int start_ip) {
             int res = in->op==OP_LT ? r<0 : in->op==OP_LE ? r<=0 : in->op==OP_GT ? r>0 : r>=0;
             PUSH(VI(res)); break; }
         case OP_JMP: ip = (int)in->a; break;
-        /* A reference is always true. Without this a struct whose type index
-         * happens to be 0 would test as false, and `if (p)` on the first
-         * struct a program declares would be wrong and nothing else would. */
         case OP_JZ: { Val a = POP();
             int zero = a.t >= 2 ? 0 : a.t == 1 ? (a.s == 0 || a.s[0] == 0) : a.i == 0;
             if (zero) ip = (int)in->a; break; }
@@ -1450,7 +1317,7 @@ static void vm_run(int start_ip) {
         case OP_INDEX: {
             Val idx = POP(), c = POP();
             long i = need_int(idx, "index");
-            if (c.t == 2) {                       /* an array element */
+            if (c.t == 2) {
                 if (i < 0 || i >= c.i)
                     cc_error("runtime: array index out of range", 0);
                 PUSH(((Val *)c.s)[i]);
@@ -1498,13 +1365,10 @@ static void vm_run(int start_ip) {
             int f = struct_field((int)o.i, in->s);
             if (f < 0) cc_error("runtime: no such field", in->s);
             ((Val *)o.s)[f] = v;
-            PUSH(v);                       /* an assignment is an expression */
+            PUSH(v);
             break;
         }
         case OP_REF: {
-            /* & and * are the identity on a reference, because a struct and an
-             * array already are one. On anything else they are a mistake worth
-             * naming rather than quietly accepting. */
             Val a = POP();
             if (a.t < 2)
                 cc_error("runtime: & and * need a struct or an array", 0);
@@ -1512,9 +1376,6 @@ static void vm_run(int start_ip) {
             break;
         }
         case OP_NEWARR: {
-            /* Elements live in the runtime arena and are zeroed, so an
-             * uninitialised element reads as 0 rather than as whatever the last
-             * program left there. */
             long n = need_int(POP(), "array size");
             if (n < 0 || n > 1000000) cc_error("runtime: absurd array size", 0);
             Val *base = (Val *)rt_alloc((int)(n * (long)sizeof(Val)));
@@ -1524,8 +1385,6 @@ static void vm_run(int start_ip) {
             break;
         }
         case OP_ASTORE: {
-            /* Leaves the stored value on the stack, so `a[i] = v` is an
-             * expression like every other assignment here. */
             Val v = POP(), idx = POP(), arr = POP();
             if (arr.t != 2) cc_error("runtime: assigning through a non-array", 0);
             long i = need_int(idx, "index");
@@ -1567,23 +1426,18 @@ static void vm_run(int start_ip) {
         case OP_HALT: return;
         default: cc_error("internal: bad opcode", 0);
         }
-        if (ip < 0) return;   /* returned from top frame */
+        if (ip < 0) return;
     }
     #undef PUSH
     #undef POP
     #undef VI
 }
 
-/* ============================================================ driver ======= */
 const char *boltcc_lang_name(int lang) {
     return lang == BCC_CPP ? "C++" : lang == BCC_CSHARP ? "C#" : "C";
 }
 const char *boltcc_version(void) { return "BoltCC 1.0  -  C / C++ / C# -> bytecode"; }
 
-/* Every public entry point runs the same pipeline. `debug` decides whether the
- * VM stops on the first line and takes commands; `native_out`, when it is not
- * null, says to hand the bytecode to the other backend and never start the VM
- * at all. */
 static int boltcc_exec(int lang, const char *src, int debug, char **native_out,
                        int module) {
     CC ctx; memset(&ctx, 0, sizeof(ctx));
@@ -1604,12 +1458,9 @@ static int boltcc_exec(int lang, const char *src, int debug, char **native_out,
     parse_program();
 
     int mi = func_find(lang == BCC_CSHARP ? "Main" : "main");
-    /* An object is allowed not to have one. Something else in the link does,
-     * and that is the unit that gets the entry point. */
     if (mi < 0 && !C->module)
         cc_error(lang == BCC_CSHARP ? "no Main() entry point" : "no main() function", 0);
 
-    /* codegen every function body */
     for (int i = 0; i < C->nfunc; i++) {
         Func *f = &C->funcs[i];
         if (f->declared_only) { f->entry = -1; f->nlocnames = 0; f->locnames = 0; continue; }
@@ -1618,33 +1469,25 @@ static int boltcc_exec(int lang, const char *src, int debug, char **native_out,
         for (int p = 0; p < f->nparams; p++) loc_add(f->params[p]);
         f->entry = C->ncode;
         gen_stmt(f->body);
-        emit(OP_PUSHI, 0, 0, 0);     /* implicit  return 0;  on fall-through */
+        emit(OP_PUSHI, 0, 0, 0);
         emit(OP_RET, 0, 0, 0);
         if (C->maxloc > MAX_LOCALS) cc_error("function uses too many locals", 0);
-        /* Keep the slot names so the debugger can print locals by name. Only
-         * the slots this function actually used, out of the AST arena. */
         f->nlocnames = C->maxloc;
         f->locnames  = (const char **)ast_alloc(C->maxloc * (int)sizeof(char *));
         for (int k = 0; k < C->maxloc; k++) f->locnames[k] = C->slotname[k];
     }
 
-    /* preamble: run global initialisers, then call main/Main, then halt.
-     * An object with no main has no preamble at all: there is nowhere to run
-     * it from, which is also why a global with an initialiser is refused in
-     * one: the code that would assign it would never execute, and a variable
-     * silently zero is worse than a compile error. */
     int start = -1;
     if (mi >= 0) {
         start = C->ncode;
         for (int i = 0; i < C->nglob; i++) {
             if (C->ginit[i]) {
-                C->nloc = 0;               /* globals init runs with no locals */
+                C->nloc = 0;
                 gen_expr(C->ginit[i]);
                 emit(OP_STOREG, i, 0, 0);
             }
         }
         if (C->funcs[mi].nparams != 0) {
-            /* Main(string[] args): pass an empty-arg placeholder (0) */
             for (int i = 0; i < C->funcs[mi].nparams; i++) emit(OP_PUSHI, 0, 0, 0);
             emit(OP_CALL, mi, C->funcs[mi].nparams, 0);
         } else {
@@ -1659,14 +1502,12 @@ static int boltcc_exec(int lang, const char *src, int debug, char **native_out,
     }
 
     if (native_out) {
-        /* The bytecode is finished and nothing about the VM has been touched.
-         * Hand it to the other backend and stop here. */
         CCFunc *nf = (CCFunc *)kmalloc((uint32_t)(C->nfunc ? C->nfunc : 1) * sizeof(CCFunc));
         if (!nf) cc_error("out of memory", 0);
         for (int i = 0; i < C->nfunc; i++) {
             nf[i].name    = C->funcs[i].name;
             nf[i].nparams = C->funcs[i].nparams;
-            nf[i].nlocals = C->funcs[i].nlocnames;   /* every slot the body used */
+            nf[i].nlocals = C->funcs[i].nlocnames;
             nf[i].entry   = C->funcs[i].entry;
             nf[i].external = C->funcs[i].declared_only;
         }
@@ -1688,7 +1529,6 @@ static int boltcc_exec(int lang, const char *src, int debug, char **native_out,
         goto cleanup;
     }
 
-    /* runtime string scratch + global store reset */
     for (int i = 0; i < MAX_GLOBALS; i++) g_globstore[i] = (Val){0,0,0};
     g_rtcap = 1024 * 1024; g_rtpos = 0; g_rt = (char *)kmalloc(g_rtcap);
     if (!g_rt) cc_error("out of memory (runtime)", 0);
@@ -1697,13 +1537,13 @@ static int boltcc_exec(int lang, const char *src, int debug, char **native_out,
 #ifndef BOLTCC_NO_DEBUGGER
     if (debug) {
         g_dbg.active = 1;
-        g_dbg.stepping = 1;          /* stop on the first line of the program */
+        g_dbg.stepping = 1;
         g_dbg.src = src;
         kprintf("BoltCC debugger. b [line] breakpoint, s step, c continue,\n");
         kprintf("p NAME print, locals, bt backtrace, l list, q quit.\n");
     }
 #else
-    (void)debug;                     /* no shell to take commands from here */
+    (void)debug;
 #endif
     vm_run(start);
 

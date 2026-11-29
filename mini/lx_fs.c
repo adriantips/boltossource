@@ -1,4 +1,3 @@
-/* The file tree a Linux program sees, built from four layers. First one with the path wins. */
 #include <stdint.h>
 #include "mini.h"
 #include "lxint.h"
@@ -11,16 +10,15 @@
 #include "stdlib.h"
 #include "ctype.h"
 
-/* ---- the packs --------------------------------------------------------------------------- */
 typedef struct {
     const store_entry_t *se;
     char      name[48];
     uint32_t  n;
-    uint64_t  size;                       /* the pack's bytes (the header says)  */
-    uint8_t  *raw;                        /* header + index + names (kmalloc)    */
+    uint64_t  size;
+    uint8_t  *raw;
     lxpak_ent_t *ent;
     const char *names;
-    uint32_t *hx, *hl, hmask;             /* path -> entry+1: exact, lower-case  */
+    uint32_t *hx, *hl, hmask;
 } pak_t;
 static pak_t P[LX_MAXPACK];
 static int np;
@@ -32,7 +30,6 @@ static uint32_t hash_s(const char *s, int lower) {
 }
 static const char *ent_name(const pak_t *p, uint32_t i) { return p->names + p->ent[i].name; }
 
-/* rel: the path without its leading '/'; "" is the root. */
 static int pak_find(const pak_t *p, const char *rel) {
     uint32_t h = hash_s(rel, 0);
     for (uint32_t k = h & p->hmask; p->hx[k]; k = (k + 1) & p->hmask)
@@ -84,7 +81,6 @@ int lxfs_store_read(int pack, uint64_t off, void *buf, uint32_t len) {
     return store_read(P[pack].se, off, buf, len);
 }
 
-/* ---- the block cache ------------------------------------------------------------------------ */
 #define BLK (256u * 1024)
 typedef struct { int pack; uint64_t blk; uint8_t *data; uint64_t used; uint32_t len; } cblk_t;
 static cblk_t *cb;
@@ -135,7 +131,6 @@ static int64_t pak_read(int pack, uint64_t off, uint8_t *buf, uint64_t n) {
     return (int64_t)done;
 }
 
-/* ---- the overlay ------------------------------------------------------------------------------ */
 struct memf {
     char     path[256];
     uint8_t *data;
@@ -146,10 +141,10 @@ struct memf {
 static memf_t *mfs;
 
 typedef struct {
-    char    *path;                        /* "/opt/demo/settings.cfg"               */
+    char    *path;
     uint64_t size;
     uint32_t mtime;
-    uint8_t  dir, gone;                   /* gone: removed, hiding a pack's file   */
+    uint8_t  dir, gone;
 } ovl_t;
 #define OVL_MAX 8192
 static ovl_t *ov;
@@ -179,7 +174,6 @@ static int ovl_add(const char *path, int dir, uint64_t size) {
 }
 static void card_path(const char *path, char *out) { snprintf(out, 256, "%s%s", rwroot, path); }
 
-/* What was written in an earlier run (boot core, at start). */
 static void scan(const char *card, const char *rel, int depth) {
     if (depth > 12) return;
     fs_ent_t *e = kmalloc(sizeof(fs_ent_t) * 256);
@@ -196,7 +190,6 @@ static void scan(const char *card, const char *rel, int depth) {
     kfree(e);
 }
 
-/* ---- the program's own files in memory ---------------------------------------------------------- */
 static int mf_reserve(memf_t *m, uint64_t want) {
     if (want <= m->cap) return 0;
     uint64_t cap = m->cap ? m->cap : 16384;
@@ -240,7 +233,6 @@ int lxfs_flush_all(void) {
     return n;
 }
 
-/* ---- Mini's own files: /dev, /etc, /proc ------------------------------------------------------------ */
 static char resolv[64], hosts[128];
 static char meminfo[256], cpuinfo[512];
 static const char *const syn_dirs[] = { "/dev", "/dev/input", "/etc", "/proc", "/proc/self", "/tmp", 0 };
@@ -263,7 +255,6 @@ static int is_dev(const char *p) {
            !strcmp(p, "/dev/console");
 }
 
-/* ---- where a path is -------------------------------------------------------------------------------- */
 enum { N_NONE, N_SYNDIR, N_SYNFILE, N_DEV, N_OVL, N_PAK, N_EXE };
 typedef struct { int kind, pack, idx; uint32_t mode, mtime; uint64_t size, ino; } node_t;
 
@@ -310,7 +301,6 @@ static int parent_ok(const char *path) {
     return is_dir(&nd) ? 0 : -L_ENOTDIR;
 }
 
-/* ---- paths ------------------------------------------------------------------------------------------ */
 int lxfs_path(int dirfd, const char *in, char *out) {
     char tmp[512];
     if (in[0] == '/') snprintf(tmp, sizeof tmp, "%s", in);
@@ -322,7 +312,6 @@ int lxfs_path(int dirfd, const char *in, char *out) {
         }
         snprintf(tmp, sizeof tmp, "%s/%s", base, in);
     }
-    /* Tidy: no "//", no ".", ".." takes one off. */
     int o = 0;
     out[0] = '/';
     o = 1;
@@ -349,7 +338,6 @@ int lxfs_path(int dirfd, const char *in, char *out) {
     return 0;
 }
 
-/* ---- stat --------------------------------------------------------------------------------------------- */
 static void fill_stat(uint8_t *st, const node_t *nd) {
     memset(st, 0, 128);
     uint64_t dev = 0x801, nlink = is_dir(nd) ? 2 : 1, blocks = (nd->size + 511) / 512;
@@ -410,7 +398,6 @@ int lxfs_readlink(const char *path, char *out, int cap) {
     return n;
 }
 
-/* ---- open, read, write, close -------------------------------------------------------------------------- */
 int lxfs_open(const char *path, int flags, int mode, lxfd_t *fd) {
     (void)mode;
     memset(fd, 0, sizeof *fd);
@@ -449,7 +436,6 @@ int lxfs_open(const char *path, int flags, int mode, lxfd_t *fd) {
     }
     if (flags & L_O_DIRECTORY) return -L_ENOTDIR;
     const char *opath = nd.kind == N_OVL ? ov[nd.idx].path : path;
-    /* Already open: the same bytes. */
     for (int i = 0; i < MEMF_MAX; i++)
         if (mfs[i].refs && !strcmp(mfs[i].path, opath)) {
             memf_t *m = mf_get(opath);
@@ -462,7 +448,6 @@ int lxfs_open(const char *path, int flags, int mode, lxfd_t *fd) {
         fd->off = P[nd.pack].ent[nd.idx].a; fd->size = P[nd.pack].ent[nd.idx].b; fd->ino = nd.ino;
         return 0;
     }
-    /* Into memory: an overlay file from the card, or a pack file about to change. */
     memf_t *m = 0;
     if (nd.kind == N_OVL) {
         m = mf_get(opath);
@@ -486,7 +471,7 @@ int lxfs_open(const char *path, int flags, int mode, lxfd_t *fd) {
             if (got < 0) { mf_put(m); return (int)got; }
             m->size = (uint64_t)got;
         }
-        m->dirty = 1;                                   /* now the overlay's: on the card */
+        m->dirty = 1;
         nd.ino = 0x800000000ull + (uint64_t)k;
     } else return -L_EACCES;
     if (flags & L_O_TRUNC) { m->size = 0; m->dirty = 1; }
@@ -563,7 +548,6 @@ void lxfs_dup(const lxfd_t *from, lxfd_t *to) {
     if (to->kind == FD_MEM && to->mf) to->mf->refs++;
 }
 
-/* ---- folders ---------------------------------------------------------------------------------------------- */
 typedef void (*dir_fn)(void *ctx, const char *name, int isdir, uint64_t ino);
 
 static int child_of(const char *dir, const char *path, const char **name) {
@@ -584,7 +568,6 @@ static void dir_each(const char *dir, dir_fn fn, void *ctx) {
     char full[512];
     fn(ctx, ".", 1, 1);
     fn(ctx, "..", 1, 1);
-    /* Mini's own */
     if (!strcmp(dir, "/")) { fn(ctx, "dev", 1, 3); fn(ctx, "etc", 1, 4); fn(ctx, "proc", 1, 5); fn(ctx, "tmp", 1, 6); }
     if (!strcmp(dir, "/proc")) fn(ctx, "self", 1, 7);
     if (!strcmp(dir, "/proc/self")) { fn(ctx, "exe", 0, 8); fn(ctx, "maps", 0, 9); }
@@ -594,7 +577,6 @@ static void dir_each(const char *dir, dir_fn fn, void *ctx) {
     }
     syn_ctx sc = { dir, fn, ctx };
     lxdev_list(dir, syn_dev_cb, &sc);
-    /* the overlay */
     for (int i = 0; i < nov; i++) {
         const char *nm;
         if (!ov[i].path || ov[i].gone || !child_of(dir, ov[i].path, &nm)) continue;
@@ -602,7 +584,6 @@ static void dir_each(const char *dir, dir_fn fn, void *ctx) {
         if (syn_file(full) >= 0 || syn_dir(full) >= 0) continue;
         fn(ctx, nm, ov[i].dir, 0x800000000ull + (uint64_t)i);
     }
-    /* the packs, each name once */
     for (int k = 0; k < np; k++) {
         int e = pak_find(&P[k], dir + 1);
         if (e < 0 || (P[k].ent[e].mode & L_S_IFMT) != L_S_IFDIR) continue;
@@ -634,7 +615,7 @@ static void gd_cb(void *c, const char *name, int isdir, uint64_t ino) {
     int64_t off = (int64_t)i + 1;
     uint16_t rl = (uint16_t)rec;
     memcpy(d, &ino, 8); memcpy(d + 8, &off, 8); memcpy(d + 16, &rl, 2);
-    d[18] = isdir ? 4 : 8;                              /* DT_DIR, DT_REG */
+    d[18] = isdir ? 4 : 8;
     memcpy(d + 19, name, nl + 1);
     for (uint64_t z = 19 + nl + 1; z < rec; z++) d[z] = 0;
     g->used += rec;
@@ -685,7 +666,7 @@ int lxfs_unlink(const char *path, int dir) {
         card_path(ov[nd.idx].path, rq.path);
         lx_request(&rq);
         for (int i = 0; i < MEMF_MAX; i++)
-            if (mfs[i].refs && !strcmp(mfs[i].path, ov[nd.idx].path)) mfs[i].dirty = 0;   /* nothing to save any more */
+            if (mfs[i].refs && !strcmp(mfs[i].path, ov[nd.idx].path)) mfs[i].dirty = 0;
         if (in_pack) ov[nd.idx].gone = 1; else ov[nd.idx].path = 0;
     } else {
         int k = ovl_add(path, is_dir(&nd), 0);
@@ -702,7 +683,6 @@ int lxfs_rename(const char *from, const char *to) {
     if (nd.kind != N_OVL && nd.kind != N_PAK) return -L_EACCES;
     int pr = parent_ok(to);
     if (pr) return pr;
-    /* The bytes into memory under the new name, saved now; the old one goes. */
     lxfd_t a, b;
     r = lxfs_open(from, 0, 0, &a);
     if (r) return r;
@@ -721,7 +701,6 @@ int lxfs_rename(const char *from, const char *to) {
     return lxfs_unlink(from, 0);
 }
 
-/* ---- where code came from (crash reports) ------------------------------------------------------------------- */
 static struct { char path[96]; uint64_t base, len; } maps[64];
 static int nmaps;
 void lxfs_note_map(const char *path, uint64_t base, uint64_t len) {
@@ -737,7 +716,6 @@ const char *lxfs_where(uint64_t pc, uint64_t *off) {
     return 0;
 }
 
-/* ---- the boot core: before and after ------------------------------------------------------------------------------ */
 lxfd_t *lx_fd;
 
 int lxfs_init(const lx_config_t *c, char *why, int cap) {
@@ -767,7 +745,6 @@ int lxfs_init(const lx_config_t *c, char *why, int cap) {
     char dns[16] = "1.1.1.1";
     if (inet_dns_server()) net_fmt_ip(inet_dns_server(), dns);
     snprintf(resolv, sizeof resolv, "nameserver %s\n", dns);
-    /* This machine's name (uname) is its address on the way out. */
     char me[16] = "127.0.0.1";
     uint32_t mine = net_ip_of(0x01010101u);
     if (mine) net_fmt_ip(mine, me);
@@ -777,7 +754,6 @@ int lxfs_init(const lx_config_t *c, char *why, int cap) {
              "CPU implementer\t: 0x%02lx\nCPU architecture: 8\nCPU variant\t: 0x%lx\nCPU part\t: 0x%03lx\nCPU revision\t: %lu\n\n",
              (unsigned long)(midr >> 24 & 0xFF), (unsigned long)(midr >> 20 & 15), (unsigned long)(midr >> 4 & 0xFFF),
              (unsigned long)(midr & 15));
-    /* stdin, stdout, stderr: the console */
     for (int i = 0; i < 3; i++) { lx_fd[i].kind = FD_CON; lx_fd[i].flags = i ? 1 : 0; snprintf(lx_fd[i].path, sizeof lx_fd[i].path, "/dev/console"); }
     int nfiles = 0;
     for (int k = 0; k < np; k++) nfiles += (int)P[k].n;
@@ -811,7 +787,6 @@ int lxfs_debug(char *out, int cap) {
     return n;
 }
 
-/* chdir (lx_sys.c) */
 int lxfs_chdir(const char *path) {
     node_t nd;
     int r = resolve(path, &nd);

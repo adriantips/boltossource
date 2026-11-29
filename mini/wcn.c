@@ -1,4 +1,3 @@
-/* The UWE5622 Wi-Fi and Bluetooth chip: firmware loading and the channels to it. */
 #include <stdint.h>
 #include "mini.h"
 #include "sdio.h"
@@ -30,7 +29,7 @@ extern const uint8_t _binary_wifi_ini_bin_start[], _binary_wifi_ini_bin_end[];
 extern const uint8_t _binary_bt_pskey_bin_start[], _binary_bt_pskey_bin_end[];
 extern const uint8_t _binary_bt_rf_bin_start[], _binary_bt_rf_bin_end[];
 
-struct sync_info {                       /* the chip's side of the handshake */
+struct sync_info {
     uint32_t init_status;
     uint32_t mem_pd_bt_start, mem_pd_bt_end, mem_pd_wifi_start, mem_pd_wifi_end;
     uint32_t prj_type, tsx_dac_data, sdio_config;
@@ -39,19 +38,18 @@ struct sync_info {                       /* the chip's side of the handshake */
     uint32_t bind_verify[4];
 };
 
-#define MAXPAC          (2 * BLK)        /* the first read, and the most one packet may be */
+#define MAXPAC          (2 * BLK)
 #define TXCAP           (4 * BLK)
 #define RXCAP           (128 * 1024)
 
 static struct {
-    int state;                           /* WCN_* */
+    int state;
     uint32_t chipid;
     char why[96];
-    uint8_t *bounce;                     /* aligned, a block and a bit */
+    uint8_t *bounce;
     uint32_t boot_ms;
-    /* packets */
     uint8_t *tx, *rx;
-    uint32_t dtbs;                       /* how much the next read takes */
+    uint32_t dtbs;
     wcn_rx_fn rxfn[26];
     uint64_t next_poll;
     uint32_t tx_pkts, rx_pkts, rx_reads, irqs, tx_errs, rx_errs;
@@ -68,21 +66,17 @@ static int fail(const char *why) {
     return -1;
 }
 
-/* Waits that keep the links and the screen sharing turning. */
 static void wait_ms(uint32_t ms) {
     uint64_t end = now_ms() + ms;
     while (now_ms() < end) { mini_pump(); delay_us(200); }
 }
 
-/* ---- the direct window ----------------------------------------------------------------- */
 static int dt_set_addr(uint32_t a) {
     for (int i = 0; i < 4; i++)
         if (sdio_writeb(0, FBR_SYSADDR0 + (uint32_t)i, (uint8_t)(a >> (8 * i)))) return -1;
     return 0;
 }
 
-/* One address, then the bytes in block-sized pieces: each CMD53 starts at the
- * window again and the chip carries on from where the last one stopped. */
 int wcn_dt_write(uint32_t addr, const void *buf, uint32_t len) {
     if (dt_set_addr(addr)) return -1;
     const uint8_t *p = buf;
@@ -110,10 +104,6 @@ int wcn_dt_read(uint32_t addr, void *buf, uint32_t len) {
 int wcn_reg_read(uint32_t addr, uint32_t *v) { return wcn_dt_read(addr, v, 4); }
 int wcn_reg_write(uint32_t addr, uint32_t v) { return wcn_dt_write(addr, &v, 4); }
 
-/* ---- Allwinner's bind check ----------------------------------------------------------------
- *  The firmware hands over 16 bytes and wants them back transformed, to
- *  know it's on a board it was sold for. The transform is in Unisoc's
- *  driver (wcn_bind_verify_calculate_verify_data). */
 static void expand_seed(const uint8_t seed[4], uint8_t out[36]) {
     uint8_t h[32];
     sha256(seed, 4, h);
@@ -139,10 +129,6 @@ static void bind_verify(const uint8_t in[16], uint8_t out[16]) {
     for (int i = 0; i < 4; i++) { a = out[n++]; b = out[n++]; c = out[n++]; out[i + 12] = (uint8_t)((a & b) ^ (a & c) ^ (b & c) ^ seed[i]); }
 }
 
-/* ---- the firmware ------------------------------------------------------------------------------
- *  build-mini.sh puts it in the kernel when it can fetch it. The kernels
- *  boltos.dev sends as updates are built without it, so a kernel that has
- *  it leaves a copy on the card at boot, and one that doesn't reads that. */
 static const struct { const char *name; const uint8_t *start, *end; } FW[WCN_NFW] = {
     { "wcnmodem.bin", _binary_wcnmodem_bin_start, _binary_wcnmodem_bin_end },
     { "wifi_ini.bin", _binary_wifi_ini_bin_start, _binary_wifi_ini_bin_end },
@@ -189,12 +175,11 @@ void wcn_keep_firmware(void) {
 }
 
 int wcn_firmware_safe(void) {
-    if (FW[WCN_FW_MODEM].end == FW[WCN_FW_MODEM].start) return 1;     /* nothing here to lose */
+    if (FW[WCN_FW_MODEM].end == FW[WCN_FW_MODEM].start) return 1;
     for (int i = 0; i < WCN_NFW; i++) if (!fw_on_card(i)) return 0;
     return 1;
 }
 
-/* ---- starting it ---------------------------------------------------------------------------- */
 static int load_firmware(void) {
     uint32_t size;
     const uint8_t *fw = wcn_blob(WCN_FW_MODEM, &size);
@@ -205,7 +190,6 @@ static int load_firmware(void) {
         if (wcn_dt_write(CP_START_ADDR + off, fw + off, n)) return fail("Writing the firmware into the chip failed");
         if ((off & 0x3FFFF) == 0) mini_pump();
     }
-    /* Read a little back: if that differs, nothing after it will work. */
     uint32_t chk[8];
     if (wcn_dt_read(CP_START_ADDR + 0x1000, chk, sizeof chk) || memcmp(chk, fw + 0x1000, sizeof chk))
         return fail("The firmware didn't read back as written");
@@ -214,9 +198,6 @@ static int load_firmware(void) {
 }
 
 static int handshake(void) {
-    /* Our SDIO settings, when it asks: on; receive in "SDMA" mode (one read
-     * of a buffer of packets, its length said at its end); 840-byte blocks;
-     * interrupts in band on DAT1; 20 ms wake pulses. */
     uint32_t cfg = 1u | (1u << 4) | (0u << 5) | (1u << 11) | (2u << 18);
     uint32_t st = 0;
     for (int i = 0; i < 25; i++) {
@@ -272,21 +253,13 @@ int wcn_start(void) {
     if (wcn_reg_read(CP_RESET_REG, &rst) || wcn_reg_write(CP_RESET_REG, rst & ~1u))
         return fail("Starting the chip's processor failed");
     if (handshake()) return -1;
-    sdio_enable_irq(1);                                     /* packets announce themselves on DAT1 */
+    sdio_enable_irq(1);
     W.boot_ms = (uint32_t)(now_ms() - t0);
     W.state = WCN_READY;
     kprintf("[wcn] ready in %u ms\n", (unsigned)W.boot_ms);
     return 0;
 }
 
-/* ---- packets -------------------------------------------------------------------------------
- *  Each one behind a 4-byte header: 6 bits padding, a checksum flag, a 16-bit
- *  length, an end flag, then the channel (4 bits) and a type (4 bits, 0).
- *  What we send on channel n arrives on the chip's n; what it sends on its
- *  channel n reaches us as n + 12 (Wi-Fi's commands go out on 8 and come
- *  back on 22). A write is the packets, an end header, and padding to whole
- *  blocks. A read is as long as the last one said the next would need: its
- *  last 8 bytes are the length of what's valid in it, and that need.     */
 #define RX_BASE 12
 
 static inline uint32_t puh(int chn, uint32_t len, int eof) {
@@ -330,9 +303,8 @@ static void dispatch(uint8_t *buf, uint32_t valid, uint32_t cap) {
     }
 }
 
-/* Read until the chip says there's no more. */
 static void read_all(void) {
-    sdio_readb(0, 0x05, 0);                                 /* CCCR INTx, as Linux reads it */
+    sdio_readb(0, 0x05, 0);
     for (int guard = 0; guard < 64; guard++) {
         uint32_t len = W.dtbs;
         if (sdio_rw(0, 1, PK_PORT, 0, W.rx, len)) { W.rx_errs++; W.dtbs = MAXPAC; return; }
@@ -349,8 +321,6 @@ static void read_all(void) {
     }
 }
 
-/* The chip pulled DAT1 low: it has something for us. Not re-entered: a receive
- * handler may send, and a send may wait with the machine turning. */
 void wcn_poll(void) {
     static int busy;
     if (W.state != WCN_READY || busy) return;

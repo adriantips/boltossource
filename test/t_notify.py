@@ -13,7 +13,6 @@ def main():
     with BoltVM(name="notify", extra=["-vga", "none"]) as vm:
         reach_shell(vm)
 
-        # A clean slate: earlier boot messages may have posted already.
         vm.run("notify clear")
 
         out = vm.run('notify "the build finished"')
@@ -25,7 +24,6 @@ def main():
         assert "1 unread" in out, "it should be unread until read:\n" + out
         print("  ok: it is stored, and unread")
 
-        # Levels and sources are what let a reader triage a list of them.
         vm.run('notify -l error -s Disk "the disk is full"')
         vm.run('notify -l warn -s Battery "battery low"')
         out = vm.run("notify list")
@@ -37,7 +35,6 @@ def main():
         out = vm.run("notify -l nonsense hello")
         assert "unknown level" in out, "a bad level was accepted:\n" + out
 
-        # Reading is not deleting: a read notification stays, and -a shows it.
         vm.run("notify read")
         out = vm.run("notify list")
         assert "nothing unread" in out, "read did not clear the unread count:\n" + out
@@ -45,9 +42,6 @@ def main():
         assert "the disk is full" in out, "read deleted it instead of marking it:\n" + out
         print("  ok: read marks, it does not delete")
 
-        # Dismiss takes one; the others stay.
-        # The unread marker is a column of its own, blank once read, so
-        # splitting on whitespace shifts by one. Match the shape instead.
         ids = [m.group(1) for ln in out.splitlines() if "the disk is full" in ln
                for m in [re.match(r"\s*\*?\s*(\d+)\s+\d\d:\d\d", ln)] if m]
         assert ids, "could not find the id column:\n" + out
@@ -61,8 +55,6 @@ def main():
         out = vm.run("notify dismiss 99999")
         assert "no notification" in out, "dismissing a missing id should say so:\n" + out
 
-        # The ring is 64 deep and drops the oldest, not the newest: the newest
-        # is the one somebody is about to read.
         vm.run("notify clear")
         vm.run('for i in 1 2 3 4 5 6 7 8; do notify "line $i"; done', timeout=60)
         out = vm.run("notify list -a")
@@ -75,8 +67,6 @@ def main():
         assert "nothing stored" in out, "clear left something behind:\n" + out
         print("  ok: clear empties the store")
 
-        # The real point: the kernel posts these itself. A ring-3 crash is the
-        # case where the program cannot tell anybody anything.
         vm.run("crash ring3", timeout=60)
         time.sleep(1.0)
         out = vm.run("notify list -a")
@@ -84,7 +74,6 @@ def main():
         assert "core" in out.lower(), "the notification does not point at the core dump:\n" + out
         print("  ok: a ring-3 crash notifies, and says where the evidence is")
 
-        # Mirrored into the kernel log, so a headless run sees them too.
         out = vm.run("dmesg | grep notify", timeout=60)
         assert "[notify:" in out, "notifications are not in the kernel log:\n" + out
         print("  ok: notifications reach dmesg")

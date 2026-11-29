@@ -1,6 +1,5 @@
-/* NetSurf-style contents and the html, text and image handlers. */
 #include "oldbrowser.h"
-#include "ns_html.h"     /* REAL libdom + libcss render path */
+#include "ns_html.h"
 #include "string.h"
 #include "kheap.h"
 #include "gui.h"
@@ -14,9 +13,8 @@
 #define OB_MAX_IMG   64
 #define OB_CSS_CAP   (96u * 1024)
 
-/* per-content inline-image cache (src string -> decoded pixels) */
 typedef struct { char src[256]; image_t *img; } imgcache_t;
-static imgcache_t g_imgc[OB_MAX_IMG];     /* one page in front at a time */
+static imgcache_t g_imgc[OB_MAX_IMG];
 static int        g_nimgc;
 static content   *g_imgc_owner;
 
@@ -26,7 +24,6 @@ static void scopy(char *d, const char *s, uint32_t cap) {
     d[i] = 0;
 }
 
-/* ------------------------------ sniffing -------------------------------- */
 static int looks_html(const char *d, uint32_t n) {
     uint32_t lim = n < 1024 ? n : 1024;
     for (uint32_t i = 0; i + 1 < lim; i++) {
@@ -56,7 +53,6 @@ static enum content_type sniff(nsurl *url, const char *d, uint32_t n) {
     return CONTENT_TEXTPLAIN;
 }
 
-/* ------------------------------ CSS gather ------------------------------ */
 static void css_gather(content *c) {
     c->css = (char *)kmalloc(OB_CSS_CAP);
     if (!c->css) { c->css_len = 0; return; }
@@ -72,7 +68,6 @@ static void css_gather(content *c) {
             c->css[c->css_len++] = '\n'; c->css[c->css_len] = 0;
         }
     }
-    /* external <link rel=stylesheet href=...> (bounded) */
     int nl = dom_by_tag(c->dom->root, "link", nodes, 64);
     int fetched = 0;
     for (int i = 0; i < nl && fetched < 6; i++) {
@@ -101,7 +96,7 @@ static void extract_title(content *c) {
     c->title[0] = 0;
     dom_node *t = dom_query(c->dom->root, "title");
     if (t) { char buf[160]; dom_inner_text(t, buf, sizeof(buf));
-             /* trim */ char *s = buf; while (*s == ' ' || *s == '\n' || *s == '\t' || *s == '\r') s++;
+               char *s = buf; while (*s == ' ' || *s == '\n' || *s == '\t' || *s == '\r') s++;
              scopy(c->title, s, sizeof(c->title));
              int L = (int)strlen(c->title);
              while (L > 0 && (c->title[L-1]==' '||c->title[L-1]=='\n'||c->title[L-1]=='\t'||c->title[L-1]=='\r')) c->title[--L]=0; }
@@ -111,7 +106,6 @@ static void extract_title(content *c) {
     }
 }
 
-/* ------------------------------ create ---------------------------------- */
 content *content_create(nsurl *url, const char *data, uint32_t len, int status) {
     content *c = (content *)kmalloc(sizeof(content));
     if (!c) return 0;
@@ -130,9 +124,6 @@ content *content_create(nsurl *url, const char *data, uint32_t len, int status) 
                if (url) nsurl_get_component(url, NSURL_HOST, c->title, sizeof(c->title)); }
     }
     if (c->type == CONTENT_HTML) {
-        /* Real NetSurf core: libdom DOM + libcss cascade/selection + layout.
-         * Built at a provisional width here to recover the <title>; reformat
-         * rebuilds at the true viewport width. */
         const char *base = c->url ? nsurl_access(c->url) : 0;
         c->nspage = ns_html_build(c->source, c->source_len, base, 1000,
                                   c->title, sizeof c->title);
@@ -159,7 +150,6 @@ content *content_create_error(nsurl *url, const char *msg) {
     return c;
 }
 
-/* ------------------------------ images ---------------------------------- */
 static void imgc_reset(content *c) {
     if (g_imgc_owner != c) return;
     for (int i = 0; i < g_nimgc; i++) if (g_imgc[i].img) image_free(g_imgc[i].img);
@@ -191,7 +181,6 @@ static void assign_images(content *c, layout_box *b) {
     for (layout_box *k = b->first_child; k; k = k->next) assign_images(c, k);
 }
 
-/* ------------------------------ reformat -------------------------------- */
 static int text_height(content *c, int width);
 void content_reformat(content *c, int width) {
     if (!c) return;
@@ -215,7 +204,6 @@ void content_reformat(content *c, int width) {
     }
 }
 
-/* ------------------------------ redraw: html ---------------------------- */
 static const char *box_link(layout_box *b) {
     for (layout_box *p = b; p; p = p->parent)
         if (p->node && p->node->tag && strcmp(p->node->tag, "a") == 0) {
@@ -285,7 +273,6 @@ static void paint_box(content *c, layout_box *b, int ox, int oy, int cl, int cr,
         paint_box(c, k, ox, oy, content_l, content_r, clipT, clipB);
 }
 
-/* ------------------------------ redraw: text ---------------------------- */
 static int text_render(content *c, int ox, int oy, int cl, int cr, int clipT, int clipB, int draw) {
     int x = cl, y = oy, lh = box_lh(1), maxw = cr - cl;
     int spw = g_text_width_pn(" ", 1, 1);
@@ -310,7 +297,6 @@ static int text_height(content *c, int width) {
     return text_render(c, 0, 0, 0, width, 0, 0x7fffffff, 0) + 8;
 }
 
-/* ------------------------------ redraw dispatch ------------------------- */
 void content_redraw(content *c, browser_window *bw, int ox, int oy, int cl, int cr, int clipT, int clipB) {
     (void)bw;
     if (!c) return;
@@ -327,7 +313,6 @@ void content_redraw(content *c, browser_window *bw, int ox, int oy, int cl, int 
     }
 }
 
-/* ------------------------------ hit testing ----------------------------- */
 static layout_box *box_at(layout_box *b, int x, int y) {
     if (!b) return 0;
     layout_box *hit = 0;

@@ -36,7 +36,6 @@ static void print_uptime(void) {
     kprintf("%luh %lum %lus", (unsigned long)h, (unsigned long)m, (unsigned long)ss);
 }
 
-/* ------------------------------ cpuinfo ---------------------------------- */
 int cmd_cpuinfo(int argc, char **argv) {
     (void)argc; (void)argv;
     char vendor[13], brand[49];
@@ -74,7 +73,6 @@ int cmd_cpuinfo(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------ meminfo ---------------------------------- */
 int cmd_meminfo(int argc, char **argv) {
     (void)argc; (void)argv;
     uint64_t freep = pmm_free_count(), totp = pmm_total_count();
@@ -90,8 +88,6 @@ int cmd_meminfo(int argc, char **argv) {
     kprintf("kheap    : %lu KiB used, %lu KiB free of %lu KiB\n",
             (unsigned long)(h.used >> 10), (unsigned long)(h.free_bytes >> 10),
             (unsigned long)(h.total >> 10));
-    /* The largest free block, not just the total, because that is the number
-     * that decides whether the next big allocation succeeds. */
     kprintf("           %lu blocks (%lu free), largest free %lu KiB\n",
             (unsigned long)h.blocks, (unsigned long)h.free_blocks,
             (unsigned long)(h.largest_free >> 10));
@@ -99,8 +95,6 @@ int cmd_meminfo(int argc, char **argv) {
         kprintf("           %lu failed allocation%s, %lu bad free%s\n",
                 (unsigned long)h.failures, h.failures == 1 ? "" : "s",
                 (unsigned long)h.bad_frees, h.bad_frees == 1 ? "" : "s");
-    /* Walking the heap's own structure costs one pass over the block list,
-     * which is worth paying when somebody has asked how memory is doing. */
     int hc = kheap_check();
     if (hc == 0) kprintf("           structure ok\n");
     else         kprintf("           structure INCONSISTENT (%d)\n", hc);
@@ -110,7 +104,6 @@ int cmd_meminfo(int argc, char **argv) {
 }
 int cmd_mem(int argc, char **argv) { return cmd_meminfo(argc, argv); }
 
-/* ------------------------------ uptime ----------------------------------- */
 int cmd_uptime(int argc, char **argv) {
     (void)argc; (void)argv;
     kprintf("up "); print_uptime();
@@ -119,7 +112,6 @@ int cmd_uptime(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------ version ---------------------------------- */
 int cmd_version(int argc, char **argv) {
     (void)argc; (void)argv;
     char brand[49]; hw_cpu_brand(brand);
@@ -130,7 +122,6 @@ int cmd_version(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------ devices ---------------------------------- */
 int cmd_devices(int argc, char **argv) {
     (void)argc; (void)argv;
     kprintf("platform devices:\n");
@@ -151,15 +142,11 @@ int cmd_devices(int argc, char **argv) {
         kprintf("  %x:%x.%x  %04x:%04x  ",
                 p->bus, p->slot, p->func, p->vendor, p->device);
         sh_pad(pci_class_name(p->class), 14);
-        /* The name is the whole point of printing it: "8086:100e" needs a
-         * search engine, "Intel network" does not. The Device Manager shows
-         * the same pair from the same table. */
         kprintf(" %s\n", vn ? vn : "");
     }
     return 0;
 }
 
-/* ------------------------------ diskinfo --------------------------------- */
 int cmd_diskinfo(int argc, char **argv) {
     (void)argc; (void)argv;
 
@@ -195,7 +182,6 @@ int cmd_diskinfo(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------ sync ------------------------------------- */
 int cmd_sync(int argc, char **argv) {
     (void)argc; (void)argv;
     if (!fs_persist_active()) { kprintf("sync: no persistent disk; FS is RAM-only\n"); return 1; }
@@ -206,7 +192,6 @@ int cmd_sync(int argc, char **argv) {
     return rc == 0 ? 0 : 1;
 }
 
-/* ------------------------------- fsck ------------------------------------ */
 int cmd_fsck(int argc, char **argv) {
     int repair = 0;
     for (int i = 1; i < argc; i++)
@@ -247,26 +232,9 @@ int cmd_fsck(int argc, char **argv) {
     return rc < 0 ? 2 : (rc > 0 ? 1 : 0);
 }
 
-/* --------------------------- shutdown / reboot ---------------------------- *
- *  The one path a user is guaranteed to take every single day, so it is the
- *  one that must never lose a file. Both commands commit the filesystem and
- *  mark the image clean BEFORE touching ACPI: an image left dirty is what
- *  makes the next boot run a full fsck.
- * -------------------------------------------------------------------------- */
 static void shutdown_prepare(const char *what) {
-    /* First of all, before anything is committed: a machine that is off is a
-     * machine whose disk is all an attacker has, so the vault is sealed on the
-     * way down and the commit below writes the archive rather than the files. */
     vault_lock_all();
-    /* The shell keeps its history in memory and writes it here, so a day's
-     * commands survive the reboot without paying a disk commit per command. */
     sh_history_save();
-    /* And the kernel log, before the final commit so it lands in the image.
-     * klog_persist() has existed for as long as the ring has, and the only
-     * thing that ever called it was `dmesg save`, so the log survived a
-     * reboot exactly when somebody had thought to ask for it in advance, which
-     * is not when anybody needs it. A clean shutdown writes it now, and `logs`
-     * reads it back on the next boot. */
     klog_persist();
     kprintf("%s: flushing filesystems...\n", what);
     if (fs_persist_active() && !fs_persist_readonly()) {
@@ -295,7 +263,6 @@ int cmd_reboot(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------ battery ---------------------------------- */
 int cmd_battery(int argc, char **argv) {
     (void)argc; (void)argv;
     kprintf("no battery detected.\n");
@@ -304,7 +271,6 @@ int cmd_battery(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------ sensors ---------------------------------- */
 int cmd_sensors(int argc, char **argv) {
     (void)argc; (void)argv;
     kprintf("no hardware sensors available.\n");
@@ -316,7 +282,6 @@ int cmd_sensors(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------ sysinfo ---------------------------------- */
 int cmd_sysinfo(int argc, char **argv) {
     (void)argc; (void)argv;
     char brand[49]; hw_cpu_brand(brand);
@@ -340,31 +305,25 @@ int cmd_sysinfo(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------ health / doctor -------------------------------- */
-/* Runs real self-checks against live subsystems. Returns problem count. */
 static int run_diagnostics(int suggest) {
     int problems = 0;
 
-    /* heap round-trip */
     void *a = kmalloc(256), *b = kmalloc(4096);
     if (a && b) { kfree(a); kfree(b); kprintf("[ok]   kheap   alloc/free round-trip\n"); }
     else        { kprintf("[FAIL] kheap   allocation returned NULL\n"); problems++;
                   if (suggest) kprintf("       -> heap exhausted; free objects or grow kheap\n"); }
 
-    /* physical memory */
     uint64_t freep = pmm_free_count(), totp = pmm_total_count();
     if (totp && freep) kprintf("[ok]   pmm     %lu/%lu frames free\n",
                                (unsigned long)freep, (unsigned long)totp);
     else { kprintf("[WARN] pmm     no free frames\n"); problems++; }
 
-    /* timer advancing (IRQ0 must be firing) */
     uint64_t t0 = pit_ticks();
     for (volatile uint64_t i = 0; i < 60000000ull && pit_ticks() == t0; i++) { }
     if (pit_ticks() != t0) kprintf("[ok]   pit     timer interrupts firing\n");
     else { kprintf("[FAIL] pit     no timer ticks (IRQ0 stalled?)\n"); problems++;
            if (suggest) kprintf("       -> check PIC mask / sti / IDT vector 0x20\n"); }
 
-    /* filesystem writable */
     fs_node *t = fs_create("/.health", 0);
     if (t && fs_write(t, "ok", 2) == 0) { fs_remove_node(t); kprintf("[ok]   ramfs   create/write/remove\n"); }
     else { kprintf("[FAIL] ramfs   cannot create temp file\n"); problems++; }
@@ -388,10 +347,6 @@ int cmd_doctor(int argc, char **argv) {
     return 0;
 }
 
-/* install: write a bootable BoltOS onto another disk.
- *   install                          list the disks it can use
- *   install DISK                     interactive
- *   install DISK USER PASS [ESP_MB]  unattended */
 int cmd_install(int argc, char **argv) {
     if (argc < 2) {
         int n = install_target_count();
@@ -458,7 +413,6 @@ int cmd_install(int argc, char **argv) {
     return 0;
 }
 
-/* dmesg (this boot's kernel log ring) and crashlog (crash reports kept across reboots). */
 int cmd_dmesg(int argc, char **argv) {
     int tail = 0;
     int save = 0;
@@ -481,7 +435,7 @@ int cmd_dmesg(int argc, char **argv) {
     buf[n] = 0;
 
     uint32_t from = 0;
-    if (tail > 0) {                       /* -N: only the last N lines */
+    if (tail > 0) {
         int want = tail;
         for (uint32_t i = n; i > 0; i--) {
             if (buf[i - 1] != '\n') continue;

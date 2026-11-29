@@ -1,4 +1,3 @@
-/* Everything that runs at EL2. Mini keeps EL2 for itself so it can host the Firefox guest. */
 #include "vmctx.h"
 
 .macro SAVE_SYS base
@@ -105,7 +104,6 @@
     ldp     q30, q31, [\base, #480]
 .endm
 
-/* An exception from a lower EL. x0 goes into SP for a moment; x1 = kind. */
 .macro LOWER kind
     .balign 0x80
     mov     sp, x0
@@ -127,25 +125,23 @@
     .balign 0x800
     .globl hyp_vectors
 hyp_vectors:
-    BAD                         /* EL2 with SP_EL0                         */
     BAD
     BAD
     BAD
-    BAD                         /* EL2 with SP_EL2: this code never faults */
     BAD
     BAD
     BAD
-    LOWER EXIT_SYNC             /* EL1/EL0, AArch64                        */
+    BAD
+    BAD
+    LOWER EXIT_SYNC
     LOWER EXIT_IRQ
     LOWER EXIT_FIQ
     LOWER EXIT_SERROR
-    BAD                         /* AArch32                                 */
+    BAD
     BAD
     BAD
     BAD
 
-/* Something at EL2 went wrong: leave what and where for vm.c to report, and
- * stop this core. */
 hyp_bad:
     mrs     x0, esr_el2
     mrs     x1, elr_el2
@@ -156,7 +152,6 @@ hyp_bad:
 1:  wfe
     b       1b
 
-/* ---- BoltOS calling (x0 = function, in SP) ------------------------------- */
 host_call:
     mov     x0, sp
     movz    x2, #0x0000
@@ -174,9 +169,9 @@ host_call:
     b.eq    3f
     mov     x0, #-1
     eret
-1:  mov     x0, #0x4B56                     /* HYP_PING                       */
+1:  mov     x0, #0x4B56
     eret
-2:  msr     vttbr_el2, x1                   /* HYP_TLBI                       */
+2:  msr     vttbr_el2, x1
     isb
     tlbi    vmalls12e1is
     dsb     ish
@@ -185,9 +180,9 @@ host_call:
     isb
     mov     x0, #0
     eret
-3:  ldr     x2, =0x44FF04                   /* HYP_INIT: MAIR as EL1's        */
+3:  ldr     x2, =0x44FF04
     msr     mair_el2, x2
-    ldr     x2, =0x80803520                 /* TCR: 4 GiB, 4K, WB, inner      */
+    ldr     x2, =0x80803520
     msr     tcr_el2, x2
     msr     ttbr0_el2, x1
     dsb     ish
@@ -195,14 +190,13 @@ host_call:
     dsb     ish
     isb
     mrs     x2, sctlr_el2
-    ldr     x3, =0x1005                     /* M, C, I                        */
+    ldr     x3, =0x1005
     orr     x2, x2, x3
     msr     sctlr_el2, x2
     isb
     mov     x0, #0
     eret
 
-/* ---- into the guest (x1 = its context) ------------------------------------- */
 run_guest:
     mov     x0, x1
     add     x2, x0, #CTX_HX * 8
@@ -277,7 +271,6 @@ run_guest:
     ldp     x0, x1, [x0, #0]
     eret
 
-/* ---- out of the guest (x0 = its context, x1 = kind; its x0 and x1 saved) ---- */
 guest_exit:
     str     x1, [x0, #CTX_KIND * 8]
     stp     x2, x3, [x0, #16]
@@ -318,7 +311,7 @@ guest_exit:
     add     x5, x0, #CTX_Q * 8
     SAVE_FP x5
 
-    mov     x2, #(1 << 31)                  /* HCR: BoltOS's, nothing trapped */
+    mov     x2, #(1 << 31)
     msr     hcr_el2, x2
     msr     vttbr_el2, xzr
     mov     x2, #3
@@ -354,9 +347,8 @@ guest_exit:
     isb
     eret
 
-/* ---- BoltOS's side: plain functions, so the compiler saves what hvc may clobber */
     .globl hyp_call
-hyp_call:                       /* uint64_t hyp_call(uint64_t fn, uint64_t arg) */
+hyp_call:
     hvc     #0
     ret
 

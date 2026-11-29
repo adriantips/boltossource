@@ -33,10 +33,6 @@ def level(vm, chan):
 
 def model():
     """Everything that can be checked by reading the numbers back."""
-    # snapshot=True (the default) still survives a warm reset: the overlay
-    # belongs to the QEMU process, not to the boot, so the persistence half
-    # of this runs without writing /etc/mixer.conf into the shared os.img and
-    # leaving it for whatever test runs next.
     with BoltVM(name="mixer", net=False) as vm:
         sign_in(vm)
 
@@ -46,8 +42,6 @@ def model():
                 "`mixer` does not list %s:\n%s" % (ch, out[-800:])
         print("  ok: five channels, listed with their levels and meters")
 
-        # A mute is a mute. Set an unusual level so a default cannot pass by
-        # accident: 80 would have passed against the old code.
         run(vm, "mixer media 15", "media = 15%")
         run(vm, "mixer media mute", "muted")
         pct, muted = level(vm, "media")
@@ -59,23 +53,18 @@ def model():
             "unmute came back at %d%% (muted=%s), not the 15%% it was" % (pct, muted)
         print("  ok: mute keeps the level; unmute puts it back at 15%, not 80%")
 
-        # Setting a muted channel off zero is the gesture people make instead
-        # of finding the mute button again.
         run(vm, "mixer system mute", "muted")
         run(vm, "mixer system 55", "system = 55%")
         _, muted = level(vm, "system")
         assert not muted, "dragging a muted channel up left it muted"
         print("  ok: setting a level on a muted channel unmutes it")
 
-        # Composition: master scales the channels under it.
         run(vm, "mixer master 50", "master = 50%")
         out = run(vm, "mixer media 40", "media = 40%")
         assert "20% after master" in out, \
             "media 40 under master 50 should reach the codec at 20%:\n" + out[-600:]
         print("  ok: media 40 under master 50 is 20% at the codec")
 
-        # Capture is deliberately not under master: turning the speakers down
-        # must not turn the microphone down with them.
         out = run(vm, "mixer capture 90", "capture = 90%")
         assert "after master" not in out, \
             "capture should not be scaled by master:\n" + out[-600:]
@@ -88,7 +77,6 @@ def model():
         run(vm, "mixer master unmute", "master")
         print("  ok: a muted master silences everything under it")
 
-        # The file.
         out = run(vm, "cat /etc/mixer.conf", "master")
         assert "media = 40" in out, "/etc/mixer.conf did not keep media:\n" + out[-600:]
         print("  ok: /etc/mixer.conf holds what was set, without being asked to")

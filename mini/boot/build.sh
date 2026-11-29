@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Builds BoltBoot, Mini's own boot firmware.
-#
-#   bash mini/boot/build.sh [OUTDIR]   -> OUTDIR/boltboot.bin (default build/mini)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
@@ -21,13 +18,10 @@ if git rev-parse --short HEAD >/dev/null 2>&1; then
 fi
 printf '#pragma once\n#define BOLT_BUILD_ID "%s"\n' "$ID" > "$O/gen/buildid.h"
 
-# The AArch32 part: the eGON header and the two stubs, a flat 4 KiB.
 clang --target=armv7a-none-eabi -mcpu=cortex-a53 -marm -Imini/boot -c mini/boot/start32.S -o "$O/start32.o"
 llvm-objcopy -O binary "$O/start32.o" "$O/start32.bin"
 [ "$(wc -c < "$O/start32.bin" | tr -d ' ')" = 4096 ] || { echo "ERROR: start32.bin is not 4 KiB"; exit 1; }
 
-# The AArch64 part. No FP/SIMD (nobody has enabled it at EL3) and no
-# unaligned accesses (the MMU is off: every access is Device memory).
 CF=(--target=aarch64-none-elf -mcpu=cortex-a53 -ffreestanding -fno-pic -fno-pie -fno-stack-protector
     -mgeneral-regs-only -mstrict-align -fno-builtin -Wall -Wextra -Os -std=c11
     -Imini/boot -I"$O/gen" -c)

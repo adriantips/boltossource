@@ -1,10 +1,9 @@
-/* Security: accounts, the screen lock and the firewall. */
 #include <stdint.h>
 #include "gui.h"
 #include "users.h"
 #include "firewall.h"
 #include "net.h"
-#include "commands.h"     /* sh_utoa */
+#include "commands.h"
 #include "string.h"
 #include "kprintf.h"
 
@@ -18,12 +17,9 @@ static int   nhot, org_x, org_y;
 static int   tab;
 static char  note[72];
 
-/* Idle-lock choices, in minutes. 0 = never. */
 static const int IDLE_CHOICES[] = { 0, 1, 5, 10, 30 };
 #define NIDLE ((int)(sizeof(IDLE_CHOICES) / sizeof(IDLE_CHOICES[0])))
 
-/* One-click rules that cover what a desktop actually wants. Each is the exact
- * token list `firewall add` parses, so the GUI and the shell cannot diverge. */
 static const struct { const char *label; const char *rule; } PRESETS[] = {
     { "Block inbound",      "block in any" },
     { "Allow outbound web", "allow out tcp port 443" },
@@ -54,7 +50,6 @@ static int section(int x, int y, const char *label) {
     return y + 22;
 }
 
-/* ---- pages -------------------------------------------------------------- */
 static int page_session(int x, int y, int right) {
     y = section(x, y, "Signed in");
     g_text(x, y, users_current()[0] ? users_current() : "(nobody)", COL_TEXT, 1);
@@ -157,7 +152,6 @@ static int page_accounts(int x, int y, int right) {
     return y + 24;
 }
 
-/* ---- window ------------------------------------------------------------- */
 static void sec_draw(window_t *w, int cx, int cy, int cw, int ch) {
     (void)w;
     nhot = 0; org_x = cx; org_y = cy;
@@ -194,10 +188,6 @@ static void sec_click(window_t *w, int lx, int ly) {
         case K_FW_ON: fw_set_enabled(!fw_enabled()); break;
         case K_FW_DEF:fw_set_default(!fw_get_default()); break;
         case K_FW_DEL:
-            /* No per-rule delete in the filter, so rebuild the list without
-             * the removed one: the rule text round-trips through fw_add.
-             * TODO: this re-tokenizes the same way K_FW_PRESET does below,
-             * should be one static helper instead of two copies. */
             {
                 char keep[16][64];
                 int n = fw_count(), k = 0;

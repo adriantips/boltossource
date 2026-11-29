@@ -1,4 +1,3 @@
-/* Every texture in the game, painted at startup. Nothing is embedded. */
 #include "craft.h"
 
 uint32_t g_tex[B_COUNT][3][TEXW * TEXW];
@@ -13,7 +12,6 @@ static inline uint32_t argb(int a, int r, int g, int b) {
          | ((uint32_t)clampi(g, 0, 255) << 8)  |  (uint32_t)clampi(b, 0, 255);
 }
 
-/* signed noise in [-amp, amp] */
 static int nz(int x, int y, uint32_t salt, int amp) {
     uint32_t h = hash3(x & 15, y & 15, 0, salt);
     return (int)((h & 255u) * (uint32_t)(2 * amp) / 255u) - amp;
@@ -33,7 +31,7 @@ static void gen_flat(uint32_t *t, int r, int g, int b, int fine, int coarse,
 static void gen_dirt(uint32_t *t, uint32_t salt) {
     gen_flat(t, 134, 96, 67, 13, 7, salt);
     FOR_TEXEL {
-        if ((hash3(x, y, 1, salt) & 15) < 2) {          /* pebbles */
+        if ((hash3(x, y, 1, salt) & 15) < 2) {
             int v = -24 + nz(x, y, salt + 3, 6);
             T(x, y) = rgb(134 + v, 96 + v, 67 + v);
         }
@@ -48,9 +46,6 @@ static void gen_grass_top(uint32_t *t, uint32_t salt) {
     }
 }
 
-/* Dirt with the grass hanging over the top edge. The fringe is per-column so
- * the seam is ragged; a straight line across every block gives the whole
- * landscape a corrugated look you cannot unsee. */
 static void gen_grass_side(uint32_t *t, uint32_t salt) {
     gen_dirt(t, salt + 40);
     for (int x = 0; x < TEXW; x++) {
@@ -67,8 +62,6 @@ static void gen_grass_side(uint32_t *t, uint32_t salt) {
     }
 }
 
-/* Cheap Voronoi on a 4x4-pixel grid, wrapped so it tiles. `second - best` is
- * small along a cell border, which is where the mortar goes. */
 static void gen_cobble(uint32_t *t, uint32_t salt) {
     FOR_TEXEL {
         float best = 1e9f, second = 1e9f;
@@ -100,7 +93,7 @@ static void gen_log_side(uint32_t *t, uint32_t salt) {
         uint32_t h = hash3(x, 0, 0, salt);
         int col = (int)((h & 31u)) - 15;
         int v = col + nz(x, y, salt + 1, 6);
-        if ((h & 7) == 0) v -= 20;                       /* bark groove */
+        if ((h & 7) == 0) v -= 20;
         T(x, y) = rgb(101 + v, 80 + v, 48 + v / 2);
     }
 }
@@ -117,9 +110,6 @@ static void gen_log_top(uint32_t *t, uint32_t salt) {
     }
 }
 
-/* Alpha 0 is a real hole: the renderer walks straight through it and you can
- * see sky through a canopy. Clustered slightly, because scattered single-pixel
- * holes just look like the texture is broken. */
 static void gen_leaves(uint32_t *t, uint32_t salt) {
     FOR_TEXEL {
         uint32_t hh = hash3(x, y, 0, salt);
@@ -144,7 +134,7 @@ static void gen_plank(uint32_t *t, uint32_t salt) {
         int row = y >> 2;
         int v = nz(x, row, salt, 11) + nz(x, y, salt + 1, 5);
         int r = 162 + v, g = 130 + v, b = 84 + v / 2;
-        if ((y & 3) == 0) { r -= 42; g -= 36; b -= 24; }              /* seam */
+        if ((y & 3) == 0) { r -= 42; g -= 36; b -= 24; }
         int seam = (row * 5 + 3) & 15;
         if (x == seam) { r -= 46; g -= 40; b -= 28; }
         T(x, y) = rgb(r, g, b);
@@ -185,7 +175,7 @@ static void gen_ore(uint32_t *t, uint32_t salt) {
             for (int ox = -1; ox <= 1; ox++) {
                 int gx = (x >> 3) + ox, gy = (y >> 3) + oy;
                 uint32_t h = hash3(gx & 1, gy & 1, 0, salt + 9);
-                if ((h & 3) == 0) continue;               /* this cell is bare */
+                if ((h & 3) == 0) continue;
                 float cx = (float)(gx * 8 + 2 + (int)(h & 3));
                 float cy = (float)(gy * 8 + 2 + (int)((h >> 3) & 3));
                 float dx = cx - (float)x, dy = cy - (float)y;
@@ -234,7 +224,6 @@ void tex_build(void) {
         gen_water(g_tex[B_WATER][f], s + 130, f == F_TOP ? 0 : 10);
     }
 
-    /* The three blocks that actually care which way is up. */
     gen_grass_top (g_tex[B_GRASS][F_TOP],  0x6001);
     gen_grass_side(g_tex[B_GRASS][F_SIDE], 0x6002);
     gen_dirt      (g_tex[B_GRASS][F_BOT],  0x6003);
@@ -243,8 +232,6 @@ void tex_build(void) {
     gen_log_side(g_tex[B_LOG][F_SIDE], 0x7002);
     gen_log_top (g_tex[B_LOG][F_BOT],  0x7003);
 
-    /* B_AIR is never sampled, but leaving it as whatever malloc'd garbage
-     * .bss happens to hold is the sort of thing that bites during a refactor. */
     for (int f = 0; f < 3; f++)
         for (int i = 0; i < TEXW * TEXW; i++) g_tex[B_AIR][f][i] = 0xFFFF00FFu;
 }
@@ -256,7 +243,6 @@ const char * const blk_name[B_COUNT] = {
 };
 
 const uint8_t blk_opaque[B_COUNT] = {
-/*  air gr di st co sa lo le pl gl br or sn wa be */
      0,  1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1
 };
 const uint8_t blk_solid[B_COUNT] = {

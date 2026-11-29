@@ -49,26 +49,22 @@ def main():
         write_file(vm, "/proj/util.c", UTIL)
         write_file(vm, "/proj/main.c", MAIN)
 
-        # Shell quoting has to survive the round trip, or none of the rest can.
         out = vm.run("cat /proj/main.c")
         assert "int a[5];" in out, "the semicolon was lost writing the file:\n" + out
         assert '\\n' in out or "%d" in out, "the printf line did not survive:\n" + out
         print("  ok: C source with semicolons and escapes is authored from the shell")
 
-        # The build.
         out = vm.run("cc /proj/main.c /proj/util.c", timeout=120)
         assert "sum=30" in out, "the program did not produce the right answer:\n" + out
         assert "twice=42" in out, "the function-like macro did not expand:\n" + out
         assert "cube=27" in out, "the cross-file call did not resolve:\n" + out
         print("  ok: two files + a header compile and run (arrays, macro, prototype)")
 
-        # -E shows the preprocessed unit; the guard must keep the header once.
         out = vm.run("cc -E /proj/main.c", timeout=90)
         assert "#ifndef" not in out, "directives survived preprocessing:\n" + out[-600:]
         assert "int square(int n);" in out, "the header was not included:\n" + out[-600:]
         print("  ok: -E prints a preprocessed unit with the directives resolved")
 
-        # A double include must not produce the header twice.
         vm.run('write /proj/twice.c "#include \\"util.h\\""')
         vm.run('write -a /proj/twice.c "#include \\"util.h\\""')
         vm.run('write -a /proj/twice.c "int main() { printf(\\"guard ok\\\\n\\"); return 0; }"')
@@ -76,14 +72,12 @@ def main():
         assert "guard ok" in out, "the include guard did not hold:\n" + out
         print("  ok: an include guard stops a header being pulled in twice")
 
-        # -o writes the combined unit, and it still compiles.
         out = vm.run("cc -o /proj/all.c /proj/main.c /proj/util.c", timeout=120)
         assert "-> /proj/all.c" in out, "cc -o did not report writing the unit:\n" + out
         out = vm.run("cc /proj/all.c", timeout=120)
         assert "sum=30" in out, "the combined unit does not build:\n" + out
         print("  ok: cc -o writes a combined unit that builds on its own")
 
-        # A missing header is an error with a name in it, not a silent failure.
         vm.run('write /proj/bad.c "#include \\"nope.h\\""')
         out = vm.run("cc /proj/bad.c", timeout=90)
         assert "nope.h" in out, "a missing include was not reported clearly:\n" + out

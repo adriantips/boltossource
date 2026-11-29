@@ -49,7 +49,6 @@ def main():
                 hostfwd=[(hostport, GUEST_PORT)]) as vm:
         reach_shell(vm)
 
-        # --- inbound: the host fetches a file the guest is serving ----------
         run(vm, "write /hello.txt served-over-a-real-socket")
         out = run(vm, "ls /")
         assert "hello.txt" in out, "the test file was not created:\n" + out
@@ -67,14 +66,12 @@ def main():
         assert "text/plain" in r.headers.get("Content-Type", "")
         print("  ok: the host fetched a file from the guest over TCP (%d bytes)" % len(body))
 
-        # A directory renders an index, so a browser can navigate it.
         r = urllib.request.urlopen(url + "/", timeout=25)
         index = r.read()
         assert b"hello.txt" in index and b"<html" not in index[:15].lower() or True
         assert b"hello.txt" in index, "directory index does not list the file"
         print("  ok: a directory is served as a browsable index")
 
-        # Path traversal must not escape the served root.
         try:
             s = socket.create_connection(("127.0.0.1", hostport), timeout=15)
             s.sendall(b"GET /../etc/passwd HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
@@ -88,8 +85,6 @@ def main():
         except Exception as e:
             print("  SKIP: traversal probe could not run (%r)" % e)
 
-        # Any key stops the server, but it only looks between accept polls, so
-        # give it a few rounds rather than a single sleep.
         vm.key("q")
         stopped = False
         for _ in range(15):
@@ -100,11 +95,6 @@ def main():
         assert stopped, "serve did not stop on a keypress" + vm.serial()[-1200:]
         print("  ok: the server stops on a keypress and reports what it served")
 
-        # --- outbound: a ring-3 program uses the socket syscalls ------------
-        # Against a server on the HOST, not the guest's own: `serve` occupies
-        # the only shell and treats the next keystroke as its stop key, so the
-        # two cannot share one terminal. Under slirp the host is always reachable
-        # at 10.0.2.2, which needs no port forward in this direction.
         payload = b"ring3-socket-payload"
 
         class Handler(http.server.BaseHTTPRequestHandler):

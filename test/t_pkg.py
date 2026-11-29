@@ -6,13 +6,9 @@ from boltvm import BoltVM, ROOT
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 OUT = os.path.join(ROOT, "test", "out")
-GUEST_HOST = "10.0.2.2"          # the host, as QEMU user networking presents it
+GUEST_HOST = "10.0.2.2"
 
 
-# --------------------------------------------------------------------------
-#  A repository, written by something that is not BoltOS. If the format needs
-#  BoltOS to produce it, it is not a format.
-# --------------------------------------------------------------------------
 def fnv1a(data):
     h = 0xcbf29ce484222325
     for c in data:
@@ -58,8 +54,6 @@ def write_repo(directory):
             index += "run %s\n" % run
         index += "file %s\nsha %s\n\n" % (fname, fnv1a(blob))
 
-    # And one whose bytes do not match what the index promises, so the check
-    # that catches a truncated or swapped download is exercised too.
     bad = pack("tampered", "1.0", "script", "its hash will not match", [
         ("/apps/tampered.py", "print('this must never run')\n")])
     with open(os.path.join(directory, "tampered-1.0.pkg"), "wb") as fh:
@@ -86,9 +80,6 @@ def serve(directory):
     return srv, srv.server_address[1]
 
 
-# --------------------------------------------------------------------------
-#  guests
-# --------------------------------------------------------------------------
 def reach_safe_shell(vm, timeout=180):
     return vm.reach_shell(timeout, "2")
 
@@ -109,7 +100,6 @@ def local_repo_tests():
             assert want in out, "%s is missing from the catalogue:\n%s" % (want, out)
         print("  ok: the repository that ships with the OS lists its packages")
 
-        # --- dependencies, and something usable at the end of them ----------
         out = vm.run("pkg install cproject", timeout=150)
         assert "requires boltlib" in out and "installed boltlib" in out, \
             "the dependency was not installed first:\n" + out
@@ -120,7 +110,6 @@ def local_repo_tests():
             "the project the package installed does not build and run:\n" + out
         print("  ok: install pulls in dependencies, and `build` runs what arrived")
 
-        # --- and it does not take back what someone else is using -----------
         out = vm.run("pkg remove mathx")
         assert "required by" in out, "a depended-on package was removed:\n" + out
         out = vm.run("pkg remove cproject")
@@ -132,7 +121,6 @@ def local_repo_tests():
         assert "removed mathx" in out, "mathx did not remove once nothing needed it:\n" + out
         print("  ok: remove refuses while depended on, and takes its files back after")
 
-        # --- a package made on BoltOS, published, and installed -------------
         vm.run("mkdir /src")
         vm.run('write /src/greet.py "print(\'a package built on BoltOS\')"')
         vm.run('write /src/pkg.txt "package greet"')

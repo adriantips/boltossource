@@ -1,4 +1,3 @@
-/* BoltStrike's map, drawn as 48 rows of text, and everything that asks questions about it. */
 #include <stdint.h>
 #include "strike.h"
 #include "math.h"
@@ -7,9 +6,6 @@ uint8_t st_cell[ST_H][ST_W];
 uint8_t st_floor[ST_H][ST_W];
 uint8_t st_zone[ST_H][ST_W];
 
-/*  ' ' solid rock   '#' sandstone   'B' brick   'W' plaster   'X' crate
- *  'D' door post    '.' dirt        's' sand    'c' concrete
- *  'T' T spawn      'C' CT spawn    'a' bombsite A   'b' bombsite B          */
 static const char *const rows[ST_H] = {
     "                                                ",
     "                 WWWWWWWWWWWWWWW                ",
@@ -61,8 +57,6 @@ static const char *const rows[ST_H] = {
     "                                                ",
 };
 
-/* The zone centres, worked out once here because bot_goal() wants them every
- * tick and they only move when the map does. See st_zone_centre(). */
 static float zc_x[5], zc_y[5];
 static void zone_centre_slow(int zone, float *x, float *y);
 
@@ -70,10 +64,10 @@ void st_map_load(void) {
     for (int y = 0; y < ST_H; y++) {
         const char *r = rows[y];
         for (int x = 0; x < ST_W; x++) {
-            char c = r[x] ? r[x] : ' ';       /* a short row is solid rock    */
+            char c = r[x] ? r[x] : ' ';
             uint8_t cell = C_OPEN, fl = F_DIRT, zn = Z_NONE;
             switch (c) {
-            case ' ': cell = C_SAND;    break;   /* off-map: still a wall      */
+            case ' ': cell = C_SAND;    break;
             case '#': cell = C_SAND;    break;
             case 'B': cell = C_BRICK;   break;
             case 'W': cell = C_PLASTER; break;
@@ -104,17 +98,7 @@ int st_solid(int cx, int cy) {
 
 int st_solid_at(float x, float y) { return st_solid((int)x, (int)y); }
 
-/* Line of sight, by the same grid walk the renderer uses, which is the point.
- * If a bot decides it can see you using arithmetic the wall pass does not
- * agree with, it shoots you through a corner and the game feels broken in a
- * way that is very hard to find from the symptom. */
 int st_los(float x0, float y0, float x1, float y1) {
-    /* Walk the pair in a fixed order, whichever way round it was asked. The
-     * grid walk accumulates float error differently in each direction, so a
-     * ray that grazes a corner could be blocked one way and clear the other,
-     * which, in a game, is a bot shooting you through a wall you are hiding
-     * behind and no way at all to reproduce it. One comparison buys exact
-     * symmetry; found by a host test firing 400 random pairs both ways. */
     if (x1 < x0 || (x1 == x0 && y1 < y0)) {
         float t;
         t = x0; x0 = x1; x1 = t;
@@ -143,18 +127,12 @@ int st_los(float x0, float y0, float x1, float y1) {
         float travelled;
         if (sdx < sdy) { travelled = sdx; sdx += ddx; cx += sx; }
         else           { travelled = sdy; sdy += ddy; cy += sy; }
-        if (travelled > len) return 1;          /* went past the target       */
+        if (travelled > len) return 1;
         if (st_solid(cx, cy)) return 0;
     }
     return 0;
 }
 
-/* ---- navigation ---------------------------------------------------------- *
- *  A flow field rather than a path: 2304 cells is nothing to flood, and a bot
- *  that reads its next step out of an array cannot get stuck re-planning, walk
- *  into a wall it was told to walk into two seconds ago, or need its route
- *  patched when it gets shoved by a team mate. One build per goal, shared by
- *  everyone heading there. */
 void st_flow_build(int gx, int gy, uint8_t *out) {
     for (int i = 0; i < ST_W * ST_H; i++) out[i] = 255;
     if (gx < 0 || gy < 0 || gx >= ST_W || gy >= ST_H || st_solid(gx, gy)) return;
@@ -190,8 +168,6 @@ int st_flow_step(const uint8_t *field, int cx, int cy, int *nx, int *ny) {
     if (here == 0) { *nx = cx; *ny = cy; return 1; }
 
     int best = here, bx = cx, by = cy;
-    /* Diagonals are allowed only when both of their orthogonals are open, or a
-     * bot cuts the corner of a crate and spends the round wedged on it. */
     for (int dy = -1; dy <= 1; dy++) {
         for (int dx = -1; dx <= 1; dx++) {
             if (!dx && !dy) continue;
@@ -208,8 +184,6 @@ int st_flow_step(const uint8_t *field, int cx, int cy, int *nx, int *ny) {
     return 1;
 }
 
-/* The middle of a named area, as a cell that's actually in it and walkable. A centroid on a
- * crate gives the bots a goal they can't reach, and they all just stand in spawn. */
 static void zone_centre_slow(int zone, float *x, float *y) {
     long sx = 0, sy = 0, n = 0;
     for (int cy = 0; cy < ST_H; cy++)

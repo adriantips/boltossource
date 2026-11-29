@@ -11,22 +11,17 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ifconfig, hosts, dns and ntp. Changes are saved to /etc and survive a reboot. */
-
 static void print_ip(uint32_t ip) {
     kprintf("%u.%u.%u.%u", (ip >> 24) & 0xFF, (ip >> 16) & 0xFF,
             (ip >> 8) & 0xFF, ip & 0xFF);
 }
 
-/* Turn a mask into its prefix length, so `ifconfig` can show /24 rather than
- * making the reader count bits in 255.255.255.0. */
 static int mask_prefix(uint32_t m) {
     int n = 0;
     while (m & 0x80000000u) { n++; m <<= 1; }
     return n;
 }
 
-/* ------------------------------------------------------------- ifconfig ----*/
 static void ifconfig_usage(void) {
     kprintf("usage: ifconfig                          show the interface and saved config\n"
             "       ifconfig dhcp                     use DHCP, and save that\n"
@@ -34,9 +29,6 @@ static void ifconfig_usage(void) {
             "       ifconfig dns SERVER               resolver only (works under DHCP too)\n"
             "       ifconfig hostname NAME            set this machine's name\n"
             "       ifconfig renew                    re-run DHCP now\n");
-    /* Nothing here sets an IPv6 address by hand: it's autoconfig or nothing.
-     * g_netcfg has no v6 fields to save one into even if this command grew
-     * the option, so it would need its own bit of persisted state first. */
 }
 
 int cmd_ifconfig(int argc, char **argv) {
@@ -66,8 +58,6 @@ int cmd_ifconfig(int argc, char **argv) {
             } else if (!ip6_is_zero(&net6_link)) {
                 kprintf("  inet6   no router advertisement; link-local only\n");
             }
-            /* The neighbour cache, which is what `arp` would show on the other
-             * half of the stack. */
             ip6_addr na; uint8_t nm[6];
             for (int i = 0; nd6_cache_dump(i, &na, nm); i++) {
                 ip6_format(&na, txt);
@@ -116,13 +106,12 @@ int cmd_ifconfig(int argc, char **argv) {
         }
         g_netcfg.dns = d;
         net_dns = d;
-        dns_cache_flush();                    /* answers from the old resolver */
+        dns_cache_flush();
         if (netcfg_save() != 0) { kprintf("ifconfig: could not write %s\n", NETCFG_PATH); return 1; }
         kprintf("resolver: "); print_ip(d); kprintf(" (saved)\n");
         return 0;
     }
 
-    /* ifconfig IP MASK GW [DNS] */
     if (argc < 4) { ifconfig_usage(); return 1; }
     uint32_t ip, mask, gw, dns = 0;
     if (netcfg_parse_ip(argv[1], &ip)   != 0 ||
@@ -148,13 +137,12 @@ int cmd_ifconfig(int argc, char **argv) {
     return 0;
 }
 
-/* ---------------------------------------------------------------- hosts ----*/
 int cmd_hosts(int argc, char **argv) {
     if (argc >= 4 && !strcmp(argv[1], "add")) {
         uint32_t ip;
         if (netcfg_parse_ip(argv[3], &ip) != 0) { kprintf("hosts: bad address\n"); return 1; }
         if (netcfg_hosts_add(argv[2], ip) != 0) { kprintf("hosts: could not write %s\n", NETCFG_HOSTS); return 1; }
-        dns_cache_flush();          /* a cached wire answer would still win */
+        dns_cache_flush();
         kprintf("%s -> ", argv[2]); print_ip(ip); kprintf("\n");
         return 0;
     }
@@ -174,24 +162,20 @@ int cmd_hosts(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------------------------------------------ dns ----*/
 int cmd_dns(int argc, char **argv) {
     if (argc >= 2 && !strcmp(argv[1], "flush")) {
         dns_cache_flush();
         kprintf("resolver cache cleared\n");
         return 0;
     }
-    if (argc >= 3 && !strcmp(argv[1], "-6")) {         /* dns -6 NAME -> AAAA */
+    if (argc >= 3 && !strcmp(argv[1], "-6")) {
         ip6_addr a;
         if (!dns_resolve6(argv[2], &a, 3000)) { kprintf("dns: %s has no AAAA record\n", argv[2]); return 1; }
         char txt[46]; ip6_format(&a, txt);
         kprintf("%s -> %s\n", argv[2], txt);
         return 0;
     }
-    if (argc >= 2) {                                   /* dns NAME -> resolve */
-        /* Whichever family this machine can reach, because that is what every
-         * other caller of the resolver now gets: `dns` reporting an A record
-         * while the browser had connected over v6 would be a lie. */
+    if (argc >= 2) {
         netaddr a;
         if (!dns_resolve_addr(argv[1], &a, 3000)) { kprintf("dns: %s not found\n", argv[1]); return 1; }
         char txt[NETADDR_STRLEN]; netaddr_format(&a, txt);
@@ -212,7 +196,6 @@ int cmd_dns(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------------------------------------------ ntp ----*/
 int cmd_ntp(int argc, char **argv) {
     if (argc >= 2 && !strcmp(argv[1], "off")) {
         g_netcfg.ntp_enabled = 0; netcfg_save();
@@ -248,7 +231,6 @@ int cmd_ntp(int argc, char **argv) {
         return 0;
     }
 
-    /* status */
     struct rtc_time raw, now;
     rtc_now(&raw); ntp_now(&now);
     kprintf("ntp        : %s at boot\n", g_netcfg.ntp_enabled ? "enabled" : "disabled");

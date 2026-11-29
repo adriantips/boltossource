@@ -14,11 +14,6 @@ def main():
         vm.expect("BoltOS kernel", timeout=120)
         vm.expect("[ok] boot mode: normal", timeout=60)
         vm.expect("[ok] VMM online", timeout=60)
-        # No marker between here and the desktop is safe to wait on: once the
-        # scheduler starts, /bin/hello prints from ring 3 while the kernel is
-        # still printing, and nothing serialises COM1, so a line gets cut in
-        # half ("[ok] preemptihello from ring3 (pid=1)"). Wait for the point
-        # where ring 3 has exited and the kernel is the only writer again.
         vm.expect("BoltOS is up. Launching desktop.", timeout=300)
         vm.expect_absent("KERNEL PANIC")
         log = vm._buf
@@ -31,10 +26,6 @@ def main():
         "booted with %d MiB free of %d MiB managed -- the E820 map built in "
         "boot/uefi_boot.c is being misread. Check that struct e820 there is "
         "still the same 24 bytes wide as the one in mm/pmm.c." % (free, managed))
-    # Every BAR this firmware put above the direct map has to have been mapped
-    # into the MMIO window instead of refused. On OVMF there is always at least
-    # one, so an empty list here means the window stopped being exercised and
-    # this assertion has quietly stopped testing anything.
     high = re.findall(r"\[pci\] BAR (0x[0-9a-f]+) is above the direct map; "
                       r"mapped at (0x[0-9a-f]+)", log)
     assert high, ("no BAR was mapped above the direct map. OVMF puts its "
@@ -46,9 +37,6 @@ def main():
     print("  ok: %d BAR%s above 4 GiB mapped into the MMIO window (%s)"
           % (len(high), "" if len(high) == 1 else "s",
              ", ".join(a for a, _ in high)))
-
-    # Whether a USB controller then works on this path is t_usbhid.py's UEFI
-    # pass; this machine has no USB controller in its device set at all.
 
     print("PASS uefi: BOOTX64.EFI booted the kernel to the desktop "
           "(%d MiB free of %d)" % (free, managed))

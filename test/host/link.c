@@ -1,4 +1,3 @@
-/* Run BoltAS, BoltAR and BoltLD on the host so binutils can check their output. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -55,9 +54,6 @@ int main(int argc, char **argv) {
     const char *out  = argv[2];
 
     if (!strcmp(mode, "asmobj") || !strcmp(mode, "asmexe")) {
-        /* argv[2] is the source here and argv[3] the destination, which is the
-         * opposite of the other two modes. Worth the inconsistency: `asmobj
-         * in.asm out.o` reads the way `as` does. */
         if (argc != 4) { fprintf(stderr, "usage: link %s IN.asm OUT\n", mode); return 2; }
         unsigned slen = 0;
         char *src = (char *)slurp(argv[2], &slen);

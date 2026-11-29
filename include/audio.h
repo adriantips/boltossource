@@ -1,111 +1,67 @@
 #pragma once
 #include <stdint.h>
 
-/* Audio output. HDA, then AC'97, then the PC speaker. Everything above this speaks 48 kHz
- * 16-bit stereo and never finds out which one it got. */
-
-/* Every codec here is programmed for one format, and everything above them
- * produces it: signed 16-bit stereo at this rate. */
 #define AUDIO_RATE 48000u
 
 void        audio_init(void);
-int         audio_present(void);          /* 1 if a PCI codec was claimed */
-const char *audio_name(void);             /* "Intel HDA" / "AC97" / "PC speaker" */
+int         audio_present(void);
+const char *audio_name(void);
 
-/* Play a square-wave tone of `freq` Hz for `ms` milliseconds (blocking). */
 void audio_tone(uint32_t freq, uint32_t ms);
 
-/* Play raw 16-bit signed stereo PCM at 48 kHz (frames = L/R pairs). Blocking. */
 void audio_play_pcm(const int16_t *interleaved, uint32_t frames);
 
-/* Non-blocking streaming: start a buffer and return; poll audio_busy() and push
- * the next chunk once it drains. audio_pcm_ok() = real PCM device available. */
 void audio_play_async(const int16_t *interleaved, uint32_t frames);
 int  audio_busy(void);
 void audio_stop(void);
 int  audio_pcm_ok(void);
 
-/* A blocking play takes the device away from whatever was streaming through it.
- * The dispatch layer has no idea what that is, so the desktop registers a
- * callback here that stops the streaming players (Media, Music) first:
- * without it, `play` and a track already running push buffers at one DMA
- * engine and both come out broken. Same arrangement as notify_set_hook(). */
 void audio_set_preempt(void (*stop_streams)(void));
 
-void audio_set_volume(int percent);       /* 0..100 master volume */
+void audio_set_volume(int percent);
 int  audio_volume(void);
 
-/* --- which knob a sound answers to ---------------------------------------
- *  The calls above are the master channel, kept because half the desktop
- *  already speaks them. The ones below name the source instead, so Media can
- *  be turned down without turning the notification chime down with it. See
- *  include/mixer.h: including the note about one stream at a time.
- * ------------------------------------------------------------------------*/
 void audio_play_async_ch(int mix_ch, const int16_t *interleaved, uint32_t frames);
 void audio_play_pcm_ch(int mix_ch, const int16_t *interleaved, uint32_t frames);
 void audio_tone_ch(int mix_ch, uint32_t freq, uint32_t ms);
 
-/* Re-apply the gain for whichever channel owns the device. The mixer UI calls
- * this after moving a slider so the change is heard in the buffer already
- * playing rather than at the next one. */
 void audio_gain_changed(void);
 
-/* Rings: the DMA engine loops over one buffer while the caller writes ahead of it.
- * No restart between buffers, so no tick every half second. */
-int      audio_ring_open(void);                 /* 0, or -1 if the codec can't */
+int      audio_ring_open(void);
 int      audio_ring_active(void);
-uint32_t audio_ring_write(const int16_t *pcm, uint32_t frames);   /* frames taken */
-uint32_t audio_ring_space(void);                /* frames that fit now          */
-uint32_t audio_ring_queued(void);               /* written, not yet heard       */
-uint64_t audio_ring_played(void);               /* frames heard since open      */
+uint32_t audio_ring_write(const int16_t *pcm, uint32_t frames);
+uint32_t audio_ring_space(void);
+uint32_t audio_ring_queued(void);
+uint64_t audio_ring_played(void);
 void     audio_ring_close(void);
 
-/* Capture. Opened on demand and closed again, since holding an input route costs a DMA
- * engine and a mic bias supply. */
-int         audio_capture_ok(void);      /* an input route exists on this codec */
-const char *audio_capture_name(void);    /* "Mic" / "Line in" / "" if none      */
-int         audio_capture_open(void);    /* 0 on success, -1 if there is none   */
-uint32_t    audio_capture_read(int16_t *out, uint32_t frames);  /* frames taken */
+int         audio_capture_ok(void);
+const char *audio_capture_name(void);
+int         audio_capture_open(void);
+uint32_t    audio_capture_read(int16_t *out, uint32_t frames);
 void        audio_capture_close(void);
 int         audio_capture_active(void);
 
-/* Take whatever has arrived and feed it to the mixer's capture meter, throwing
- * the samples away. What a level meter needs when nobody is recording. */
 void        audio_capture_pump(void);
 
-/* --- codec back end -------------------------------------------------------
- *  A codec driver publishes one of these from its probe. Nothing outside
- *  drivers/audio.c calls through it; the dispatch layer owns the fallbacks,
- *  the tone generator and the volume bookkeeping, so a driver only has to move
- *  PCM at 48 kHz and say when it has finished.
- * ------------------------------------------------------------------------*/
 typedef struct audio_dev {
     const char *name;
-    uint32_t (*capacity)(void);                        /* max frames per submit */
-    void     (*submit)(const int16_t *pcm, uint32_t frames);  /* copy + start DMA */
-    int      (*busy)(void);                            /* 1 while it is playing */
+    uint32_t (*capacity)(void);
+    void     (*submit)(const int16_t *pcm, uint32_t frames);
+    int      (*busy)(void);
     void     (*stop)(void);
-    void     (*volume)(int percent);                   /* 0..100 */
+    void     (*volume)(int percent);
 
-    /* Capture. All five are NULL together on a codec with no input route,
-     * which is most of what a driver's probe has to decide, since a machine
-     * with a microphone jack it cannot reach is not a machine with a
-     * microphone. `cap_name` is what the jack calls itself. */
     int         (*cap_open)(void);
     uint32_t    (*cap_read)(int16_t *out, uint32_t frames);
     void        (*cap_close)(void);
     void        (*cap_gain)(int percent);
     const char *(*cap_name)(void);
 
-    /* A ring for a stream that never stops (see audio_ring_open). NULL on a
-     * codec that can't: the DMA engine runs round `bytes` of `mem` until
-     * ring_close, and ring_pos says where it is reading. */
     void       *(*ring_open)(uint32_t *bytes);
     uint32_t    (*ring_pos)(void);
     void        (*ring_close)(void);
 } audio_dev_t;
 
-/* Claim the device if present, otherwise return NULL. Called only by
- * audio_init(), in preference order. */
 const audio_dev_t *hda_probe(void);
 const audio_dev_t *ac97_probe(void);

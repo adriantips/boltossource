@@ -64,7 +64,7 @@ def main(argv):
     boot0_len = len(img)
     if a.boot1:
         body = open(a.boot1, "rb").read()
-        body += bytes((-len(body)) % 4)            # whole words: boot0 sums words
+        body += bytes((-len(body)) % 4)
         hdr = b"BOLTBT1\0" + struct.pack("<III", len(body), word_sum(body), a.boot1_addr) + bytes(12)
         tail = hdr + body
         tail += bytes((-len(tail)) % 512)

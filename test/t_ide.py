@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
 
 LOGIN_USER, LOGIN_PASS = "user", "bolt"
-RUN_RGB = (0x2E, 0xA0, 0x43)          # the Run button's green
+RUN_RGB = (0x2E, 0xA0, 0x43)
 
 
 def read_ppm(path):
@@ -31,7 +31,7 @@ def find_color(path, rgb, tol=8):
             if (abs(px[i] - rgb[0]) <= tol and abs(px[i+1] - rgb[1]) <= tol
                     and abs(px[i+2] - rgb[2]) <= tol):
                 sx += x; sy += y; n += 1
-    if n < 20:                          # a few stray pixels are not a button
+    if n < 20:
         return None
     return sx // n, sy // n
 
@@ -51,10 +51,6 @@ def main():
     with BoltVM(name="ide", net=False) as vm:
         sign_in(vm)
 
-        # This used to double-click a Code launcher on the desktop, which the
-        # glass desktop no longer has (it keeps This PC, Home, Documents and
-        # the bin). Start is the way in now, and still retried until the
-        # window's Run button is actually on screen.
         run = None
         for _ in range(3):
             vm.open_app("Code", probe=False)
@@ -68,7 +64,7 @@ def main():
         before = colors(os.path.join(vm.workdir, "ide.ppm"))
 
         vm.click(run[0], run[1])
-        time.sleep(6.0)                 # compile + run happen in the click handler
+        time.sleep(6.0)
         after_path = vm.screenshot("ide_run.ppm")
         after = colors(after_path)
         assert after != before, "nothing changed on screen after pressing Run"

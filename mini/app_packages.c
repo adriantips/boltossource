@@ -1,4 +1,3 @@
-/* Packages: install apps from boltos.dev onto the SD card. */
 #include <stdint.h>
 #include "ui.h"
 #include "pkg.h"
@@ -10,7 +9,7 @@ uint32_t inet_dns_server(void);
 
 typedef struct {
     char id[32], name[48], version[16];
-    const pkg_offer_t *offer;             /* NULL: installed, but not on the list */
+    const pkg_offer_t *offer;
 } row_t;
 #define MAX_ROWS 16
 static row_t rows[MAX_ROWS];
@@ -23,7 +22,6 @@ static void human(uint64_t b, char *out, int cap) {
     else snprintf(out, (size_t)cap, "%lu KB", (unsigned long)((b + 1023) >> 10));
 }
 
-/* What's offered, then what's installed that isn't. */
 static void build_rows(void) {
     const pkg_offer_t *o;
     int n = pkg_catalog(&o);
@@ -172,7 +170,6 @@ static void p_draw(int x, int y, int w, int h) {
         }
     }
 
-    /* the chosen one, in full */
     int dy = ly + (nrows ? nrows : 1) * row_h + S(18);
     if (sel < nrows) {
         row_t *r = &rows[sel];
@@ -198,7 +195,6 @@ static void p_draw(int x, int y, int w, int h) {
         }
     }
 
-    /* the bottom line: what's wrong, where things are */
     char b[200], fr[24];
     int by = y + h - S(24);
     if (cat == -2) {

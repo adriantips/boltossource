@@ -1,4 +1,3 @@
-/* A tiny widget toolkit, in the spirit of NetSurf's fbtk. */
 #include "oldbrowser.h"
 #include "string.h"
 #include "gui.h"
@@ -7,7 +6,6 @@
 static fbtk_widget pool[FBTK_POOL];
 static int         npool;
 
-/* classic browser-chrome palette */
 #define CH_BTN     0xF4F4F6
 #define CH_BTN_HOT 0xE2E6F0
 #define CH_BTN_DN  0xCAD2E6
@@ -40,7 +38,6 @@ int fbtk_hit(fbtk_widget *wd, int ox, int oy, int px, int py) {
     return px >= x && px < x + wd->w && py >= y && py < y + wd->h;
 }
 
-/* spinner ring: 8 dots, the active one (by frame) lit in the accent colour */
 static void draw_throbber(fbtk_widget *wd, int x, int y, int frame) {
     static const int dx[8] = { 0,  3,  4,  3,  0, -3, -4, -3 };
     static const int dy[8] = {-4, -3,  0,  3,  4,  3,  0, -3 };
@@ -81,7 +78,7 @@ void fbtk_redraw(fbtk_widget *wd, int ox, int oy, int throb_frame) {
         g_set_clip(x + 4, y, wd->w - 8, wd->h);
         int tw = g_text_width(wd->text, 1);
         int tx = x + 6;
-        if (tw > wd->w - 14) tx = x + wd->w - 8 - tw;   /* scroll to caret end */
+        if (tw > wd->w - 14) tx = x + wd->w - 8 - tw;
         g_text(tx, y + (wd->h - 8) / 2, wd->text, CH_TXT, 1);
         g_clear_clip();
         break;

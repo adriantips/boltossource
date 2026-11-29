@@ -17,9 +17,9 @@ def shell(vm, line, settle=1.6):
 
 
 def save_and_exit(vm):
-    vm.key("s", ctrl=True)               # ^S
+    vm.key("s", ctrl=True)
     time.sleep(1.5)
-    vm.key("x", ctrl=True)               # ^X
+    vm.key("x", ctrl=True)
     time.sleep(1.5)
 
 
@@ -27,7 +27,6 @@ def main():
     with BoltVM(name="edit", extra=["-vga", "none"]) as vm:
         reach_shell(vm)
 
-        # --- a new file ----------------------------------------------------
         vm.clear()
         vm.type("edit /note.txt\n")
         vm.expect("new file", timeout=25)
@@ -40,15 +39,12 @@ def main():
             assert want in out, "'%s' is missing from the saved file:\n%s" % (want, out)
         print("  ok: a new file is created, typed into, and saved")
 
-        # --- reopening shows what was saved --------------------------------
         vm.clear()
         vm.type("edit /note.txt\n")
         vm.expect("3 lines", timeout=25)
         print("  ok: reopening reports the three saved lines")
 
-        # --- editing an existing file, without losing the rest of it -------
-        # Caret starts at line 1; cut it, leaving beta and gamma.
-        vm.key("k", ctrl=True)           # ^K cuts the current line
+        vm.key("k", ctrl=True)
         time.sleep(0.8)
         save_and_exit(vm)
 
@@ -58,7 +54,6 @@ def main():
             "^K removed more than the one line:\n" + out
         print("  ok: ^K cuts one line and leaves the rest intact")
 
-        # --- the edit survives a reboot ------------------------------------
         shell(vm, "sync", settle=3.0)
         out = shell(vm, "cat /note.txt")
         assert "beta" in out

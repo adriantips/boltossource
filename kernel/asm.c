@@ -6,50 +6,36 @@
 #include "string.h"
 #include "kprintf.h"
 
-/* BoltAS output layout:
- *   file 0x0000  ELF header + two program headers
- *   file 0x1000  .text   vaddr 0x401000
- *   file 0x2000  .data   vaddr 0x402000 (the page after .text)
- * The entry point is _start, or whatever `global` names. */
-
 #define MAX_SYMS   4096
 #define TEXT_OFF   0x1000
 #define PAGE       0x1000
 
-/* Which section a name belongs to. ABS is an `equ`, UNDEF is a name this file
- * uses and does not define: only legal in an object, where the linker is the
- * one that has to find it. */
 enum { S_TEXT = 0, S_DATA = 1, S_ABS = 2, S_UNDEF = 3 };
 
-/* Three passes. P_SCAN sizes everything, P_FIX re-places symbols once .text's real length
- * is known (it matters when a file goes back to .text after .data), then the last pass emits. */
 #define P_SCAN 1
 #define P_FIX  2
 #define P_EMIT 3
 
 typedef struct { char name[32]; uint64_t value; int defined, sect, global; } Sym;
 
-/* A hole in a section and the name that fills it. Recorded on the last pass
- * only: the earlier two exist to settle lengths and addresses, and a
- * relocation from a pass that later gets re-run is a duplicate. */
 typedef struct { uint32_t off; int sect, sym, type; int64_t addend; } Reloc;
 
 typedef struct {
     const char *src;
-    const char *p;            /* cursor */
+    const char *p;
     int   line;
     int   pass;
 
     uint8_t  *text; uint32_t tlen, tcap;
-    uint32_t  text_total;     /* .text's final length, known after pass one */
+    uint32_t  text_total;
     uint8_t  *data; uint32_t dlen, dcap;
-    int       in_data;        /* which section the cursor is writing to */
+    int       in_data;
 
     Sym  syms[MAX_SYMS]; int nsym;
     char entry[32];
     int  saw_global;
 
-    int     obj;              /* writing a relocatable object, not a program */
+    int     obj;
     Reloc  *relocs; int nrel, relcap;
 
     char err[ASM_MAX_ERR];
@@ -57,7 +43,7 @@ typedef struct {
 } AS;
 
 static void fail(AS *a, const char *msg, const char *what) {
-    if (a->failed) return;                  /* keep the first one */
+    if (a->failed) return;
     a->failed = 1;
     char num[12]; int n = 0, v = a->line;
     char tmp[12]; int t = 0;
@@ -76,7 +62,6 @@ static void fail(AS *a, const char *msg, const char *what) {
     }
 }
 
-/* ---- output buffers ------------------------------------------------------ */
 static int grow(uint8_t **buf, uint32_t *cap, uint32_t need) {
     if (need <= *cap) return 0;
     uint32_t nc = *cap ? *cap * 2 : 4096;
@@ -98,20 +83,14 @@ static void emit(AS *a, uint8_t b) {
 static void emit32(AS *a, uint32_t v) { for (int i = 0; i < 4; i++) emit(a, (uint8_t)(v >> (i * 8))); }
 static void emit64(AS *a, uint64_t v) { for (int i = 0; i < 8; i++) emit(a, (uint8_t)(v >> (i * 8))); }
 
-/* Where the next byte will land once loaded. */
 static uint64_t here(AS *a);
 
-/* ---- symbols ------------------------------------------------------------- */
 static Sym *sym_find(AS *a, const char *name) {
     for (int i = 0; i < a->nsym; i++)
         if (strcmp(a->syms[i].name, name) == 0) return &a->syms[i];
     return 0;
 }
 
-/* The symbol of that name, making an undefined one if it is new. A file can
- * mention a name before (or without) defining it: a forward jump, an
- * `extern`, a `global` written above the label it names, and all three want
- * the same entry rather than three of them. */
 static Sym *sym_get(AS *a, const char *name) {
     Sym *s = sym_find(a, name);
     if (s) return s;
@@ -132,10 +111,6 @@ static void sym_define(AS *a, const char *name, uint64_t value) {
             s->sect  = a->in_data ? S_DATA : S_TEXT;
             return;
         }
-        /* The last pass re-defines every label and must land on the address the
-         * one before it settled on. If it does not, the two disagreed about how
-         * long some instruction is, and every reference past this point is
-         * wrong: worth stopping for rather than emitting. */
         if (s->value != value) { fail(a, "internal: passes disagree at", name); return; }
         return;
     }
@@ -146,8 +121,6 @@ static void sym_define(AS *a, const char *name, uint64_t value) {
     s->sect    = a->in_data ? S_DATA : S_TEXT;
 }
 
-/* Where a field that names a symbol lands, and what fills it. Nothing is
- * recorded while the passes are still agreeing on lengths. */
 static void reloc_add(AS *a, int type, const char *name, int64_t addend) {
     if (a->pass != P_EMIT) return;
     Sym *s = sym_get(a, name);
@@ -170,11 +143,7 @@ static void reloc_add(AS *a, int type, const char *name, int64_t addend) {
     r->addend = addend;
 }
 
-/* ---- lexing -------------------------------------------------------------- */
 static int is_space(char c) { return c == ' ' || c == '\t' || c == '\r'; }
-/* Lines are walked in place rather than copied out, so end-of-line is a
- * newline as often as it is a NUL, and a comment ends one too. Getting this
- * wrong made every blank line in a file a syntax error. */
 static int is_eol(char c) { return c == 0 || c == '\n' || c == ';'; }
 static int is_idch(char c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
@@ -192,20 +161,13 @@ static int word(AS *a, char *out, uint32_t cap) {
 
 static void lower(char *s) { for (; *s; s++) if (*s >= 'A' && *s <= 'Z') *s += 32; }
 
-/* ---- registers ----------------------------------------------------------- */
-/* Index is the encoding; every width's spelling of a register shares it. */
 static const char *r64[16] = { "rax","rcx","rdx","rbx","rsp","rbp","rsi","rdi",
                                "r8","r9","r10","r11","r12","r13","r14","r15" };
 static const char *r32[16] = { "eax","ecx","edx","ebx","esp","ebp","esi","edi",
                                "r8d","r9d","r10d","r11d","r12d","r13d","r14d","r15d" };
-/* The low byte of each. ah/ch/dh/bh are deliberately absent: they cannot be
- * named in an instruction that carries a REX prefix, and every instruction
- * here that touches r8-r15 does. Assembling `ah` as `spl` because the table
- * happened to line up is exactly the kind of silence this assembler avoids. */
 static const char *r8l[16] = { "al","cl","dl","bl","spl","bpl","sil","dil",
                                "r8b","r9b","r10b","r11b","r12b","r13b","r14b","r15b" };
 
-/* -1 if it is not a register; *size is the operand width in bytes. */
 static int reg_of(const char *s, int *size) {
     for (int i = 0; i < 16; i++) if (strcmp(s, r64[i]) == 0) { if (size) *size = 8; return i; }
     for (int i = 0; i < 16; i++) if (strcmp(s, r32[i]) == 0) { if (size) *size = 4; return i; }
@@ -213,26 +175,19 @@ static int reg_of(const char *s, int *size) {
     return -1;
 }
 
-/* spl, bpl, sil and dil are only reachable *because* a REX prefix is present:
- * without one those four encodings mean ah, ch, dh and bh. So a byte operand
- * naming one of them forces an otherwise-empty 0x40 to be emitted. */
 static int byte_needs_rex(int size, int reg) { return size == 1 && reg >= 4 && reg < 8; }
 
-/* ---- operands ------------------------------------------------------------ */
 enum { O_NONE, O_REG, O_IMM, O_MEM, O_LABELIMM };
 
 typedef struct {
     int kind;
-    int reg;           /* O_REG, or the base of O_MEM (-1 = RIP-relative)  */
-    int size;          /* operand width in bytes: 8, 4, 1: 0 if unstated */
-    int64_t imm;       /* O_IMM, or the displacement of O_MEM              */
-    char label[32];    /* O_LABELIMM, or an O_MEM whose base is a label    */
-    char dlabel[32];   /* [reg+name]: the displacement is a symbol       */
+    int reg;
+    int size;
+    int64_t imm;
+    char label[32];
+    char dlabel[32];
 } Opnd;
 
-/* A memory operand carries no width of its own, so `movzx rax, [rsi]` does not
- * say how much to load. NASM spells that with a size keyword in front of the
- * bracket and so does this. */
 static int size_keyword(const char *t) {
     if (!strcmp(t, "byte"))  return 1;
     if (!strcmp(t, "word"))  return 2;
@@ -268,30 +223,17 @@ static int64_t parse_number(AS *a, const char *s, int *ok) {
     return neg ? -v : v;
 }
 
-/* A name or a number, wherever a value is wanted. A name defined further down
- * the file is zero until the pass that reaches it, that's the reason there is
- * being more than one, and an error on the last, by which time every label
- * that exists has been seen. */
 static int64_t value_of(AS *a, const char *t) {
     int ok;
     int64_t v = parse_number(a, t, &ok);
     if (ok) return v;
     Sym *s = sym_find(a, t);
-    /* `defined`, not merely present. `global` and `extern` both make an entry
-     * before anything defines it, so matching on existence alone let a program
-     * say `extern foo` and assemble `call foo` into a call to address zero,
-     * which the old code, ignoring extern entirely, would have refused. */
     if (s && s->defined) return (int64_t)s->value;
-    /* An object may name what it cannot resolve; that is what a relocation is
-     * for, and an unresolved name becomes the linker's complaint rather than
-     * this file's. A program has nobody else to ask. */
     if (a->obj) { sym_get(a, t); return 0; }
     if (a->pass == P_EMIT) fail(a, "undefined symbol", t);
     return 0;
 }
 
-/* Where the number has to be a number: a repeat count, an `equ`. These decide
- * how much gets emitted, so nothing downstream can patch them up later. */
 static int64_t value_const(AS *a, const char *t) {
     int ok;
     int64_t v = parse_number(a, t, &ok);
@@ -302,9 +244,6 @@ static int64_t value_const(AS *a, const char *t) {
     return 0;
 }
 
-/* A field that names a symbol. Assembling a program resolves it here;
- * assembling an object leaves a hole and a note saying what goes in it, which
- * is the only difference between the two outputs. */
 static void emit_sym32(AS *a, const char *name, int type, int64_t addend, uint32_t val) {
     if (a->obj && name && name[0]) { reloc_add(a, type, name, addend); val = 0; }
     emit32(a, val);
@@ -321,9 +260,6 @@ static int parse_operand(AS *a, Opnd *o) {
 
     int stated = 0;
     if (*a->p != '[') {
-        /* Peek for a size keyword without consuming anything else: `byte` is
-         * only a keyword when a memory operand follows it, and is otherwise an
-         * ordinary name someone may have used as a label. */
         const char *save = a->p;
         char t[32];
         if (word(a, t, sizeof t)) {
@@ -337,12 +273,10 @@ static int parse_operand(AS *a, Opnd *o) {
         }
     }
 
-    if (*a->p == '[') {                       /* [reg], [reg+disp], [label] */
+    if (*a->p == '[') {
         a->p++;
         char t[32];
         if (!word(a, t, sizeof t)) { fail(a, "empty [ ]", 0); return -1; }
-        /* A register is spelled in any case; a label is spelled exactly once,
-         * and lowercasing it here would leave `[Msg]` unable to find `Msg:`. */
         char raw_mem[32];
         strlcpy(raw_mem, t, sizeof raw_mem);
         lower(t);
@@ -368,8 +302,6 @@ static int parse_operand(AS *a, Opnd *o) {
                 o->imm = neg ? -dv : dv;
             }
         } else {
-            /* [label]: RIP-relative, which is how a flat, non-relocatable
-             * program reaches its own data without a fixup table. */
             o->reg = -1;
             strlcpy(o->label, raw_mem, sizeof o->label);
         }
@@ -396,17 +328,9 @@ static int parse_operand(AS *a, Opnd *o) {
     return 0;
 }
 
-/* ---- encoding ------------------------------------------------------------ */
-/* An object's sections both start at zero: they have no address until
- * something links them, which incidentally makes the middle pass a no-op
- * there, since a data label can no longer move when .text changes length. */
 static uint64_t text_va(AS *a) { return a->obj ? 0 : ASM_LOAD_BASE + TEXT_OFF; }
 static uint64_t data_va(AS *a) {
     if (a->obj) return 0;
-    /* .data sits on the page after .text, so its address depends on how long
-     * .text turned out to be, which is only known once a whole pass has run.
-     * Before that (P_SCAN) the running length is the best guess available; see
-     * the pass constants above for why one more pass is what makes it right. */
     uint32_t t = a->text_total ? a->text_total : a->tlen;
     t = (t + PAGE - 1) & ~(PAGE - 1);
     return ASM_LOAD_BASE + TEXT_OFF + t;
@@ -422,19 +346,12 @@ static void rex_f(AS *a, int w, int r, int x, int b, int force) {
 }
 static void rex(AS *a, int w, int r, int x, int b) { rex_f(a, w, r, x, b, 0); }
 
-/* The REX for an instruction whose operands are `size` bytes wide, where `r` is
- * the ModRM.reg operand and `b` the r/m one. Either may be -1 for "not a
- * register here". */
 static void rex_sz(AS *a, int size, int r, int b) {
     int force = (r >= 0 && byte_needs_rex(size, r)) ||
                 (b >= 0 && byte_needs_rex(size, b));
     rex_f(a, size == 8, r < 0 ? 0 : r, 0, b < 0 ? 0 : b, force);
 }
 
-/* The same, but `base` addresses memory rather than holding an operand. Its
- * width is not the instruction's, so it never forces a prefix: `mov [rdi], al`
- * needs no REX, and emitting one because rdi's number happens to fall in the
- * range that means dil for a byte operand would be reading the wrong field. */
 static void rex_mem(AS *a, int size, int r, int base) {
     rex_f(a, size == 8, r < 0 ? 0 : r, 0, base < 0 ? 0 : base,
           r >= 0 && byte_needs_rex(size, r));
@@ -443,27 +360,21 @@ static void modrm(AS *a, int mod, int reg, int rm) {
     emit(a, (uint8_t)((mod << 6) | ((reg & 7) << 3) | (rm & 7)));
 }
 
-/* reg-with-memory: the ModRM/SIB/disp for `op reg, [mem]` and its reverse. */
 static void mem_operand(AS *a, int reg, const Opnd *m, int extra_bytes) {
-    if (m->reg < 0) {                              /* RIP-relative [label] */
+    if (m->reg < 0) {
         modrm(a, 0, reg, 5);
         int64_t target = (int64_t)value_of(a, m->label);
-        /* The displacement is measured from the end of the instruction, which
-         * is four bytes of displacement plus whatever trails it. */
         int64_t next = (int64_t)(here(a) + 4 + extra_bytes);
         emit_sym32(a, m->label, R_X86_64_PC32, -(4 + extra_bytes),
                    (uint32_t)(int32_t)(target - next));
         return;
     }
     int base = m->reg;
-    /* A label displacement always gets its four bytes even when the value is
-     * zero: a relocation needs a field to land in, and mod 0 would not leave
-     * one. */
     int need_disp = (m->imm != 0) || m->dlabel[0] || ((base & 7) == 5);
     int mod = need_disp ? 2 : 0;
-    if ((base & 7) == 4) {                          /* rsp/r12 need a SIB */
+    if ((base & 7) == 4) {
         modrm(a, mod, reg, 4);
-        emit(a, (uint8_t)(0x24));                   /* scale 0, no index, base */
+        emit(a, (uint8_t)(0x24));
     } else {
         modrm(a, mod, reg, base);
     }
@@ -471,8 +382,6 @@ static void mem_operand(AS *a, int reg, const Opnd *m, int extra_bytes) {
         emit_sym32(a, m->dlabel, R_X86_64_32S, 0, (uint32_t)(int32_t)m->imm);
 }
 
-/* ---- the instruction table ----------------------------------------------- */
-/* The ALU group: the opcode for `r/m, r` and the /digit for the imm32 form. */
 typedef struct { const char *name; uint8_t op_rm_r; uint8_t digit; } Alu;
 static const Alu alus[] = {
     { "add", 0x01, 0 }, { "or",  0x09, 1 }, { "and", 0x21, 4 },
@@ -489,7 +398,6 @@ static const Jcc jccs[] = {
 
 static int fits32(int64_t v) { return v >= -2147483648LL && v <= 2147483647LL; }
 
-/* One instruction. Returns 0 if it handled the mnemonic. */
 static int encode(AS *a, const char *op) {
     Opnd d, s;
 
@@ -527,11 +435,6 @@ static int encode(AS *a, const char *op) {
         return 0;
     }
 
-    /* The one-operand groups. inc/dec live in FF, the rest in F7, and the two
-     * disagree about which /digit means what; the byte form of each is the
-     * opcode one lower. mul/div are unsigned and imul/idiv signed, and they
-     * are the only instructions here with implicit operands: all four take
-     * rdx:rax apart, which is why anything dividing has to `cqo` first. */
     {
         static const struct { const char *name; uint8_t op; int digit; } un[] = {
             { "inc", 0xFF, 0 }, { "dec", 0xFF, 1 },
@@ -549,7 +452,6 @@ static int encode(AS *a, const char *op) {
         }
     }
 
-    /* setcc writes one byte, so it only ever takes an 8-bit register. */
     if (op[0] == 's' && op[1] == 'e' && op[2] == 't') {
         for (unsigned i = 0; i < sizeof jccs / sizeof jccs[0]; i++) {
             if (strcmp(op + 3, jccs[i].name + 1)) continue;
@@ -565,10 +467,6 @@ static int encode(AS *a, const char *op) {
         }
     }
 
-    /* movzx/movsx: the destination's width comes from the register named, the
-     * source's from the register or the size keyword in front of the bracket.
-     * Without the latter `movzx rax, [rsi]` would not say how much to load, so
-     * it is an error rather than a guess. */
     if (!strcmp(op, "movzx") || !strcmp(op, "movsx")) {
         if (parse_operand(a, &d) != 0) return 0;
         skip_space(a); if (*a->p == ',') a->p++;
@@ -605,8 +503,6 @@ static int encode(AS *a, const char *op) {
         if (parse_operand(a, &s) != 0) return 0;
         if (d.kind != O_REG) { fail(a, "wants a register to shift", op); return 0; }
         int digit = !strcmp(op, "shl") ? 4 : !strcmp(op, "shr") ? 5 : 7;
-        /* A count is either a constant or cl, and cl is not a choice: it is the
-         * only register the instruction can take one from. */
         int by_cl = (s.kind == O_REG && s.reg == 1 && s.size == 1);
         if (!by_cl && s.kind != O_IMM) {
             fail(a, "wants a constant count or cl", op); return 0;
@@ -672,8 +568,6 @@ static int encode(AS *a, const char *op) {
             return 0;
         }
         if (d.kind == O_MEM && s.kind == O_IMM) {
-            /* `mov byte [rdi], 10`: the bracket says nothing about width, so
-             * the size keyword is the only thing that can. */
             if (d.size != 1 && d.size != 8) { fail(a, "say byte or qword for a store of a constant", 0); return 0; }
             rex_mem(a, d.size, -1, d.reg);
             emit(a, (uint8_t)(d.size == 1 ? 0xC6 : 0xC7));
@@ -696,10 +590,6 @@ static int encode(AS *a, const char *op) {
             return 0;
         }
         if (d.kind == O_REG && (s.kind == O_IMM || s.kind == O_LABELIMM)) {
-            /* movabs. A label's value is not known on the first pass, so this
-             * form is chosen by what the operand *is*, never by how big it
-             * turned out to be: otherwise the two passes would disagree
-             * about the length and every later address would be wrong. */
             rex(a, 1, 0, 0, d.reg);
             emit(a, (uint8_t)(0xB8 + (d.reg & 7)));
             emit_sym64(a, s.kind == O_IMM ? 0 : s.label, R_X86_64_64, 0,
@@ -718,7 +608,6 @@ static int encode(AS *a, const char *op) {
         if (d.kind == O_REG && s.kind == O_REG) {
             if (d.size != s.size) { fail(a, "two widths in one operation", op); return 0; }
             rex_sz(a, d.size, s.reg, d.reg);
-            /* The byte form of each of these is the opcode one lower. */
             emit(a, (uint8_t)(d.size == 1 ? alus[i].op_rm_r - 1 : alus[i].op_rm_r));
             modrm(a, 3, s.reg, d.reg);
             return 0;
@@ -756,10 +645,9 @@ static int encode(AS *a, const char *op) {
         return 0;
     }
 
-    return -1;                                     /* not a mnemonic we know */
+    return -1;
 }
 
-/* ---- data directives ----------------------------------------------------- */
 static void directive_data(AS *a, int width) {
     for (;;) {
         skip_space(a);
@@ -767,7 +655,7 @@ static void directive_data(AS *a, int width) {
             char q = *a->p++;
             while (*a->p && *a->p != q) {
                 char c = *a->p++;
-                if (c == '\\' && *a->p) {          /* \n \t \0 \\ \" */
+                if (c == '\\' && *a->p) {
                     char e = *a->p++;
                     c = e == 'n' ? '\n' : e == 't' ? '\t' : e == '0' ? '\0' :
                         e == 'r' ? '\r' : e;
@@ -799,7 +687,6 @@ static void directive_data(AS *a, int width) {
     }
 }
 
-/* ---- one line ------------------------------------------------------------ */
 static void do_line(AS *a) {
     skip_space(a);
     if (is_eol(*a->p)) return;
@@ -807,7 +694,6 @@ static void do_line(AS *a) {
     char t[32];
     if (!word(a, t, sizeof t)) { fail(a, "cannot parse", 0); return; }
 
-    /* A label: either `name:` or a bare name at the start of a line. */
     skip_space(a);
     if (*a->p == ':') {
         a->p++;
@@ -822,7 +708,7 @@ static void do_line(AS *a) {
     strlcpy(lo, t, sizeof lo);
     lower(lo);
 
-    if (!strcmp(lo, "bits") || !strcmp(lo, "default")) return;     /* nasm noise */
+    if (!strcmp(lo, "bits") || !strcmp(lo, "default")) return;
 
     if (!strcmp(lo, "section") || !strcmp(lo, "segment")) {
         char s[32];
@@ -842,15 +728,12 @@ static void do_line(AS *a) {
         if (lo[0] == 'g') {
             Sym *g = sym_get(a, s);
             if (g) g->global = 1;
-            /* A file may make several names global now that it can be linked
-             * with others, so the entry point is the first of them rather than
-             * the last one seen. An object has no entry point at all. */
             if (!a->obj && !a->saw_global) {
                 strlcpy(a->entry, s, sizeof a->entry);
                 a->saw_global = 1;
             }
         } else {
-            sym_get(a, s);        /* undefined on purpose: the linker finds it */
+            sym_get(a, s);
         }
         return;
     }
@@ -867,8 +750,6 @@ static void do_line(AS *a) {
     }
     if (!strcmp(lo, "equ")) { fail(a, "equ needs a name in front of it", 0); return; }
 
-    /* `name equ value`: the name was already taken as a label above, so it
-     * only reaches here when there was no colon. */
     skip_space(a);
     if (a->p[0] == 'e' && a->p[1] == 'q' && a->p[2] == 'u' && is_space(a->p[3])) {
         a->p += 3;
@@ -892,21 +773,16 @@ static void run_pass(AS *a, int pass) {
     while (*a->p && !a->failed) {
         const char *eol = a->p;
         while (*eol && *eol != '\n') eol++;
-        /* do_line reads to the end of the line through a->p; the loop below
-         * puts the cursor on the next one whatever it stopped at. */
         do_line(a);
         a->p = eol;
         if (*a->p == '\n') { a->p++; a->line++; }
     }
 }
 
-/* ---- ELF ----------------------------------------------------------------- */
 static void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 static void put32(uint8_t *p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (i * 8)); }
 static void put64(uint8_t *p, uint64_t v) { for (int i = 0; i < 8; i++) p[i] = (uint8_t)(v >> (i * 8)); }
 
-/* A growing byte buffer for the tables that only exist at the end. Small and
- * local on purpose: the section contents are built once and copied once. */
 typedef struct { uint8_t *b; uint32_t len, cap; } Buf;
 
 static int bput(Buf *o, const void *p, uint32_t n) {
@@ -932,14 +808,10 @@ static uint32_t bstr(Buf *o, const char *s) {
 #define SEC_TEXT 1
 #define SEC_DATA 2
 
-/* The symbol table both outputs carry: locals first, then globals, because
- * sh_info has to name the boundary between them and every reader believes it.
- * `idx` maps an assembler symbol to its index here, which is what the
- * relocations refer to. Returns 0 on success. */
 static int build_symtab(AS *a, Buf *sym, Buf *str, int *idx, uint32_t *first_global) {
     uint8_t zero[24];
     memset(zero, 0, sizeof zero);
-    if (bput(str, "", 1) != 0) return -1;       /* index 0 is the empty name */
+    if (bput(str, "", 1) != 0) return -1;
     if (bput(sym, zero, sizeof zero) != 0) return -1;
 
     for (int i = 0; i < a->nsym; i++) idx[i] = 0;
@@ -951,7 +823,7 @@ static int build_symtab(AS *a, Buf *sym, Buf *str, int *idx, uint32_t *first_glo
             Sym *s = &a->syms[i];
             int is_global = s->global || !s->defined;
             if ((round == 0) == (is_global != 0)) continue;
-            if (!a->obj && !s->defined) continue;   /* a program has none of these */
+            if (!a->obj && !s->defined) continue;
 
             uint32_t noff = bstr(str, s->name);
             if (noff == 0xFFFFFFFFu) return -1;
@@ -981,14 +853,6 @@ static int build_symtab(AS *a, Buf *sym, Buf *str, int *idx, uint32_t *first_glo
 
 static void free_buf(Buf *o) { if (o->b) kfree(o->b); o->b = 0; o->len = o->cap = 0; }
 
-/* ---- relocatable object -------------------------------------------------- */
-/* Eight sections, always all eight even when a relocation table comes out
- * empty. A reader that has to cope with a missing .rela.data is a reader with
- * one more branch in it for no reason.
- *
- *   0 null   1 .text   2 .data   3 .rela.text   4 .rela.data
- *   5 .symtab   6 .strtab   7 .shstrtab
- */
 static uint8_t *write_obj(AS *a, uint32_t *len) {
     Buf sym = {0,0,0}, str = {0,0,0}, rt = {0,0,0}, rd = {0,0,0}, shs = {0,0,0};
     uint8_t *out = 0;
@@ -1045,14 +909,14 @@ static uint8_t *write_obj(AS *a, uint32_t *len) {
     put16(h + 16, ET_REL);
     put16(h + 18, EM_X86_64);
     put32(h + 20, 1);
-    put64(h + 32, 0);                      /* no program headers in an object */
+    put64(h + 32, 0);
     put64(h + 40, o_sh);
     put16(h + 52, 64);
     put16(h + 54, 56);
     put16(h + 56, 0);
     put16(h + 58, 64);
     put16(h + 60, 8);
-    put16(h + 62, 7);                      /* e_shstrndx */
+    put16(h + 62, 7);
 
     if (a->tlen) memcpy(out + o_text, a->text, a->tlen);
     if (a->dlen) memcpy(out + o_data, a->data, a->dlen);
@@ -1095,11 +959,6 @@ done:
     return out;
 }
 
-/* ---- program ------------------------------------------------------------- */
-/* Two page-aligned segments, so the loader never has to map one page for two
- * of them, and a symbol table on the end. Nothing loads the symbols: they
- * are there so a crash in this program comes back as names rather than as a
- * column of hex (see elf_symbolize). */
 static uint8_t *write_exec(AS *a, uint32_t *len) {
     Sym *e = sym_find(a, a->entry);
     if (!e || !e->defined) {
@@ -1141,36 +1000,36 @@ static uint8_t *write_exec(AS *a, uint32_t *len) {
 
     uint8_t *h = out;
     h[0] = 0x7F; h[1] = 'E'; h[2] = 'L'; h[3] = 'F';
-    h[4] = 2;                       /* 64-bit      */
-    h[5] = 1;                       /* little end  */
-    h[6] = 1;                       /* version     */
-    h[16] = 2; h[17] = 0;           /* e_type    ET_EXEC   */
-    h[18] = 0x3E; h[19] = 0;        /* e_machine EM_X86_64 */
-    put32(h + 20, 1);               /* e_version   */
-    put64(h + 24, e->value);        /* e_entry     */
-    put64(h + 32, 64);              /* e_phoff     */
-    put64(h + 40, o_sh);            /* e_shoff     */
-    put32(h + 48, 0);               /* e_flags     */
-    h[52] = 64; h[53] = 0;          /* e_ehsize    */
-    h[54] = 56; h[55] = 0;          /* e_phentsize */
-    h[56] = 2;  h[57] = 0;          /* e_phnum     */
-    h[58] = 64; h[59] = 0;          /* e_shentsize */
-    put16(h + 60, 6);               /* e_shnum     */
-    put16(h + 62, 5);               /* e_shstrndx  */
+    h[4] = 2;
+    h[5] = 1;
+    h[6] = 1;
+    h[16] = 2; h[17] = 0;
+    h[18] = 0x3E; h[19] = 0;
+    put32(h + 20, 1);
+    put64(h + 24, e->value);
+    put64(h + 32, 64);
+    put64(h + 40, o_sh);
+    put32(h + 48, 0);
+    h[52] = 64; h[53] = 0;
+    h[54] = 56; h[55] = 0;
+    h[56] = 2;  h[57] = 0;
+    h[58] = 64; h[59] = 0;
+    put16(h + 60, 6);
+    put16(h + 62, 5);
 
     uint8_t *p1 = out + 64;
-    put32(p1 + 0, 1);               /* PT_LOAD          */
-    put32(p1 + 4, 5);               /* PF_R | PF_X      */
-    put64(p1 + 8,  0);              /* p_offset         */
-    put64(p1 + 16, ASM_LOAD_BASE);  /* p_vaddr          */
-    put64(p1 + 24, ASM_LOAD_BASE);  /* p_paddr          */
+    put32(p1 + 0, 1);
+    put32(p1 + 4, 5);
+    put64(p1 + 8,  0);
+    put64(p1 + 16, ASM_LOAD_BASE);
+    put64(p1 + 24, ASM_LOAD_BASE);
     put64(p1 + 32, TEXT_OFF + a->tlen);
     put64(p1 + 40, TEXT_OFF + a->tlen);
     put64(p1 + 48, PAGE);
 
     uint8_t *p2 = p1 + 56;
     put32(p2 + 0, 1);
-    put32(p2 + 4, 6);               /* PF_R | PF_W      */
+    put32(p2 + 4, 6);
     put64(p2 + 8,  doff);
     put64(p2 + 16, ASM_LOAD_BASE + doff);
     put64(p2 + 24, ASM_LOAD_BASE + doff);

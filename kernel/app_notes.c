@@ -1,4 +1,3 @@
-/* Notepad. Type things, save them. */
 #include <stdint.h>
 #include "gui.h"
 #include "fs.h"
@@ -16,24 +15,22 @@
 typedef struct {
     char buf[BUFCAP];
     int  len;
-    int  cur;            /* caret position, 0..len */
-    int  sel;            /* selection anchor, or -1 if no selection           */
-    int  top;            /* first visible line (vertical scroll)              */
-    int  dirty;          /* unsaved changes                                   */
-    int  saved_flash;    /* pit tick until which to show "Saved"              */
+    int  cur;
+    int  sel;
+    int  top;
+    int  dirty;
+    int  saved_flash;
 } notes_t;
 
 static notes_t nt;
-static char        nt_path[FS_PATH_MAX] = "/notes.txt";  /* current document    */
-static window_t   *nt_win;                                /* our window, for open */
+static char        nt_path[FS_PATH_MAX] = "/notes.txt";
+static window_t   *nt_win;
 
-/* toolbar button hot rects (client-local), rebuilt each draw */
 enum { B_SAVE = 1, B_NEW, B_SAVEAS };
 typedef struct { int x, y, w, h, id; } nhot_t;
 static nhot_t nhots[6];
 static int    nnhot;
 
-/* ---- buffer editing ----------------------------------------------------- */
 static void nt_insert(char c) {
     if (nt.len >= BUFCAP - 1) return;
     for (int i = nt.len; i > nt.cur; i--) nt.buf[i] = nt.buf[i - 1];
@@ -54,13 +51,10 @@ static void nt_delete(void) {
     nt.dirty = 1;
 }
 
-/* ---- selection + clipboard --------------------------------------------- */
 static int  sel_active(void) { return nt.sel >= 0 && nt.sel != nt.cur; }
 static int  sel_lo(void)     { return nt.sel < nt.cur ? nt.sel : nt.cur; }
 static int  sel_hi(void)     { return nt.sel < nt.cur ? nt.cur : nt.sel; }
 
-/* Delete the selected span; leaves the caret at its start and clears selection.
- * Returns 1 if anything was removed. */
 static int sel_erase(void) {
     if (!sel_active()) { nt.sel = -1; return 0; }
     int a = sel_lo(), b = sel_hi(), n = b - a;
@@ -76,15 +70,13 @@ static void nt_paste(void) {
     const char *p = clip_get();
     for (int i = 0; p[i]; i++) {
         char c = p[i];
-        if (c == '\r') continue;                 /* normalise CRLF -> LF */
+        if (c == '\r') continue;
         if (c != '\n' && c != '\t' && (unsigned char)c < 32) continue;
         nt_insert(c);
     }
 }
-/* Begin/extend a shift-selection: anchor on first extend, then caller moves cur. */
 static void sel_start(void) { if (nt.sel < 0) nt.sel = nt.cur; }
 
-/* column of the caret within its line (chars since the previous '\n') */
 static int caret_col(void) {
     int col = 0;
     for (int i = nt.cur - 1; i >= 0 && nt.buf[i] != '\n'; i--) col++;
@@ -102,7 +94,7 @@ static void nt_up(void) {
     int ls = line_start(nt.cur);
     if (ls == 0) { nt.cur = 0; return; }
     int prev = line_start(ls - 1);
-    int plen = (ls - 1) - prev;          /* chars on previous line */
+    int plen = (ls - 1) - prev;
     nt.cur = prev + (col < plen ? col : plen);
 }
 static void nt_down(void) {
@@ -114,7 +106,6 @@ static void nt_down(void) {
     nt.cur = next + (col < nlen ? col : nlen);
 }
 
-/* ---- file I/O ----------------------------------------------------------- */
 static void nt_load(void) {
     fs_node *n = fs_lookup(nt_path);
     if (n && !n->is_dir && n->data) {
@@ -126,7 +117,7 @@ static void nt_load(void) {
         int len = (int)strlen(seed);
         memcpy(nt.buf, seed, len); nt.len = len; nt.buf[len] = 0;
     } else {
-        nt.len = 0; nt.buf[0] = 0;               /* a freshly-opened empty file */
+        nt.len = 0; nt.buf[0] = 0;
     }
     nt.cur = 0; nt.top = 0; nt.dirty = 0;
 }
@@ -142,8 +133,6 @@ static void nt_new(void) {
     nt.len = 0; nt.cur = 0; nt.sel = -1; nt.top = 0; nt.buf[0] = 0; nt.dirty = 1;
 }
 
-/* Save As: the GUI prompt hands us a filename. Bare names land in
- * /home/Documents; an absolute path (leading '/') is used verbatim. */
 static void nt_saveas_cb(const char *name) {
     if (!name || !name[0]) return;
     if (name[0] == '/') {
@@ -157,25 +146,21 @@ static void nt_saveas_cb(const char *name) {
     nt_save();
 }
 
-/* ---- input -------------------------------------------------------------- */
 static void notes_key(window_t *w, char c) {
     (void)w;
     switch ((unsigned char)c) {
-    /* plain navigation: clears any selection */
     case KEY_LEFT:  nt.sel = -1; if (nt.cur > 0) nt.cur--; break;
     case KEY_RIGHT: nt.sel = -1; if (nt.cur < nt.len) nt.cur++; break;
     case KEY_UP:    nt.sel = -1; nt_up();   break;
     case KEY_DOWN:  nt.sel = -1; nt_down(); break;
     case KEY_HOME:  nt.sel = -1; nt.cur = line_start(nt.cur); break;
     case KEY_END:   nt.sel = -1; nt.cur = line_end(nt.cur);   break;
-    /* shift+navigation: extend selection */
     case KEY_SLEFT:  sel_start(); if (nt.cur > 0) nt.cur--; break;
     case KEY_SRIGHT: sel_start(); if (nt.cur < nt.len) nt.cur++; break;
     case KEY_SUP:    sel_start(); nt_up();   break;
     case KEY_SDOWN:  sel_start(); nt_down(); break;
     case KEY_SHOME:  sel_start(); nt.cur = line_start(nt.cur); break;
     case KEY_SEND:   sel_start(); nt.cur = line_end(nt.cur);   break;
-    /* clipboard / editing shortcuts */
     case KEY_SELALL: nt.sel = 0; nt.cur = nt.len; break;
     case KEY_COPY:   sel_copy(); break;
     case KEY_CUT:    sel_copy(); sel_erase(); break;
@@ -205,9 +190,6 @@ static void notes_click(window_t *w, int lx, int ly) {
     }
 }
 
-/* ---- draw --------------------------------------------------------------- */
-/* origin of the client area, captured each draw so hot rects can be stored
- * client-local (the click handler receives client-local coordinates). */
 static int note_ox, note_oy;
 
 static int tool_btn(int x, int y, const char *label, int id, uint32_t bg) {
@@ -224,7 +206,6 @@ static void notes_draw(window_t *w, int cx, int cy, int cw, int ch) {
     nnhot = 0;
     note_ox = cx; note_oy = cy;
 
-    /* toolbar */
     g_fill(cx, cy, cw, TOOLH, COL_PANEL_2);
     g_hline(cx, cy + TOOLH, cw, COL_PANEL_3);
     int bx = cx + 10, by = cy + 6;
@@ -232,7 +213,6 @@ static void notes_draw(window_t *w, int cx, int cy, int cw, int ch) {
     bx += tool_btn(bx, by, "Save As", B_SAVEAS, COL_PANEL_3) + 8;
     bx += tool_btn(bx, by, "New",  B_NEW,  COL_PANEL_3) + 8;
 
-    /* status: filename + dirty/saved indicator */
     g_text(bx + 6, cy + 11, nt_path, COL_TEXT_DIM, 1);
     int sx = cx + cw - 80;
     if (nt.saved_flash && (int)pit_ticks() < nt.saved_flash)
@@ -240,13 +220,11 @@ static void notes_draw(window_t *w, int cx, int cy, int cw, int ch) {
     else if (nt.dirty)
         g_text(sx + 30, cy + 11, "*", COL_WARN, 2);
 
-    /* text area */
     int tx = cx + PAD, ty = cy + TOOLH + PAD;
     int area_h = ch - TOOLH - 2 * PAD;
     int vis_rows = area_h / CELLH; if (vis_rows < 1) vis_rows = 1;
     g_fill(cx, cy + TOOLH + 1, cw, ch - TOOLH - 1, 0x0C0C12);
 
-    /* keep the caret on screen: figure out its line, adjust nt.top */
     int caret_line = 0;
     for (int i = 0; i < nt.cur; i++) if (nt.buf[i] == '\n') caret_line++;
     if (caret_line < nt.top) nt.top = caret_line;
@@ -267,7 +245,6 @@ static void notes_draw(window_t *w, int cx, int cy, int cw, int ch) {
         char c = nt.buf[i];
         int seld = (i >= slo && i < shi);
         if (c == '\n') {
-            /* show selection running through the line break as a stub */
             if (seld && line >= nt.top && line < nt.top + vis_rows) {
                 int px = tx + col * CELLW;
                 if (px < cx + cw - CELLW)
@@ -294,7 +271,6 @@ static void notes_draw(window_t *w, int cx, int cy, int cw, int ch) {
         col++;
     }
 
-    /* blinking caret */
     if (focused && (pit_ticks() / 500) % 2 == 0 &&
         caret_py >= ty - 2 && caret_py < cy + ch)
         g_fill(caret_px, caret_py, 2, CELLH - 2, COL_ACCENT);
@@ -314,7 +290,6 @@ void notes_app_init(void) {
     nt_win = win;
 }
 
-/* Open an arbitrary text file in Notepad (called by the file manager). */
 void notes_open_path(const char *path) {
     if (!path || !path[0]) return;
     strncpy(nt_path, path, sizeof(nt_path) - 1);

@@ -17,7 +17,6 @@ OUT = Path(ROOT) / "test" / "out"
 LOGIN_USER, LOGIN_PASS = "user", "bolt"
 
 
-# ------------------------------------------------------------- APNG reader --
 def read_chunks(path):
     d = Path(path).read_bytes()
     assert d[:8] == b"\x89PNG\r\n\x1a\n", "not a PNG: %r" % d[:8]
@@ -95,7 +94,6 @@ def play(path):
     return frames, delays
 
 
-# ------------------------------------------------------------- host encoder --
 def host_tests():
     cc = os.environ.get("BOLTOS_HOST_CC") or shutil.which("clang") or shutil.which("gcc")
     if not cc and Path(r"C:\msys64\ucrt64\bin\clang.exe").exists():
@@ -116,7 +114,6 @@ def host_tests():
     assert len(frames) == 4, "expected 4 frames, got %d" % len(frames)
     print("  ok: four frames, sequence numbers in order, every CRC right")
 
-    # The same recipe test/host/png.c drew, written out independently.
     W, H = 64, 48
     want = [[(((x * 4) & 0xFF), ((y * 5) & 0xFF), 0x40) for x in range(W)]
             for y in range(H)]
@@ -136,19 +133,14 @@ def host_tests():
     assert frames[3] == want, "a 1x1 frame in the far corner is not exact"
     print("  ok: every frame reconstructs pixel for pixel, offsets included")
 
-    # delay_den is 250, so durations round to 4 ms.
     assert delays == [120, 40, 252, 8], "durations came back as %r" % delays
     print("  ok: each frame kept the duration it was held for")
 
-    # A recording is mostly unchanged screen. The four frames here total 3072
-    # pixels of base plus 440 of rectangles; a whole-frame encoder would write
-    # four times the base.
     size = (OUT / "anim.png").stat().st_size
     assert size < W * H * 3, "%d bytes for four 64x48 frames is not compressed" % size
     print("  ok: %d bytes for four frames (raw would be %d)" % (size, W * H * 3 * 4))
 
 
-# ---------------------------------------------------------------- the guest --
 def gui_run(vm, line, expect, timeout=60):
     vm.clear()
     vm.type(line + "\n")
@@ -166,8 +158,6 @@ def guest_tests():
         assert "/Videos/screencast-1.png" in out, "unexpected path:\n" + out[-600:]
         print("  ok: recording started")
 
-        # Give it something to record. Each command repaints the terminal, so
-        # every sample finds a different screen.
         for i in range(6):
             vm.type("echo recording-frame-%d\n" % i)
             time.sleep(0.5)
@@ -190,7 +180,6 @@ def guest_tests():
         out = gui_run(vm, "rec stop", "not recording")
         print("  ok: stopping twice is refused rather than crashing")
 
-        # And a recording that is thrown away leaves nothing behind.
         gui_run(vm, "rec start 4 /home/user/Videos/thrown.png", "rec: recording")
         time.sleep(1.0)
         gui_run(vm, "rec cancel", "thrown away")

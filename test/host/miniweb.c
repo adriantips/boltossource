@@ -1,4 +1,3 @@
-/* Mini's page layout on the host: an HTML file in, a PPM out. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -66,7 +65,7 @@ int main(int argc, char **argv) {
     layout_tree *lt = layout_styles(D, css, (uint32_t)cl);
     flow_t f = { 0 };
     flow_layout(&f, lt->root, W - 28, img_size, 0);
-    FILE *log = fopen("/dev/stderr", "w");                 /* the kernel's stdio.h has no stderr */
+    FILE *log = fopen("/dev/stderr", "w");
     if (log) {
         fprintf(log, "%d items, %d px tall\n", f.n, f.doc_h);
         const char *want = getenv("WORD");

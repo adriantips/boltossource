@@ -1,6 +1,3 @@
-/* libc/stdlib.c: conversions, sort/search, PRNG, process control.
- * Floating conversions (strtod) run on SSE doubles. exit()/abort() funnel into
- * the kernel panic path since libc code lives inside the kernel address space. */
 #include <stdint.h>
 #include <stddef.h>
 #include "stdlib.h"
@@ -11,15 +8,12 @@
 #include "errno.h"
 #include "kprintf.h"
 
-/* Where a dead end parks the CPU: hlt on the kernel's x86-64, a trap on
- * WebAssembly (BoltOS TV for Samsung), where there is nothing to halt. */
 #if defined(__x86_64__)
 #define LIBC_HALT() __asm__ volatile("hlt")
 #else
 #define LIBC_HALT() __builtin_trap()
 #endif
 
-/* ----------------------------- string -> integer ----------------------------- */
 static int digit_val(int c) {
     if (c >= '0' && c <= '9') return c - '0';
     if (c >= 'a' && c <= 'z') return c - 'a' + 10;
@@ -57,17 +51,14 @@ long strtol(const char *s, char **end, int base) { return (long)strtoll(s, end, 
 intmax_t  strtoimax(const char *s, char **e, int b) { return (intmax_t)strtoll(s, e, b); }
 uintmax_t strtoumax(const char *s, char **e, int b) { return (uintmax_t)strtoull(s, e, b); }
 
-/* atoi lives in libc/string.c (shared with the kernel); not redefined here. */
 long      atol(const char *s) { return strtol(s, 0, 10); }
 long long atoll(const char *s){ return strtoll(s, 0, 10); }
 
-/* ----------------------------- string -> double ----------------------------- */
 double strtod(const char *s, char **end) {
     const char *p = s;
     while (isspace((unsigned char)*p)) p++;
     int neg = 0;
     if (*p == '+') p++; else if (*p == '-') { neg = 1; p++; }
-    /* nan / inf */
     if ((p[0]=='n'||p[0]=='N') && (p[1]=='a'||p[1]=='A') && (p[2]=='n'||p[2]=='N')) {
         if (end) *end = (char *)(p + 3); return neg ? -__builtin_nan("") : __builtin_nan("");
     }
@@ -88,7 +79,6 @@ double strtod(const char *s, char **end) {
     if (!any) { if (end) *end = (char *)s; return 0.0; }
     exp -= frac;
     double r = mant;
-    /* scale by 10^exp using repeated squaring on a double base */
     if (exp != 0) {
         double base = 10.0; int e = exp < 0 ? -exp : exp; double f = 1.0;
         while (e) { if (e & 1) f *= base; base *= base; e >>= 1; }
@@ -100,7 +90,6 @@ double strtod(const char *s, char **end) {
 float  strtof(const char *s, char **end) { return (float)strtod(s, end); }
 double atof(const char *s) { return strtod(s, 0); }
 
-/* ----------------------------- integer arithmetic ----------------------------- */
 int       abs(int v)        { return v < 0 ? -v : v; }
 long      labs(long v)      { return v < 0 ? -v : v; }
 long long llabs(long long v){ return v < 0 ? -v : v; }
@@ -110,11 +99,9 @@ ldiv_t  ldiv(long n, long d){ ldiv_t r = { n / d, n % d }; return r; }
 lldiv_t lldiv(long long n, long long d) { lldiv_t r = { n / d, n % d }; return r; }
 imaxdiv_t imaxdiv(intmax_t n, intmax_t d) { imaxdiv_t r = { n / d, n % d }; return r; }
 
-/* ----------------------------- qsort / bsearch ----------------------------- */
 static void swp(char *a, char *b, size_t n) { while (n--) { char t = *a; *a++ = *b; *b++ = t; } }
 static void qsort_r(char *base, size_t n, size_t sz, int (*cmp)(const void *, const void *)) {
     while (n > 1) {
-        /* median-of-three pivot to base[0], partition (Lomuto on the tail) */
         size_t mid = n / 2;
         if (cmp(base + mid * sz, base) < 0) swp(base, base + mid * sz, sz);
         if (cmp(base + (n - 1) * sz, base) < 0) swp(base, base + (n - 1) * sz, sz);
@@ -124,7 +111,6 @@ static void qsort_r(char *base, size_t n, size_t sz, int (*cmp)(const void *, co
         for (size_t i = 1; i < n; i++)
             if (cmp(base + i * sz, pivot) < 0) { lt++; swp(base + lt * sz, base + i * sz, sz); }
         swp(base, base + lt * sz, sz);
-        /* recurse into the smaller side, loop on the larger (bounded stack) */
         size_t ln = lt, rn = n - lt - 1;
         if (ln < rn) { qsort_r(base, ln, sz, cmp); base += (lt + 1) * sz; n = rn; }
         else         { qsort_r(base + (lt + 1) * sz, rn, sz, cmp); n = ln; }
@@ -147,16 +133,12 @@ void *bsearch(const void *key, const void *base, size_t n, size_t sz,
     return 0;
 }
 
-/* ----------------------------- PRNG (xorshift) ----------------------------- */
 static uint64_t rng = 0x2545F4914F6CDD1Dull;
 int  rand(void)        { rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; return (int)(rng & 0x7fffffff); }
 void srand(unsigned s) { rng = s ? ((uint64_t)s << 1) | 1 : 1; }
 long random(void)      { return rand(); }
 void srandom(unsigned s){ srand(s); }
 
-/* ----------------------------- environment -----------------------------
- * flat 32-slot table, no growth. fine for what BoltOS programs actually
- * set; would need revisiting if something started exporting a real env. */
 static struct { char key[48]; char val[160]; int used; } envtab[32];
 char *getenv(const char *name) {
     for (unsigned i = 0; i < 32; i++)
@@ -179,7 +161,6 @@ int unsetenv(const char *name) {
     return 0;
 }
 
-/* ----------------------------- process control ----------------------------- */
 static void (*atexit_fns[16])(void); static int atexit_n;
 int  atexit(void (*fn)(void)) { if (atexit_n < 16) { atexit_fns[atexit_n++] = fn; return 0; } return -1; }
 void exit(int code) {
@@ -193,7 +174,6 @@ void abort(void) { panic("libc abort()"); for (;;) LIBC_HALT(); }
 int  system(const char *cmd) { (void)cmd; errno = ENOSYS; return -1; }
 int  mkstemp(char *tmpl) { (void)tmpl; errno = ENOSYS; return -1; }
 
-/* ----------------------------- multibyte (C locale) ----------------------------- */
 int    mblen(const char *s, size_t n)  { (void)n; return (s && *s) ? 1 : 0; }
 int    mbtowc(int *pw, const char *s, size_t n) { (void)n; if (!s) return 0; if (pw) *pw = (unsigned char)*s; return *s ? 1 : 0; }
 int    wctomb(char *s, int wc) { if (!s) return 0; *s = (char)wc; return 1; }

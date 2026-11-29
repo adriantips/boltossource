@@ -5,14 +5,9 @@
 #include "firewall.h"
 #include "string.h"
 
-/* ===========================================================================
- *  IPv6 addressing and the datagram layer. See include/net6.h.
- * ===========================================================================*/
-
 ip6_addr net6_link, net6_addr, net6_gw;
 int      net6_prefix_len, net6_have_addr, net6_have_gw;
 
-/* ---- address helpers ----------------------------------------------------- */
 void ip6_zero(ip6_addr *a) { memset(a->b, 0, 16); }
 void ip6_copy(ip6_addr *d, const ip6_addr *s) { memcpy(d->b, s->b, 16); }
 int  ip6_equal(const ip6_addr *a, const ip6_addr *b) { return memcmp(a->b, b->b, 16) == 0; }
@@ -38,7 +33,6 @@ void ip6_solicited_node(const ip6_addr *a, ip6_addr *out) {
     out->b[13] = a->b[13]; out->b[14] = a->b[14]; out->b[15] = a->b[15];
 }
 
-/* ---- text ---------------------------------------------------------------- */
 static int hexval(char c) {
     if (c >= '0' && c <= '9') return c - '0';
     if (c >= 'a' && c <= 'f') return c - 'a' + 10;
@@ -46,10 +40,6 @@ static int hexval(char c) {
     return -1;
 }
 
-/* Groups before the "::" go in head, groups after it in tail, and the zeros
- * the gap stands for are whatever is left between them. Written strictly: a
- * colon has to be part of a separator or part of the one permitted gap, so
- * "fe80:::1" is rejected rather than quietly read as fe80::1. */
 int ip6_parse(const char *s, ip6_addr *out) {
     uint16_t head[8], tail[8];
     int nh = 0, nt = 0, after_gap = 0, seen_gap = 0;
@@ -57,11 +47,11 @@ int ip6_parse(const char *s, ip6_addr *out) {
     memset(out->b, 0, 16);
     if (!s || !*s) return 0;
 
-    if (s[0] == ':') {                                 /* only legal as "::" */
+    if (s[0] == ':') {
         if (s[1] != ':') return 0;
         seen_gap = after_gap = 1;
         s += 2;
-        if (!*s) return 1;                             /* "::" on its own */
+        if (!*s) return 1;
         if (*s == ':') return 0;
     }
 
@@ -77,21 +67,21 @@ int ip6_parse(const char *s, ip6_addr *out) {
         else           { if (nh >= 8) return 0; head[nh++] = (uint16_t)v; }
 
         if (!*s) break;
-        if (*s != ':') return 0;                       /* no dotted-quad tail */
+        if (*s != ':') return 0;
         s++;
         if (*s == ':') {
-            if (seen_gap) return 0;                    /* only one gap */
+            if (seen_gap) return 0;
             seen_gap = after_gap = 1;
             s++;
-            if (!*s) break;                            /* "fe80::" */
-            if (*s == ':') return 0;                   /* ":::" */
+            if (!*s) break;
+            if (*s == ':') return 0;
         } else if (!*s) {
-            return 0;                                  /* a trailing ':' */
+            return 0;
         }
     }
     if (!seen_gap && nh != 8) return 0;
     if (nh + nt > 8) return 0;
-    if (seen_gap && nh + nt == 8) return 0;            /* "::" standing for none */
+    if (seen_gap && nh + nt == 8) return 0;
 
     for (int i = 0; i < nh; i++) { out->b[i * 2] = (uint8_t)(head[i] >> 8); out->b[i * 2 + 1] = (uint8_t)head[i]; }
     for (int i = 0; i < nt; i++) {
@@ -101,17 +91,10 @@ int ip6_parse(const char *s, ip6_addr *out) {
     return 1;
 }
 
-/* Both of the bugs the host test caught were in here: "::" printing as ":::",
- * and the parser taking "fe80:::1" for fe80::1. Two addresses ever come out of
- * a QEMU boot and both of them are boring, so neither would have shown up on a
- * machine. Change this and run test/host/ip6.c. */
 void ip6_format(const ip6_addr *a, char *out) {
     uint16_t w[8];
     for (int i = 0; i < 8; i++) w[i] = (uint16_t)((a->b[i * 2] << 8) | a->b[i * 2 + 1]);
 
-    /* The longest run of zero words becomes "::", ties going to the first,
-     * which is what RFC 5952 asks for, and what makes two printings of the
-     * same address compare equal. */
     int best = -1, bestlen = 0, run = -1, runlen = 0;
     for (int i = 0; i < 8; i++) {
         if (w[i] == 0) {
@@ -119,12 +102,8 @@ void ip6_format(const ip6_addr *a, char *out) {
             if (++runlen > bestlen) { best = run; bestlen = runlen; }
         } else { run = -1; runlen = 0; }
     }
-    if (bestlen < 2) best = -1;                        /* a single zero stays 0 */
+    if (bestlen < 2) best = -1;
 
-    /* The gap writes both of its colons and then steps over the run. A word
-     * writes a separator only when the last character is not already one,
-     * which is what keeps "::1" from coming out as ":::1", and "::" itself
-     * from coming out as ":::", which is what it did. */
     static const char hex[] = "0123456789abcdef";
     int o = 0, i = 0;
     while (i < 8) {
@@ -145,9 +124,6 @@ void ip6_format(const ip6_addr *a, char *out) {
     out[o] = 0;
 }
 
-/* ---- checksums ----------------------------------------------------------- */
-/* The pseudo-header is source, destination, a 32-bit length and the next
- * header in a 32-bit field, then the payload. */
 static uint8_t ck_buf[40 + 1500];
 
 uint16_t ip6_checksum(const ip6_addr *src, const ip6_addr *dst, uint8_t next_hdr,
@@ -163,12 +139,8 @@ uint16_t ip6_checksum(const ip6_addr *src, const ip6_addr *dst, uint8_t next_hdr
     return net_checksum(ck_buf, 40 + len);
 }
 
-/* ---- the interface's own addresses --------------------------------------- */
 void ip6_init(struct netif *nif) {
     if (!nif) return;
-    /* Link-local: fe80::/64 with a Modified EUI-64 interface identifier. The
-     * flipped universal/local bit in the first octet is the "modified" part,
-     * and the ff:fe in the middle is where the 48-bit MAC is stretched. */
     memset(net6_link.b, 0, 16);
     net6_link.b[0] = 0xFE; net6_link.b[1] = 0x80;
     net6_link.b[8]  = (uint8_t)(nif->mac[0] ^ 0x02);
@@ -189,9 +161,6 @@ int ip6_is_ours(const ip6_addr *a) {
     if (ip6_equal(a, &net6_link)) return 1;
     if (net6_have_addr && ip6_equal(a, &net6_addr)) return 1;
     if (ip6_is_multicast(a)) {
-        /* ff02::1, all nodes, and the solicited-node group of each address we
-         * hold. Nothing else is listened for, so a multicast the machine never
-         * joined does not get answered. */
         static const uint8_t all_nodes[16] = { 0xFF,0x02,0,0,0,0,0,0,0,0,0,0,0,0,0,1 };
         if (memcmp(a->b, all_nodes, 16) == 0) return 1;
         ip6_addr sn;
@@ -205,16 +174,6 @@ int ip6_is_ours(const ip6_addr *a) {
     return 0;
 }
 
-/* ---- routing -------------------------------------------------------------
- *  On-link if it is link-local, or inside the prefix we were given; otherwise
- *  it goes to the router. Without a router and without a matching prefix there
- *  is nowhere to send it.
- *
- *  These two used to be buried inside ip6_output_from. TCP pulled them out:
- *  the segment checksum covers the source address, so the transport has to
- *  know which address it will go out as *before* it builds the segment, and a
- *  connect wants to resolve the next hop up front rather than lose its first
- *  SYN to a neighbour cache miss. */
 const ip6_addr *ip6_source_for(const ip6_addr *dst) {
     if (net6_have_addr && dst && !ip6_is_link_local(dst) && !ip6_is_multicast(dst))
         return &net6_addr;
@@ -233,7 +192,6 @@ int ip6_nexthop(const ip6_addr *dst, ip6_addr *out) {
     return 1;
 }
 
-/* ---- output -------------------------------------------------------------- */
 static uint8_t pkt6[IP6_HDR_LEN + 1500];
 
 int ip6_output_from(struct netif *nif, const ip6_addr *src, const ip6_addr *dst,
@@ -241,11 +199,6 @@ int ip6_output_from(struct netif *nif, const ip6_addr *src, const ip6_addr *dst,
                     uint8_t hop_limit) {
     if (!nif || IP6_HDR_LEN + len > sizeof(pkt6)) return -1;
 
-    /* Outbound filtering, the same check ip_output does, and the reason a
-     * BLOCK rule means something on this side too. Only the rules that name
-     * no address can apply; fw_check6 says why. Neighbour Discovery is
-     * ICMPv6, so it never reaches this and cannot be firewalled into a
-     * machine that cannot resolve its own router. */
     if (next_hdr == IPPROTO_TCP || next_hdr == IPPROTO_UDP) {
         const uint8_t *l4 = (const uint8_t *)payload;
         uint16_t dport = len >= 4 ? (uint16_t)((l4[2] << 8) | l4[3]) : 0;
@@ -278,7 +231,6 @@ int ip6_output(struct netif *nif, const ip6_addr *dst, uint8_t next_hdr,
     return ip6_output_from(nif, ip6_source_for(dst), dst, next_hdr, payload, len, 64);
 }
 
-/* ---- input --------------------------------------------------------------- */
 void ip6_input(struct netif *nif, const uint8_t *pkt, uint16_t len,
                const struct eth_hdr *eth) {
     (void)eth;
@@ -294,9 +246,6 @@ void ip6_input(struct netif *nif, const uint8_t *pkt, uint16_t len,
     memcpy(dst.b, h->dst, 16);
     if (!ip6_is_ours(&dst)) return;
 
-    /* The firewall's rules carry a uint32_t address, so only the ones that
-     * name no address can be applied here. Better than not filtering v6 at
-     * all, which is what turning the firewall on used to mean. */
     if (h->next_hdr == IPPROTO_TCP || h->next_hdr == IPPROTO_UDP) {
         const uint8_t *l4 = pkt + IP6_HDR_LEN;
         uint16_t sport = plen >= 2 ? (uint16_t)((l4[0] << 8) | l4[1]) : 0;

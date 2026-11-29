@@ -24,7 +24,7 @@ export default function Timeline() {
 
       <Container className="pb-32">
         <div ref={ref} className="relative">
-          {/* the rail, and how far down it you have read */}
+          { }
           <div className="absolute top-0 bottom-0 left-[7px] w-px bg-line sm:left-[calc(12rem+7px)]" />
           <motion.div style={{ scaleY: fill }} className="absolute top-0 bottom-0 left-[7px] w-px origin-top bg-white sm:left-[calc(12rem+7px)]" />
 

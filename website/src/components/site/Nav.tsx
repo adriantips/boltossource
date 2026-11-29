@@ -94,7 +94,7 @@ export function Nav() {
         </div>
       </div>
 
-      {/* System mega menu */}
+      { }
       <AnimatePresence>
         {mega && (
           <motion.div
@@ -128,7 +128,7 @@ export function Nav() {
         )}
       </AnimatePresence>
 
-      {/* Mobile menu */}
+      { }
       <AnimatePresence>
         {open && (
           <motion.div

@@ -1,4 +1,3 @@
-; ISR stubs for all 256 vectors. Each one lines up the stack and jumps to isr_common.
 [BITS 64]
 
 extern isr_handler
@@ -9,14 +8,14 @@ section .text
 
 %macro ISR_NOERR 1
 isr_stub_%1:
-    push    qword 0          ; dummy error code
-    push    qword %1         ; interrupt number
+    push    qword 0
+    push    qword %1
     jmp     isr_common
 %endmacro
 
 %macro ISR_ERR 1
 isr_stub_%1:
-    push    qword %1         ; CPU already pushed the real error code
+    push    qword %1
     jmp     isr_common
 %endmacro
 
@@ -48,17 +47,10 @@ isr_common:
     push    r15
 
     cld
-    ; Save the interrupted thread's FPU/SSE state into its own fxarea before the
-    ; C handler (which may use XMM). rsp here is 16-aligned, so the call is
-    ; ABI-correct. fpu_* are built -mno-sse and never touch XMM themselves.
     call    fpu_save_current
-    mov     rdi, rsp         ; arg0 = pointer to struct registers
+    mov     rdi, rsp
     call    isr_handler
-    mov     rsp, rax         ; resume on the frame isr_handler returned
-                             ; (the scheduler may have switched stacks)
-    ; Restore the (possibly switched-to) thread's FPU/SSE state. rsp is now the
-    ; resume frame (≡8 mod 16); harmless for a -mno-sse callee, and fxrstor
-    ; takes an explicit 16-aligned operand independent of rsp.
+    mov     rsp, rax
     call    fpu_restore_current
 
     pop     r15
@@ -77,10 +69,9 @@ isr_common:
     pop     rsi
     pop     rdi
 
-    add     rsp, 16          ; discard int_no + err_code
+    add     rsp, 16
     iretq
 
-; ---- table of stub addresses for idt_init() ----
 section .rodata
 global isr_stub_table
 isr_stub_table:

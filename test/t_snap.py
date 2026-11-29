@@ -6,8 +6,6 @@ from boltvm import BoltVM
 
 LOGIN_USER, LOGIN_PASS = "user", "bolt"
 
-# The boot mode (1024x768) and SHELF_H in include/gui_int.h: the dock is an
-# island floating 6px off the bottom, and maximise leaves it the whole strip.
 SCREEN_W, SCREEN_H, SHELF_H = 1024, 768, 68
 AVAIL = SCREEN_H - SHELF_H
 
@@ -70,7 +68,6 @@ def main():
         float_rect = before.split()[-1]
         print("  ok: a new window is floating, at " + float_rect)
 
-        # Every zone, from the command, checked against the arithmetic.
         for zone in ("left", "right", "top-left", "top-right",
                      "bottom-left", "bottom-right", "max"):
             ln = snap_line(vm, zone)
@@ -81,8 +78,6 @@ def main():
         assert float_rect in ln, "restore did not put it back: %r wanted %s" % (ln, float_rect)
         print("  ok: restore returns the window to the size it had before tiling")
 
-        # Win+arrow walks between them: left half, then up to the top-left
-        # quarter, then down to the left half again.
         vm.key("left", meta=True);  time.sleep(0.6)
         ln = snap_line(vm)
         assert geom("left") in ln, "Win+Left did not give the left half:\n" + ln
@@ -94,19 +89,11 @@ def main():
         assert geom("left") in ln, "Win+Down from a quarter is the half below it:\n" + ln
         print("  ok: Win+arrow walks halves and quarters")
 
-        # Park it somewhere floating and roomy for the drag.
         snap_line(vm, "restore")
         ln = snap_line(vm)
         w, h = (int(v) for v in ln.split()[-1].split("+")[0].split("x"))
         x, y = (int(v) for v in ln.split()[-1].split("+")[1:])
 
-        # A point inside the top-left quarter that the dragged window will not
-        # be covering: grabbing the title bar near its right end pushes the
-        # window off the left edge, where clamp_window() stops it. The caption
-        # buttons used to be the last 138px of the bar, and the first version
-        # of this test grabbed Close and spent a while looking like a focus
-        # bug. They are traffic lights at the left end now, so the right end is
-        # just title bar.
         probe = (300, 200)
         grab_x = x + w - 160
         clean = vm.screenshot("snap-before.ppm")

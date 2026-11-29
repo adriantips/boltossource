@@ -9,9 +9,6 @@
 #include "kprintf.h"
 #include "pit.h"
 
-/* The 802.11 station: scan, authenticate, associate, WPA2 handshake, then Ethernet over
- * the air. Not one register access in here; the radio is someone else's job. */
-
 #define ETHERTYPE_EAPOL 0x888E
 #define STA_HDR_LEN     24
 
@@ -21,29 +18,26 @@ static int                wlan_registered;
 
 static struct {
     enum wifi_state state;
-    struct wifi_bss bss;                     /* the BSS we are on or joining */
+    struct wifi_bss bss;
     char            ssid[33];
     uint8_t         pmk[WPA_PMK_LEN];
     uint8_t         ptk[WPA_PTK_LEN];
     uint8_t         gtk[32];
     int             gtk_len;
-    int             secure;                  /* the TK is installed          */
+    int             secure;
     uint8_t         anonce[WPA_NONCE_LEN], snonce[WPA_NONCE_LEN];
     uint8_t         replay[8];
     uint64_t        tx_pn, rx_pn;
     uint16_t        seq;
     int8_t          rssi;
 
-    /* set by the receive path, waited on by whoever is driving the join */
     int             auth_seen, assoc_seen, assoc_status;
-    int             hs_msg;                  /* last handshake message handled */
+    int             hs_msg;
     int             hs_fail;
 
     int             scanning, scan_n;
     struct wifi_bss scan[WIFI_MAX_BSS];
 } S;
-
-/* ------------------------------------------------------------- plumbing --- */
 
 static void radio_tx(const uint8_t *frame, uint16_t len) {
     if (!radio || !radio->ops->tx) return;
@@ -54,13 +48,6 @@ static void poll_once(void) {
     if (radio && radio->ops->poll) radio->ops->poll(radio);
 }
 
-/* Poll until *flag is set either way, or the deadline passes. Returns 1 if an
- * answer arrived in time: including a refusal, which the caller then reads
- * off the flag's sign. Waiting only for a positive answer meant an AP that
- * said no was reported as a timeout, which sends somebody looking at their
- * aerial when the answer is on the screen. Everything that waits for a
- * management frame goes through here, so there is one place where a radio that
- * says nothing at all turns into a timeout. */
 static int wait_for(volatile int *flag, int ms) {
     uint64_t deadline = pit_ticks() + (uint64_t)ms;
     while (pit_ticks() < deadline) {
@@ -81,11 +68,6 @@ static void link_down(void) {
     memset(S.ptk, 0, sizeof S.ptk);
 }
 
-/* ------------------------------------------------------------ transmit ---- */
-
-/* One buffer for the frame being built. The station is single-threaded by
- * construction (everything runs from a shell command or the netif poll)
- * so this is not the reentrancy hazard it looks like. */
 static uint8_t txbuf[WIFI_FRAME_MAX];
 static uint8_t encbuf[WIFI_FRAME_MAX];
 
@@ -111,9 +93,6 @@ static int wlan_send(struct netif *nif, const void *frame, uint16_t len) {
     return send_eth((const uint8_t *)frame, len, 1);
 }
 
-/* EAPOL goes out as an ordinary data frame with a SNAP ethertype of 0x888E and
- * is never CCMP-protected: the key that would protect it is what the exchange
- * is for. */
 static uint8_t eapbuf[4 + EAPOL_KEY_FIXED + 128 + ETH_HDR_LEN];
 
 static void send_eapol(const uint8_t *body, uint16_t bodylen) {
@@ -124,8 +103,6 @@ static void send_eapol(const uint8_t *body, uint16_t bodylen) {
     memcpy(eapbuf + ETH_HDR_LEN, body, bodylen);
     send_eth(eapbuf, (uint16_t)(ETH_HDR_LEN + bodylen), 0);
 }
-
-/* ------------------------------------------------------- the handshake ---- */
 
 static void eapol_reply(uint16_t key_info, const uint8_t *kd, uint16_t kdlen) {
     uint8_t buf[4 + EAPOL_KEY_FIXED + 64];
@@ -141,7 +118,7 @@ static void eapol_reply(uint16_t key_info, const uint8_t *kd, uint16_t kdlen) {
     struct eapol_key *k = (struct eapol_key *)(buf + 4);
     k->desc_type  = EAPOL_DESC_RSN;
     k->key_info   = htons(key_info);
-    k->key_length = 0;                       /* a supplicant leaves this zero */
+    k->key_length = 0;
     memcpy(k->replay, S.replay, 8);
     memcpy(k->nonce, S.snonce, WPA_NONCE_LEN);
     k->data_len   = htons(kdlen);
@@ -151,8 +128,6 @@ static void eapol_reply(uint16_t key_info, const uint8_t *kd, uint16_t kdlen) {
     send_eapol(buf, (uint16_t)(4 + total));
 }
 
-/* The GTK arrives inside message 3 as a KDE: 0xDD, length, 00-0F-AC, type 1,
- * then a key id byte, a reserved byte, and the key itself. */
 static void take_gtk(const uint8_t *kd, uint16_t len) {
     uint16_t off = 0;
     while (off + 2 <= len) {
@@ -179,19 +154,14 @@ static void eapol_input(const uint8_t *body, uint16_t len) {
     uint16_t kdl = ntohs(k->data_len);
     int ver = ki & KI_DESC_VER;
     if (4 + EAPOL_KEY_FIXED + kdl > len) return;
-    if (!(ki & KI_PAIRWISE)) return;                    /* group rekey: later */
+    if (!(ki & KI_PAIRWISE)) return;
 
     if (!(ki & KI_MIC)) {
-        /* Message 1: the ANonce, and nothing to verify it with yet. That is
-         * how the protocol is, and it is why a forged message 1 costs a
-         * supplicant one wasted PTK derivation and nothing else. */
         memcpy(S.anonce, k->nonce, WPA_NONCE_LEN);
         memcpy(S.replay, k->replay, 8);
         crypto_rand_bytes(S.snonce, WPA_NONCE_LEN);
         wpa_ptk(S.pmk, S.bss.bssid, radio->mac, S.anonce, S.snonce, S.ptk);
 
-        /* Message 2 carries the station's RSN element so the AP can check that
-         * what it saw in the association request is what we still mean. */
         static const uint8_t rsn[] = {
             IE_RSN, 0x14, 0x01, 0x00, 0x00,0x0F,0xAC,0x04,
             0x01,0x00, 0x00,0x0F,0xAC,0x04, 0x01,0x00, 0x00,0x0F,0xAC,0x02, 0x00,0x00
@@ -201,14 +171,11 @@ static void eapol_input(const uint8_t *body, uint16_t len) {
         return;
     }
 
-    /* Message 3. Everything from here is authenticated, so check before use. */
     if (!wpa_eapol_mic_ok(S.ptk, ver, body, len)) {
-        /* The passphrase is wrong, or someone else is talking. Either way the
-         * frame is not from the AP we think we are joining. */
         S.hs_fail = 1;
         return;
     }
-    if (memcmp(k->replay, S.replay, 8) <= 0) return;    /* replayed or stale */
+    if (memcmp(k->replay, S.replay, 8) <= 0) return;
     memcpy(S.replay, k->replay, 8);
 
     if (kdl) {
@@ -224,18 +191,13 @@ static void eapol_input(const uint8_t *body, uint16_t len) {
         }
     }
 
-    /* Message 4: same replay counter, no key data, MIC over the lot. The TK is
-     * installed after it is sent and not before: install first and the reply
-     * goes out encrypted under a key the AP has not confirmed. */
-    memset(S.snonce, 0, WPA_NONCE_LEN);                 /* message 4 carries none */
+    memset(S.snonce, 0, WPA_NONCE_LEN);
     eapol_reply((uint16_t)(KI_PAIRWISE | KI_MIC | KI_SECURE | ver), 0, 0);
     S.secure = 1;
     S.tx_pn  = 0;
     S.rx_pn  = 0;
     S.hs_msg = 4;
 }
-
-/* ------------------------------------------------------------- receive ---- */
 
 static void scan_add(const struct wifi_bss *b, int8_t rssi) {
     for (int i = 0; i < S.scan_n; i++)
@@ -261,7 +223,6 @@ static void mgmt_input(const uint8_t *frame, uint16_t len, int8_t rssi) {
         if (S.state >= WIFI_AUTH && memcmp(b.bssid, S.bss.bssid, 6) == 0) S.rssi = rssi;
         return;
     }
-    /* Everything below is addressed to this station specifically. */
     if (memcmp(h->addr1, radio->mac, 6) != 0) return;
 
     if (st == MGMT_AUTH && len >= off + 6) {
@@ -288,10 +249,6 @@ static void data_input(const uint8_t *frame, uint16_t len) {
 
     if (fc & FC_PROTECTED) {
         if (!S.secure) { radio->rx_dropped++; return; }
-        /* Traffic the AP sends to everyone is under the group key, not the
-         * pairwise one. Which key to try is decided by the destination address
-         * and nothing else, so a frame cannot claim its way into the wrong
-         * one. */
         const uint8_t *key = (frame[4] & 1) ? S.gtk : S.ptk + 32;
         if ((frame[4] & 1) && S.gtk_len < WPA_TK_LEN) { radio->rx_dropped++; return; }
 
@@ -299,8 +256,6 @@ static void data_input(const uint8_t *frame, uint16_t len) {
         int n = ccmp_decrypt(key, frame, len,
                              rxplain + hdrlen, (uint32_t)(sizeof rxplain - hdrlen), &pn);
         if (n < 0) { radio->rx_dropped++; return; }
-        /* A packet number that has been seen is a replay, and CCMP's whole
-         * defence against one is that the receiver refuses to go backwards. */
         if (!(frame[4] & 1)) {
             if (pn <= S.rx_pn) { radio->rx_dropped++; return; }
             S.rx_pn = pn;
@@ -317,8 +272,6 @@ static void data_input(const uint8_t *frame, uint16_t len) {
         return;
     }
     if (S.state != WIFI_RUN) return;
-    /* Once there is a key, anything that arrives without having used it is
-     * somebody else talking. EAPOL above is the exception the protocol needs. */
     if (S.secure && !(fc & FC_PROTECTED)) { radio->rx_dropped++; return; }
 
     uint8_t eth[ETH_FRAME_MAX];
@@ -332,10 +285,7 @@ void wifi_rx(struct wifi_radio *r, const uint8_t *frame, uint16_t len, int8_t rs
     uint16_t fc = (uint16_t)(frame[0] | (frame[1] << 8));
     if ((fc & FC_TYPE_MASK) == FC_TYPE_MGMT)      mgmt_input(frame, len, rssi);
     else if ((fc & FC_TYPE_MASK) == FC_TYPE_DATA) data_input(frame, len);
-    /* control frames (ACK, RTS/CTS) are the radio's business, not ours */
 }
-
-/* ---------------------------------------------------------------- scan ---- */
 
 int wifi_scan(int ms) {
     if (!radio) return WIFI_ENORADIO;
@@ -358,8 +308,6 @@ int wifi_scan(int ms) {
     }
 
     S.scanning = 0;
-    /* A scan retunes the radio; if we were associated, go back to the channel
-     * the BSS is on or the association is over without anyone saying so. */
     if (prev == WIFI_RUN && radio->ops->set_channel)
         radio->ops->set_channel(radio, S.bss.channel);
     S.state = prev;
@@ -372,8 +320,6 @@ const struct wifi_bss *wifi_scan_get(int i) {
     if (i < 0 || i >= S.scan_n) return 0;
     return &S.scan[i];
 }
-
-/* ------------------------------------------------------------- connect ---- */
 
 static const struct wifi_bss *find_bss(const char *ssid) {
     const struct wifi_bss *best = 0;
@@ -414,30 +360,21 @@ int wifi_connect(const char *ssid, const char *psk, int timeout_ms) {
 
     int need_key = 0;
     if (b->rsn) {
-        if (b->akm == WIFI_AKM_SAE)  return WIFI_EUNSUPP;   /* no SAE here yet */
-        if (!b->ccmp)                return WIFI_EUNSUPP;   /* TKIP only       */
+        if (b->akm == WIFI_AKM_SAE)  return WIFI_EUNSUPP;
+        if (!b->ccmp)                return WIFI_EUNSUPP;
         need_key = 1;
     } else if (b->privacy) {
-        return WIFI_EUNSUPP;                                /* WEP is not security */
+        return WIFI_EUNSUPP;
     }
     if (need_key && (!psk || !psk[0])) return WIFI_EKEY;
 
     if (radio->ops->set_channel) radio->ops->set_channel(radio, b->channel);
 
-    /* 4096 iterations of HMAC-SHA1 before a single frame goes out. It is the
-     * slowest thing in the join by a wide margin and there is nothing to be
-     * done about that: it is the point of PBKDF2. */
     if (need_key) wpa_pmk(psk, ssid, S.pmk);
 
     uint8_t mgmt[192];
     int n;
 
-    /* Cleared here and not at the handshake below, which is where they used to
-     * be: the AP sends message 1 the instant it accepts the association, and a
-     * whole four-way exchange can finish inside the poll that was only waiting
-     * for the association response. Resetting afterwards threw that away and
-     * then waited six seconds for a message 3 that had already been answered,
-     * so a correct passphrase reported itself as a wrong one. */
     S.hs_msg    = 0;
     S.hs_fail   = 0;
     S.auth_seen = 0;
@@ -446,7 +383,7 @@ int wifi_connect(const char *ssid, const char *psk, int timeout_ms) {
     radio_tx(mgmt, (uint16_t)n);
     if (!wait_for(&S.auth_seen, 800)) {
         n = ieee80211_build_auth(mgmt, radio->mac, S.bss.bssid, 1);
-        radio_tx(mgmt, (uint16_t)n);                 /* one retry; frames get lost */
+        radio_tx(mgmt, (uint16_t)n);
         if (!wait_for(&S.auth_seen, 800)) { link_down(); return WIFI_ETIMEOUT; }
     }
     if (S.auth_seen < 0) { link_down(); return WIFI_EAUTH; }
@@ -465,10 +402,6 @@ int wifi_connect(const char *ssid, const char *psk, int timeout_ms) {
     if (need_key) {
         S.state = WIFI_4WAY;
         int left = timeout_ms > 0 ? timeout_ms : 6000;
-        /* The AP sends message 1 unprompted; all this side does is wait for it
-         * and then answer. A wrong passphrase shows up as message 3 never
-         * arriving, because the AP cannot verify our MIC, so the timeout is
-         * the error message, which is why it is not a long one. */
         uint64_t deadline = pit_ticks() + (uint64_t)left;
         while (pit_ticks() < deadline && S.hs_msg < 4 && !S.hs_fail) {
             poll_once();
@@ -487,7 +420,7 @@ int wifi_connect(const char *ssid, const char *psk, int timeout_ms) {
 void wifi_disconnect(void) {
     if (!radio || S.state == WIFI_IDLE) return;
     uint8_t mgmt[64];
-    int n = ieee80211_build_deauth(mgmt, radio->mac, S.bss.bssid, 3);  /* leaving */
+    int n = ieee80211_build_deauth(mgmt, radio->mac, S.bss.bssid, 3);
     radio_tx(mgmt, (uint16_t)n);
     link_down();
     S.ssid[0] = 0;
@@ -504,8 +437,6 @@ struct netif *wifi_netif(void) { return radio ? &wlan_if : 0; }
 int wifi_signal(void) { return S.state >= WIFI_AUTH ? S.rssi : 0; }
 
 void wifi_sta_poll(void) { poll_once(); }
-
-/* ------------------------------------------------------------ registry ---- */
 
 static void wlan_poll(struct netif *nif) { (void)nif; poll_once(); }
 
@@ -528,7 +459,7 @@ void wifi_radio_register(struct wifi_radio *r) {
     wlan_if.name[3] = 'n'; wlan_if.name[4] = '0'; wlan_if.name[5] = 0;
     wlan_if.send    = wlan_send;
     wlan_if.poll    = wlan_poll;
-    wlan_if.link_up = 0;                    /* nothing carries traffic until we join */
+    wlan_if.link_up = 0;
     if (!wlan_registered) { netif_register(&wlan_if); wlan_registered = 1; }
     kprintf("[wifi] %s: %s, %d channels\n", r->name, r->chip ? r->chip : "radio",
             r->max_channel);

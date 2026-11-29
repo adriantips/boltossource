@@ -1,4 +1,3 @@
-/* Every key of every keyboard layout, checked against what's printed on real keycaps. */
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
@@ -6,11 +5,6 @@
 #include "kbdlayout.h"
 #include "fs.h"
 
-/* The filesystem and the log, stubbed. kbd_layout_save()/load() are the only
- * things here that touch either, and what they do with a file is checked in
- * QEMU by test/t_kbd.py, where there is a real one. On the host they are asked
- * to do nothing and must not crash doing it: a load() that faults on a
- * missing file would take the boot down on a fresh install. */
 fs_node *fs_lookup(const char *path) { (void)path; return 0; }
 fs_node *fs_create(const char *path, int is_dir) { (void)path; (void)is_dir; return 0; }
 int fs_write(fs_node *n, const void *data, uint32_t len) {
@@ -24,7 +18,6 @@ static int fails;
     if (!(cond)) { printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); fails++; } \
 } while (0)
 
-/* Scancodes of the three letter rows and the digit row, in keyboard order. */
 static const uint8_t DIGITS[] = { 0x02,0x03,0x04,0x05,0x06,0x07,0x08,0x09,0x0A,0x0B,0x0C,0x0D };
 static const uint8_t ROW_Q[]  = { 0x10,0x11,0x12,0x13,0x14,0x15,0x16,0x17,0x18,0x19 };
 static const uint8_t ROW_A[]  = { 0x1E,0x1F,0x20,0x21,0x22,0x23,0x24,0x25,0x26 };
@@ -56,20 +49,15 @@ static void key(const char *lay, uint8_t sc, int level, uint8_t expect, const ch
 int main(void) {
     kbd_layout_init();
 
-    /* ---- every layout, whatever it is ---------------------------------- */
     CHECK(kbd_layout_count() >= 6, "only %d layouts", kbd_layout_count());
     for (int i = 0; i < kbd_layout_count(); i++) {
         kbd_layout_set(i);
         const char *n = kbd_layout_name(i);
-        /* Space, enter, backspace and tab are not negotiable on any keyboard
-         * ever made, and a layout that dropped one would be unusable in a way
-         * no per-layout assertion below would catch. */
         key(n, 0x39, 0, ' ',  "space");
         key(n, 0x1C, 0, '\n', "enter");
         key(n, 0x0E, 0, '\b', "backspace");
         key(n, 0x0F, 0, '\t', "tab");
         key(n, 0x01, 0, 27,   "escape");
-        /* Every letter must be reachable unshifted somewhere on the board. */
         int seen[26] = { 0 };
         for (int sc = 0; sc < 0x60; sc++) {
             uint8_t c = kbd_layout_char((uint8_t)sc, 0);
@@ -77,7 +65,6 @@ int main(void) {
         }
         for (int l = 0; l < 26; l++)
             CHECK(seen[l], "%s cannot type the letter '%c' at all", n, 'a' + l);
-        /* And shift must produce its capital, or half the alphabet is lost. */
         for (int sc = 0; sc < 0x60; sc++) {
             uint8_t lo = kbd_layout_char((uint8_t)sc, 0);
             if (lo < 'a' || lo > 'z') continue;
@@ -87,7 +74,6 @@ int main(void) {
         }
     }
 
-    /* ---- US: unchanged, which is the point ----------------------------- */
     use("us");
     row("us", "qwerty row", ROW_Q, 10, 0, "qwertyuiop");
     row("us", "digit row",  DIGITS, 12, 0, "1234567890-=");
@@ -98,7 +84,6 @@ int main(void) {
     CHECK(!kbd_is_dead('\''), "the apostrophe must not be dead on US -- every "
                               "contraction would lose a letter");
 
-    /* ---- US-International: the same board, accents on the punctuation --- */
     use("us-intl");
     row("us-intl", "qwerty row", ROW_Q, 10, 0, "qwertyuiop");
     CHECK(kbd_is_dead(0xB4), "us-intl: the apostrophe key should be a dead acute");
@@ -106,7 +91,6 @@ int main(void) {
     key("us-intl", 0x28, 2, '\'', "AltGr rescues the literal apostrophe");
     key("us-intl", 0x06, 2, 0x80, "AltGr+5 is the euro");
 
-    /* ---- UK ------------------------------------------------------------- */
     use("uk");
     key("uk", 0x04, 1, 0xA3, "Shift+3 is a pound sign, not a hash");
     key("uk", 0x03, 1, '"',  "Shift+2 is a quote, not an at-sign");
@@ -115,7 +99,6 @@ int main(void) {
     key("uk", 0x29, 1, 0xAC, "Shift+backtick is a not-sign");
     key("uk", 0x56, 0, '\\', "the extra key left of Z is a backslash");
 
-    /* ---- German: QWERTZ, three umlauts, and AltGr ----------------------- */
     use("de");
     row("de", "qwertz row", ROW_Q, 10, 0, "qwertzuiop");
     key("de", 0x2C, 0, 'y',  "the key where Z is on QWERTY types y");
@@ -134,7 +117,6 @@ int main(void) {
     CHECK(kbd_is_dead('^'), "de: the key left of 1 is a dead circumflex");
     CHECK(kbd_is_dead(0xB4), "de: the key right of sharp-s is a dead acute");
 
-    /* ---- French: AZERTY, and digits that need Shift --------------------- */
     use("fr");
     row("fr", "azerty row", ROW_Q, 10, 0, "azertyuiop");
     row("fr", "home row",   ROW_A,  9, 0, "qsdfghjkl");
@@ -146,7 +128,6 @@ int main(void) {
     key("fr", 0x32, 0, ',',  "the M key on QWERTY is a comma here");
     key("fr", 0x27, 0, 'm',  "...and M moved next to L");
 
-    /* ---- Spanish -------------------------------------------------------- */
     use("es");
     key("es", 0x27, 0, 0xF1, "n-tilde has its own key, next to L");
     key("es", 0x27, 1, 0xD1, "and its capital");
@@ -156,7 +137,6 @@ int main(void) {
     key("es", 0x02, 2, '|',  "AltGr+1 is a pipe");
     CHECK(kbd_is_dead(0xB4), "es: the key right of n-tilde is a dead acute");
 
-    /* ---- Italian -------------------------------------------------------- */
     use("it");
     key("it", 0x28, 0, 0xE0, "a-grave has its own key");
     key("it", 0x1A, 0, 0xE8, "e-grave where [ is");
@@ -166,7 +146,6 @@ int main(void) {
     CHECK(!kbd_is_dead('^'), "it: Italian has no dead keys -- the accented "
                              "letters are on their own keys");
 
-    /* ---- Swedish -------------------------------------------------------- */
     use("se");
     key("se", 0x1A, 0, 0xE5, "a-ring where [ is");
     key("se", 0x27, 0, 0xF6, "o-diaeresis where ; is");
@@ -174,7 +153,6 @@ int main(void) {
     key("se", 0x03, 2, '@',  "AltGr+2 is the at-sign");
     key("se", 0x08, 2, '{',  "AltGr+7 is a brace");
 
-    /* ---- dead-key composition ------------------------------------------ */
     use("de");
     CHECK(kbd_dead_compose(0xB4, 'e') == 0xE9, "acute + e should be e-acute");
     CHECK(kbd_dead_compose(0xB4, 'E') == 0xC9, "acute + E should be E-acute");
@@ -182,13 +160,10 @@ int main(void) {
     CHECK(kbd_dead_compose('^',  'o') == 0xF4, "circumflex + o should be o-circumflex");
     CHECK(kbd_dead_compose(0xA8, 'u') == 0xFC, "diaeresis + u should be u-diaeresis");
     CHECK(kbd_dead_compose('~',  'n') == 0xF1, "tilde + n should be n-tilde");
-    /* The pair that does not exist. The driver emits both characters here, and
-     * it can only do that if the compose says no rather than guessing. */
     CHECK(kbd_dead_compose(0xB4, 'z') == 0, "there is no z-acute in Latin-1");
     CHECK(kbd_dead_compose('~',  'e') == 0, "there is no e-tilde in Latin-1");
     CHECK(kbd_dead_compose(0xB4, ' ') == 0, "accent + space is the driver's job");
 
-    /* ---- switching back ------------------------------------------------- */
     use("us");
     row("us", "qwerty row after a round trip", ROW_Q, 10, 0, "qwertyuiop");
     key("us", 0x10, 2, 0, "US has no third level at all");

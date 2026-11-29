@@ -1,4 +1,3 @@
-/* Keyboard layouts, each written as its differences from US. */
 #include <stdint.h>
 #include <stdio.h>
 #include "kbdlayout.h"
@@ -8,9 +7,6 @@
 
 #define KBD_PATH "/etc/keyboard.conf"
 
-/* Latin-1 bytes, named so the tables below read as what they produce. The euro
- * is at 0x80 the way CP1252 puts it, because it postdates Latin-1 and there is
- * nowhere else for it; kernel/font_latin1.c draws one there. */
 #define EURO  0x80
 #define NBSP  0xA0
 #define IEXCL 0xA1
@@ -51,10 +47,6 @@
 #define ARINGU 0xC5
 #define SZLIG  0xDF
 
-/* --- the US base ---------------------------------------------------------
- *  Lifted verbatim from what was baked into drivers/keyboard.c, so a machine
- *  that never touches `kbd` behaves exactly as it did.
- * ------------------------------------------------------------------------*/
 static const uint8_t US_PLAIN[KBD_TABLE_SZ] = {
     0,  27, '1','2','3','4','5','6','7','8','9','0','-','=','\b','\t',
     'q','w','e','r','t','y','u','i','o','p','[',']','\n', 0, 'a','s',
@@ -68,27 +60,10 @@ static const uint8_t US_SHIFT[KBD_TABLE_SZ] = {
     'B','N','M','<','>','?', 0, '*', 0, ' ',
 };
 
-/* One key's three levels. `sc` is the scancode-set-1 make code. A zero in any
- * level means "this layout produces nothing there", which is different from
- * "same as US": an override row replaces all three. */
 typedef struct { uint8_t sc, plain, shift, altgr; } kbd_key_t;
 
-/* Scancode 0x56 is the extra key every non-US keyboard has between the left
- * Shift and Z, and that no US keyboard has. It is missing from the US tables
- * above for that reason, and present in every layout below.
- *
- * And the numbering trap, written down because I walked into it: the digit row
- * starts at 0x02, so the '1' key is 0x02 and the '3' key is 0x04. Every table
- * below is indexed by the key, not by the digit printed on it, and an
- * override one place out gives you a keyboard that is wrong in exactly one
- * spot: the kind of bug that survives a test that only types "hello". */
 #define SC_LT 0x56
 
-/* --- dead keys -----------------------------------------------------------
- *  One table shared by every layout. A dead key is identified by the spacing
- *  character it would type on its own, so a layout declares one simply by
- *  putting ACUTE (or '^', or DIAER) in a level.
- * ------------------------------------------------------------------------*/
 static const kbd_dead_t DEAD[] = {
     { ACUTE, "aeiouyAEIOUY",  "\xE1\xE9\xED\xF3\xFA\xFD\xC1\xC9\xCD\xD3\xDA\xDD" },
     { '`',   "aeiouAEIOU",    "\xE0\xE8\xEC\xF2\xF9\xC0\xC8\xCC\xD2\xD9" },
@@ -97,8 +72,6 @@ static const kbd_dead_t DEAD[] = {
     { '~',   "anoANO",        "\xE3\xF1\xF5\xC3\xD1\xD5" },
     { 0, 0, 0 },
 };
-
-/* --- the layouts ---------------------------------------------------------- */
 
 static const kbd_key_t K_UK[] = {
     { 0x03, '2', '"', 0 },
@@ -112,7 +85,6 @@ static const kbd_key_t K_UK[] = {
 };
 
 static const kbd_key_t K_DE[] = {
-    /* QWERTZ: the swap people notice in the first sentence they type. */
     { 0x15, 'z', 'Z', 0 },
     { 0x2C, 'y', 'Y', 0 },
     { 0x03, '2', '"', 0 },
@@ -141,8 +113,6 @@ static const kbd_key_t K_DE[] = {
 };
 
 static const kbd_key_t K_FR[] = {
-    /* AZERTY. The top row is letters where the digits are, which is the thing
-     * that surprises people: the digits need Shift. */
     { 0x02, '&', '1', 0 },
     { 0x03, EACUTE, '2', '~' },
     { 0x04, '"', '3', '#' },
@@ -247,11 +217,6 @@ static const kbd_key_t K_SE[] = {
     { 0 }
 };
 
-/* US-International: the US keyboard people already own, with the punctuation
- * that nobody types twice in a row turned into dead keys. This is how most
- * English speakers who occasionally need an accent actually work, and it is
- * also the layout that teaches everybody what a dead key is, because typing a
- * quote before a vowel suddenly stops producing a quote. */
 static const kbd_key_t K_USINTL[] = {
     { 0x28, ACUTE, DIAER, '\'' },
     { 0x29, '`', '~', '`' },
@@ -265,11 +230,6 @@ static const kbd_key_t K_USINTL[] = {
     { 0 }
 };
 
-/* `dead` lists the accents that are DEAD on this layout, and it has to be
- * per-layout rather than a property of the character. '^' is a dead key on a
- * German keyboard and an ordinary Shift+6 on a US one; a check that just asked
- * "is this byte an accent?" would make it impossible to type a caret in C on
- * the layout most people are using. */
 static const struct {
     const char *name, *label, *dead;
     const kbd_key_t *keys;
@@ -285,7 +245,6 @@ static const struct {
 };
 #define NLAYOUT ((int)(sizeof(LAYOUTS) / sizeof(LAYOUTS[0])))
 
-/* The one resolved layout the driver reads, rebuilt on every change. */
 static uint8_t cur_plain[KBD_TABLE_SZ];
 static uint8_t cur_shift[KBD_TABLE_SZ];
 static uint8_t cur_altgr[KBD_TABLE_SZ];
@@ -341,7 +300,6 @@ uint8_t kbd_dead_compose(uint8_t accent, uint8_t c) {
     return 0;
 }
 
-/* -------------------------------------------------------------- file ----- */
 int kbd_layout_save(void) {
     char text[160];
     int n = snprintf(text, sizeof text,

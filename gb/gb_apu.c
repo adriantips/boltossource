@@ -1,4 +1,3 @@
-/* Game Boy sound: two squares, a wave channel and noise, all clocked off the same T-states. */
 #include <stdint.h>
 #include "gb.h"
 
@@ -8,10 +7,8 @@ volatile int gb_audio_w, gb_audio_r;
 #define NR(x) (gb->io[x])
 
 static const uint8_t duty_tab[4] = { 0x01, 0x81, 0x87, 0x7E };
-/* Noise divisor codes 0..7; code 0 is half a step, hence the doubling. */
 static const int noise_div[8] = { 8, 16, 32, 48, 64, 80, 96, 112 };
 
-/* ---- register access ----------------------------------------------------- */
 uint8_t gb_apu_read(gb_t *gb, uint16_t r) {
     if (r >= 0x30) return gb->apu.ch3.ram[r - 0x30];
     if (r == 0x26) {
@@ -22,8 +19,6 @@ uint8_t gb_apu_read(gb_t *gb, uint16_t r) {
         if (gb->apu.ch4.on) v |= 8;
         return v;
     }
-    /* Most of these registers read back with the write-only bits set. Some
-     * games checksum them; all of them are happier if the unused bits are 1. */
     static const uint8_t ormask[0x20] = {
         0x80,0x3F,0x00,0xFF,0xBF, 0xFF,0x3F,0x00,0xFF,0xBF,
         0x7F,0xFF,0x9F,0xFF,0xBF, 0xFF,0xFF,0x00,0x00,0xBF,
@@ -34,7 +29,6 @@ uint8_t gb_apu_read(gb_t *gb, uint16_t r) {
 }
 
 static void trigger_square(gb_t *gb, int ch2) {
-    /* One routine for both squares; ch1 is the one with a sweep unit. */
     __typeof__(gb->apu.ch1) *c = ch2 ? &gb->apu.ch2 : &gb->apu.ch1;
     int base = ch2 ? 0x16 : 0x11;
 
@@ -53,8 +47,6 @@ static void trigger_square(gb_t *gb, int ch2) {
         c->swp_sh = NR(0x10) & 7;
         c->swp_t = c->swp_per ? c->swp_per : 8;
         c->swp_on = (c->swp_per || c->swp_sh);
-        /* An overflow on the trigger's own first calculation kills the channel
-         * immediately, before a single sample comes out of it. */
         if (c->swp_sh) {
             int n = c->swp_shadow + (c->swp_dir ? -1 : 1) * (c->swp_shadow >> c->swp_sh);
             if (n > 2047) c->on = 0;
@@ -65,8 +57,6 @@ static void trigger_square(gb_t *gb, int ch2) {
 void gb_apu_write(gb_t *gb, uint16_t r, uint8_t v) {
     if (r >= 0x30) { gb->apu.ch3.ram[r - 0x30] = v; gb->io[r] = v; return; }
 
-    /* With the APU off, everything but NR52 ignores writes and every register
-     * reads zero. */
     if (!gb->apu.on && r != 0x26) return;
     gb->io[r] = v;
 
@@ -99,7 +89,7 @@ void gb_apu_write(gb_t *gb, uint16_t r, uint8_t v) {
         gb->apu.ch3.dac = (v & 0x80) != 0;
         if (!gb->apu.ch3.dac) gb->apu.ch3.on = 0;
         break;
-    case 0x1B: gb->apu.ch3.len = 256 - v; break;     /* wave length is 8 bits  */
+    case 0x1B: gb->apu.ch3.len = 256 - v; break;
     case 0x1C: gb->apu.ch3.level = (v >> 5) & 3; break;
     case 0x1D: gb->apu.ch3.freq = (gb->apu.ch3.freq & 0x700) | v; break;
     case 0x1E:
@@ -140,8 +130,6 @@ void gb_apu_write(gb_t *gb, uint16_t r, uint8_t v) {
     case 0x26:
         gb->apu.on = (v & 0x80) != 0;
         if (!gb->apu.on) {
-            /* Switching the APU off clears every register except the wave RAM,
-             * and nothing will answer a write until it is switched back on. */
             for (int i = 0x10; i <= 0x25; i++) gb->io[i] = 0;
             gb->apu.ch1.on = gb->apu.ch2.on = gb->apu.ch3.on = gb->apu.ch4.on = 0;
         }
@@ -149,7 +137,6 @@ void gb_apu_write(gb_t *gb, uint16_t r, uint8_t v) {
     }
 }
 
-/* ---- the units ----------------------------------------------------------- */
 static void sweep_calc(gb_t *gb) {
     __typeof__(gb->apu.ch1) *c = &gb->apu.ch1;
     if (!c->swp_on || !c->swp_per) return;
@@ -173,7 +160,7 @@ static void env_tick(int *vol, int dir, int per, int *t) {
 static void frame_seq(gb_t *gb) {
     int s = gb->apu.seq;
 
-    if ((s & 1) == 0) {                          /* length, on the even steps  */
+    if ((s & 1) == 0) {
         if (gb->apu.ch1.len_on && gb->apu.ch1.len && --gb->apu.ch1.len == 0) gb->apu.ch1.on = 0;
         if (gb->apu.ch2.len_on && gb->apu.ch2.len && --gb->apu.ch2.len == 0) gb->apu.ch2.on = 0;
         if (gb->apu.ch3.len_on && gb->apu.ch3.len && --gb->apu.ch3.len == 0) gb->apu.ch3.on = 0;
@@ -193,7 +180,6 @@ static void frame_seq(gb_t *gb) {
     gb->apu.seq = (s + 1) & 7;
 }
 
-/* Each channel's current output, 0..15. */
 static int out1(gb_t *gb) {
     if (!gb->apu.ch1.on || !gb->apu.ch1.dac) return 0;
     return ((duty_tab[gb->apu.ch1.duty] >> gb->apu.ch1.dpos) & 1) ? gb->apu.ch1.vol : 0;
@@ -223,7 +209,6 @@ static void emit(gb_t *gb) {
     }
     int lv = ((gb->io[0x24] >> 4) & 7) + 1;
     int rv = (gb->io[0x24] & 7) + 1;
-    /* 4 channels * 15 * 8 volume steps, scaled to leave headroom. */
     l = l * lv * 44;
     r = r * rv * 44;
     if (l >  32000) l =  32000;
@@ -231,7 +216,7 @@ static void emit(gb_t *gb) {
 
     int w = gb_audio_w;
     int next = (w + 1) % GB_AUDIO_RING;
-    if (next == gb_audio_r) return;            /* the ring is full; drop it    */
+    if (next == gb_audio_r) return;
     gb_audio[w * 2]     = (int16_t)l;
     gb_audio[w * 2 + 1] = (int16_t)r;
     gb_audio_w = next;
@@ -239,8 +224,6 @@ static void emit(gb_t *gb) {
 
 void gb_apu_step(gb_t *gb, int t) {
     if (!gb->apu.on) {
-        /* Still advance the resampler so silence takes the right amount of
-         * time; a paused ring drains and the app hears a click. */
         gb->apu.samp_t += t * 48000;
         while (gb->apu.samp_t >= GB_HZ) { gb->apu.samp_t -= GB_HZ; emit(gb); }
         return;
@@ -268,9 +251,6 @@ void gb_apu_step(gb_t *gb, int t) {
     while (gb->apu.ch4.timer <= 0) {
         int period = noise_div[gb->apu.ch4.div] << gb->apu.ch4.sh;
         gb->apu.ch4.timer += period > 0 ? period : 8;
-        /* The LFSR feeds bit 0 xor bit 1 back into bit 14, and in narrow mode
-         * into bit 6 as well, which is what makes short noise sound pitched
-         * rather than like static. */
         int x = (gb->apu.ch4.lfsr ^ (gb->apu.ch4.lfsr >> 1)) & 1;
         gb->apu.ch4.lfsr = (gb->apu.ch4.lfsr >> 1) | (x << 14);
         if (gb->apu.ch4.width)

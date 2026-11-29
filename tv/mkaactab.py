@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-# Writes tv/aactab.c, the AAC-LC tables from ISO/IEC 14496-3, read out of FFmpeg's
-# libavcodec/aactab.c (LGPL-2.1+) instead of typing them in again.
-#
-#   python3 tv/mkaactab.py path/to/FFmpeg/libavcodec/aactab.c
 import re, sys
 
 src = open(sys.argv[1]).read()

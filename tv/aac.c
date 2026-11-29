@@ -1,4 +1,3 @@
-/* AAC-LC decoder (ISO/IEC 14496-3), for YouTube's audio. See aac.h for what's missing. */
 #include <stdint.h>
 #include "aac.h"
 #include "kheap.h"
@@ -12,7 +11,6 @@ enum { ONLY_LONG = 0, LONG_START, EIGHT_SHORT, LONG_STOP };
 enum { ZERO_HCB = 0, ESC_HCB = 11, NOISE_HCB = 13, INTENSITY_HCB2 = 14, INTENSITY_HCB = 15 };
 enum { ID_SCE = 0, ID_CPE, ID_CCE, ID_LFE, ID_DSE, ID_PCE, ID_FIL, ID_END };
 
-/* ---- bits ---------------------------------------------------------------- */
 typedef struct { const uint8_t *p; int bits, pos, over; } bits_t;
 
 static uint32_t getb(bits_t *b, int n) {
@@ -29,7 +27,6 @@ static uint32_t getb(bits_t *b, int n) {
 }
 static inline int get1(bits_t *b) { return (int)getb(b, 1); }
 
-/* ---- Huffman: a binary tree per codebook, walked a bit at a time --------- */
 typedef struct { int16_t (*kid)[2]; int n; } tree_t;
 static tree_t sf_tree, cb_tree[11];
 static int tables_ready;
@@ -62,25 +59,24 @@ static int huff(bits_t *b, const tree_t *t) {
     for (int guard = 0; guard < 20; guard++) {
         int k = t->kid[node][get1(b)];
         if (k < 0) return -k - 1;
-        if (k == 0) break;                         /* not a code */
+        if (k == 0) break;
         node = k;
     }
     b->over = 1;
     return 0;
 }
 
-/* ---- the transform -------------------------------------------------------- */
 typedef struct { float re, im; } cpx;
 typedef struct {
-    int n;                          /* output length: 2048 or 256 */
-    float *tcos, *tsin;             /* n/4 */
-    cpx *tw;                        /* FFT twiddles, n/8 */
-    uint16_t *rev;                  /* n/4 */
+    int n;
+    float *tcos, *tsin;
+    cpx *tw;
+    uint16_t *rev;
     cpx *z;
 } mdct_t;
 
 static float pow43[8192];
-static float sfgain[256 + 100];     /* 2^((i - 100 - 100) / 4): sf - 100 from -100 */
+static float sfgain[256 + 100];
 static float win_sine_l[1024], win_sine_s[128], win_kbd_l[1024], win_kbd_s[128];
 static mdct_t m_long, m_short;
 
@@ -93,7 +89,6 @@ static int mdct_init(mdct_t *m, int n) {
     m->rev  = kmalloc((uint64_t)n4 * sizeof(uint16_t));
     m->z    = kmalloc((uint64_t)n4 * sizeof(cpx));
     if (!m->tcos || !m->tsin || !m->tw || !m->rev || !m->z) return -1;
-    /* 2/N is the standard's scale: the output is 16-bit PCM's. */
     double scale = 2.0 / n;
     for (int k = 0; k < n4; k++) {
         double a = 2 * PI * (k + 0.125) / n;
@@ -114,7 +109,6 @@ static int mdct_init(mdct_t *m, int n) {
     return 0;
 }
 
-/* In place, input already in bit-reversed order. */
 static void fft(const mdct_t *m, cpx *z, int n) {
     for (int len = 2; len <= n; len <<= 1) {
         int half = len >> 1, step = n / len;
@@ -128,8 +122,6 @@ static void fft(const mdct_t *m, cpx *z, int n) {
     }
 }
 
-/* out[n] = 2/N * sum_k in[k] cos(2pi/N (n + n0)(k + 1/2)), n0 = (N/2 + 1)/2;
- * in has N/2 lines, out N samples. */
 static void imdct(const mdct_t *m, const float *in, float *out) {
     int n = m->n, n2 = n / 2, n4 = n / 4, n8 = n / 8;
     cpx *z = m->z;
@@ -154,7 +146,6 @@ static void imdct(const mdct_t *m, const float *in, float *out) {
     for (int k = 0; k < n4; k++) { out[k] = -out[n2 - k - 1]; out[n - k - 1] = out[n2 + k]; }
 }
 
-/* The Kaiser-Bessel-derived window's rising half, `half` points. */
 static double bessel_i0(double x) {
     double s = 1, t = 1;
     for (int k = 1; k < 60; k++) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; if (t < 1e-12 * s) break; }
@@ -188,7 +179,6 @@ static int tables_init(void) {
     return 0;
 }
 
-/* ---- the decoder ---------------------------------------------------------- */
 typedef struct {
     int   win_seq, win_shape, max_sfb, num_windows, num_groups, group_len[8];
     int   num_swb; const uint16_t *swb;
@@ -231,9 +221,9 @@ aac *aac_open(const uint8_t *asc, int asc_len) {
     int obj = (int)getb(&b, 5);
     if (obj == 31) obj = 32 + (int)getb(&b, 6);
     int sri = (int)getb(&b, 4);
-    if (sri == 15) return 0;                       /* an explicit rate: not one YouTube uses */
+    if (sri == 15) return 0;
     int chc = (int)getb(&b, 4);
-    if (obj == 5 || obj == 29) {                   /* HE-AAC: the LC core is what's decoded */
+    if (obj == 5 || obj == 29) {
         int ext = (int)getb(&b, 4);
         (void)ext;
         obj = (int)getb(&b, 5);
@@ -327,7 +317,6 @@ static int tns_data(aac *d, bits_t *b, ics_t *s) {
                 int compress = get1(b);
                 int len = res + 3 - compress;
                 const float *map = aac_tns_map[2 * compress + res];
-                /* FFmpeg keeps these negated (its LPC step negates them back): the standard has +sin */
                 for (int i = 0; i < order; i++) s->tns_coef[w][f][i] = -map[getb(b, len)];
             }
         }
@@ -335,7 +324,6 @@ static int tns_data(aac *d, bits_t *b, ics_t *s) {
     return 0;
 }
 
-/* The quantised lines, into d->q in window order (short windows 128 apart). */
 static int spectral_data(aac *d, bits_t *b, ics_t *s) {
     memset(d->q, 0, sizeof d->q);
     int win0 = 0;
@@ -377,7 +365,6 @@ static int spectral_data(aac *d, bits_t *b, ics_t *s) {
 
 static uint32_t rnd_next(aac *d) { d->rnd = d->rnd * 1664525u + 1013904223u; return d->rnd; }
 
-/* Quantised lines and scalefactors to spectrum; noise where it says. */
 static void dequant(aac *d, const ics_t *s, float *coef) {
     memset(coef, 0, 1024 * sizeof(float));
     int win0 = 0;
@@ -445,7 +432,6 @@ static void apply_tns(aac *d, const ics_t *s, float *coef) {
     }
 }
 
-/* One channel's spectrum to 1024 samples, through the window and overlap. */
 static void synth(aac *d, const ics_t *s, chan_t *ch, const float *coef, float *out) {
     const float *lw_prev = ch->prev_shape ? win_kbd_l : win_sine_l, *lw = s->win_shape ? win_kbd_l : win_sine_l;
     const float *sw_prev = ch->prev_shape ? win_kbd_s : win_sine_s, *sw = s->win_shape ? win_kbd_s : win_sine_s;
@@ -513,18 +499,18 @@ static void write_pcm(int16_t *out, const float *l, const float *r) {
 int aac_decode(aac *d, const uint8_t *au, int len, int16_t *out) {
     bits_t b = { au, len * 8, 0, 0 };
     float pcm[2][1024];
-    int got = 0;                                   /* channels written into pcm */
+    int got = 0;
     d->err[0] = 0;
     for (int guard = 0; guard < 64; guard++) {
         int id = (int)getb(&b, 3);
         if (b.over) break;
         if (id == ID_END) break;
-        if (id != ID_FIL) getb(&b, 4);             /* element_instance_tag: a fill element has none */
+        if (id != ID_FIL) getb(&b, 4);
         if (id == ID_SCE || id == ID_LFE) {
             if (got >= 2) { fail(d, "more channels than two"); goto bad; }
             ics_t *s = &d->ics[0];
             if (channel_stream(d, &b, s, 0)) goto bad;
-            if (id == ID_LFE) continue;            /* no subwoofer here */
+            if (id == ID_LFE) continue;
             dequant(d, s, d->coef[0]);
             apply_tns(d, s, d->coef[0]);
             synth(d, s, &d->ch[got], d->coef[0], pcm[got]);
@@ -593,7 +579,6 @@ bad:
 }
 
 #ifdef AAC_SELFTEST
-/* The fast transform against the formula it stands for. */
 int aac_selftest_imdct(void) {
     if (tables_init()) return 1;
     const mdct_t *ms[2] = { &m_long, &m_short };

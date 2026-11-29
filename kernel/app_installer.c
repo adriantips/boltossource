@@ -1,17 +1,14 @@
-/* The installer's window. The actual writing happens in kernel/install.c. */
 #include <stdint.h>
 #include "gui.h"
 #include "install.h"
 #include "blk.h"
 #include "users.h"
-#include "commands.h"     /* sh_human, sh_utoa */
+#include "commands.h"
 #include "string.h"
 #include "kprintf.h"
 
-/* Wizard pages. */
 enum { PG_DISK = 0, PG_ACCOUNT, PG_CONFIRM, PG_RUNNING, PG_DONE };
 
-/* Clickable regions, rebuilt every draw (same pattern as the Settings app). */
 enum { K_DISK = 1, K_NEXT, K_BACK, K_FIELD, K_ESP };
 
 typedef struct { int x, y, w, h; uint8_t kind, val; } hot_t;
@@ -21,11 +18,11 @@ static int   nhot, org_x, org_y;
 
 static int   page;
 static int   sel_disk;
-static int   field;                 /* 0 = username, 1 = password */
+static int   field;
 static char  user[USER_NAME_MAX];
 static char  pass[40];
 static int   ulen, plen;
-static int   esp_choice = 1;        /* index into ESP_MB */
+static int   esp_choice = 1;
 static char  msg[INSTALL_ERR_LEN];
 static install_req req;
 static int   run_started;
@@ -41,7 +38,6 @@ static void hot_add(int x, int y, int w, int h, int kind, int val) {
     nhot++;
 }
 
-/* ---- widgets ------------------------------------------------------------ */
 static int button(int x, int y, const char *label, int enabled) {
     int w = g_text_width(label, 1) + 32, h = 32;
     g_round(x, y, w, h, 8, enabled ? COL_ACCENT : COL_PANEL_3, 255);
@@ -71,7 +67,6 @@ static void progress_bar(int x, int y, int w, int pct) {
     g_text(x + w + 10 + g_text_width(n, 1), y + 3, "%", COL_TEXT_DIM, 1);
 }
 
-/* ---- pages -------------------------------------------------------------- */
 static int draw_disk_page(int x, int y, int right) {
     g_text(x, y, "Choose the disk to install BoltOS onto.", COL_TEXT, 1);
     y += 20;
@@ -189,7 +184,6 @@ static int draw_running_page(int x, int y, int right) {
     return y;
 }
 
-/* ---- window ------------------------------------------------------------- */
 static void inst_draw(window_t *w, int cx, int cy, int cw, int ch) {
     (void)w;
     nhot = 0; org_x = cx; org_y = cy;
@@ -197,7 +191,6 @@ static void inst_draw(window_t *w, int cx, int cy, int cw, int ch) {
 
     int x = cx + 22, y = cy + 18, right = cx + cw - 22;
 
-    /* Step strip, so it is always obvious where in the wizard you are. */
     static const char *names[] = { "Disk", "Account", "Confirm", "Install" };
     int sx = x;
     for (int i = 0; i < 4; i++) {
@@ -219,7 +212,6 @@ static void inst_draw(window_t *w, int cx, int cy, int cw, int ch) {
 
     if (msg[0]) { g_text(x, y, msg, COL_WARN, 1); y += 22; }
 
-    /* Buttons pinned to the bottom of the client area. */
     int by = cy + ch - 46;
     if (page > PG_DISK && page < PG_RUNNING) {
         int bw = button(x, by, "Back", 1);
@@ -282,18 +274,13 @@ static void advance(void) {
     }
 }
 
-/* The install runs from the tick, one call, on the tick AFTER the running page
- * has been painted once, so the user sees "Installing..." rather than a
- * desktop that appears to hang while the disk is written. */
 static void inst_tick(window_t *w) {
     (void)w;
     if (page != PG_RUNNING) return;
     if (!run_started) { run_started = 1; gui_request_redraw(); return; }
     if (run_started == 1) {
         run_started = 2;
-        install_run(&req);          /* still one long blocking call under the hood:
-                                      * the two-tick dance above only buys the redraw
-                                      * before it, not a responsive progress bar during */
+        install_run(&req);
         page = PG_DONE;
         if (req.failed) gui_toast("Install failed");
         else            gui_toast("BoltOS installed");

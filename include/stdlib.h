@@ -1,14 +1,11 @@
 #pragma once
 #include <stddef.h>
 
-/* <stdlib.h> for the freestanding libc: malloc.c and stdlib.c. */
-
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
 #define RAND_MAX 0x7fffffff
 #define MB_CUR_MAX 1
 
-/* --- memory --- */
 void  *malloc(size_t n);
 void  *calloc(size_t nmemb, size_t size);
 void  *realloc(void *p, size_t n);
@@ -17,7 +14,6 @@ void   free(void *p);
 void  *aligned_alloc(size_t align, size_t size);
 int    posix_memalign(void **out, size_t align, size_t size);
 
-/* --- string -> number --- */
 int                 atoi(const char *s);
 long                atol(const char *s);
 long long           atoll(const char *s);
@@ -29,7 +25,6 @@ unsigned long long  strtoull(const char *s, char **end, int base);
 double              strtod(const char *s, char **end);
 float               strtof(const char *s, char **end);
 
-/* --- integer arithmetic --- */
 int       abs(int v);
 long      labs(long v);
 long long llabs(long long v);
@@ -40,18 +35,15 @@ div_t     div(int num, int den);
 ldiv_t    ldiv(long num, long den);
 lldiv_t   lldiv(long long num, long long den);
 
-/* --- sort / search --- */
 void  qsort(void *base, size_t n, size_t sz, int (*cmp)(const void *, const void *));
 void *bsearch(const void *key, const void *base, size_t n, size_t sz,
               int (*cmp)(const void *, const void *));
 
-/* --- prng --- */
 int   rand(void);
 void  srand(unsigned seed);
 long  random(void);
 void  srandom(unsigned seed);
 
-/* --- environment / process --- */
 char *getenv(const char *name);
 int   setenv(const char *name, const char *val, int overwrite);
 int   unsetenv(const char *name);
@@ -62,7 +54,6 @@ void  abort(void) __attribute__((noreturn));
 int   system(const char *cmd);
 int   mkstemp(char *tmpl);
 
-/* --- multibyte (C-locale, ASCII passthrough) --- */
 int   mblen(const char *s, size_t n);
 int   mbtowc(int *pwc, const char *s, size_t n);
 int   wctomb(char *s, int wc);

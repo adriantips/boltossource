@@ -1,4 +1,3 @@
-/* BoltJS as a ring-3 program. Same engine as kernel/js.c. */
 #include "ulibc.h"
 #include "js.h"
 
@@ -11,14 +10,12 @@ static int        h_ginner(void *u, js_dom_node n, char *o, uint32_t c){ (void)u
 static void       h_stext (void *u, js_dom_node n, const char *t){ (void)u; (void)n; (void)t; }
 static void       h_title (void *u, const char *t)               { (void)u; (void)t; }
 
-/* Field order matches struct js_host in include/js.h. DOM/storage/cookie/fetch
- * callbacks are null: a CLI script that never touches them runs unaffected. */
 static js_host host = {
     0, h_byid, h_bytag, h_sinner, h_ginner, h_stext, h_write, h_title, h_log,
-    0, 0, 0, 0, 0,      /* query / createElement / appendChild / set+get attr */
-    0, 0, 0,            /* localStorage */
-    0, 0,               /* document.cookie */
-    0                   /* fetch(): unavailable in ring 3 (no net syscall yet) */
+    0, 0, 0, 0, 0,
+    0, 0, 0,
+    0, 0,
+    0
 };
 
 int main(int argc, char **argv) {

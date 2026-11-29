@@ -1,7 +1,3 @@
-/* CABAC tables (ITU-T H.264 9.3): the context initialisation values m, n for
- * I slices and for the three cabac_init_idc of P and B slices, contexts 0..459
- * (all a progressive 4:2:0 stream without 8x8 transforms uses), and the LPS
- * range table. Generated from the standard's tables; see h264.c. */
 #include <stdint.h>
 
 const uint8_t h264_lps_range[64][4] = {

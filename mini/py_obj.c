@@ -1,4 +1,3 @@
-/* Python objects: strings, lists, tuples, dicts, sets, big integers, repr and hashing. */
 #include <stdint.h>
 #include <stdarg.h>
 #include "py.h"
@@ -16,7 +15,6 @@ V vint(int64_t i)      { V v; v.t = V_INT; v.u.i = i; return v; }
 V vfloat(double f)     { V v; v.t = V_FLOAT; v.u.f = f; return v; }
 V vobj(void *o)        { V v; v.t = V_OBJ; v.u.o = (Obj *)o; return v; }
 
-/* ---- strings ------------------------------------------------------------------------------- */
 Str *str_new(const char *s, uint32_t n) {
     Str *x = rt_alloc_leaf(sizeof(Str) + n + 1);
     x->type = O_STR; x->len = n;
@@ -47,7 +45,6 @@ Str *intern(const char *s, uint32_t n) {
 }
 Str *intern_c(const char *s) { return intern(s, (uint32_t)strlen(s)); }
 
-/* ---- text builder ------------------------------------------------------------------------------ */
 void sb_new(SB *s, uint32_t cap) { s->cap = cap < 16 ? 16 : cap; s->n = 0; s->b = rt_alloc_leaf(s->cap); }
 static void sb_room(SB *s, uint32_t more) {
     if (s->n + more + 1 <= s->cap) return;
@@ -62,7 +59,6 @@ void sb_adds(SB *s, const char *p) { sb_add(s, p, (uint32_t)strlen(p)); }
 void sb_addstr(SB *s, Str *x) { sb_add(s, x->s, x->len); }
 Str *sb_str(SB *s) { return str_new(s->b, s->n); }
 
-/* ---- lists and tuples ----------------------------------------------------------------------------- */
 List *list_new(uint32_t cap) {
     List *l = rt_alloc(sizeof(List));
     l->type = O_LIST;
@@ -84,7 +80,6 @@ Tuple *tuple_new(uint32_t n) {
     return t;
 }
 
-/* ---- dicts and sets ---------------------------------------------------------------------------------- */
 Dict *dict_new(void) { Dict *d = rt_alloc(sizeof(Dict)); d->type = O_DICT; return d; }
 Dict *set_new(void)  { Dict *d = rt_alloc(sizeof(Dict)); d->type = O_SET; return d; }
 
@@ -107,7 +102,6 @@ static void dict_rebuild(Dict *d, uint32_t want) {
     d->e = e; d->idx = idx; d->cap = cap; d->icap = icap; d->used = n; d->n = n;
 }
 
-/* The index slot for key: its entry (>= 0), or -1 with *slot the empty one to use. */
 static int64_t dict_find(Dict *d, V key, uint64_t h, uint64_t *slot) {
     if (!d->icap) { *slot = 0; return -1; }
     uint64_t mask = d->icap - 1, j = h & mask, pert = h;
@@ -168,7 +162,6 @@ int dict_next(Dict *d, uint32_t *pos, V *key, V *val) {
     return 0;
 }
 
-/* ---- types --------------------------------------------------------------------------------------- */
 Class *type_of(V v) {
     switch (v.t) {
     case V_NONE: return P->t_none;
@@ -203,7 +196,6 @@ int is_subclass(Class *a, Class *b) {
 }
 int is_instance(V v, Class *c) { return is_subclass(type_of(v), c); }
 
-/* C3: the order Python looks for a class's attributes in. */
 static int c3(Class *c) {
     Class **seqs[17]; int lens[17], pos[17], ns = 0;
     for (int i = 0; i < c->nbases && ns < 16; i++) { seqs[ns] = c->bases[i]->mro; lens[ns] = c->bases[i]->nmro; pos[ns++] = 0; }
@@ -252,7 +244,6 @@ Class *class_new(const char *name, Class *base, int builtin) {
     return c;
 }
 
-/* ---- exceptions ------------------------------------------------------------------------------------ */
 V make_exc(Class *c, V msg) {
     Inst *e = rt_alloc(sizeof(Inst));
     e->type = O_INST; e->cls = c; e->dict = dict_new();
@@ -284,7 +275,6 @@ void raise(V exc) {
     rt_longjmp(&py_handler->jb, 1);
 }
 
-/* ---- big integers -------------------------------------------------------------------------------- */
 static Big *big_alloc(uint32_t n) { Big *b = rt_alloc_leaf(sizeof(Big) + 4 * (n ? n : 1)); b->type = O_BIG; b->n = n; return b; }
 
 int is_int(V v) { return v.t == V_INT || v.t == V_BOOL || is_obj(v, O_BIG); }
@@ -328,7 +318,7 @@ static Big *mag_add(const Big *a, const Big *b) {
     r->sign = 1;
     return r;
 }
-static Big *mag_sub(const Big *a, const Big *b) {        /* |a| >= |b| */
+static Big *mag_sub(const Big *a, const Big *b) {
     Big *r = big_alloc(a->n);
     int64_t c = 0;
     for (uint32_t i = 0; i < a->n; i++) {
@@ -386,7 +376,6 @@ V int_neg(V a) {
     return big_norm(r);
 }
 
-/* |u| / |v| -> q, r (Knuth D, as in Hacker's Delight). */
 static void mag_divmod(const Big *u, const Big *v, Big **qo, Big **ro) {
     uint32_t m = u->n, n = v->n;
     if (mag_cmp(u, v) < 0) {
@@ -444,7 +433,6 @@ static void mag_divmod(const Big *u, const Big *v, Big **qo, Big **ro) {
     *qo = q; *ro = r;
 }
 
-/* floor division and modulo, Python's way (the remainder takes the divisor's sign) */
 static void int_divmod(V a, V b, V *q, V *r) {
     if (a.t != V_OBJ && b.t != V_OBJ) {
         int64_t x = a.u.i, y = b.u.i;
@@ -516,7 +504,7 @@ V int_shr(V a, int64_t k) {
     if (k < 0) raise_new(P->e_value, "negative shift count");
     if (a.t != V_OBJ) return vint(k >= 64 ? (a.u.i < 0 ? -1 : 0) : a.u.i >> k);
     Big *x = to_big(a);
-    if (x->sign < 0) return int_sub(vint(-1), int_shr(int_sub(vint(-1), a), k));   /* floor, as Python's */
+    if (x->sign < 0) return int_sub(vint(-1), int_shr(int_sub(vint(-1), a), k));
     uint32_t w = (uint32_t)(k / 32), bits = (uint32_t)(k % 32);
     if (w >= x->n) return vint(0);
     Big *r = big_alloc(x->n - w);
@@ -528,7 +516,6 @@ V int_shr(V a, int64_t k) {
     return big_norm(r);
 }
 
-/* & | ^ on two's complement, wide enough for both */
 V int_bitop(V a, V b, int op) {
     if (a.t != V_OBJ && b.t != V_OBJ) {
         int64_t x = a.u.i, y = b.u.i;
@@ -564,7 +551,7 @@ V int_from_double(double d) {
     d = d < 0 ? __builtin_ceil(d) : __builtin_floor(d);
     if (d > -9.2e18 && d < 9.2e18) return vint((int64_t)d);
     int neg = d < 0; if (neg) d = -d;
-    int e; double m = frexp(d, &e);                         /* d = m * 2^e, m in [0.5, 1) */
+    int e; double m = frexp(d, &e);
     uint64_t mant = (uint64_t)ldexp(m, 53);
     V r = int_shl(vint((int64_t)mant), e - 53);
     return neg ? int_neg(r) : r;
@@ -643,17 +630,15 @@ uint64_t big_hash(Big *b) {
     return b->sign < 0 ? ~h : h;
 }
 
-/* ---- equality, order, hashing --------------------------------------------------------------------------- */
 static int is_num(V v) { return v.t == V_INT || v.t == V_BOOL || v.t == V_FLOAT || is_obj(v, O_BIG); }
 
-static int num_cmp(V a, V b) {                     /* -1 0 1, or 2 when unordered (NaN) */
+static int num_cmp(V a, V b) {
     if (a.t == V_FLOAT || b.t == V_FLOAT) {
         if (a.t == V_FLOAT && b.t == V_FLOAT) return a.u.f < b.u.f ? -1 : a.u.f > b.u.f ? 1 : a.u.f == b.u.f ? 0 : 2;
         double x = a.t == V_FLOAT ? a.u.f : int_to_double(a), y = b.t == V_FLOAT ? b.u.f : int_to_double(b);
         if (x != x || y != y) return 2;
         if (x < y) return -1;
         if (x > y) return 1;
-        /* equal as doubles: an int that is exactly this float? */
         V other = a.t == V_FLOAT ? b : a; double f = a.t == V_FLOAT ? a.u.f : b.u.f;
         if (other.t == V_OBJ) { V fi = int_from_double(f); int c = int_cmp(a.t == V_FLOAT ? fi : a, a.t == V_FLOAT ? b : fi); return c; }
         return 0;
@@ -781,7 +766,6 @@ uint64_t hash_of(V v) {
             while (dict_next(as_dict(v), &pos, &k, 0)) h ^= hash_of(k) * 0x9E3779B97F4A7C15ull;
             return h;
         }
-        /* fall through */
     case O_LIST: case O_DICT:
         raise_new(P->e_type, "unhashable type: '%s'", type_name(v));
     case O_INST: {
@@ -821,7 +805,6 @@ int truthy(V v) {
     return 1;
 }
 
-/* ---- repr and str ---------------------------------------------------------------------------------- */
 static int repr_depth;
 
 static void str_repr_into(SB *s, Str *x) {
@@ -942,7 +925,6 @@ Str *to_str(V v) {
 }
 Str *to_repr(V v) { SB s; sb_new(&s, 32); repr_into(&s, v, 1); return sb_str(&s); }
 
-/* ---- format specs ------------------------------------------------------------------------------------ */
 typedef struct { char fill, align, sign, type; int alt, zero, width, prec, group; } spec_t;
 
 static void parse_spec(Str *sp, spec_t *f) {
@@ -969,7 +951,6 @@ static void group_digits(SB *o, const char *digits, int n, char sep) {
     }
 }
 
-/* The body (no sign) padded to the width, with the sign where the alignment wants it. */
 static Str *pad(spec_t *f, const char *sign, const char *body, uint32_t blen, int numeric) {
     uint32_t sl = (uint32_t)strlen(sign), len = sl + blen;
     char align = f->align ? f->align : numeric ? '>' : '<';
@@ -1050,7 +1031,6 @@ Str *format_value(V v, Str *spec) {
     return pad(&f, "", s->s, n, 0);
 }
 
-/* "%s is %d" % (a, b) */
 Str *percent_format(Str *fmt, V args) {
     SB o; sb_new(&o, fmt->len + 32);
     uint32_t ai = 0, nargs = 1;

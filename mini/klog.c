@@ -1,10 +1,9 @@
-/* kprintf and panic. Every line goes to the UART and to a 1 MiB log you can read later. */
 #include <stdint.h>
 #include <stdarg.h>
 #include "mini.h"
 #include "kprintf.h"
 
-#define LOG_MAGIC 0x474F4C42u              /* "BLOG" */
+#define LOG_MAGIC 0x474F4C42u
 #define PREV_OFF  (768u * 1024)
 #define LOG_CAP   (PREV_OFF - 16)
 #define KEEP_SIZE 4096u
@@ -19,7 +18,7 @@ static volatile uint32_t *prev_len = (volatile uint32_t *)(uintptr_t)(MINI_LOG_B
 static volatile char     *prev = (volatile char *)(uintptr_t)(MINI_LOG_BASE + PREV_OFF + 4);
 
 void klog_init(void) {
-    if (hdr[0] == LOG_MAGIC && hdr[1] && hdr[1] <= LOG_CAP) {      /* keep the last boot's tail */
+    if (hdr[0] == LOG_MAGIC && hdr[1] && hdr[1] <= LOG_CAP) {
         uint32_t n = hdr[1] < PREV_CAP ? hdr[1] : PREV_CAP, s = hdr[1] - n;
         for (uint32_t i = 0; i < n; i++) prev[i] = text[s + i];
         *prev_len = n;
@@ -62,8 +61,6 @@ uint32_t klog_snapshot(char *out, uint32_t cap) {
     return n;
 }
 
-/* The printf the rest of the kernel uses: libc's vsnprintf into a line
- * buffer, so %f, %lld and the rest work here exactly as in snprintf. */
 int vsnprintf(char *buf, size_t n, const char *fmt, va_list ap);
 
 void kprintf(const char *fmt, ...) {
@@ -80,15 +77,12 @@ void panic(const char *msg) {
     kprintf("\n*** BoltOS Mini panic: %s ***\n", msg);
     kprintf("    (the watchdog restarts the Pi; `pi.py log` shows this)\n");
     for (int i = 0;; i++) {
-        board_led(1, (i / 4) & 1);         /* green blinks fast: a panic       */
+        board_led(1, (i / 4) & 1);
         delay_ms(60);
     }
 }
 
-/* ---- kept across a restart -------------------------------------------------------------------
- *  "KEEP", a length, a sum, then records: an 8-byte tag, a 16-bit length, the bytes. A
- *  power cut loses it all (DRAM), and so does a bad sum; nothing is trusted unchecked. */
-#define KEEP_MAGIC 0x5045454Bu                 /* "KEEP" */
+#define KEEP_MAGIC 0x5045454Bu
 static volatile uint8_t *keep = (volatile uint8_t *)(uintptr_t)(MINI_LOG_BASE + MINI_LOG_SIZE - KEEP_SIZE);
 
 static uint32_t keep_sum(const uint8_t *p, uint32_t n) {
@@ -97,7 +91,7 @@ static uint32_t keep_sum(const uint8_t *p, uint32_t n) {
     return h;
 }
 
-static int keep_load(uint8_t *buf) {           /* the records, or 0 bytes */
+static int keep_load(uint8_t *buf) {
     for (uint32_t i = 0; i < KEEP_SIZE; i++) buf[i] = keep[i];
     uint32_t magic, len, sum;
     __builtin_memcpy(&magic, buf, 4); __builtin_memcpy(&len, buf + 4, 4); __builtin_memcpy(&sum, buf + 8, 4);
@@ -121,7 +115,6 @@ int keep_get(const char *tag, void *out, int cap) {
     return -1;
 }
 
-/* Replace (or with len < 0, remove) the record under `tag`. */
 void keep_put(const char *tag, const void *data, int len) {
     static uint8_t buf[KEEP_SIZE], out[KEEP_SIZE];
     int have = keep_load(buf), n = 0;
@@ -145,10 +138,9 @@ void keep_put(const char *tag, const void *data, int len) {
     __builtin_memcpy(out, &magic, 4); __builtin_memcpy(out + 4, &ln, 4); __builtin_memcpy(out + 8, &sum, 4);
     for (int i = 0; i < 12 + n; i++) keep[i] = out[i];
     void fs_keep_changed(void);
-    fs_keep_changed();                         /* and to the card, a moment later (fs.c) */
+    fs_keep_changed();
 }
 
-/* The whole area, header and records, for fs.c's copy on the card. */
 int keep_blob(uint8_t *out, int cap) {
     static uint8_t buf[KEEP_SIZE];
     int len = keep_load(buf);
@@ -157,8 +149,6 @@ int keep_blob(uint8_t *out, int cap) {
     return 12 + len;
 }
 
-/* The card's copy back, after a power cut: only when RAM holds nothing valid,
- * and only a copy whose sum checks. The number of record bytes, or 0. */
 int keep_restore_blob(const uint8_t *blob, int len) {
     static uint8_t buf[KEEP_SIZE];
     if (keep_load(buf) > 0 || len < 12 || len > (int)KEEP_SIZE) return 0;

@@ -64,7 +64,6 @@
   }
   .hairline { border-color: var(--color-line); }
 
-  /* monochrome by default, colour when you reach for it */
   .mono-img {
     filter: grayscale(1) contrast(1.06);
     transition: filter 900ms var(--ease-out-expo), transform 900ms var(--ease-out-expo);
@@ -93,9 +92,6 @@
   }
   .prose-bolt strong { color: #fff; font-weight: 500; }
 
-  /* The one place the site breaks its own monochrome rule: the glass
-     desktop is the point of these sections, and it is not grey. The stops
-     are sampled from the aurora wallpaper itself (mkaurora.py). */
   .aurora-text {
     background: linear-gradient(100deg, #5eead4 0%, #60a5fa 30%, #a78bfa 58%, #f0abfc 82%, #fda4af 100%);
     background-size: 200% 100%;

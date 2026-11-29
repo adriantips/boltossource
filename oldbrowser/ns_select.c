@@ -1,4 +1,3 @@
-/* The libcss selection handler for libdom, ported from NetSurf's select.c. */
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -9,21 +8,16 @@
 
 #include "ns_select.h"
 
-/* ---- interned strings the handler needs (set up in ns_css_select_init) ---- */
-static lwc_string *corestr_lwc_a;        /* "a" (anchor element name)          */
-static lwc_string *corestr_lwc_universal;/* "*" (universal selector name)      */
-static dom_string *corestr_dom_href;     /* "href"                             */
-static dom_string *ns_node_data_key;     /* user-data key for libcss node data */
+static lwc_string *corestr_lwc_a;
+static lwc_string *corestr_lwc_universal;
+static dom_string *corestr_dom_href;
+static dom_string *ns_node_data_key;
 static int ns_inited;
 
-/* css_select_style needs an empty media query + a unit context. */
 css_unit_ctx ns_css_unit_ctx;
 static css_media ns_css_media;
 
-/* forward decl of the vtable so the node-data handler can reference it */
 css_select_handler ns_select_handler;
-
-/* =============================== callbacks ================================ */
 
 static css_error node_name(void *pw, void *node, css_qname *qname)
 {
@@ -285,7 +279,6 @@ static css_error node_has_name(void *pw, void *node,
 		if (err != DOM_NO_ERR)
 			return CSS_OK;
 
-		/* element names are case insensitive in HTML */
 		*match = dom_string_caseless_lwc_isequal(name, qname->name);
 
 		dom_string_unref(name);
@@ -300,7 +293,6 @@ static css_error node_has_class(void *pw, void *node,
 	dom_node *n = node;
 
 	(void) pw;
-	/* returns DOM_NO_ERR and *match unchanged for non-elements */
 	dom_element_has_class(n, name, match);
 	return CSS_OK;
 }
@@ -327,7 +319,6 @@ static css_error node_has_id(void *pw, void *node,
 	return CSS_OK;
 }
 
-/* shared helper: look up an attribute value by qname; returns NULL if absent */
 static dom_string *attr_value(dom_node *n, const css_qname *qname)
 {
 	dom_string *name, *val;
@@ -696,7 +687,6 @@ static css_error node_is_link(void *pw, void *n, bool *match)
 	return CSS_OK;
 }
 
-/* :visited needs a visited-URL database BoltOS does not wire here yet. */
 static css_error node_is_visited(void *pw, void *node, bool *match)
 {
 	(void) pw; (void) node;
@@ -761,8 +751,6 @@ static css_error node_is_lang(void *pw, void *node, lwc_string *lang,
 	return CSS_OK;
 }
 
-/* HTML presentational hints (bgcolor=, width=, align=, ...) come from hints.c,
- * not yet ported: report none, so only real CSS applies. */
 static css_error node_presentational_hint(void *pw, void *node,
 		uint32_t *nhints, css_hint **hints)
 {
@@ -777,7 +765,7 @@ static css_error ua_default_for_property(void *pw, uint32_t property,
 {
 	(void) pw;
 	if (property == CSS_PROP_COLOR) {
-		hint->data.color = 0xff000000;          /* opaque black */
+		hint->data.color = 0xff000000;
 		hint->status = CSS_COLOR_COLOR;
 	} else if (property == CSS_PROP_FONT_FAMILY) {
 		hint->data.strings = NULL;
@@ -794,7 +782,6 @@ static css_error ua_default_for_property(void *pw, uint32_t property,
 	return CSS_OK;
 }
 
-/* libdom user-data handler: keep libcss node data in step with DOM mutations. */
 static void ns_dom_user_data_handler(dom_node_operation operation,
 		dom_string *key, void *data, struct dom_node *src,
 		struct dom_node *dst)
@@ -852,8 +839,6 @@ static css_error get_libcss_node_data(void *pw, void *node,
 	return CSS_OK;
 }
 
-/* =============================== vtable =================================== */
-
 css_select_handler ns_select_handler = {
 	CSS_SELECT_HANDLER_VERSION_1,
 	node_name,
@@ -894,8 +879,6 @@ css_select_handler ns_select_handler = {
 	get_libcss_node_data,
 };
 
-/* ============================== public API =============================== */
-
 int ns_css_select_init(void)
 {
 	if (ns_inited)
@@ -913,13 +896,11 @@ int ns_css_select_init(void)
 			25, &ns_node_data_key) != DOM_NO_ERR)
 		return -1;
 
-	/* 16px default font, expressed as a CSS fixed-point value. */
 	ns_css_unit_ctx.font_size_default = 16 * (1 << CSS_RADIX_POINT);
 	ns_css_unit_ctx.font_size_minimum = 6 * (1 << CSS_RADIX_POINT);
 	ns_css_unit_ctx.device_dpi = 96 * (1 << CSS_RADIX_POINT);
 	ns_css_unit_ctx.root_style = NULL;
 
-	/* an empty "screen" media descriptor: match everything */
 	memset(&ns_css_media, 0, sizeof ns_css_media);
 	ns_css_media.type = CSS_MEDIA_SCREEN;
 

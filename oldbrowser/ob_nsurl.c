@@ -1,4 +1,3 @@
-/* URLs: parse, normalise, and resolve relative links (RFC 3986). */
 #include "oldbrowser.h"
 #include "string.h"
 #include "kheap.h"
@@ -16,7 +15,6 @@ static void sapp(char *d, const char *s, uint32_t cap) {
 }
 static char lc(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
 
-/* known schemes that take a "scheme:opaque" form (no //authority) */
 static int opaque_scheme(const char *s, uint32_t n) {
     static const char *k[] = { "about", "data", "mailto", "javascript", "tel", 0 };
     for (int i = 0; k[i]; i++)
@@ -24,7 +22,6 @@ static int opaque_scheme(const char *s, uint32_t n) {
     return 0;
 }
 
-/* In-place RFC 3986 §5.2.4 remove_dot_segments over an absolute path. */
 static void remove_dots(char *path) {
     char out[1024]; out[0] = 0;
     const char *in = path;
@@ -32,19 +29,17 @@ static void remove_dots(char *path) {
     while (*in) {
         if (strncmp(in, "../", 3) == 0)      in += 3;
         else if (strncmp(in, "./", 2) == 0)  in += 2;
-        else if (strncmp(in, "/./", 3) == 0) in += 2;            /* -> "/"   */
+        else if (strncmp(in, "/./", 3) == 0) in += 2;
         else if (strcmp(in, "/.") == 0)      { in += 1; out[ol++] = '/'; out[ol] = 0; break; }
         else if (strncmp(in, "/../", 4) == 0 || strcmp(in, "/..") == 0) {
-            /* pop last segment from out */
             while (ol > 0 && out[ol - 1] != '/') ol--;
-            if (ol > 0) ol--;            /* drop the '/' too, re-added below   */
+            if (ol > 0) ol--;
             out[ol] = 0;
             if (strcmp(in, "/..") == 0) { out[ol++] = '/'; out[ol] = 0; break; }
             in += 3;
         } else if (strcmp(in, ".") == 0 || strcmp(in, "..") == 0) {
             break;
         } else {
-            /* copy the leading '/' (if any) then up to the next '/' */
             if (*in == '/') { out[ol++] = '/'; in++; }
             while (*in && *in != '/') { if (ol < sizeof(out) - 1) out[ol++] = *in; in++; }
             out[ol] = 0;
@@ -55,7 +50,6 @@ static void remove_dots(char *path) {
     scopy(path, out, 1024);
 }
 
-/* Rebuild u->full from components and apply normalisation. */
 static void nsurl_rebuild(nsurl *u) {
     for (char *p = u->scheme; *p; p++) *p = lc(*p);
     for (char *p = u->host;   *p; p++) *p = lc(*p);
@@ -110,11 +104,11 @@ nsurl *nsurl_create(const char *s) {
     } else if (colon && opaque_scheme(s, (uint32_t)(colon - s))) {
         uint32_t n = (uint32_t)(colon - s); if (n >= sizeof(u->scheme)) n = sizeof(u->scheme) - 1;
         memcpy(u->scheme, s, n); u->scheme[n] = 0;
-        scopy(u->path, colon + 1, sizeof(u->path));   /* opaque remainder */
+        scopy(u->path, colon + 1, sizeof(u->path));
         nsurl_rebuild(u);
         return u;
     } else {
-        scopy(u->scheme, "http", sizeof(u->scheme));  /* schemeless -> http */
+        scopy(u->scheme, "http", sizeof(u->scheme));
         p = s; authority = 1;
     }
 
@@ -128,7 +122,6 @@ nsurl *nsurl_create(const char *s) {
         scopy(u->host, host, sizeof(u->host));
     }
 
-    /* path */
     char *pp = u->path; uint32_t pi = 0;
     while (*p && *p != '?' && *p != '#' && pi < sizeof(u->path) - 1) pp[pi++] = *p++;
     pp[pi] = 0;
@@ -140,7 +133,6 @@ nsurl *nsurl_create(const char *s) {
     return u;
 }
 
-/* Does rel begin with a usable scheme ("x://" or a known opaque scheme)? */
 static int rel_is_absolute(const char *rel) {
     const char *colon = 0;
     for (const char *q = rel; *q && *q != '/' && *q != '?' && *q != '#'; q++)
@@ -164,18 +156,18 @@ nsurl *nsurl_join(nsurl *base, const char *rel) {
     scopy(u->host,   base->host,   sizeof(u->host));
     u->port = base->port;
 
-    if (rel[0] == '/' && rel[1] == '/') {                 /* network-path ref */
+    if (rel[0] == '/' && rel[1] == '/') {
         char tmp[2048]; scopy(tmp, base->scheme, sizeof(tmp));
         sapp(tmp, ":", sizeof(tmp)); sapp(tmp, rel, sizeof(tmp));
         kfree(u); return nsurl_create(tmp);
     }
-    if (rel[0] == '#') {                                  /* fragment only    */
+    if (rel[0] == '#') {
         scopy(u->path, base->path, sizeof(u->path));
         scopy(u->query, base->query, sizeof(u->query));
         scopy(u->fragment, rel + 1, sizeof(u->fragment));
         nsurl_rebuild(u); return u;
     }
-    if (rel[0] == '?') {                                  /* query only       */
+    if (rel[0] == '?') {
         scopy(u->path, base->path, sizeof(u->path));
         const char *h = strchr(rel, '#');
         if (h) { uint32_t n = (uint32_t)(h - (rel + 1)); if (n >= sizeof(u->query)) n = sizeof(u->query) - 1;
@@ -184,7 +176,6 @@ nsurl *nsurl_join(nsurl *base, const char *rel) {
         nsurl_rebuild(u); return u;
     }
 
-    /* split rel into path / query / fragment */
     char rpath[1024]; uint32_t i = 0;
     const char *r = rel;
     while (*r && *r != '?' && *r != '#' && i < sizeof(rpath) - 1) rpath[i++] = *r++;
@@ -194,9 +185,8 @@ nsurl *nsurl_join(nsurl *base, const char *rel) {
     if (*r == '#') { r++; scopy(u->fragment, r, sizeof(u->fragment)); }
 
     if (rpath[0] == '/') {
-        scopy(u->path, rpath, sizeof(u->path));           /* absolute path    */
+        scopy(u->path, rpath, sizeof(u->path));
     } else {
-        /* merge: base dir + rel path */
         char merged[1024]; scopy(merged, base->path, sizeof(merged));
         char *slash = strrchr(merged, '/');
         if (slash) slash[1] = 0; else scopy(merged, "/", sizeof(merged));

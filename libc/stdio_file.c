@@ -1,4 +1,3 @@
-/* FILE streams over real files and memory buffers. */
 #include <stdint.h>
 #include <stddef.h>
 #include <stdarg.h>
@@ -13,11 +12,11 @@ enum { K_FD, K_MEMR, K_MEMW, K_CONS };
 
 struct __FILE {
     int     kind;
-    file   *vf;                 /* K_FD                                        */
-    uint8_t *mem; size_t mlen, mcap, mpos;  /* K_MEMR/K_MEMW                   */
-    char  **ubuf; size_t *usize;            /* K_MEMW publish targets          */
+    file   *vf;
+    uint8_t *mem; size_t mlen, mcap, mpos;
+    char  **ubuf; size_t *usize;
     int     err, eof, can_read, can_write, append;
-    int     ungot;              /* pushed-back char, or -1                     */
+    int     ungot;
 };
 
 static FILE f_stdin  = { K_CONS, 0,0,0,0,0, 0,0, 0,0, 0,0,1,0, -1 };
@@ -27,7 +26,6 @@ FILE *stdin  = &f_stdin;
 FILE *stdout = &f_stdout;
 FILE *stderr = &f_stderr;
 
-/* ---- mode string -> capabilities + vfs flags ---- */
 static int parse_mode(const char *m, int *rd, int *wr, int *ap, int *vflags) {
     *rd = *wr = *ap = 0;
     switch (m[0]) {
@@ -153,15 +151,14 @@ void rewind(FILE *f) { fseek(f, 0, SEEK_SET); if (f) f->err = 0; }
 int  fgetpos(FILE *f, fpos_t *pos) { long t = ftell(f); if (t < 0) return -1; *pos = t; return 0; }
 int  fsetpos(FILE *f, const fpos_t *pos) { return fseek(f, (long)*pos, SEEK_SET); }
 
-int fflush(FILE *f) { (void)f; return 0; }       /* writes are unbuffered      */
+int fflush(FILE *f) { (void)f; return 0; }
 int fclose(FILE *f) {
     if (!f) return -1;
     if (f == stdin || f == stdout || f == stderr) return 0;
     if (f->kind == K_FD && f->vf) vfs_close(f->vf);
-    if (f->kind == K_MEMW) {                       /* publish final buffer      */
+    if (f->kind == K_MEMW) {
         if (f->ubuf) *f->ubuf = (char *)f->mem;
         if (f->usize) *f->usize = f->mlen;
-        /* memstream buffer is owned by the caller now; do not free f->mem */
     }
     free(f);
     return 0;
@@ -174,7 +171,6 @@ int fileno(FILE *f) { return f == stdin ? 0 : f == stdout ? 1 : f == stderr ? 2 
 void setbuf(FILE *f, char *b) { (void)f; (void)b; }
 int  setvbuf(FILE *f, char *b, int m, size_t s) { (void)f; (void)b; (void)m; (void)s; return 0; }
 
-/* ---- character / line I/O ---- */
 int fgetc(FILE *f) {
     if (!f) return EOF;
     if (f->ungot >= 0) { int c = f->ungot; f->ungot = -1; return c; }
@@ -198,7 +194,6 @@ int putchar(int c)        { return fputc(c, stdout); }
 int fputs(const char *s, FILE *f) { size_t n = strlen(s); return fwrite(s, 1, n, f) == n ? (int)n : EOF; }
 int puts(const char *s)   { int r = fputs(s, stdout); if (r >= 0) putchar('\n'); return r; }
 
-/* ---- formatted output to a stream ---- */
 int vfprintf(FILE *f, const char *fmt, va_list ap) {
     char *buf; int n = vasprintf(&buf, fmt, ap);
     if (n < 0) return -1;
@@ -214,7 +209,6 @@ int dprintf(int fd, const char *fmt, ...) {
     va_list ap; va_start(ap, fmt); int r = vfprintf(f, fmt, ap); va_end(ap); return r;
 }
 
-/* ---- misc filesystem ---- */
 int remove(const char *path) { (void)path; errno = ENOSYS; return -1; }
 int rename(const char *a, const char *b) { (void)a; (void)b; errno = ENOSYS; return -1; }
 void perror(const char *s) { if (s && *s) kprintf("%s: ", s); kprintf("%s\n", strerror(errno)); }

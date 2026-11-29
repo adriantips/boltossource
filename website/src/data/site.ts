@@ -1,7 +1,3 @@
-// Every outside link on the site lives here, so moving the repo or cutting a
-// new release is a one-file change. Nothing is hosted by the website itself:
-// images are screenshots in /public, every download goes straight to GitHub.
-
 export const REPO = 'https://github.com/adriantips/boltossource'
 export const RAW = `${REPO}/raw/main`
 export const RELEASES = `${REPO}/releases`

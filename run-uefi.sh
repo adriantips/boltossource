@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# Boot BoltOS in QEMU through UEFI (OVMF). QEMU serves esp/ as the ESP directly.
-# Extra args are passed to QEMU.
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 
-# QEMU + OVMF discovery is shared with run.sh and the test suite.
 . "$(dirname "$0")/qemu-env.sh"
 
 [ -n "$OVMF_CODE" ] || {
@@ -14,7 +11,6 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 }
 [ -d "$ROOT/esp/EFI/BOOT" ] || { echo "ERROR: esp/ not staged -- run build.sh first"; exit 1; }
 
-# OVMF wants a writable variable store; keep a per-run copy out of the repo.
 VARS="$ROOT/iso/OVMF_VARS.fd"
 if [ -n "$OVMF_VARS" ] && [ ! -f "$VARS" ]; then
     cp "$OVMF_VARS" "$VARS"

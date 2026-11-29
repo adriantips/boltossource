@@ -1,4 +1,3 @@
-/* Task Manager: CPU, memory and the process list, with little graphs. */
 #include <stdint.h>
 #include "gui.h"
 #include "gfx.h"
@@ -10,7 +9,7 @@
 #include "hw.h"
 #include "pit.h"
 #include "string.h"
-#include "commands.h"     /* sh_utoa, sh_human */
+#include "commands.h"
 
 #define HMAX 256
 
@@ -24,7 +23,6 @@ typedef struct {
 
 static tm_t tm;
 
-/* append one CPU/RAM sample pair to the shared-index history ring */
 static void hist_push(uint8_t c, uint8_t r) {
     if (tm.n < HMAX) { tm.cpu[tm.n] = c; tm.ram[tm.n] = r; tm.n++; }
     else {
@@ -47,7 +45,6 @@ static void tm_tick(window_t *w) {
     hist_push((uint8_t)gui_cpu_load(), (uint8_t)ram_percent());
 }
 
-/* number -> "NN%" */
 static void pct_str(int v, char *out) { sh_utoa((uint64_t)v, out); kstrlcat(out, "%", 8); }
 
 static void graph(int x, int y, int w, int h, const uint8_t *data, int n, uint32_t color) {
@@ -61,7 +58,6 @@ static void graph(int x, int y, int w, int h, const uint8_t *data, int n, uint32
     for (int i = start; i < n; i++) {
         int col = x + 4 + (i - start) * 2;
         int vh = data[i] * avail / 100;
-        /* an area under a line: the fill faint, the line itself the colour */
         if (vh > 0) gfx_fill_a(col, base - vh, 2, vh, color, 60);
         if (px >= 0) gfx_line((float)px, (float)py, (float)col, (float)(base - vh), 1.6f, color, 255);
         px = col; py = base - vh;
@@ -99,11 +95,6 @@ static uint32_t state_color(const char *s) {
     return COL_TEXT_DIM;
 }
 
-/* Per-task CPU split for the table is a fabrication: there's no real
- * per-task accounting in a cooperative kernel, only the aggregate busy/idle
- * meter the CPU card actually measures. This just divides that number up and
- * wiggles it a little with the pid so the table doesn't look frozen. Nobody's
- * shipped real per-task accounting because nothing has needed it yet. */
 static int task_cpu(task_t *t, int load) {
     if (strcmp(t->name, "kidle") == 0) return 100 - load;
     int others = task_count() - 1; if (others < 1) others = 1;
@@ -128,7 +119,6 @@ static void tm_draw(window_t *w, int cx, int cy, int cw, int ch) {
     card(x, y + 124, cardw, 112, GLYPH_MEMORY, "Memory", ram_percent(), memsub,
          tm.ram, tm.n, 0xBF5AF2);
 
-    /* process table */
     int ty = y + 252;
     text_l(x, ty + 8, "Processes", FONT_SEMIBOLD, 14, COL_TEXT);
     char cnt[16]; sh_utoa((uint64_t)task_count(), cnt);
@@ -162,7 +152,6 @@ static void tm_draw(window_t *w, int cx, int cy, int cw, int ch) {
         text_l(x + col[4], mid, hb, FONT_REGULAR, 13, COL_TEXT_DIM);
     }
 
-    /* footer */
     uint64_t hu = 0, htot = 0; kheap_usage(&hu, &htot);
     char foot[80]; char tmp[16];
     foot[0] = 0;
@@ -180,9 +169,6 @@ static void tm_draw(window_t *w, int cx, int cy, int cw, int ch) {
 void taskmgr_app_init(void) {
     memset(&tm, 0, sizeof(tm));
     hw_cpu_brand(tm.brand);
-    /* The brand is drawn fitted to the card with an ellipsis now; it used to
-     * be cut at 18 bytes, which left "QEMU TCG CPU versi" on screen. Leading
-     * spaces are Intel's, and they would push the ellipsis in early. */
     int lead = 0; while (tm.brand[lead] == ' ') lead++;
     if (lead) memmove(tm.brand, tm.brand + lead, strlen(tm.brand + lead) + 1);
     for (int i = (int)strlen(tm.brand) - 1; i >= 0 && tm.brand[i] == ' '; i--) tm.brand[i] = 0;
@@ -192,7 +178,6 @@ void taskmgr_app_init(void) {
     win->tick = tm_tick;
     win->min_w = 540; win->min_h = 420;
     win->x = 380; win->y = 60;
-    /* prime the graphs so they aren't empty on first open */
     uint8_t r0 = (uint8_t)ram_percent();
     for (int i = 0; i < 40; i++) hist_push(0, r0);
 }

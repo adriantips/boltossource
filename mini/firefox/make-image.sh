@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Builds the Firefox machine inside webengine/vm.sh's Debian VM and copies the
-# result to build/mini/firefox/.
-#
-#     bash mini/firefox/make-image.sh [kernel|root|all]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 VM="$ROOT/webengine/vm.sh"

@@ -27,10 +27,6 @@
 #include "fs.h"
 #include "framebuffer.h"
 
-/* ===========================================================================
- *  Hardware / platform shell commands: FAT32 volume, power, SMP, ACPI, audio.
- * ===========================================================================*/
-
 int cmd_fat(int argc, char **argv) {
     if (!fat32_mounted()) { kprintf("fat: no FAT32 volume mounted\n"); return 1; }
     const char *sub = argc > 1 ? argv[1] : "ls";
@@ -75,14 +71,6 @@ int cmd_fat(int argc, char **argv) {
     return 1;
 }
 
-/* `power` predates poweroff/reboot and stays as an alias for them. It used to
- * jump straight at ACPI without flushing, which meant every shutdown through
- * this path left the filesystem dirty and cost the next boot a full fsck. */
-/* What the machine can say about its power source, which is not much and says
- * so. See include/power.h: a battery is an AML control method and there is no
- * AML interpreter here, so the only answers are "on AC", "this is a laptop
- * and I cannot read its battery", and whatever a real driver reports once one
- * exists. */
 static void power_status(void) {
     kprintf("power: %s\n", power_summary());
     kprintf("       firmware profile: %s\n",
@@ -97,15 +85,6 @@ static void power_status(void) {
                 (unsigned)sleep_count(), sleep_count() == 1 ? "" : "s");
 }
 
-/* `suspend`: stop, keep the RAM, come back where you were.
- *
- * The commit before sleeping is not belt-and-braces. A suspended machine is
- * one power cut away from a machine that never woke, and the filesystem tree
- * lives in RAM: an S3 that loses power is exactly as lossy as pulling the plug
- * on a running machine, so the disk is brought up to date first, the same way
- * `poweroff` does it. What is different from poweroff is that the filesystem
- * is NOT marked clean: the machine is still, as far as the next boot is
- * concerned, running. */
 int cmd_suspend(int argc, char **argv) {
     (void)argc; (void)argv;
     if (!sleep_s3_ok()) {
@@ -177,9 +156,6 @@ int cmd_dhcp(int argc, char **argv) {
     return 0;
 }
 
-/* Stream a WAV file to the codec, converting as it goes. One chunk is decoded,
- * handed to the device and waited on before the next is decoded, so a long track
- * never needs to exist twice: once as the file, once as 48 kHz stereo. */
 static int play_file(const char *path) {
     wav_t w;
     uint8_t *file = 0;
@@ -199,7 +175,7 @@ static int play_file(const char *path) {
         return 1;
     }
 
-    uint32_t chunk = AUDIO_RATE / 4;                  /* a quarter second */
+    uint32_t chunk = AUDIO_RATE / 4;
     int16_t *pcm = (int16_t *)kmalloc((uint64_t)chunk * 4);
     if (!pcm) { kprintf("play: out of memory\n"); kfree(file); return 1; }
 
@@ -219,20 +195,11 @@ static int play_file(const char *path) {
 
 int cmd_play(int argc, char **argv) {
     if (!audio_present()) { kprintf("play: no audio device\n"); return 1; }
-    /* `play FILE` or `play [HZ] [MS]`. A first argument that is not a number is
-     * a path, which does mean a file called "440" would be heard as a tone,
-     * and that is the trade for not having two commands for one idea. */
     if (argc > 1 && (argv[1][0] < '0' || argv[1][0] > '9'))
         return play_file(argv[1]);
     int freq = argc > 1 ? atoi(argv[1]) : 440;
     int ms   = argc > 2 ? atoi(argv[2]) : 400;
     kprintf("Playing %d Hz for %d ms on %s\n", freq, ms, audio_name());
-    /* Report how long it really took. On a PCM codec a tone lasts as long as the
-     * DMA engine takes to consume its samples, so an elapsed time that tracks
-     * the length asked for is evidence that audio actually left the machine,
-     * rather than that a handful of registers accepted a write. Timed off the
-     * HPET, which is read on demand: the PIT can only report ticks it managed
-     * to deliver, and this is measured across a tight polling loop. */
     uint64_t t0 = hpet_present() ? hpet_us() : pit_ticks() * 1000;
     audio_tone((uint32_t)freq, (uint32_t)ms);
     uint64_t us = (hpet_present() ? hpet_us() : pit_ticks() * 1000) - t0;
@@ -240,14 +207,9 @@ int cmd_play(int argc, char **argv) {
     return 0;
 }
 
-/* clip: inspect or load the shared system clipboard from the shell, bridging
- * the CLI with the GUI apps that use Ctrl+C / Ctrl+V. */
 int cmd_clip(int argc, char **argv) {
     const char *sub = argc > 1 ? argv[1] : "show";
     if (strcmp(sub, "show") == 0) {
-        /* The clipboard is typed now, so say which kind it holds. "clipboard
-         * is empty" for a picture would be a lie, and a paste that then
-         * produced an image would be a surprise. */
         if (clip_kind() == CLIP_EMPTY) { kprintf("clipboard is empty\n"); return 0; }
         if (clip_kind() == CLIP_IMAGE) {
             int w = 0, h = 0;
@@ -269,9 +231,6 @@ int cmd_clip(int argc, char **argv) {
     }
     if (strcmp(sub, "clear") == 0) { clip_clear(); kprintf("clipboard cleared\n"); return 0; }
 
-    /* The history is a desktop feature with a window, so it needs a prompt
-     * front end too: over SSH there is no Win+V to press, and a test that
-     * drives the ring by clicking rows is mostly testing the compositor. */
     if (strcmp(sub, "history") == 0 || strcmp(sub, "hist") == 0) {
         if (argc > 2 && strcmp(argv[2], "clear") == 0) {
             clip_hist_clear();
@@ -290,8 +249,6 @@ int cmd_clip(int argc, char **argv) {
                 kprintf(" %c%2d image  %dx%d\n", mark, i, w, h);
                 continue;
             }
-            /* One line, truncated: an entry is frequently a whole file and
-             * printing it would push the rest of the list off the screen. */
             const char *t = clip_hist_text(i);
             char line[61];
             int j = 0;
@@ -326,7 +283,6 @@ int cmd_clip(int argc, char **argv) {
         return 0;
     }
     if (strcmp(sub, "set") == 0 && argc > 2) {
-        /* join the remaining args with spaces */
         static char buf[CLIP_CAP]; int n = 0;
         for (int i = 2; i < argc && n < CLIP_CAP - 1; i++) {
             if (i > 2 && n < CLIP_CAP - 1) buf[n++] = ' ';
@@ -341,7 +297,6 @@ int cmd_clip(int argc, char **argv) {
     return 1;
 }
 
-/* ext2: read files/dirs off a mounted ext2 volume (e.g. a Linux USB stick). */
 int cmd_ext2(int argc, char **argv) {
     if (!ext2_mounted()) { kprintf("ext2: no ext2 volume mounted\n"); return 1; }
     const char *sub = argc > 1 ? argv[1] : "ls";
@@ -373,12 +328,8 @@ int cmd_ext2(int argc, char **argv) {
     return 1;
 }
 
-/* whoami / users / logout: multi-user account management. */
-/* whoami / users and the rest of the identity commands live in
- * kernel/cmd_user.c, alongside sudo, passwd, chmod and chown. */
-
 int cmd_logout(int argc, char **argv) {
-    sh_history_save();          /* the session ends here too */
+    sh_history_save();
     (void)argc; (void)argv;
     if (!fb_present()) { kprintf("logout: only available in the desktop session\n"); return 1; }
     kprintf("logging out...\n");
@@ -386,14 +337,9 @@ int cmd_logout(int argc, char **argv) {
     return 0;
 }
 
-/* crash: deliberately trigger a CPU exception to exercise the panic/crash-dump
- * path (register grid + page-fault decode + backtrace). Debugging aid. */
 int cmd_crash(int argc, char **argv) {
     const char *sub = argc > 1 ? argv[1] : "";
 
-    /* ring 3: the process dies, the machine does not. This is the demo for
-     * per-process fault isolation: run it and watch the shell come straight
-     * back with the desktop and every other program still running. */
     if (strcmp(sub, "ring3") == 0 || strcmp(sub, "user") == 0) {
         const char *mode = argc > 2 ? argv[2] : "null";
         kprintf("running /bin/crashme %s in ring 3; the kernel should reap it\n", mode);
@@ -401,14 +347,11 @@ int cmd_crash(int argc, char **argv) {
             kprintf("crash: could not exec /bin/crashme\n");
             return 1;
         }
-        /* Let the scheduler run it and the fault handler finish reaping. */
         uint64_t until = pit_ticks() + 400;
         while (pit_ticks() < until) __asm__ volatile("hlt");
         return 0;
     }
 
-    /* ring 0: a genuine kernel panic. Halts the machine, after saving a crash
-     * report to /var/log/crash.log for the next boot to show. */
     if (strcmp(sub, "null") == 0) { volatile int *p = (int *)0; *p = 1; }
     else if (strcmp(sub, "div") == 0) { volatile int z = 0; volatile int x = 1 / z; (void)x; }
     else if (strcmp(sub, "ud")  == 0) { __asm__ volatile("ud2"); }

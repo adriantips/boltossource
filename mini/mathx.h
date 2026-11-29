@@ -1,5 +1,3 @@
-/* Elementary functions to within an ulp for Code app programs (mini/mathx.c). Include it
- * after math.h with MATHX_REPLACE defined to swap exp, log, pow and friends. */
 #pragma once
 double x_exp(double x);
 double x_log(double x);

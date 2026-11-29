@@ -9,16 +9,11 @@
 #include "pmm.h"
 #include "kheap.h"
 
-/* ===========================================================================
- *  Backend ops tables are defined below; vfs_open() routes a path to one of
- *  them. A file* is heap-allocated and freed on close.
- * ===========================================================================*/
-
 static const file_ops ramfs_ops;
 static const file_ops dev_ops;
 static const file_ops proc_ops;
 
-void vfs_init(void) { /* backends are stateless today; nothing to set up */ }
+void vfs_init(void) {   }
 
 static file *file_new(const file_ops *ops, void *priv, int flags) {
     file *f = (file *)kmalloc(sizeof(file));
@@ -27,7 +22,6 @@ static file *file_new(const file_ops *ops, void *priv, int flags) {
     return f;
 }
 
-/* ----------------------------------------------------------------- ramfs ---*/
 static int64_t ramfs_read(file *f, void *buf, uint64_t len) {
     fs_node *n = (fs_node *)f->priv;
     if (!n || n->is_dir) return -1;
@@ -38,7 +32,6 @@ static int64_t ramfs_read(file *f, void *buf, uint64_t len) {
     f->pos += len;
     return (int64_t)len;
 }
-/* Writes append at end of file (sequential write model). */
 static int64_t ramfs_write(file *f, const void *buf, uint64_t len) {
     fs_node *n = (fs_node *)f->priv;
     if (!n || n->is_dir) return -1;
@@ -58,14 +51,13 @@ static int64_t ramfs_lseek(file *f, int64_t off, int whence) {
 static void ramfs_close(file *f) { (void)f; }
 static const file_ops ramfs_ops = { ramfs_read, ramfs_write, ramfs_lseek, ramfs_close };
 
-/* ------------------------------------------------------------------- /dev --*/
 enum { DEV_NULL = 1, DEV_ZERO, DEV_CONSOLE };
 
 static int64_t dev_read(file *f, void *buf, uint64_t len) {
     switch ((int)(uintptr_t)f->priv) {
     case DEV_ZERO:    memset(buf, 0, len); return (int64_t)len;
-    case DEV_NULL:    return 0;            /* EOF */
-    case DEV_CONSOLE: return 0;            /* no keyboard plumbing yet */
+    case DEV_NULL:    return 0;
+    case DEV_CONSOLE: return 0;
     }
     return -1;
 }
@@ -77,7 +69,7 @@ static int64_t dev_write(file *f, const void *buf, uint64_t len) {
         return (int64_t)len;
     }
     case DEV_NULL:
-    case DEV_ZERO:    return (int64_t)len; /* discard */
+    case DEV_ZERO:    return (int64_t)len;
     }
     return -1;
 }
@@ -95,7 +87,6 @@ static file *dev_open(const char *name, int flags) {
     return file_new(&dev_ops, (void *)(uintptr_t)id, flags);
 }
 
-/* ------------------------------------------------------------------ /proc --*/
 typedef struct { uint8_t *data; uint64_t len; } procbuf;
 
 static char *put_str(char *o, const char *s) { while (*s) *o++ = *s++; return o; }
@@ -118,7 +109,6 @@ static procbuf *proc_gen(const char *path) {
         o = put_str(o, "PhysFree:  "); o = put_u64(o, freeb >> 10);   o = put_str(o, " kB\n");
         o = put_str(o, "KHeapUsed: "); o = put_u64(o, h.used >> 10);  o = put_str(o, " kB\n");
         o = put_str(o, "KHeapTotal:"); o = put_u64(o, h.total >> 10); o = put_str(o, " kB\n");
-        /* What is free matters less than what is free in one piece. */
         o = put_str(o, "KHeapAvail:"); o = put_u64(o, h.free_bytes >> 10); o = put_str(o, " kB\n");
         o = put_str(o, "KHeapLargest:"); o = put_u64(o, h.largest_free >> 10); o = put_str(o, " kB\n");
     } else if (!strcmp(path, "/proc/version")) {
@@ -157,7 +147,6 @@ static void proc_close(file *f) {
 }
 static const file_ops proc_ops = { proc_read, proc_write, proc_lseek, proc_close };
 
-/* ------------------------------------------------------------- open/router -*/
 file *vfs_open(const char *path, int flags) {
     if (!path || path[0] != '/') return 0;
 
@@ -170,10 +159,8 @@ file *vfs_open(const char *path, int flags) {
         return file_new(&proc_ops, pb, flags);
     }
 
-    /* default backend: ramfs */
     fs_node *n = fs_lookup(path);
     if (!n && (flags & O_CREAT)) {
-        /* Creating requires write permission on the parent directory. */
         char leaf[FS_NAME_MAX];
         fs_node *parent = fs_parent_of(path, leaf, sizeof leaf);
         if (!fs_may_create_in(parent)) return 0;
@@ -181,9 +168,6 @@ file *vfs_open(const char *path, int flags) {
     }
     if (!n || n->is_dir) return 0;
 
-    /* The same permission model the shell applies, applied here too: a ring-3
-     * program opening a file it may not read must be refused exactly as `cat`
-     * would refuse it, or the account table is decoration. */
     int want = (flags & (O_WRONLY | O_RDWR | O_APPEND | O_TRUNC)) ? FS_PERM_WRITE
                                                                   : FS_PERM_READ;
     if (!fs_may(n, want)) return 0;
@@ -209,5 +193,5 @@ int vfs_fstat(file *f, vstat *st) {
     if (!f || !st) return -1;
     if (f->ops == &ramfs_ops) { fs_node *n = (fs_node *)f->priv; st->size = n->size; st->is_dir = n->is_dir; return 0; }
     if (f->ops == &proc_ops)  { procbuf *pb = (procbuf *)f->priv; st->size = pb->len; st->is_dir = 0; return 0; }
-    st->size = 0; st->is_dir = 0; return 0;   /* /dev: streams, size 0 */
+    st->size = 0; st->is_dir = 0; return 0;
 }

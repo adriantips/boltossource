@@ -1,4 +1,3 @@
-/* BOOTX64.EFI: boots BoltOS on UEFI and hands the kernel the same setup stage 2 would. */
 #include <stdint.h>
 
 typedef uint64_t UINTN;
@@ -12,23 +11,18 @@ typedef uint16_t CHAR16;
 
 typedef struct { uint32_t a; uint16_t b, c; uint8_t d[8]; } EFI_GUID;
 
-/* ---- text output -------------------------------------------------------- */
 typedef struct EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL {
     void *reset;
     EFI_STATUS (EFIAPI *OutputString)(struct EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *, CHAR16 *);
 } EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL;
 
-/* ---- text input (the boot menu reads keys through this) ------------------ */
 typedef struct { uint16_t ScanCode; CHAR16 UnicodeChar; } EFI_INPUT_KEY;
 typedef struct EFI_SIMPLE_TEXT_INPUT_PROTOCOL {
     EFI_STATUS (EFIAPI *Reset)(struct EFI_SIMPLE_TEXT_INPUT_PROTOCOL *, unsigned char);
-    /* Returns EFI_NOT_READY when no key is buffered, which is what makes a
-     * poll-with-timeout menu possible without an event loop. */
     EFI_STATUS (EFIAPI *ReadKeyStroke)(struct EFI_SIMPLE_TEXT_INPUT_PROTOCOL *, EFI_INPUT_KEY *);
     void *WaitForKey;
 } EFI_SIMPLE_TEXT_INPUT_PROTOCOL;
 
-/* ---- graphics output ---------------------------------------------------- */
 typedef struct {
     uint32_t Version, HorizontalResolution, VerticalResolution, PixelFormat;
     uint32_t RedMask, GreenMask, BlueMask, ReservedMask;
@@ -49,7 +43,6 @@ typedef struct EFI_GRAPHICS_OUTPUT_PROTOCOL {
     EFI_GOP_MODE *Mode;
 } EFI_GRAPHICS_OUTPUT_PROTOCOL;
 
-/* ---- simple file system ------------------------------------------------- */
 typedef struct EFI_FILE_PROTOCOL {
     uint64_t Revision;
     EFI_STATUS (EFIAPI *Open)(struct EFI_FILE_PROTOCOL *, struct EFI_FILE_PROTOCOL **, CHAR16 *, uint64_t, uint64_t);
@@ -73,7 +66,6 @@ typedef struct {
     void *ImageBase; uint64_t ImageSize;
 } EFI_LOADED_IMAGE_PROTOCOL;
 
-/* ---- boot services ------------------------------------------------------ */
 typedef struct {
     uint32_t Type; uint32_t pad;
     uint64_t PhysicalStart, VirtualStart, NumberOfPages, Attribute;
@@ -112,19 +104,16 @@ typedef struct {
     EFI_BOOT_SERVICES *BootServices;
 } EFI_SYSTEM_TABLE;
 
-/* AllocateType / MemoryType */
 #define AllocateAnyPages   0
 #define AllocateMaxAddress 1
 #define AllocateAddress    2
 #define EfiLoaderData      2
 #define EfiConventionalMemory 7
 
-/* GUIDs */
 static EFI_GUID GOP_GUID   = {0x9042a9de,0x23dc,0x4a38,{0x96,0xfb,0x7a,0xde,0xd0,0x80,0x51,0x6a}};
 static EFI_GUID LIP_GUID   = {0x5b1b31a1,0x9562,0x11d2,{0x8e,0x3f,0x00,0xa0,0xc9,0x69,0x72,0x3b}};
 static EFI_GUID SFS_GUID   = {0x964e5b22,0x6459,0x11d2,{0x8e,0x39,0x00,0xa0,0xc9,0x69,0x72,0x3b}};
 
-/* struct bootinfo: must match include/boot.h byte for byte */
 struct bootinfo {
     uint64_t fb_addr;
     uint32_t fb_width, fb_height, fb_pitch, fb_bpp;
@@ -134,21 +123,11 @@ struct bootinfo {
     uint32_t boot_drive;
 } __attribute__((packed));
 
-/* Mirrors the BOOT_* set in include/boot.h. Kept as literals rather than an
- * include because this file is built with the Windows/MS-ABI target and its own
- * minimal type universe. */
 #define BOOT_SAFE      0x00000001u
 #define BOOT_RECOVERY  0x00000002u
 #define BOOT_FSCK      0x00000004u
 #define BOOT_UEFI      0x00000008u
 
-/* 24 bytes, not 20: mm/pmm.c and stage2.asm both walk this array with a
- * 24-byte stride, because that is what a BIOS INT 15h/E820 entry is: the
- * 20-byte base/len/type triple plus the ACPI 3.0 extended-attributes word.
- * Writing it 20 bytes wide here left every entry after the first shifted,
- * and the PMM read the resulting garbage as "3007 MiB managed, 0 MiB free".
- * The trailing word is what makes the stride agree; bit 0 set means "this
- * entry is valid", which is the conventional value for a synthesised map. */
 struct e820 { uint64_t base, len; uint32_t type; uint32_t acpi; } __attribute__((packed));
 _Static_assert(sizeof(struct e820) == 24, "E820 stride must match mm/pmm.c");
 
@@ -172,12 +151,6 @@ static void printhex(uint64_t v) {
     buf[18] = 0; Out->OutputString(Out, buf);
 }
 
-/* ---------------------------------------------------------------------------
- *  Boot menu. The legacy chain grows one in stage2.asm; this is the UEFI twin,
- *  so a machine that will not reach the desktop can be talked down from either
- *  firmware. ReadKeyStroke returns EFI_NOT_READY when nothing is buffered, so
- *  the countdown is just a poll loop around 100 ms Stall()s.
- * ------------------------------------------------------------------------- */
 #define MENU_SECONDS 5
 
 #ifndef BOLT_TV
@@ -187,7 +160,7 @@ static uint32_t boot_menu(void) {
           "   2) Safe mode         (no desktop, no network)\n"
           "   3) Recovery shell    (safe + read-only filesystem)\n"
           "   4) BoltOS + fsck     (check the filesystem first)\n");
-    if (!In) return 0;                       /* no console input: boot default */
+    if (!In) return 0;
 
     for (int s = MENU_SECONDS; s > 0; s--) {
         char line[48];
@@ -211,7 +184,7 @@ static uint32_t boot_menu(void) {
                 default:  print("\n  -> normal boot\n");    return 0;
                 }
             }
-            BS->Stall(100000);               /* 100 ms */
+            BS->Stall(100000);
         }
     }
     print("\n  -> normal boot\n");
@@ -219,22 +192,15 @@ static uint32_t boot_menu(void) {
 }
 #endif
 
-/* Keep every allocation below 4 GiB. EDK2 hands out memory top-down, and the kernel's
- * direct map, bootinfo's 32-bit e820_addr and friends all assume low memory. */
 #define LOADER_MAX_ADDR 0xFFFFFFFFull
 
 static uint64_t alloc_pages(UINTN n) {
-    /* AllocateMaxAddress takes the ceiling in the same field it returns the
-     * allocated base in. */
     uint64_t addr = LOADER_MAX_ADDR;
     if (BS->AllocatePages(AllocateMaxAddress, EfiLoaderData, n, &addr) != EFI_SUCCESS) return 0;
     return addr;
 }
 static void zero(void *p, UINTN n) { uint8_t *b = p; for (UINTN i = 0; i < n; i++) b[i] = 0; }
 
-/* 1 GiB pages: CPUID.80000001H:EDX.PDPE1GB. Present on essentially anything
- * that boots UEFI, but checked rather than assumed: guessing wrong here costs a
- * triple fault with nothing on screen to say why. */
 static int cpu_has_1g_pages(void) {
     uint32_t a, b, c, d;
     __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d)
@@ -245,11 +211,9 @@ static int cpu_has_1g_pages(void) {
     return (d >> 26) & 1;
 }
 
-/* Identity-map the single gigabyte containing `addr`, with a fresh PD of 2 MiB
- * entries. Only used on a CPU with no 1 GiB page support. */
 static void map_gig(uint64_t *pdpt_i, uint64_t addr) {
     uint64_t g = addr >> 30;
-    if (g < 4 || g >= 512 || pdpt_i[g]) return;   /* below 4 GiB is already mapped */
+    if (g < 4 || g >= 512 || pdpt_i[g]) return;
     uint64_t pd = alloc_pages(1);
     if (!pd) return;
     uint64_t *e = (uint64_t *)pd;
@@ -265,28 +229,22 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     print("BoltOS UEFI loader\n");
 
 #ifdef BOLT_TV
-    /* No menu on a television: see stage2.asm. */
     uint32_t bootsel = BOOT_UEFI;
 #else
     uint32_t bootsel = boot_menu() | BOOT_UEFI;
 #endif
 
-    /* ---- 1. graphics output: pick the current GOP framebuffer ---- */
     EFI_GRAPHICS_OUTPUT_PROTOCOL *gop = 0;
     if (BS->LocateProtocol(&GOP_GUID, 0, (void **)&gop) != EFI_SUCCESS || !gop) {
         print("no GOP\n"); for (;;) {}
     }
 #ifdef BOLT_TV
-    /* 1920x1080 if the firmware offers it, whatever it booted in. On a 4K
-     * set the shell would otherwise composite 8 million pixels a frame and
-     * copy every one of them out, and the panel's own scaler does the same
-     * job for nothing. Firmware that has no 1080p mode keeps the one it has. */
     for (uint32_t m = 0; m < gop->Mode->MaxMode; m++) {
         EFI_GOP_MODE_INFO *qi = 0;
         UINTN qsz = 0;
         if (gop->QueryMode(gop, m, &qsz, &qi) != EFI_SUCCESS || !qi) continue;
         if (qi->HorizontalResolution == 1920 && qi->VerticalResolution == 1080 &&
-            qi->PixelFormat < 2) {            /* RGBX or BGRX, 32 bpp */
+            qi->PixelFormat < 2) {
             if (m != gop->Mode->Mode) gop->SetMode(gop, m);
             break;
         }
@@ -299,16 +257,12 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     uint32_t fpps = gi->PixelsPerScanLine;
     print("GOP "); printhex(fw); print(" x "); printhex(fh); print(" fb="); printhex(fb); print("\n");
 
-    /* ---- 2. load kernel.bin from the boot volume to phys 0x100000 ---- */
     EFI_LOADED_IMAGE_PROTOCOL *li = 0;
     BS->HandleProtocol(image, &LIP_GUID, (void **)&li);
     EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *fsp = 0;
     BS->HandleProtocol(li->DeviceHandle, &SFS_GUID, (void **)&fsp);
     EFI_FILE_PROTOCOL *root = 0, *kf = 0;
     fsp->OpenVolume(fsp, &root);
-    /* Try the ESP root first (what build.sh stages), then the installer's
-     * layout under \EFI\BOLTOS\. A firmware that boots us from a differently
-     * organised partition then still finds a kernel instead of dead-ending. */
     static CHAR16 *knames[] = { u"kernel.bin", u"\\EFI\\BOLTOS\\kernel.bin",
                                 u"\\EFI\\BOOT\\kernel.bin", u"\\boltos\\kernel.bin" };
     for (unsigned i = 0; i < sizeof(knames) / sizeof(knames[0]); i++) {
@@ -317,20 +271,16 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     }
     if (!kf) { print("kernel.bin not found on the boot volume\n"); for (;;) {} }
 
-    /* Read the kernel into a scratch buffer. We can't AllocateAddress at 1 MiB
-     * (firmware occupies it during boot), so we stage it elsewhere and copy it
-     * down to 0x100000 after ExitBootServices, when low RAM is free. */
 #ifdef BOLT_TV
-    /* The TV kernel carries its films: up to 160 MiB. */
     uint64_t scratch = alloc_pages(40960);
 #else
-    uint64_t scratch = alloc_pages(8192);      /* up to 32 MiB kernel */
+    uint64_t scratch = alloc_pages(8192);
 #endif
     if (!scratch) { print("scratch alloc failed\n"); for (;;) {} }
     uint8_t *dst = (uint8_t *)scratch;
     UINTN total = 0;
     for (;;) {
-        UINTN chunk = 0x100000;               /* 1 MiB at a time */
+        UINTN chunk = 0x100000;
         if (kf->Read(kf, &chunk, dst + total) != EFI_SUCCESS) break;
         total += chunk;
         if (chunk == 0) break;
@@ -338,15 +288,14 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     kf->Close(kf);
     print("kernel loaded: "); printhex(total); print(" bytes\n");
 
-    /* ---- 3. build page tables (8 pages: PML4, 3 PDPTs, 4 PDs) ---- */
     uint64_t tbl = alloc_pages(8);
     if (!tbl) { print("page-table alloc failed\n"); for (;;) {} }
     zero((void *)tbl, 8 * PAGE);
     uint64_t pml4   = tbl;
-    uint64_t pdpt_i = tbl + 1 * PAGE;          /* identity   PML4[0]   */
-    uint64_t pdpt_d = tbl + 2 * PAGE;          /* direct map PML4[256] */
-    uint64_t pdpt_k = tbl + 3 * PAGE;          /* kernel     PML4[511] */
-    uint64_t pd0    = tbl + 4 * PAGE;          /* 4 PDs share all PDPTs */
+    uint64_t pdpt_i = tbl + 1 * PAGE;
+    uint64_t pdpt_d = tbl + 2 * PAGE;
+    uint64_t pdpt_k = tbl + 3 * PAGE;
+    uint64_t pd0    = tbl + 4 * PAGE;
 
     uint64_t *PML4   = (uint64_t *)pml4;
     uint64_t *PDPT_I = (uint64_t *)pdpt_i;
@@ -360,24 +309,20 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
         PDPT_D[i] = (pd0 + (uint64_t)i * PAGE) | 3;
     }
 
-    /* Identity-map above 4 GiB too (1 GiB pages, free). The loader itself may be running up
-     * there, and without this the instruction right after the CR3 load faults. */
     if (cpu_has_1g_pages()) {
         for (uint64_t i = 4; i < 512; i++)
-            PDPT_I[i] = (i << 30) | 0x83;          /* P|RW|PS */
+            PDPT_I[i] = (i << 30) | 0x83;
     } else {
         uint64_t rsp;
         __asm__ volatile("mov %%rsp, %0" : "=r"(rsp));
         map_gig(PDPT_I, (uint64_t)li->ImageBase);
         map_gig(PDPT_I, rsp);
     }
-    PDPT_K[510] = pd0 | 3;                      /* 0xFFFFFFFF80000000 -> phys 0 */
-    /* fill the 4 PDs: 2048 entries of 2 MiB pages, phys 0..4 GiB */
+    PDPT_K[510] = pd0 | 3;
     uint64_t *PD = (uint64_t *)pd0;
-    for (uint64_t i = 0; i < 2048; i++) PD[i] = (i * 0x200000ull) | 0x83;   /* P|RW|PS */
+    for (uint64_t i = 0; i < 2048; i++) PD[i] = (i * 0x200000ull) | 0x83;
 
-    /* ---- 4. build bootinfo + E820 from the UEFI memory map ---- */
-    uint64_t bipg = alloc_pages(4);            /* bootinfo + e820 buffer */
+    uint64_t bipg = alloc_pages(4);
     if (!bipg) { print("bootinfo alloc failed\n"); for (;;) {} }
     zero((void *)bipg, 4 * PAGE);
     struct bootinfo *bi = (struct bootinfo *)bipg;
@@ -385,64 +330,48 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     bi->fb_addr   = fb;
     bi->fb_width  = fw;
     bi->fb_height = fh;
-    bi->fb_pitch  = fpps * 4;                  /* 32 bpp */
+    bi->fb_pitch  = fpps * 4;
     bi->fb_bpp    = 32;
     bi->e820_addr = (uint32_t)(bipg + PAGE);
     bi->boot_flags = bootsel;
-    bi->boot_drive = 0xFF;                     /* no BIOS drive number here */
+    bi->boot_drive = 0xFF;
 
-    /* get the memory map (also yields the map key for ExitBootServices) */
-    /* Real firmware reports a great many more descriptors than OVMF does; 32 KiB
-     * was enough for a VM and is not a margin worth trusting on a real board. */
     static uint8_t mmbuf[65536];
     UINTN mmsize = sizeof(mmbuf), mapkey = 0, descsz = 0; uint32_t descver = 0;
     if (BS->GetMemoryMap(&mmsize, (EFI_MEMORY_DESCRIPTOR *)mmbuf, &mapkey, &descsz, &descver) != EFI_SUCCESS) {
         print("GetMemoryMap failed\n"); for (;;) {}
     }
     int ne = 0;
-    /* The e820 buffer is the 3 pages following bootinfo and each entry is 24 bytes
-     * wide to match mm/pmm.c, so the real ceiling is 512 entries, not the 256
-     * this used to stop at. A truncated map costs the kernel real memory. */
     const int ne_max = (int)(3 * PAGE / sizeof(struct e820));
     for (UINTN off = 0; off + descsz <= mmsize && ne < ne_max; off += descsz) {
         EFI_MEMORY_DESCRIPTOR *d = (EFI_MEMORY_DESCRIPTOR *)(mmbuf + off);
-        uint32_t type = (d->Type == EfiConventionalMemory) ? 1 : 2;   /* usable vs reserved */
+        uint32_t type = (d->Type == EfiConventionalMemory) ? 1 : 2;
         e820[ne].base = d->PhysicalStart;
         e820[ne].len  = d->NumberOfPages * PAGE;
         e820[ne].type = type;
-        e820[ne].acpi = 1;              /* ACPI 3.0: entry is valid */
+        e820[ne].acpi = 1;
         ne++;
     }
     bi->e820_count = (uint32_t)ne;
 
-    /* ---- 5. exit boot services (refresh the map first; key may change) ---- */
     mmsize = sizeof(mmbuf);
     BS->GetMemoryMap(&mmsize, (EFI_MEMORY_DESCRIPTOR *)mmbuf, &mapkey, &descsz, &descver);
     if (BS->ExitBootServices(image, mapkey) != EFI_SUCCESS) {
-        /* the map changed between the two calls: retry once */
         mmsize = sizeof(mmbuf);
         BS->GetMemoryMap(&mmsize, (EFI_MEMORY_DESCRIPTOR *)mmbuf, &mapkey, &descsz, &descver);
         if (BS->ExitBootServices(image, mapkey) != EFI_SUCCESS) {
-            /* Boot services are still ours, so this can still be said out loud.
-             * Falling through would install CR3 with the firmware still owning
-             * the machine, and that failure is silent. */
             print("ExitBootServices refused twice; stopping\n");
             for (;;) {}
         }
     }
 
-    /* ---- 6. install our paging, relocate the kernel to 1 MiB, jump ---- *
-     * Boot services are gone, so low RAM is now free. Our PML4[0] identity-maps
-     * 0..4 GiB, so once CR3 is loaded we can write 0x100000 directly. The copy
-     * and jump are done in one asm block (no C calls that might touch freed
-     * firmware state). */
     __asm__ volatile(
-        "mov %0, %%cr3\n"                 /* activate our page tables          */
-        "mov %1, %%rsi\n"                 /* rsi = scratch source              */
-        "mov %2, %%rdi\n"                 /* rdi = 0x100000 dest               */
-        "mov %3, %%rcx\n"                 /* rcx = byte count                  */
-        "rep movsb\n"                     /* copy the kernel down to 1 MiB     */
-        "mov %4, %%rdi\n"                 /* arg0 = bootinfo (identity-mapped) */
+        "mov %0, %%cr3\n"
+        "mov %1, %%rsi\n"
+        "mov %2, %%rdi\n"
+        "mov %3, %%rcx\n"
+        "rep movsb\n"
+        "mov %4, %%rdi\n"
         "mov %2, %%rax\n"
         "jmp *%%rax\n"
         :: "r"(pml4), "r"(scratch), "r"(KERNEL_PHYS), "r"(total), "r"(bipg)

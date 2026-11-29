@@ -1,10 +1,6 @@
 #pragma once
 #include <stdint.h>
 
-/* Kernel-state registries that back the process/service/timeline commands.
- * BoltOS is a single-address-space cooperative kernel: these describe the real
- * subsystems and execution contexts that exist, not preemptive UNIX processes. */
-
 #define SVC_MAX   24
 #define TASK_MAX  16
 #define EV_MAX    64
@@ -14,15 +10,15 @@ typedef struct {
     char     name[16];
     char     kind[12];
     int      running;
-    uint64_t since;     /* pit ticks when registered */
+    uint64_t since;
 } service_t;
 
 typedef struct {
     int      pid;
     char     name[16];
-    char     state[10]; /* "run" "sleep" "stop" "froze" */
-    int      prio;      /* -20..19, lower = higher priority */
-    int      protect;   /* core context; cannot be killed */
+    char     state[10];
+    int      prio;
+    int      protect;
     uint64_t start;
 } task_t;
 
@@ -40,5 +36,5 @@ task_t *task_find_pid(int pid);
 task_t *task_find_name(const char *name);
 
 void        evlog(const char *msg);
-int         evlog_count(void);                       /* retained entries */
-const char *evlog_get(int i, uint64_t *ticks_out);   /* i = 0..count-1, oldest first */
+int         evlog_count(void);
+const char *evlog_get(int i, uint64_t *ticks_out);

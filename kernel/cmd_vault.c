@@ -5,14 +5,6 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ---------------------------------------------------------------------------
- *  `vault`: the encrypted directory, from the prompt.
- *
- *  Every subcommand that needs a password takes it either as an argument or by
- *  prompting, the same way `passwd` does: the argument form is what scripts and
- *  the regression tests use, and the prompt is what a person uses.
- * ------------------------------------------------------------------------- */
-
 static int ask(const char *prompt, char *out, uint32_t cap) {
     kprintf("%s", prompt);
     sh_readline(out, cap);
@@ -43,9 +35,6 @@ static int status(void) {
 
 int cmd_vault(int argc, char **argv) {
     const char *sub = argc > 1 ? argv[1] : "status";
-    /* TODO: pw (and `again` below) sit on the stack in plaintext and are never
-     * wiped after use. Not the leak the commit history worried about, but a
-     * real one; just hasn't come up. */
     char pw[64];
 
     if (!strcmp(sub, "status")) return status();

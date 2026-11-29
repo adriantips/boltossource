@@ -1,4 +1,3 @@
-/* kmain: bring the board up in dependency order, then run the one loop everything lives in. */
 #include <stdint.h>
 #include "mini.h"
 #include "fs.h"
@@ -53,8 +52,6 @@ int perf_report(char *out, int cap) {
     return n;
 }
 
-/* Everything but the shell: what a blocking wait (a DNS lookup, a page
- * load) keeps turning so the links, the keyboard and VNC carry on. */
 void mini_pump(void) {
     static int depth;
     if (depth > 2) return;
@@ -68,14 +65,14 @@ void mini_pump(void) {
     inet_poll();
     netsvc_poll();
     board_poll();
-    lcd_poll();                         /* the SPI screen: the next rectangle, the touch */
+    lcd_poll();
     depth--;
-}          /* shell.c: time spent asleep, for the load */
+}
 static uint64_t g_dtb;
 uint64_t mini_dtb(void) { return g_dtb; }
 
 void kmain(uint64_t dtb) {
-    uint64_t t0 = now_ms();             /* the counter runs from power-on: U-Boot's share is not ours */
+    uint64_t t0 = now_ms();
     g_dtb = dtb;
     board_early(dtb);
     klog_init();
@@ -96,7 +93,7 @@ void kmain(uint64_t dtb) {
     font_init();
     kprintf("[%4lu ms] fonts\n", now_ms() - t0);
     int sw = 1024, sh = 600;
-    display_start(&sw, &sh);                       /* a monitor on the HDMI port picks the size */
+    display_start(&sw, &sh);
     screen_init(sw, sh);
     display_show();
     kprintf("[%4lu ms] screen\n", now_ms() - t0);
@@ -112,8 +109,6 @@ void kmain(uint64_t dtb) {
     netsvc_init();
     inet_init();
     shell_init();
-    /* The card's files: what a power cut took from the kept settings comes
-     * back from there before Wi-Fi and Bluetooth look for it. */
     if (fs_mount() == 0) { fs_keep_restore(); wcn_keep_firmware(); }
     void shell_settings_restore(void);
     shell_settings_restore();
@@ -125,12 +120,6 @@ void kmain(uint64_t dtb) {
     board_led(1, 1);
     kprintf("[ok] up in %lu ms (%lu since power-on)\n", now_ms() - t0, now_ms());
 
-    /* Runs from a battery as well as from the Mac: with no USB host it simply
-     * carries on (the old 90 s "restart into U-Boot's DFU window" rule is gone,
-     * it would have rebooted a Pi that nobody is plugged into). To send a new
-     * kernel, POST /reboot (pi.py does) while the Mac is connected. */
-    /* The splash runs behind the main loop: the machine keeps coming up
-     * while the five seconds last, any key or click skips them. */
     splash_start();
     extern volatile uint64_t g_loop_ms;
     for (;;) {
@@ -140,7 +129,7 @@ void kmain(uint64_t dtb) {
         uint64_t t_pump = now_us();
         g_perf.pump_us += t_pump - t_turn;
         int pkg_poll(void);
-        if (!shell_quiet()) {                          /* a picture or a status page: nothing else */
+        if (!shell_quiet()) {
             if (pkg_poll()) shell_request_frame();
             if (update_poll()) shell_request_frame();
         }
@@ -150,7 +139,7 @@ void kmain(uint64_t dtb) {
         netsvc_jobs();
         fs_poll();
         int lx_poll(void);
-        lx_poll();                                     /* a Linux program's card reads, writes, packets */
+        lx_poll();
         void vm_poll(void);
         uint64_t t_vm = now_us();
         vm_poll();

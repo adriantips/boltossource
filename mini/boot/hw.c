@@ -1,8 +1,6 @@
-/* GPIO, LEDs, UART0 and the report the Mac reads back over FEL. */
 #include <stdarg.h>
 #include "hw.h"
 
-/* ---- GPIO ------------------------------------------------------------------ */
 #define PIO_CFG(b, p) (PIO + (b) * 0x24u + ((p) / 8) * 4)
 #define PIO_DAT(b)    (PIO + (b) * 0x24u + 0x10)
 
@@ -17,34 +15,29 @@ void gpio_out(int bank, int pin, int val) {
     else     clr32(PIO_DAT(bank), 1u << pin);
 }
 
-/* The Zero3's two LEDs: red PC12 (power), green PC13 (status). */
 void led_red(int on)   { gpio_out(BANK_C, 12, on); }
 void led_green(int on) { gpio_out(BANK_C, 13, on); }
 
-/* ---- UART0 + report -------------------------------------------------------- */
 static int uart_up;
 
 void log_init(void) {
-    w32(BOOT0_REPORT, 0x54505242u);               /* "BRPT"                       */
+    w32(BOOT0_REPORT, 0x54505242u);
     w32(BOOT0_REPORT + 4, 0);
-    /* UART0: PH0 TX / PH1 RX, function 2; its bus clock gate and reset in the
-     * CCU (UART_BGR, bit 0 and bit 16); APB2 runs from the 24 MHz crystal
-     * after the ROM, so 115200 baud is a divisor of 13. */
     gpio_func(BANK_H, 0, 2);
     gpio_func(BANK_H, 1, 2);
     set32(CCU + 0x90C, 1u << 16);
     set32(CCU + 0x90C, 1u << 0);
-    w32(UART0 + 0x04, 0);                         /* IER: none                    */
-    w32(UART0 + 0x0C, 0x83);                      /* LCR: 8N1, divisor latch      */
+    w32(UART0 + 0x04, 0);
+    w32(UART0 + 0x0C, 0x83);
     w32(UART0 + 0x00, 13);
     w32(UART0 + 0x04, 0);
     w32(UART0 + 0x0C, 0x03);
-    w32(UART0 + 0x08, 0x07);                      /* FIFOs on, cleared            */
+    w32(UART0 + 0x08, 0x07);
     uart_up = 1;
 }
 
 static void uart_tx(char c) {
-    for (int i = 0; i < 20000 && !(r32(UART0 + 0x14) & 0x20); i++) { }  /* THRE */
+    for (int i = 0; i < 20000 && !(r32(UART0 + 0x14) & 0x20); i++) { }
     w32(UART0, (uint8_t)c);
 }
 
@@ -71,7 +64,6 @@ static void put_num(uint64_t v, int base, int width, char pad, int neg) {
     while (n) log_putc(b[--n]);
 }
 
-/* %s %c %d %u %x %p, with a width and 0, and l / ll ignored (all 64-bit). */
 void logf(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -101,7 +93,6 @@ void logf(const char *fmt, ...) {
     va_end(ap);
 }
 
-/* ---- the two the compiler may call on its own ------------------------------ */
 void *memset(void *d, int c, size_t n) {
     uint8_t *p = d;
     while (n--) *p++ = (uint8_t)c;

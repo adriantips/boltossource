@@ -1,19 +1,6 @@
 #include "crypto.h"
 #include "string.h"
 
-/* Crypto primitives, originally just for the TLS 1.2 client, now shared with
- * ssh.c and vault.c too. Compact reference implementations, not tuned for
- * speed:
- *   SHA-256, HMAC-SHA256   FIPS 180-4 / RFC 2104
- *   AES-128 / AES-256      FIPS 197 (forward cipher only, GCM never decrypts
- *                          block-by-block so there's no inverse cipher here)
- *   AES-*-GCM              NIST SP 800-38D
- *   X25519                 RFC 7748: field arithmetic lifted from TweetNaCl
- *                          (public domain), which is why the variable names
- *                          are one letter and mean nothing out of context
- */
-
-/* =========================== SHA-256 ===================================== */
 static uint32_t ror(uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }
 
 static const uint32_t K256[64] = {
@@ -88,7 +75,6 @@ void sha256(const void *data, uint32_t len, uint8_t out[32]) {
     sha256_ctx c; sha256_init(&c); sha256_update(&c, data, len); sha256_final(&c, out);
 }
 
-/* =========================== HMAC-SHA256 ================================= */
 void hmac_sha256(const uint8_t *key, uint32_t klen,
                  const uint8_t *msg, uint32_t mlen, uint8_t out[32]) {
     uint8_t k[64], ipad[64], opad[64], inner[32];
@@ -101,7 +87,6 @@ void hmac_sha256(const uint8_t *key, uint32_t klen,
     sha256_init(&c); sha256_update(&c, opad, 64); sha256_update(&c, inner, 32); sha256_final(&c, out);
 }
 
-/* PBKDF2-HMAC-SHA256 (RFC 8018): makes every password guess cost real work. */
 void pbkdf2_sha256(const void *pw, uint32_t pwlen,
                    const uint8_t *salt, uint32_t saltlen,
                    uint32_t rounds, uint8_t *out, uint32_t outlen) {
@@ -127,10 +112,6 @@ void pbkdf2_sha256(const void *pw, uint32_t pwlen,
     }
 }
 
-/* =========================== AES-128 ==================================== */
-/* Shared with net/wpa.c, which needs the inverse: deriving that from this
- * table is one loop, and a second hand-written table that has to agree with
- * this one forever is a bug waiting for a quiet afternoon. */
 const uint8_t aes_sbox[256] = {
 0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,
 0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,
@@ -157,7 +138,7 @@ void aes128_init(aes128_ctx *c, const uint8_t key[16]) {
     static const uint8_t rcon[10] = {0x01,0x02,0x04,0x08,0x10,0x20,0x40,0x80,0x1b,0x36};
     for (int i = 1; i <= 10; i++) {
         uint8_t *prev = rk + (i-1)*16, *cur = rk + i*16;
-        uint8_t t[4] = { prev[13], prev[14], prev[15], prev[12] };   /* rotword */
+        uint8_t t[4] = { prev[13], prev[14], prev[15], prev[12] };
         for (int j = 0; j < 4; j++) t[j] = aes_sbox[t[j]];
         t[0] ^= rcon[i-1];
         for (int j = 0; j < 4; j++) cur[j] = prev[j] ^ t[j];
@@ -170,11 +151,11 @@ void aes128_encrypt(const aes128_ctx *c, const uint8_t in[16], uint8_t out[16]) 
     const uint8_t *rk = c->rk;
     for (int i = 0; i < 16; i++) s[i] = in[i] ^ rk[i];
     for (int round = 1; round <= 10; round++) {
-        for (int i = 0; i < 16; i++) s[i] = aes_sbox[s[i]];       /* SubBytes */
-        uint8_t t[16];                                            /* ShiftRows */
+        for (int i = 0; i < 16; i++) s[i] = aes_sbox[s[i]];
+        uint8_t t[16];
         static const uint8_t sr[16] = {0,5,10,15,4,9,14,3,8,13,2,7,12,1,6,11};
         for (int i = 0; i < 16; i++) t[i] = s[sr[i]];
-        if (round != 10) {                                        /* MixColumns */
+        if (round != 10) {
             for (int col = 0; col < 4; col++) {
                 uint8_t *p = t + col*4;
                 uint8_t a0=p[0],a1=p[1],a2=p[2],a3=p[3];
@@ -184,20 +165,16 @@ void aes128_encrypt(const aes128_ctx *c, const uint8_t in[16], uint8_t out[16]) 
                 p[3] = (uint8_t)((xtime(a0)^a0) ^ a1 ^ a2 ^ xtime(a3));
             }
         }
-        const uint8_t *krk = rk + round*16;                       /* AddRoundKey */
+        const uint8_t *krk = rk + round*16;
         for (int i = 0; i < 16; i++) s[i] = t[i] ^ krk[i];
     }
     memcpy(out, s, 16);
 }
 
-/* =========================== AES-256 ==================================== */
-/* 256-bit key -> 15 round keys (Nk=8, Nr=14). Same SubBytes/ShiftRows/
- * MixColumns round as AES-128; only the key schedule and round count differ. */
 void aes256_init(aes256_ctx *c, const uint8_t key[32]) {
     uint8_t *rk = c->rk;
     memcpy(rk, key, 32);
     static const uint8_t rcon[7] = {0x01,0x02,0x04,0x08,0x10,0x20,0x40};
-    /* 60 words total; words come in groups of Nk=8. */
     for (int i = 8; i < 60; i++) {
         uint8_t t[4];
         uint8_t *w = rk + i*4, *wp = rk + (i-1)*4, *wk = rk + (i-8)*4;
@@ -237,12 +214,6 @@ void aes256_encrypt(const aes256_ctx *c, const uint8_t in[16], uint8_t out[16]) 
     memcpy(out, s, 16);
 }
 
-/* =========================== AES-128-GCM ================================ */
-/* GF(2^128) multiply, blocks big-endian, reduction poly per SP 800-38D. */
-/* Naive bit-by-bit multiply, not constant-time-hardened beyond "no branch on
- * secret data in the obvious place", and definitely not the table-driven kind
- * a real TLS stack would use. Nobody has fed this enough traffic on real
- * hardware for it to matter yet. */
 static void gf_mul(uint8_t *x, const uint8_t *y) {
     uint8_t z[16] = {0}, v[16];
     memcpy(v, y, 16);
@@ -282,15 +253,11 @@ static void inc32(uint8_t ctr[16]) {
     for (int i = 15; i >= 12; i--) { if (++ctr[i]) break; }
 }
 
-/* GCM is cipher-agnostic: it only needs a 128-bit block encrypt. A function
- * pointer lets the same core drive AES-128 or AES-256 (and any future block
- * cipher). `ks` is the opaque key schedule passed straight back to `enc`. */
 typedef void (*blk_enc)(const void *ks, const uint8_t in[16], uint8_t out[16]);
 static void aes128_blk(const void *ks, const uint8_t in[16], uint8_t out[16]) {
     aes128_encrypt((const aes128_ctx *)ks, in, out);
 }
 
-/* CTR-mode keystream XOR starting from counter block icb (icb is advanced). */
 static void gctr(blk_enc enc, const void *ks, uint8_t icb[16],
                  const uint8_t *in, uint32_t len, uint8_t *out) {
     uint8_t s[16];
@@ -313,7 +280,6 @@ static void gcm_core(blk_enc enc, const void *ks, const uint8_t iv[12],
     uint8_t ctr[16]; memcpy(ctr, j0, 16); inc32(ctr);
     gctr(enc, ks, ctr, in, len, out);
 
-    /* tag = E(J0) XOR GHASH(H, AAD, C); C is the ciphertext (out) */
     uint8_t s[16]; ghash(H, aad, aadlen, out, len, s);
     uint8_t ej0[16]; enc(ks, j0, ej0);
     for (int i = 0; i < 16; i++) tag[i] = s[i] ^ ej0[i];
@@ -323,8 +289,6 @@ static int gcm_open(blk_enc enc, const void *ks, const uint8_t iv[12],
                     const uint8_t *aad, uint32_t aadlen,
                     const uint8_t *ct, uint32_t ctlen,
                     const uint8_t tag[16], uint8_t *pt) {
-    /* Recompute the tag over the ciphertext, then decrypt. GHASH is over C, so
-     * deriving the tag before producing plaintext is fine and matches seal(). */
     uint8_t H[16] = {0}; enc(ks, H, H);
     uint8_t j0[16]; memcpy(j0, iv, 12); j0[12]=0; j0[13]=0; j0[14]=0; j0[15]=1;
 
@@ -375,7 +339,6 @@ int aes256_gcm_open(const uint8_t key[32], const uint8_t iv[12],
     return gcm_open(aes256_blk, &ks, iv, aad, aadlen, ct, ctlen, tag, pt);
 }
 
-/* =========================== SHA-512 / SHA-384 ========================== */
 static uint64_t ror64(uint64_t x, int n) { return (x >> n) | (x << (64 - n)); }
 
 static const uint64_t K512[80] = {
@@ -445,17 +408,16 @@ void sha512_update(sha512_ctx *c, const void *data, uint32_t len) {
     }
 }
 
-/* SHA-384 digest (first 48 bytes of the SHA-512 state). */
 void sha384_final(sha512_ctx *c, uint8_t out[48]) {
-    uint64_t bits = c->total * 8;             /* < 2^64 bits for our messages */
+    uint64_t bits = c->total * 8;
     uint8_t pad = 0x80;
     sha512_update(c, &pad, 1);
     uint8_t z = 0;
     while (c->n != 112) sha512_update(c, &z, 1);
-    uint8_t lb[16] = {0};                     /* 128-bit length, high half zero */
+    uint8_t lb[16] = {0};
     for (int i = 0; i < 8; i++) lb[8+i] = (uint8_t)(bits >> (56 - 8*i));
     sha512_update(c, lb, 16);
-    for (int i = 0; i < 6; i++)               /* 6 words = 48 bytes */
+    for (int i = 0; i < 6; i++)
         for (int j = 0; j < 8; j++) out[i*8+j] = (uint8_t)(c->h[i] >> (56 - 8*j));
 }
 
@@ -471,8 +433,6 @@ void hmac_sha384(const uint8_t *key, uint32_t klen,
     sha384_init(&c); sha512_update(&c, opad, 128); sha512_update(&c, inner, 48); sha384_final(&c, out);
 }
 
-/* =========================== X25519 ===================================== */
-/* Field arithmetic over GF(2^255-19), TweetNaCl style (public domain). */
 typedef int64_t gf[16];
 
 static void unpack25519(gf o, const uint8_t *n) {
@@ -484,12 +444,6 @@ static void car25519(gf o) {
         o[i] += (1LL << 16);
         int64_t c = o[i] >> 16;
         o[(i+1) * (i < 15)] += c - 1 + 37 * (c - 1) * (i == 15);
-        /* Shifted as unsigned. c comes from an arithmetic right shift of a
-         * limb that A() and Z() are free to leave negative, and `c << 16` on a
-         * negative value is undefined behaviour, not theoretical: every
-         * X25519 key exchange the machine does runs through here, and the
-         * fuzzer's very first TLS input trapped on it. Two's complement is
-         * what was meant and what the unsigned form guarantees. */
         o[i] -= (int64_t)((uint64_t)c << 16);
     }
 }
@@ -540,7 +494,7 @@ void x25519(uint8_t out[32], const uint8_t scalar[32], const uint8_t point[32]) 
     uint8_t z[32];
     gf x, a, b, c, d, e, f;
     for (int i = 0; i < 31; i++) z[i] = scalar[i];
-    z[31] = (scalar[31] & 127) | 64;   /* clamp */
+    z[31] = (scalar[31] & 127) | 64;
     z[0] &= 248;
     unpack25519(x, point);
     for (int i = 0; i < 16; i++) { b[i] = x[i]; d[i] = a[i] = c[i] = 0; }
@@ -554,23 +508,17 @@ void x25519(uint8_t out[32], const uint8_t scalar[32], const uint8_t point[32]) 
         M(a, c, _121665); A(a, a, d); M(c, c, a); M(a, d, f);
         M(d, b, x); S(b, e); sel25519(a, b, r); sel25519(c, d, r);
     }
-    /* result q = a * inv(c) */
     gf invc;
     inv25519(invc, c);
     M(a, a, invc);
     pack25519(out, a);
 }
 
-/* CSPRNG: a SHA-256 DRBG seeded from RDSEED/RDRAND, the TSC and the tick count.
- * A repeated ECDSA nonce leaks the private key, so this one actually matters. */
 static uint8_t  rnd_pool[32];
 static uint64_t rnd_ctr;
 static int      rnd_ready;
 
 #if defined(__aarch64__)
-/* BoltOS Mini: the generic timer instead of the TSC, and no instruction that
- * hands out random words (the A53 has no RNDR), so the pool lives on timing
- * and whatever crypto_rand_stir() is given. */
 static uint64_t rd_tsc(void) {
     uint64_t v;
     __asm__ volatile("mrs %0, cntvct_el0" : "=r"(v));
@@ -589,10 +537,6 @@ static void cpuid_(uint32_t leaf, uint32_t sub, uint32_t r[4]) {
                              : "a"(leaf), "c"(sub));
 }
 
-/* 1 if a 64-bit hardware random word was produced. RDSEED/RDRAND can legitimately
- * fail when the entropy pool is drained, hence the retries and the plain
- * failure return: silently substituting a constant would be the worst
- * possible answer here. */
 static int hw_random(uint64_t *out) {
     uint32_t r[4];
     cpuid_(0, 0, r);
@@ -647,7 +591,6 @@ void crypto_rand_bytes(void *out, uint32_t n) {
         memcpy(o, block, take);
         o += take; n -= take;
 
-        /* Ratchet the pool forward so past output cannot be rewound into it. */
         sha256_init(&c);
         sha256_update(&c, rnd_pool, sizeof rnd_pool);
         sha256_update(&c, block, sizeof block);

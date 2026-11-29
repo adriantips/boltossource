@@ -1,4 +1,3 @@
-/* boltcraft: a voxel sandbox, built with the SDK like any other third-party program. */
 #include "craft.h"
 
 #define K_UP     0x11
@@ -14,12 +13,12 @@
 #define SAVE_PATH "/home/user/boltcraft.wld"
 
 static struct camera cam;
-static float pfx, pfy, pfz;             /* feet */
+static float pfx, pfy, pfz;
 static float vx, vy, vz;
-static float tvel, pvel;                /* look velocities */
+static float tvel, pvel;
 static int   fly, onground, autorun;
 
-static float phase = 1.15f;             /* mid-morning */
+static float phase = 1.15f;
 static int   clock_running = 1;
 
 static const uint8_t bar[10] = {
@@ -36,8 +35,6 @@ static struct user_fbinfo FB;
 static int show_hud = 1;
 static int auto_detail = 1;
 
-/* ------------------------------------------------------------------ time -- */
-
 static inline uint64_t rdtsc(void) {
     uint32_t lo, hi;
     __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi));
@@ -51,18 +48,13 @@ static inline void cpuid(uint32_t leaf, uint32_t sub,
                      : "a"(leaf), "c"(sub));
 }
 
-/* BoltOS has no clock syscall, so the only way to a real dt is to ask the CPU
- * how fast its own counter runs. CR4.TSD is never set (kernel/main.c touches
- * SMEP and UMIP and nothing else), so rdtsc and cpuid both work from ring 3.
- * Any of the three leaves may answer 0, in which case we fake a fixed step and
- * the game runs at whatever pace the machine manages. */
 static uint64_t tsc_hz(void) {
     uint32_t a, b, c, d;
 
     cpuid(0x40000000u, 0, &a, &b, &c, &d);
     if (a >= 0x40000010u) {
         cpuid(0x40000010u, 0, &a, &b, &c, &d);
-        if (a > 100000u) return (uint64_t)a * 1000ull;    /* kHz, per the KVM/VMware leaf */
+        if (a > 100000u) return (uint64_t)a * 1000ull;
     }
     cpuid(0, 0, &a, &b, &c, &d);
     uint32_t maxleaf = a;
@@ -77,8 +69,6 @@ static uint64_t tsc_hz(void) {
     return 0;
 }
 
-/* QEMU's interpreter reports no TSC rate, so time an accept() that nobody will answer
- * (its timeout is in PIT ticks) and work the rate out from that. */
 static uint64_t tsc_hz_by_accept(void) {
     int fd = socket(AF_INET, SOCK_STREAM);
     if (fd < 0) return 0;
@@ -99,8 +89,6 @@ static uint64_t tsc_hz_by_accept(void) {
     return hz;
 }
 
-/* ------------------------------------------------------------- collision -- */
-
 static int box_hits(float x, float y, float z) {
     int x0 = ifloor(x - HALFW), x1 = ifloor(x + HALFW);
     int z0 = ifloor(z - HALFW), z1 = ifloor(z + HALFW);
@@ -115,8 +103,6 @@ static int box_hits(float x, float y, float z) {
 static int in_water(void) {
     return blk_at(ifloor(pfx), ifloor(pfy + 0.6f), ifloor(pfz)) == B_WATER;
 }
-
-/* ------------------------------------------------------------------ hud --- */
 
 static void say(const char *s) {
     snprintf(msg, sizeof msg, "%s", s);
@@ -219,8 +205,6 @@ static void splash(const char *what) {
     fb_present(fbbuf);
 }
 
-/* ------------------------------------------------------------------ main -- */
-
 static void respawn(void) {
     world_spawn(&pfx, &pfy, &pfz);
     vx = vy = vz = 0.0f;
@@ -249,10 +233,6 @@ int main(int argc, char **argv) {
     if (hz) printf("boltcraft: cpu counter runs at %u kHz\n", (unsigned)(hz / 1000ull));
     else    printf("boltcraft: no usable clock; fixed timestep, detail stays put\n");
 
-    /* Take the screen before doing four seconds of terrain: without a panel
-     * this cannot run at all, and generating a world first only means finding
-     * that out later. It also means the first world gets the same "generating"
-     * card that G gets, instead of a black screen. */
     if (fb_map(&FB) != 0) {
         printf("boltcraft: no framebuffer -- is something else holding it?\n");
         return 1;
@@ -268,9 +248,6 @@ int main(int argc, char **argv) {
     }
 
     render_init(rbuf, (int)FB.w, (int)FB.h);
-    /* 1/3 on a 1024x768 panel is 342x256 rays. Comfortable on hardware,
-     * survivable under emulation; '-' and '=' move it if it is not, and after
-     * a few frames the chooser will have moved it anyway. */
     render_set_scale(3);
     splash("generating");
 
@@ -300,12 +277,6 @@ int main(int argc, char **argv) {
     int running = 1;
     while (running) {
         uint64_t now = rdtsc();
-        /* Two different numbers on purpose. `raw` is how long the frame really
-         * took and is what the fps readout and the detail chooser want; `dt` is
-         * clamped, because one 800 ms hitch applied to the physics teleports
-         * you through a wall. Feeding the clamped one to the fps counter,
-         * which is what the first version did: made a 1 fps machine report a
-         * confident 6 and never step the detail down. */
         float raw = hz ? (float)(now - last) / (float)hz : 1.0f / 30.0f;
         float dt = fclampf(raw, 1.0f / 240.0f, 1.0f / 5.0f);
         last = now;
@@ -315,8 +286,6 @@ int main(int argc, char **argv) {
         if (fps_acc > 0.7f) {
             fps = (float)fps_n / fps_acc; fps_acc = 0.0f; fps_n = 0;
 
-            /* Pick the detail level by measuring frame times. Below some resolution the full-panel
-             * copy in SYS_FBPRESENT is the bottleneck, so stop lowering it there. */
             if (auto_detail == 1 && hz && frames > 3) {
                 int s = render_get_scale();
                 if (was_scale && s > was_scale && fps < was_fps * 1.12f) {
@@ -334,7 +303,6 @@ int main(int argc, char **argv) {
         struct hit sel;
         ray_pick(&cam, 5.6f, &sel);
 
-        /* ---- input ------------------------------------------------------ */
         float fwd = 0.0f, side = 0.0f, lift = 0.0f;
         int jump = 0;
         for (int k; (k = getkey()) >= 0; ) {
@@ -371,7 +339,7 @@ int main(int argc, char **argv) {
                     if ((unsigned)ny < WY && (at == B_AIR || at == B_WATER)) {
                         uint8_t was = at;
                         world_set(nx, ny, nz, bar[slot]);
-                        if (box_hits(pfx, pfy, pfz)) {        /* not inside your own head */
+                        if (box_hits(pfx, pfy, pfz)) {
                             world_set(nx, ny, nz, was);
                             say("no room for that");
                         }
@@ -425,7 +393,6 @@ int main(int argc, char **argv) {
         }
         if (autorun) fwd += 1.0f;
 
-        /* ---- look ------------------------------------------------------- */
         cam.yaw   += tvel * dt;
         cam.pitch += pvel * dt;
         cam.pitch = fclampf(cam.pitch, -1.5f, 1.5f);
@@ -434,7 +401,6 @@ int main(int argc, char **argv) {
         if (cam.yaw >  6.2831853f) cam.yaw -= 6.2831853f;
         if (cam.yaw < -6.2831853f) cam.yaw += 6.2831853f;
 
-        /* ---- move ------------------------------------------------------- */
         float cy = cosf(cam.yaw), sy = sinf(cam.yaw);
         int wet = in_water();
         float push = fly ? 13.0f : (wet ? 4.4f : 7.4f);
@@ -475,19 +441,15 @@ int main(int argc, char **argv) {
         if (!fly) onground = box_hits(pfx, pfy - 0.06f, pfz);
         else onground = 0;
 
-        /* Friction. Horizontal damping is a fixed half-life rather than a force
-         * because the input is impulses: one tap should be one step and then
-         * a clean stop, not a slide. */
         float mdecay = 1.0f - fclampf(dt / (fly ? 0.30f : 0.20f), 0.0f, 1.0f);
         vx *= mdecay; vz *= mdecay;
         if (fly) vy *= mdecay;
 
         if (pfx < 0.0f) pfx += (float)WX;  else if (pfx >= (float)WX) pfx -= (float)WX;
         if (pfz < 0.0f) pfz += (float)WZ;  else if (pfz >= (float)WZ) pfz -= (float)WZ;
-        if (pfy < -30.0f) respawn();                    /* should not happen; does */
+        if (pfy < -30.0f) respawn();
         if (pfy > (float)WY - BODY - 0.1f) { pfy = (float)WY - BODY - 0.1f; if (vy > 0) vy = 0; }
 
-        /* ---- draw ------------------------------------------------------- */
         if (clock_running) phase += dt * (6.2831853f / 540.0f);
         if (phase > 6.2831853f) phase -= 6.2831853f;
         float daylight = fclampf(sinf(phase) * 1.8f + 0.30f, 0.05f, 1.0f);
@@ -496,8 +458,6 @@ int main(int argc, char **argv) {
         render_world(&cam, daylight, phase, &sel);
         render_blit(fbbuf, (int)FB.w, (int)FB.h);
 
-        /* Underwater: a blue wash over everything, including the HUD, which is
-         * cheating but reads correctly and costs one pass. */
         if (blk_at(ifloor(cam.x), ifloor(cam.y), ifloor(cam.z)) == B_WATER) {
             uint32_t tint = scale32(0x1A5A96u, 40 + (int)(daylight * 150.0f));
             for (size_t i = 0; i < px; i++) fbbuf[i] = mix32(fbbuf[i], tint, 96);

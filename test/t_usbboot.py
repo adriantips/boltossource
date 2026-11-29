@@ -10,7 +10,6 @@ USB = os.path.join(ROOT, "iso", "boltusb.img")
 SECTOR = 512
 
 
-# ------------------------------------------------------------ host checks ----
 def check_image():
     """Read the layout back out of the image the way firmware would."""
     if not os.path.exists(USB):
@@ -42,8 +41,6 @@ def check_image():
         assert esp_lba % 2048 == 0, \
             "the ESP starts at LBA %d, which is not 1 MiB aligned" % esp_lba
 
-        # The boot chain has to live entirely in the gap before partition 1,
-        # or writing the ESP would land on top of the kernel.
         hdr = _read_at(fh, 33 * SECTOR, SECTOR)
         assert hdr[:8] == b"BOLTBHDR", "no BoltOS boot header at LBA 33"
         version, klba, ksect, kbytes, _flags, ksum = struct.unpack("<IIIIII", hdr[8:32])
@@ -52,8 +49,6 @@ def check_image():
             "the raw kernel runs to LBA %d but the ESP starts at %d -- they overlap"
             % (klba + ksect, esp_lba))
 
-        # ...and the sum in the header must describe what is actually on disk,
-        # since that is the number stage2 refuses to boot without matching.
         data = _read_at(fh, klba * SECTOR, ksect * SECTOR)
         total = 0
         for (w,) in struct.iter_unpack("<I", data):
@@ -62,7 +57,6 @@ def check_image():
             "boot header says the kernel sums to 0x%08X, the image says 0x%08X"
             % (ksum, total & 0xFFFFFFFF))
 
-        # The ESP must look like FAT32 to firmware that only reads the BPB.
         bpb = _read_at(fh, esp_lba * SECTOR, SECTOR)
         assert bpb[510:512] == b"\x55\xAA", "the ESP has no boot-sector signature"
         assert bpb[82:90] == b"FAT32   ", \
@@ -81,7 +75,6 @@ def check_image():
             "%d clusters is below the 65525 floor, so this volume is really "
             "FAT16 wearing a FAT32 BPB" % clusters)
 
-        # And BOOTX64.EFI has to be findable at the one path firmware looks at.
         names = _root_listing(fh, esp_lba, bpb)
         assert "EFI" in names, "no /EFI directory on the ESP: %s" % sorted(names)
         assert "KERNEL.BIN" in names, \
@@ -111,7 +104,7 @@ def _root_listing(fh, esp_lba, bpb):
         e = buf[i:i + 32]
         if not e or e[0] in (0x00, 0xE5):
             continue
-        if e[11] in (0x0F, 0x08):          # long-name fragment, or volume label
+        if e[11] in (0x0F, 0x08):
             continue
         stem = e[0:8].decode("ascii", "replace").strip()
         ext = e[8:11].decode("ascii", "replace").strip()
@@ -119,13 +112,10 @@ def _root_listing(fh, esp_lba, bpb):
     return names
 
 
-# -------------------------------------------------------------- boot runs ----
 def boot_legacy():
     """Legacy BIOS, off an emulated USB mass-storage device."""
     with BoltVM(name="usbboot-bios", boot_img=USB, boot_bus="usb",
                 disks=False, net=False, audio=None, memory="2G") as vm:
-        # stage2 talks to COM1 now, so its side of the boot is assertable and
-        # not just a thing that happened on a screen nobody recorded.
         vm.expect("BoltOS S2: stage 2 loaded", timeout=90)
         vm.expect("BoltOS S2: kernel at 1MiB", timeout=180)
         vm.expect("kernel verified: checksum matches", timeout=60)
@@ -136,25 +126,13 @@ def boot_legacy():
 
 
 def boot_uefi():
-    # The 8G is load-bearing, so do not trim it back to save a little host RAM.
-    # Firmware allocates top-down, so with only 4 GiB every allocation the
-    # loader makes (and the loader image itself) is forced below 4 GiB, and
-    # a map that covers just 0..4 GiB looks correct. Give the machine more RAM
-    # than that and BOOTX64.EFI is loaded above its own identity map, so `mov
-    # cr3` faults on the next instruction fetch. That is what a real 8 GiB
-    # laptop did on 2026-09-14 while this test sat green at 4G.
     with BoltVM(name="usbboot-efi", uefi=True, boot_img=USB, boot_bus="usb",
                 disks=False, net=False, audio=None, memory="8G") as vm:
-        # Slow for the reason t_uefi.py explains: uncached memory under OVMF.
         vm.expect("BoltOS kernel", timeout=180)
         vm.expect("BoltOS is up", timeout=300)
         vm.expect_absent("KERNEL PANIC")
         log = vm._buf
 
-    # The E820 map the loader synthesises is written with a 24-byte stride to
-    # match mm/pmm.c. When it was 20, every entry after the first was shifted
-    # and the PMM read the wreckage as "3007 MiB managed, 0 MiB free", which
-    # still reaches the desktop, so only the memory figures catch it.
     m = re.search(r"\[pmm\] (\d+) frames managed \((\d+) MiB\), (\d+) free \((\d+) MiB\)", log)
     assert m, "no [pmm] line on a UEFI boot:\n" + log[-1500:]
     managed_mib, free_mib = int(m.group(2)), int(m.group(4))

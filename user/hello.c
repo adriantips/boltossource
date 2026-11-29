@@ -1,8 +1,6 @@
 #include "ulibc.h"
 #include "math.h"
 
-/* A native ring-3 demo: ELF loader, write(1), malloc via SYS_BRK, mmap, and reading
- * /proc/meminfo through the VFS. */
 int main(int argc, char **argv) {
     printf("hello from ring3 (pid=%d)\n", getpid());
     printf("argc=%d argv0=%s\n", argc, argc ? argv[0] : "");
@@ -30,8 +28,6 @@ int main(int argc, char **argv) {
         close(fd);
     }
 
-    /* hardware float / libm proof: these run on real SSE registers now, and
-     * the values survive timer preemption thanks to FXSAVE in the scheduler. */
     double s2 = sqrt(2.0), pi = 4.0 * atan(1.0);
     printf("libm: sqrt(2)=%.6f  pi=%.6f  sin(pi/6)=%.4f  pow(2,10)=%.1f\n",
            s2, pi, sin(pi / 6.0), pow(2.0, 10.0));

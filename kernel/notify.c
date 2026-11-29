@@ -1,4 +1,3 @@
-/* Notifications: a fixed ring in .bss, so posting one can't fail. */
 #include "notify.h"
 #include "kprintf.h"
 #include "string.h"
@@ -6,8 +5,8 @@
 #include "hw.h"
 
 static notification_t ring[NOTE_MAX];
-static int      head;                  /* next slot to write                  */
-static int      count;                 /* live entries, <= NOTE_MAX           */
+static int      head;
+static int      count;
 static uint32_t next_id = 1;
 static void   (*hook)(const notification_t *);
 
@@ -20,15 +19,11 @@ const char *notify_level_name(int level) {
 int notify_level_from_name(const char *name) {
     if (!name) return -1;
     for (int i = 0; i < 4; i++) if (strcmp(name, LEVEL_NAME[i]) == 0) return i;
-    /* the two spellings people actually type */
     if (strcmp(name, "err") == 0)     return NOTE_ERROR;
     if (strcmp(name, "warning") == 0) return NOTE_WARN;
     return -1;
 }
 
-/* Interrupts are masked around ring updates: notify_post() is reachable from a
- * timer tick (the watchdog) and from ordinary task context, and a torn head or
- * count would outlive the moment. */
 static uint64_t lock(void) {
     uint64_t f;
     __asm__ volatile("pushfq; popq %0; cli" : "=r"(f) :: "memory");
@@ -38,8 +33,6 @@ static void unlock(uint64_t f) {
     __asm__ volatile("pushq %0; popfq" :: "r"(f) : "memory", "cc");
 }
 
-/* i = 0 is the newest. The ring is written forward, so the newest lives at
- * head-1 and walking back from there gives newest-first. */
 static notification_t *slot(int i) {
     if (i < 0 || i >= count) return 0;
     int at = head - 1 - i;
@@ -58,7 +51,7 @@ uint32_t notify_post(int level, const char *source, const char *text) {
     notification_t *n = &ring[head];
     memset(n, 0, sizeof *n);
     n->id     = next_id++;
-    if (next_id == 0) next_id = 1;              /* never hand out id 0 */
+    if (next_id == 0) next_id = 1;
     n->level  = (uint8_t)level;
     n->hour   = t.hour;
     n->min    = t.min;
@@ -109,14 +102,6 @@ void notify_mark_all_read(void) {
     unlock(f);
 }
 
-/* Removing from the middle of a ring means compacting it. The alternative is a
- * tombstone flag every reader has to remember to skip, and readers that forget
- * are a bug you find later.
- *
- * The scratch copy is static rather than automatic: the ring is ~10 KB and a
- * kernel stack is 16, and this is called from a click handler that is already
- * some way down one. It is only touched with interrupts off, so the single
- * shared buffer cannot be entered twice. */
 static notification_t compact_scratch[NOTE_MAX];
 
 int notify_dismiss(uint32_t id) {
@@ -127,7 +112,7 @@ int notify_dismiss(uint32_t id) {
 
     notification_t *keep = compact_scratch;
     int k = 0;
-    for (int i = count - 1; i >= 0; i--)            /* oldest -> newest */
+    for (int i = count - 1; i >= 0; i--)
         if (i != found) keep[k++] = *slot(i);
     memset(ring, 0, sizeof ring);
     for (int i = 0; i < k; i++) ring[i] = keep[i];

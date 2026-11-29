@@ -1,12 +1,9 @@
-/* BoltJS built-ins. Included at the end of kernel/js.c, so it shares its statics. */
-
-#define JS_TARGET_DOC ((js_dom_node)(uintptr_t)1)   /* sentinel: document/window */
+#define JS_TARGET_DOC ((js_dom_node)(uintptr_t)1)
 static JVal wrap_dom(Interp *I, js_dom_node d) {
     if (!d) return jnull();
     JObj *o = new_obj(I, K_OBJ); if (!o) return jnull();
     o->dom = d; return jobj(o);
 }
-/* register an event listener (target may be JS_TARGET_DOC) */
 static void js_add_listener(Interp *I, js_dom_node tgt, const char *type, JVal fn) {
     if (I->nlisteners >= 64 || fn.t != T_OBJ) return;
     if (fn.u.obj->kind != K_FUN && fn.u.obj->kind != K_NATIVE) return;
@@ -28,8 +25,6 @@ static int str_index_of(const char *hay, const char *needle, int from) {
     return -1;
 }
 
-/* Promises and fetch(). fetch settles right away (the engine is synchronous) and .then
- * callbacks go on a microtask queue that drains after each turn. */
 static int  js_prom_state(JObj *p){ JVal v; return obj_get(p,"__state",&v)?(int)v.u.num:0; }
 static JVal js_prom_value(JObj *p){ JVal v; return obj_get(p,"__value",&v)?v:jundef(); }
 
@@ -46,7 +41,7 @@ static void js_mq_push(Interp *I, JObj *onF, JObj *onR, JObj *rp, int state, JVa
     I->microq[i].state=state; I->microq[i].val=val; I->mq_count++;
 }
 static void js_settle(Interp *I, JObj *p, int state, JVal val){
-    if(!p || js_prom_state(p)!=0) return;            /* null or already settled */
+    if(!p || js_prom_state(p)!=0) return;
     obj_set(I,p,"__state",jnum(state));
     obj_set(I,p,"__value",val);
     JVal rxv; if(obj_get(p,"__rxs",&rxv) && rxv.t==T_OBJ){
@@ -58,7 +53,6 @@ static void js_settle(Interp *I, JObj *p, int state, JVal val){
         rxs->len=0;
     }
 }
-/* resolve p with an arbitrary value: if it is itself a promise, chain to it */
 static void js_resolve(Interp *I, JObj *p, JVal val){
     if(val.t==T_OBJ && val.u.obj && val.u.obj->htag==H_PROMISE){
         JObj *src=val.u.obj;
@@ -69,7 +63,6 @@ static void js_resolve(Interp *I, JObj *p, JVal val){
     }
     js_settle(I,p,1,val);
 }
-/* promise.then(onF,onR) -> a new promise */
 static JObj *js_then(Interp *I, JObj *p, JVal onF, JVal onR){
     JObj *rp=js_new_promise(I); if(!rp)return 0;
     JObj *fF=(onF.t==T_OBJ&&(onF.u.obj->kind==K_FUN||onF.u.obj->kind==K_NATIVE))?onF.u.obj:0;
@@ -80,7 +73,6 @@ static JObj *js_then(Interp *I, JObj *p, JVal onF, JVal onR){
            JVal rxv; if(obj_get(p,"__rxs",&rxv)&&rxv.t==T_OBJ) arr_push(I,rxv.u.obj,jobj(rx)); } }
     return rp;
 }
-/* drain the microtask FIFO: run each pending reaction, chaining its result */
 static void js_drain_micro(Interp *I){
     int guard=0;
     while(I->mq_count>0 && guard++<200000){
@@ -94,18 +86,17 @@ static void js_drain_micro(Interp *I){
             if(I->errflag){ I->errflag=0; if(rp) js_settle(I,rp,2,jstr(arena_str(&I->a,I->err,strlen(I->err)))); }
             else if(rp) js_resolve(I,rp,res);
         } else if(rp) {
-            js_settle(I,rp,state,val);                /* no handler: pass through */
+            js_settle(I,rp,state,val);
         }
         if(I->a.oom) break;
     }
 }
 
-/* ---- minimal JSON.parse (integers only; objects/arrays/strings/bool/null) -- */
 typedef struct { Interp *I; const char *s; int depth; } JParse;
 static void jp_ws(JParse *j){ while(*j->s==' '||*j->s=='\t'||*j->s=='\n'||*j->s=='\r')j->s++; }
 static JVal jp_value(JParse *j);
 static JVal jp_string(JParse *j){
-    char tmp[256]; int ti=0; j->s++;                  /* skip opening quote */
+    char tmp[256]; int ti=0; j->s++;
     while(*j->s && *j->s!='"'){
         char c=*j->s++;
         if(c=='\\' && *j->s){ char e=*j->s++;
@@ -136,7 +127,6 @@ static JVal jp_value(JParse *j){
     if(c=='t'){ j->s+=(j->s[1]=='r')?4:1; return jbool(1); }
     if(c=='f'){ j->s+=(j->s[1]=='a')?5:1; return jbool(0); }
     if(c=='n'){ j->s+=(j->s[1]=='u')?4:1; return jnull(); }
-    /* number (integer part only; a fractional tail is consumed and dropped) */
     int neg=0; if(c=='-'){ neg=1; j->s++; } int64_t v=0; int any=0;
     while(*j->s>='0'&&*j->s<='9'){ v=v*10+(*j->s-'0'); j->s++; any=1; }
     if(*j->s=='.'){ j->s++; while(*j->s>='0'&&*j->s<='9')j->s++; }
@@ -151,7 +141,7 @@ static JVal js_json_parse(Interp *I, const char *src){
 static int member_get(Interp *I, JVal recv, const char *name, JVal *out) {
     if (recv.t==T_STR) {
         if (strcmp(name,"length")==0){ *out=jnum(strlen(recv.u.str)); return 1; }
-        return 0;                              /* methods via method_call */
+        return 0;
     }
     if (recv.t==T_OBJ) {
         JObj *o=recv.u.obj;
@@ -162,7 +152,7 @@ static int member_get(Interp *I, JVal recv, const char *name, JVal *out) {
                 I->host->get_inner(I->host->ud,o->dom,buf,sizeof buf);
                 *out=jstr(arena_str(&I->a,buf,strlen(buf))); return 1;
             }
-            if (I->host->get_attr) {                 /* el.id / className / href / src / value */
+            if (I->host->get_attr) {
                 const char *an = strcmp(name,"className")==0?"class":name;
                 if (strcmp(name,"id")==0||strcmp(name,"className")==0||strcmp(name,"href")==0||
                     strcmp(name,"src")==0||strcmp(name,"value")==0||strcmp(name,"alt")==0||strcmp(name,"name")==0) {
@@ -182,7 +172,6 @@ static int member_get(Interp *I, JVal recv, const char *name, JVal *out) {
             }
         }
         if (o->htag==H_WINDOW) {
-            /* window.X resolves to a global of that name */
             Prop *p=env_find(I->global,name); if(p){ *out=p->val; return 1; }
         }
         return 0;
@@ -266,7 +255,7 @@ static JVal method_call(Interp *I, JVal recv, const char *name, JVal *args, int 
             if (strcmp(name,"pow")==0){ int64_t b=x,e=to_num(a1),r=1; for(int64_t i=0;i<e&&i<64;i++)r*=b; return jnum(r); }
             if (strcmp(name,"max")==0){ int64_t m=nargs?to_num(args[0]):0; for(int i=1;i<nargs;i++){ int64_t v=to_num(args[i]); if(v>m)m=v; } return jnum(m); }
             if (strcmp(name,"min")==0){ int64_t m=nargs?to_num(args[0]):0; for(int i=1;i<nargs;i++){ int64_t v=to_num(args[i]); if(v<m)m=v; } return jnum(m); }
-            if (strcmp(name,"random")==0) return jnum(0);     /* no float: best we can do */
+            if (strcmp(name,"random")==0) return jnum(0);
             *handled=0; return jundef();
         }
         if (o->htag==H_DOCUMENT) {
@@ -294,7 +283,7 @@ static JVal method_call(Interp *I, JVal recv, const char *name, JVal *args, int 
             *handled=0; return jundef();
         }
         if (o->htag==H_JSON) {
-            if (strcmp(name,"stringify")==0) { /* minimal: numbers/strings/bools/arrays */
+            if (strcmp(name,"stringify")==0) {
                 return jstr(val_to_str(I,a0)); }
             if (strcmp(name,"parse")==0) { return js_json_parse(I, val_to_str(I,a0)); }
             *handled=0; return jundef();
@@ -322,14 +311,12 @@ static JVal method_call(Interp *I, JVal recv, const char *name, JVal *args, int 
             *handled=0; return jundef();
         }
 
-        /* user function stored as a property: let caller handle it */
         *handled=0; return jundef();
     }
 
     *handled=0; return jundef();
 }
 
-/* ----------------------------- global natives -------------------------- */
 static JVal nf_parseInt(Interp *I, JVal t, JVal *a, int n){ (void)I;(void)t; if(n==0)return jnum(0); return jnum(to_num(a[0])); }
 static JVal nf_parseFloat(Interp *I, JVal t, JVal *a, int n){ (void)I;(void)t; if(n==0)return jnum(0); return jnum(to_num(a[0])); }
 static JVal nf_isNaN(Interp *I, JVal t, JVal *a, int n){ (void)I;(void)t; (void)a;(void)n; return jbool(0); }
@@ -356,7 +343,6 @@ static JVal nf_setInterval(Interp *I, JVal t, JVal *a, int n){ (void)t;
 static JVal nf_clearTimer(Interp *I, JVal t, JVal *a, int n){ (void)t; if(n>=1){ int id=(int)to_num(a[0]); if(id>=0&&id<I->ntimers)I->timers[id].active=0; } return jundef(); }
 static JVal nf_addEventListener(Interp *I, JVal t, JVal *a, int n){ (void)t; if(n>=2)js_add_listener(I,JS_TARGET_DOC,val_to_str(I,a[0]),a[1]); return jundef(); }
 
-/* ---- fetch + Promise constructor/statics ---- */
 #define FETCH_CAP (48*1024)
 static JVal nf_fetch(Interp *I, JVal t, JVal *a, int n){ (void)t;
     JObj *p=js_new_promise(I); if(!p)return jundef();
@@ -376,8 +362,6 @@ static JVal nf_fetch(Interp *I, JVal t, JVal *a, int n){ (void)t;
     js_settle(I,p,1,jobj(resp));
     return jobj(p);
 }
-/* make a native fn that, when called, receives `bind` as its `this` (call_fn
- * passes bound_this whenever dom is non-null) */
 static JObj *make_bound_native(Interp *I, NativeFn fn, JObj *bind){
     JObj *o=new_obj(I,K_NATIVE); if(!o)return 0;
     o->nat=fn; o->dom=(js_dom_node)bind; o->bound_this=jobj(bind); return o;
@@ -396,7 +380,7 @@ static JVal nf_Promise(Interp *I, JVal thisv, JVal *a, int n){ (void)thisv;
 }
 static JVal nf_Promise_resolve(Interp *I, JVal t, JVal *a, int n){ (void)t; JObj*p=js_new_promise(I); js_resolve(I,p,n?a[0]:jundef()); return jobj(p); }
 static JVal nf_Promise_reject (Interp *I, JVal t, JVal *a, int n){ (void)t; JObj*p=js_new_promise(I); js_settle (I,p,2,n?a[0]:jundef()); return jobj(p); }
-static JVal nf_all_elem(Interp *I, JVal thisv, JVal *a, int n){       /* this=binder{c,i} */
+static JVal nf_all_elem(Interp *I, JVal thisv, JVal *a, int n){
     if(thisv.t!=T_OBJ)return jundef(); JObj*b=thisv.u.obj;
     JVal cv=jundef(),iv=jundef(); obj_get(b,"c",&cv); obj_get(b,"i",&iv);
     if(cv.t!=T_OBJ)return jundef(); JObj*ctrl=cv.u.obj; int idx=(int)iv.u.num;
@@ -406,7 +390,7 @@ static JVal nf_all_elem(Interp *I, JVal thisv, JVal *a, int n){       /* this=bi
     if(rem<=0 && pv.t==T_OBJ) js_settle(I,pv.u.obj,1,rv);
     return jundef();
 }
-static JVal nf_all_rej(Interp *I, JVal thisv, JVal *a, int n){        /* this=ctrl */
+static JVal nf_all_rej(Interp *I, JVal thisv, JVal *a, int n){
     if(thisv.t!=T_OBJ)return jundef(); JVal pv=jundef(); obj_get(thisv.u.obj,"p",&pv);
     if(pv.t==T_OBJ) js_settle(I,pv.u.obj,2,n?a[0]:jundef()); return jundef();
 }
@@ -461,7 +445,6 @@ static void js_install_globals(Interp *I) {
     def_native(I,"clearInterval",nf_clearTimer);
     def_native(I,"addEventListener",nf_addEventListener);
     def_native(I,"fetch",nf_fetch);
-    /* Promise: callable as `new Promise(fn)` plus static resolve/reject/all */
     { JObj *P=new_obj(I,K_NATIVE);
       if(P){ P->nat=nf_Promise;
         JObj *r=new_obj(I,K_NATIVE);  if(r){  r->nat=nf_Promise_resolve; obj_set(I,P,"resolve",jobj(r)); }

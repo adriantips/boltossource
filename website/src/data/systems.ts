@@ -1,6 +1,3 @@
-// The subsystem pages. Every claim here is taken from the README, the docs or
-// the source tree -- if it is not in the repo, it is not on the site.
-
 export type Section = {
   title: string
   body: string[]

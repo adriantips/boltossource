@@ -17,7 +17,6 @@ DISKS = (("hdd", "disk-hdd.img", "ide-hd,drive=hdd,bus=ide.1,unit=0,rotation_rat
          ("nvm", "disk-nvme.img", "nvme,drive=nvm,serial=BOLTNVME01"))
 
 
-# --------------------------------------------------------------- host half --
 def prf(key, label, data, nbits):
     """IEEE 802.11's PRF, written out again here from the specification rather
     than from net/wpa.c, so agreeing means something."""
@@ -56,7 +55,6 @@ def host_tests():
     got = {}
     for line in r.stdout.splitlines():
         p = line.split()
-        # The dump lines are "name hex" and are for this script, not the reader.
         if len(p) == 2 and re.fullmatch(r"[0-9a-f]+", p[1]):
             got[p[0]] = bytes.fromhex(p[1])
         else:
@@ -78,14 +76,13 @@ def host_tests():
     assert got["ptk"] == want_ptk, "PTK"
 
     frame = bytearray((i * 5 + 2) & 0xFF for i in range(112))
-    frame[81:97] = b"\x00" * 16                      # the MIC field is zero
+    frame[81:97] = b"\x00" * 16
     kck = want_ptk[:16]
     assert got["micsha1"] == hmac.new(kck, bytes(frame), hashlib.sha1).digest()[:16], "EAPOL MIC"
 
     print("  ok: the PRF, the PMK, the PTK and the EAPOL MIC agree with hashlib")
 
 
-# ------------------------------------------------------------ machine half --
 def scratch(fresh=True):
     """Private copies of the data disks. The filesystem persists to one of
     these, so the second machine must see what the first one wrote -- and it
@@ -142,9 +139,6 @@ def test_join():
         assert re.search(r"%s\s+([0-9a-f]{2}:){5}[0-9a-f]{2}\s+6\b" % SSID, log), \
             "the scan row is missing a BSSID or the channel\n%s" % log[-900:]
 
-        # A wrong passphrase must fail, and must say which failure it was. The
-        # AP has no way to say "wrong password" in 802.11: it simply stops
-        # answering, so this is the whole of the user-facing error handling.
         log = shell(vm, "wifi connect %s definitely-not-the-key" % SSID, "wifi:", 30)
         assert "wrong passphrase" in log, \
             "a wrong passphrase did not report itself as one\n%s" % log[-900:]
@@ -162,10 +156,6 @@ def test_join():
         log = shell(vm, "wifi", "network :", 20)
         assert "connected" in log and SSID in log, "status does not say it is on\n%s" % log[-800:]
 
-        # Every frame from here is CCMP-encrypted, unwrapped by the AP and put
-        # on the wire. If the AAD or the packet number were wrong, this is where
-        # it would show: a ping is one frame each way and might get lucky, a TLS
-        # handshake and a page fetch are neither short nor forgiving.
         log = shell(vm, "ping 10.0.2.2", "statistics", 25)
         assert "0% loss" in log, "the encrypted path drops packets\n%s" % log[-700:]
 

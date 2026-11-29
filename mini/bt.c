@@ -1,4 +1,3 @@
-/* Bluetooth host for the UWE5622. The chip's firmware is the controller; this is the rest. */
 #include <stdint.h>
 #include <stdarg.h>
 #include "mini.h"
@@ -54,30 +53,25 @@ enum { H4_CMD = 1, H4_ACL = 2, H4_EVT = 4 };
 
 void hid_pointer_move(int dx, int dy, int btn, int wheel);
 
-/* What we know about a device beyond what the Settings page shows. */
 typedef struct {
-    uint8_t  psrm;                       /* page scan repetition mode       */
+    uint8_t  psrm;
     uint16_t clkoff;
-    int      handle;                     /* -1: no link                     */
+    int      handle;
     int      have_key, initiator, encrypted, named;
     uint8_t  key[16];
-    /* L2CAP: our channel ids and theirs, and how far each has got */
     uint16_t ctl_l, ctl_r, int_l, int_r;
-    int      ctl_up, int_up, cfg_mask;   /* bit 0/1: ours accepted, bit 2/3: theirs answered */
+    int      ctl_up, int_up, cfg_mask;
     uint8_t  sig_id;
-    /* HID */
     uint8_t  last[8];
     int      rep_key, rep_ch, rep_mods;
     uint64_t rep_at;
     uint8_t  acl[700]; int acl_n, acl_want;
-    hid_map_t *map;                      /* from SDP or the Report Map; none: boot format */
+    hid_map_t *map;
     hid_state_t hs;
-    /* SDP, for a classic device's HID descriptor */
     uint16_t sdp_l, sdp_r, sdp_tid;
     uint8_t  sdp_cont[17];
     int      sdp_up, sdp_n, sdp_cont_n;
     uint8_t  *sdp_buf;
-    /* LE: keys, pairing, and the GATT walk to the HID service */
     uint8_t  peer_type, ltk[16], rnd[8], irk[16];
     uint16_t ediv;
     int      have_ltk, have_irk, smp_mitm;
@@ -95,16 +89,13 @@ static struct {
     char why[120];
     uint8_t addr[6];
     int acl_mtu, acl_credits;
-    /* commands: a queue, sent as the controller has room */
     struct { uint16_t op; uint8_t len; uint8_t p[255]; } q[16];
     int qh, qt, cmd_credits;
     volatile uint16_t wait_op;
     volatile int got;
     uint8_t status, rsp[64];
-    /* incoming H4, reassembled */
     uint8_t rx[1100];
     int rxn;
-    /* devices */
     bt_device_t dev[BT_MAXDEV];
     link_t lk[BT_MAXDEV];
     int ndev, scanning, inquiring, le_scanning, naming, changes, pairing;
@@ -115,8 +106,6 @@ static struct {
 int bt_state(void) { return B.state; }
 const char *bt_why(void) { return B.why; }
 int bt_scanning(void) { return B.scanning; }
-/* What the Settings page lists: paired ones, then the rest that have a name (or are
- * classic), nearest first. An LE beacon with no name isn't something to pair with. */
 static int vis[BT_MAXDEV], nvis, vis_at = -1;
 
 static int rank(int i) {
@@ -153,7 +142,6 @@ static void say(const char *fmt, ...) {
 static inline uint16_t g16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
 static inline void p16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 
-/* ---- sending ---------------------------------------------------------------------------- */
 static void cmd_pump(void) {
     while (B.cmd_credits > 0 && B.qh != B.qt) {
         uint8_t b[4 + 255];
@@ -179,7 +167,6 @@ static int cmd(uint16_t op, const void *p, int len) {
     return 0;
 }
 
-/* Send, and wait for its Command Complete (or Status). The status, or -1. */
 static int cmd_wait(uint16_t op, const void *p, int len, uint32_t ms) {
     B.wait_op = op; B.got = 0;
     if (cmd(op, p, len)) { B.wait_op = 0; return -1; }
@@ -194,7 +181,7 @@ static int acl_send(link_t *l, uint16_t cid, const uint8_t *data, int len) {
     if (l->handle < 0 || len + 4 > B.acl_mtu) return -1;
     uint8_t b[1 + 4 + 4 + 700];
     b[0] = H4_ACL;
-    p16(b + 1, (uint16_t)(l->handle | 0x2000));            /* first, automatically flushable */
+    p16(b + 1, (uint16_t)(l->handle | 0x2000));
     p16(b + 3, (uint16_t)(len + 4));
     p16(b + 5, (uint16_t)len);
     p16(b + 7, cid);
@@ -204,7 +191,6 @@ static int acl_send(link_t *l, uint16_t cid, const uint8_t *data, int len) {
     return wcn_send(CH_TX, b, 9 + len);
 }
 
-/* ---- devices ------------------------------------------------------------------------------- */
 static void fmt_addr(const uint8_t *a, char *out) {
     snprintf(out, 18, "%02X:%02X:%02X:%02X:%02X:%02X", a[5], a[4], a[3], a[2], a[1], a[0]);
 }
@@ -252,7 +238,7 @@ static const char *le_kind(uint16_t ap) {
 static int add_device(const uint8_t *a, int le) {
     int i = find(a);
     if (i >= 0) return i;
-    if (B.ndev >= BT_MAXDEV) {                              /* full: make room from a nameless LE beacon */
+    if (B.ndev >= BT_MAXDEV) {
         for (int j = 0; j < B.ndev && i < 0; j++)
             if (B.dev[j].le && !B.dev[j].name[0] && !B.lk[j].have_key && B.lk[j].handle < 0 && B.dev[j].state == BTD_FOUND) i = j;
         if (i < 0) return -1;
@@ -268,7 +254,6 @@ static int add_device(const uint8_t *a, int le) {
     return i;
 }
 
-/* Names and the like from an extended inquiry response or an LE advertisement. */
 static void parse_eir(int i, const uint8_t *d, int len) {
     for (int o = 0; o + 1 < len; ) {
         int l = d[o];
@@ -289,7 +274,6 @@ static void parse_eir(int i, const uint8_t *d, int len) {
     }
 }
 
-/* ---- kept pairings ----------------------------------------------------------------------- */
 typedef struct {
     uint8_t  addr[6], key[16], le, peer_type, have_irk, pad;
     uint8_t  rnd[8], irk[16];
@@ -347,7 +331,6 @@ static void load_keys(void) {
     if (n > 0) kprintf("[bt] %d paired device%s remembered\n", n, n == 1 ? "" : "s");
 }
 
-/* ---- HID -------------------------------------------------------------------------------------- */
 static int hid_mods(uint8_t m) {
     int r = 0;
     if (m & 0x22) r |= MOD_SHIFT;
@@ -360,7 +343,7 @@ static int hid_mods(uint8_t m) {
 static void kbd_report(link_t *l, const uint8_t *r, int n) {
     if (n < 8) return;
     int mods = hid_mods(r[0]), any = 0;
-    if (r[2] == 1) return;                                  /* rollover */
+    if (r[2] == 1) return;
     input_raw_keys(l->last[0], l->last + 2, 6, r[0], r + 2, 6);
     for (int i = 2; i < 8; i++) {
         uint8_t k = r[i];
@@ -379,8 +362,6 @@ static void kbd_report(link_t *l, const uint8_t *r, int n) {
     memcpy(l->last, r, 8);
 }
 
-/* Interrupt channel: 0xA1 (input data), then the report: in boot format its ID is 1
- * (keyboard) or 2 (mouse); otherwise the descriptor from SDP says what it is. */
 static void hid_input(link_t *l, const uint8_t *d, int n) {
     if (n < 2 || d[0] != 0xA1) return;
     if (l->map) { hid_report(l->map, &l->hs, -1, d + 1, n - 1, SRC_BT); return; }
@@ -389,7 +370,6 @@ static void hid_input(link_t *l, const uint8_t *d, int n) {
     else if (d[1] == 2 && n >= 5) hid_pointer_move((int8_t)d[3], (int8_t)d[4], d[2], n >= 6 ? (int8_t)d[5] : 0);
 }
 
-/* ---- L2CAP --------------------------------------------------------------------------------------- */
 static uint16_t next_cid = 0x0040;
 
 static void sig_send(link_t *l, uint8_t code, uint8_t id, const uint8_t *data, int len) {
@@ -412,13 +392,11 @@ static void l2_connect(link_t *l, uint16_t psm) {
 
 static void l2_config(link_t *l, uint16_t remote) {
     uint8_t d[8];
-    p16(d, remote); p16(d + 2, 0);                          /* no flags */
-    d[4] = 0x01; d[5] = 2; p16(d + 6, 672);                 /* our MTU */
+    p16(d, remote); p16(d + 2, 0);
+    d[4] = 0x01; d[5] = 2; p16(d + 6, 672);
     sig_send(l, 0x04, ++l->sig_id, d, 8);
 }
 
-/* SDP: one ServiceSearchAttributeRequest for the HID service's descriptor list
- * (attribute 0x0206), continued until the device has sent all of it. */
 static void sdp_ask(link_t *l) {
     uint8_t q[5 + 13 + 17];
     int o = 5;
@@ -431,7 +409,6 @@ static void sdp_ask(link_t *l) {
     acl_send(l, l->sdp_r, q, o);
 }
 
-/* The descriptor inside: ... 0x09 0x02 0x06 (the attribute), sequences, 0x08 0x22, a string. */
 static int sdp_descriptor(const uint8_t *b, int n, const uint8_t **out) {
     for (int i = 0; i + 3 < n; i++) {
         if (b[i] != 0x09 || b[i + 1] != 0x02 || b[i + 2] != 0x06) continue;
@@ -473,16 +450,16 @@ static void sdp_in(int i, const uint8_t *p, int n) {
 
 static int is_boot_kind(int i) {
     int major = (int)(B.dev[i].cod >> 8) & 0x1F, kb = (int)(B.dev[i].cod >> 6) & 3;
-    return major == 5 && kb != 0 && ((B.dev[i].cod >> 2) & 15) == 0;   /* a plain keyboard or mouse */
+    return major == 5 && kb != 0 && ((B.dev[i].cod >> 2) & 15) == 0;
 }
 
 static void hid_ready(int i) {
     link_t *l = &B.lk[i];
     if (!(l->ctl_up && l->int_up) || B.dev[i].state == BTD_CONNECTED) return;
     if (is_boot_kind(i)) {
-        uint8_t boot = 0x70;                                /* SET_PROTOCOL: boot */
+        uint8_t boot = 0x70;
         acl_send(l, l->ctl_r, &boot, 1);
-    } else if (!l->map && !l->sdp_l) {                      /* a gamepad and the like: its descriptor */
+    } else if (!l->map && !l->sdp_l) {
         l->sdp_buf = kmalloc(2048);
         l->sdp_n = 0; l->sdp_cont_n = 0;
         if (l->sdp_buf) l2_connect(l, PSM_SDP);
@@ -512,7 +489,7 @@ static void signaling(int i, const uint8_t *p, int len) {
         if (4 + n > len) break;
         uint8_t r[16];
         switch (code) {
-        case 0x02: {                                        /* Connection Request: the device opens one */
+        case 0x02: {
             uint16_t psm = g16(d), scid = g16(d + 2), cid = next_cid++;
             int ok = psm == PSM_HID_CTRL || psm == PSM_HID_INTR;
             if (psm == PSM_HID_CTRL) { l->ctl_l = cid; l->ctl_r = scid; }
@@ -522,9 +499,9 @@ static void signaling(int i, const uint8_t *p, int len) {
             if (ok) l2_config(l, scid);
             break;
         }
-        case 0x03: {                                        /* Connection Response to ours */
+        case 0x03: {
             uint16_t dcid = g16(d), scid = g16(d + 2), res = g16(d + 4);
-            if (res == 1) break;                            /* pending */
+            if (res == 1) break;
             if (res) { give_up(i, "isn't a keyboard, mouse or controller."); break; }
             if (scid == l->ctl_l) l->ctl_r = dcid;
             else if (scid == l->int_l) l->int_r = dcid;
@@ -532,7 +509,7 @@ static void signaling(int i, const uint8_t *p, int len) {
             l2_config(l, dcid);
             break;
         }
-        case 0x04: {                                        /* Configuration Request: whatever it asks */
+        case 0x04: {
             uint16_t dcid = g16(d);
             uint16_t remote = dcid == l->ctl_l ? l->ctl_r : dcid == l->int_l ? l->int_r : dcid == l->sdp_l ? l->sdp_r : 0;
             p16(r, remote); p16(r + 2, 0); p16(r + 4, 0);
@@ -543,7 +520,7 @@ static void signaling(int i, const uint8_t *p, int len) {
             channel_check(i);
             break;
         }
-        case 0x05: {                                        /* Configuration Response to ours */
+        case 0x05: {
             uint16_t scid = g16(d), res = g16(d + 4);
             if (res == 0) {
                 if (scid == l->ctl_l) l->cfg_mask |= 1;
@@ -553,14 +530,14 @@ static void signaling(int i, const uint8_t *p, int len) {
             }
             break;
         }
-        case 0x06: {                                        /* Disconnection Request */
+        case 0x06: {
             p16(r, g16(d)); p16(r + 2, g16(d + 2));
             sig_send(l, 0x07, id, r, 4);
             if (g16(d) == l->ctl_l) { l->ctl_r = 0; l->cfg_mask &= ~5; l->ctl_up = 0; }
             if (g16(d) == l->int_l) { l->int_r = 0; l->cfg_mask &= ~10; l->int_up = 0; }
             break;
         }
-        case 0x0A: {                                        /* Information Request */
+        case 0x0A: {
             uint16_t type = g16(d);
             p16(r, type);
             if (type == 2) { p16(r + 2, 0); memset(r + 4, 0, 4); sig_send(l, 0x0B, id, r, 8); }
@@ -585,7 +562,7 @@ static void l2cap_in(int i, const uint8_t *p, int len) {
     if (cid == 0x0001) signaling(i, p + 4, n);
     else if (cid == l->int_l && l->int_l) hid_input(l, p + 4, n);
     else if (cid == l->sdp_l && l->sdp_l) sdp_in(i, p + 4, n);
-    else if (cid == l->ctl_l && l->ctl_l && n >= 1 && p[4] == 0x15) {   /* HID_CONTROL: virtual cable unplug */
+    else if (cid == l->ctl_l && l->ctl_l && n >= 1 && p[4] == 0x15) {
         say("%s unplugged itself", B.dev[i].name);
     }
 }
@@ -597,7 +574,7 @@ static void acl_in(const uint8_t *p, int len) {
     int i = by_handle(h);
     if (i < 0 || n + 4 > len) return;
     link_t *l = &B.lk[i];
-    if (pb != 1) {                                          /* a start */
+    if (pb != 1) {
         l->acl_n = 0;
         l->acl_want = n >= 2 ? g16(p + 4) + 4 : 0;
     }
@@ -607,7 +584,6 @@ static void acl_in(const uint8_t *p, int len) {
     if (l->acl_want && l->acl_n >= l->acl_want) { l2cap_in(i, l->acl, l->acl_n); l->acl_n = 0; l->acl_want = 0; }
 }
 
-/* ---- events --------------------------------------------------------------------------------------- */
 static void le_connected(const uint8_t *d, int n, int enhanced);
 static void le_encrypted(int i);
 
@@ -618,7 +594,7 @@ static void name_next(void) {
             uint8_t p[10];
             memcpy(p, B.dev[i].addr, 6);
             p[6] = B.lk[i].psrm; p[7] = 0; p16(p + 8, (uint16_t)(B.lk[i].clkoff | 0x8000));
-            B.lk[i].named = 1;                              /* one try each */
+            B.lk[i].named = 1;
             B.naming = 1;
             cmd(OP_REMOTE_NAME, p, 10);
             return;
@@ -653,7 +629,7 @@ static void event_in(const uint8_t *p, int len) {
     uint8_t r[32];
     int i;
     switch (code) {
-    case 0x0E:                                              /* Command Complete */
+    case 0x0E:
         if (n < 3) break;
         B.cmd_credits = d[0];
         if (g16(d + 1) == B.wait_op) {
@@ -662,14 +638,14 @@ static void event_in(const uint8_t *p, int len) {
             B.got = 1;
         }
         break;
-    case 0x0F:                                              /* Command Status */
+    case 0x0F:
         if (n < 4) break;
         B.cmd_credits = d[1];
         if (g16(d + 2) == B.wait_op) { B.status = d[0]; B.got = 1; }
         if (d[0] && g16(d + 2) == OP_CREATE_CONN) { say("Couldn't reach the device (error %d)", d[0]); B.pairing = 0; }
         if (d[0] && g16(d + 2) == OP_REMOTE_NAME) { B.naming = 0; name_next(); }
         break;
-    case 0x01:                                              /* Inquiry Complete */
+    case 0x01:
         B.inquiring = 0;
         name_next();
         break;
@@ -682,7 +658,7 @@ static void event_in(const uint8_t *p, int len) {
     case 0x2F:
         if (n >= 255) inquiry_result(d + 1, 1, 1);
         break;
-    case 0x07:                                              /* Remote Name Request Complete */
+    case 0x07:
         B.naming = 0;
         if (n >= 7 && d[0] == 0 && (i = find(d + 1)) >= 0) {
             int m = 0;
@@ -693,9 +669,9 @@ static void event_in(const uint8_t *p, int len) {
         }
         name_next();
         break;
-    case 0x3E:                                              /* LE */
+    case 0x3E:
         if (n >= 1 && d[0] == 0x01) { le_connected(d + 1, n - 1, 0); break; }
-        if (n >= 1 && d[0] == 0x0A) {                       /* enhanced: the same, with two RPAs in between */
+        if (n >= 1 && d[0] == 0x0A) {
             uint8_t c[19];
             if (n < 31) break;
             memcpy(c, d + 1, 11);
@@ -717,7 +693,7 @@ static void event_in(const uint8_t *p, int len) {
             }
         }
         break;
-    case 0x03:                                              /* Connection Complete */
+    case 0x03:
         if (n < 11 || (i = find(d + 3)) < 0) break;
         if (d[0]) {
             say("Couldn't connect to %s (error %d)", B.dev[i].name[0] ? B.dev[i].name : B.dev[i].addr_str, d[0]);
@@ -731,21 +707,21 @@ static void event_in(const uint8_t *p, int len) {
         kprintf("[bt] link to %s: handle %d\n", B.dev[i].addr_str, B.lk[i].handle);
         if (B.lk[i].initiator) start_auth(i);
         break;
-    case 0x04:                                              /* Connection Request: a paired device coming back */
+    case 0x04:
         if (n < 10) break;
         i = find(d);
         memcpy(r, d, 6);
         if (i >= 0 && B.lk[i].have_key && d[9] == 1) {
-            r[6] = 0x00;                                    /* and we'll be the central */
+            r[6] = 0x00;
             B.lk[i].initiator = 0;
             cmd(OP_ACCEPT_CONN, r, 7);
             kprintf("[bt] %s is coming back\n", B.dev[i].name);
         } else {
-            r[6] = 0x0F;                                    /* unacceptable address */
+            r[6] = 0x0F;
             cmd(OP_REJECT_CONN, r, 7);
         }
         break;
-    case 0x05:                                              /* Disconnection Complete */
+    case 0x05:
         if (n >= 4 && (i = by_handle(g16(d + 1))) >= 0) {
             B.lk[i].handle = -1;
             B.lk[i].rep_key = 0;
@@ -759,46 +735,46 @@ static void event_in(const uint8_t *p, int len) {
             }
         }
         break;
-    case 0x17:                                              /* Link Key Request */
+    case 0x17:
         if (n < 6) break;
         i = find(d);
         memcpy(r, d, 6);
         if (i >= 0 && B.lk[i].have_key) { memcpy(r + 6, B.lk[i].key, 16); cmd(OP_LINK_KEY_REPLY, r, 22); }
         else cmd(OP_LINK_KEY_NEG, r, 6);
         break;
-    case 0x16:                                              /* PIN Code Request: an old device */
+    case 0x16:
         if (n < 6) break;
         memset(r, 0, 23);
         memcpy(r, d, 6);
         r[6] = 4; memcpy(r + 7, "0000", 4);
         cmd(OP_PIN_REPLY, r, 23);
         break;
-    case 0x31:                                              /* IO Capability Request */
+    case 0x31:
         if (n < 6) break;
         memcpy(r, d, 6);
-        r[6] = 0x01;                                        /* display, yes/no */
-        r[7] = 0x00;                                        /* no out-of-band data */
-        r[8] = 0x05;                                        /* bonding, with MITM if the device can */
+        r[6] = 0x01;
+        r[7] = 0x00;
+        r[8] = 0x05;
         cmd(OP_IO_CAP_REPLY, r, 9);
         break;
-    case 0x33:                                              /* User Confirmation: a mouse, "just works" */
+    case 0x33:
         if (n < 6) break;
         memcpy(r, d, 6);
         cmd(OP_USER_CONF_REPLY, r, 6);
         break;
-    case 0x34:                                              /* User Passkey Request: we have no keypad */
+    case 0x34:
         if (n < 6) break;
         memcpy(r, d, 6);
         cmd(OP_PASSKEY_NEG, r, 6);
         break;
-    case 0x3B:                                              /* User Passkey Notification: show it */
+    case 0x3B:
         if (n >= 10 && (i = find(d)) >= 0) {
             uint32_t pk = (uint32_t)(d[6] | d[7] << 8 | d[8] << 16 | (uint32_t)d[9] << 24);
             say("Type %06u on %s, then press Enter", (unsigned)pk, B.dev[i].name[0] ? B.dev[i].name : "the keyboard");
             B.pair_deadline = now_ms() + 60000;
         }
         break;
-    case 0x18:                                              /* Link Key Notification: paired */
+    case 0x18:
         if (n >= 22 && (i = find(d)) >= 0) {
             memcpy(B.lk[i].key, d + 6, 16);
             B.lk[i].have_key = 1;
@@ -806,10 +782,10 @@ static void event_in(const uint8_t *p, int len) {
             kprintf("[bt] paired with %s (key type %d)\n", B.dev[i].addr_str, d[22]);
         }
         break;
-    case 0x06:                                              /* Authentication Complete */
+    case 0x06:
         if (n >= 3 && (i = by_handle(g16(d + 1))) >= 0) {
             if (d[0]) {
-                if (d[0] == 0x06 && B.lk[i].have_key) {       /* the device forgot us: pair afresh */
+                if (d[0] == 0x06 && B.lk[i].have_key) {
                     B.lk[i].have_key = 0; save_keys();
                     start_auth(i);
                     break;
@@ -824,10 +800,10 @@ static void event_in(const uint8_t *p, int len) {
             cmd(OP_SET_ENCRYPT, e, 3);
         }
         break;
-    case 0x08:                                              /* Encryption Change */
+    case 0x08:
         if (n >= 4 && (i = by_handle(g16(d + 1))) >= 0 && d[0] && B.dev[i].le) {
             say("Encrypting the link to %s failed (error %d)", B.dev[i].name[0] ? B.dev[i].name : B.dev[i].addr_str, d[0]);
-            if (d[0] == 0x06) { B.lk[i].have_ltk = 0; B.lk[i].have_key = 0; save_keys(); }   /* it forgot us */
+            if (d[0] == 0x06) { B.lk[i].have_ltk = 0; B.lk[i].have_key = 0; save_keys(); }
             break;
         }
         if (n >= 4 && (i = by_handle(g16(d + 1))) >= 0 && d[0] == 0 && d[3] && B.dev[i].le) { le_encrypted(i); break; }
@@ -838,19 +814,13 @@ static void event_in(const uint8_t *p, int len) {
             if (B.lk[i].initiator && !B.lk[i].ctl_l) l2_connect(&B.lk[i], PSM_HID_CTRL);
         }
         break;
-    case 0x13:                                              /* Number Of Completed Packets */
-        for (int k = 0; k < d[0] && 1 + 4 * d[0] <= n; k++) B.acl_credits += g16(d + 1 + 2 * d[0] + 2 * k);   /* handles, then counts */
+    case 0x13:
+        for (int k = 0; k < d[0] && 1 + 4 * d[0] <= n; k++) B.acl_credits += g16(d + 1 + 2 * d[0] + 2 * k);
         break;
     }
     cmd_pump();
 }
 
-/* ---- Bluetooth LE: SMP, GATT and HID over GATT -----------------------------------------------------
- *  SMP's arithmetic is AES-128 on little-endian values, so e() turns them round
- *  for the cipher and back. Legacy pairing: c1 makes the confirm values, s1 the
- *  short-term key that encrypts the link while the device hands over its long-
- *  term one. Our I/O is "display only": a keyboard gets a passkey to type, the
- *  rest "just works". */
 #define OP_LE_CREATE_CONN   OP(8, 0x0D)
 #define OP_LE_CANCEL_CONN   OP(8, 0x0E)
 #define OP_LE_CLEAR_ACCEPT  OP(8, 0x10)
@@ -865,7 +835,7 @@ static void event_in(const uint8_t *p, int len) {
 #define CID_SMP 6
 
 void crypto_rand_bytes(void *out, uint32_t n);
-static int le_waiting;                    /* a create-connection to the accept list is pending */
+static int le_waiting;
 
 static void e_le(const uint8_t k[16], const uint8_t in[16], uint8_t out[16]) {
     uint8_t kk[16], ii[16], oo[16];
@@ -878,7 +848,7 @@ static void e_le(const uint8_t k[16], const uint8_t in[16], uint8_t out[16]) {
 
 static void c1(const link_t *l, const uint8_t r[16], const uint8_t ra[6], uint8_t out[16]) {
     uint8_t p1[16], p2[16], t[16];
-    p1[0] = 0;                                              /* our address is public */
+    p1[0] = 0;
     p1[1] = l->peer_type ? 1 : 0;
     memcpy(p1 + 2, l->preq, 7);
     memcpy(p1 + 9, l->pres, 7);
@@ -910,11 +880,11 @@ static void smp_in(int i, const uint8_t *p, int n) {
     uint8_t m[17];
     if (n < 1) return;
     switch (p[0]) {
-    case 0x02:                                              /* Pairing Response */
+    case 0x02:
         if (n < 7) return;
         memcpy(l->pres, p, 7);
         memset(l->tk, 0, 16);
-        l->smp_mitm = p[1] == 0x02 || p[1] == 0x04;         /* it has a keyboard: it types a passkey we show */
+        l->smp_mitm = p[1] == 0x02 || p[1] == 0x04;
         if (l->smp_mitm) {
             uint32_t pk;
             crypto_rand_bytes(&pk, 4);
@@ -928,40 +898,40 @@ static void smp_in(int i, const uint8_t *p, int n) {
         c1(l, l->mrand, ra, m + 1);
         smp_send(l, m, 17);
         break;
-    case 0x03:                                              /* Pairing Confirm */
+    case 0x03:
         if (n < 17) return;
         memcpy(l->sconf, p + 1, 16);
         m[0] = 0x04;
         memcpy(m + 1, l->mrand, 16);
         smp_send(l, m, 17);
         break;
-    case 0x04: {                                            /* Pairing Random: check, then encrypt with the STK */
+    case 0x04: {
         if (n < 17) return;
         uint8_t want[16], r[16], stk[16];
         c1(l, p + 1, ra, want);
         if (memcmp(want, l->sconf, 16)) {
-            uint8_t f[2] = { 0x05, 0x04 };                  /* failed: confirm value */
+            uint8_t f[2] = { 0x05, 0x04 };
             smp_send(l, f, 2);
             give_up(i, "didn't take the passkey. Try again.");
             return;
         }
-        memcpy(r, l->mrand, 8);                             /* s1: r1' = Srand's low half, r2' = Mrand's */
+        memcpy(r, l->mrand, 8);
         memcpy(r + 8, p + 1, 8);
         e_le(l->tk, r, stk);
         static const uint8_t zero[8];
         le_start_enc(i, zero, 0, stk);
         break;
     }
-    case 0x05: {                                            /* Pairing Failed */
+    case 0x05: {
         char w[48];
         snprintf(w, sizeof w, "refused to pair (reason %d).", n > 1 ? p[1] : 0);
         give_up(i, w);
         break;
     }
-    case 0x06: if (n >= 17) { memcpy(l->ltk, p + 1, 16); } break;               /* Encryption Information */
+    case 0x06: if (n >= 17) { memcpy(l->ltk, p + 1, 16); } break;
     case 0x07: if (n >= 11) { l->ediv = g16(p + 1); memcpy(l->rnd, p + 3, 8); l->have_ltk = 1; l->have_key = 1; save_keys(); } break;
-    case 0x08: if (n >= 17) { memcpy(l->irk, p + 1, 16); l->have_irk = 1; } break; /* Identity Information */
-    case 0x09:                                              /* Identity Address: the one to come back as */
+    case 0x08: if (n >= 17) { memcpy(l->irk, p + 1, 16); l->have_irk = 1; } break;
+    case 0x09:
         if (n >= 8 && memcmp(B.dev[i].addr, p + 2, 6)) {
             memcpy(B.dev[i].addr, p + 2, 6);
             l->peer_type = p[1];
@@ -969,15 +939,13 @@ static void smp_in(int i, const uint8_t *p, int n) {
         }
         if (l->have_ltk) save_keys();
         break;
-    case 0x0B:                                              /* Security Request: the device wants pairing */
+    case 0x0B:
         if (l->have_ltk) le_start_enc(i, l->rnd, l->ediv, l->ltk);
         else { uint8_t q[7] = { 0x01, 0x00, 0x00, 0x05, 16, 0x00, 0x03 }; memcpy(l->preq, q, 7); smp_send(l, q, 7); }
         break;
     }
 }
 
-/* GATT, one request at a time: MTU, services, the HID service's characteristics,
- * each report's descriptors and reference, the report map, then notifications on. */
 enum { G_MTU = 1, G_SERVICES, G_CHARS, G_DESCS, G_REFS, G_MAP, G_CCCD, G_DONE };
 
 static void gatt_step(int i) {
@@ -1033,7 +1001,7 @@ static void att_in(int i, const uint8_t *p, int n) {
     link_t *l = &B.lk[i];
     if (n < 1) return;
     int op = p[0];
-    if (op == 0x1B || op == 0x1D) {                         /* a notification: input */
+    if (op == 0x1B || op == 0x1D) {
         if (n < 3) return;
         uint16_t h = g16(p + 1);
         if (op == 0x1D) { uint8_t c = 0x1E; acl_send(l, CID_ATT, &c, 1); }
@@ -1041,7 +1009,7 @@ static void att_in(int i, const uint8_t *p, int n) {
             if (l->rep[k].val == h && l->map) { hid_report(l->map, &l->hs, l->rep[k].rid, p + 3, n - 3, SRC_BT); break; }
         return;
     }
-    if (op == 0x02) { uint8_t r[3] = { 0x03, 23, 0 }; acl_send(l, CID_ATT, r, 3); return; }   /* they ask our MTU */
+    if (op == 0x02) { uint8_t r[3] = { 0x03, 23, 0 }; acl_send(l, CID_ATT, r, 3); return; }
     l->g_busy = 0;
     int err = op == 0x01 ? (n >= 5 ? p[4] : 1) : 0;
     switch (l->g_step) {
@@ -1111,7 +1079,7 @@ static void att_in(int i, const uint8_t *p, int n) {
             int k = n - 1;
             if (l->sdp_n + k <= 2048) { memcpy(l->sdp_buf + l->sdp_n, p + 1, (size_t)k); l->sdp_n += k; }
             l->map_got = (uint16_t)(l->map_got + k);
-            if (k >= 22) break;                             /* a full MTU's worth: there may be more */
+            if (k >= 22) break;
         }
         if (l->sdp_buf && l->sdp_n) {
             hid_map_t *m = l->map ? l->map : kmalloc(sizeof *m);
@@ -1122,7 +1090,7 @@ static void att_in(int i, const uint8_t *p, int n) {
             } else if (m && m != l->map) kfree(m);
         }
         if (l->sdp_buf) { kfree(l->sdp_buf); l->sdp_buf = 0; }
-        if (l->proto_handle) { uint8_t w[4] = { 0x52, 0, 0, 1 }; p16(w + 1, l->proto_handle); acl_send(l, CID_ATT, w, 4); }   /* report protocol */
+        if (l->proto_handle) { uint8_t w[4] = { 0x52, 0, 0, 1 }; p16(w + 1, l->proto_handle); acl_send(l, CID_ATT, w, 4); }
         l->g_step = G_CCCD; l->g_rep = 0;
         break;
     case G_CCCD:
@@ -1136,7 +1104,7 @@ void le_l2cap(int i, int cid, const uint8_t *p, int n) {
     link_t *l = &B.lk[i];
     if (cid == CID_SMP) smp_in(i, p, n);
     else if (cid == CID_ATT) att_in(i, p, n);
-    else if (cid == CID_LESIG && n >= 12 && p[0] == 0x12) {  /* connection parameters: yes, and ask the controller */
+    else if (cid == CID_LESIG && n >= 12 && p[0] == 0x12) {
         uint8_t r[6] = { 0x13, p[1], 2, 0, 0, 0 };
         acl_send(l, CID_LESIG, r, 6);
         uint8_t u[14];
@@ -1147,7 +1115,6 @@ void le_l2cap(int i, int cid, const uint8_t *p, int n) {
     }
 }
 
-/* Paired LE devices: the controller connects to whichever of them advertises. */
 static void le_autoconnect(void) {
     if (le_waiting || B.pairing || B.scanning) return;
     int any = 0;
@@ -1170,8 +1137,8 @@ static void le_autoconnect(void) {
     }
     uint8_t on = 1;
     cmd(OP_LE_RESOLV_ENABLE, &on, 1);
-    uint8_t c[25] = { 0x60, 0x00, 0x30, 0x00, 0x01 };       /* the accept list */
-    c[12] = 0;                                              /* our address: public */
+    uint8_t c[25] = { 0x60, 0x00, 0x30, 0x00, 0x01 };
+    c[12] = 0;
     p16(c + 13, 6); p16(c + 15, 12); p16(c + 17, 0); p16(c + 19, 200); p16(c + 21, 0); p16(c + 23, 0);
     cmd(OP_LE_CREATE_CONN, c, 25);
     le_waiting = 1;
@@ -1188,7 +1155,7 @@ static void le_connected(const uint8_t *d, int n, int enhanced) {
     le_waiting = 0;
     int i = find(d + 5);
     if (d[0]) {
-        if (d[0] != 0x02) say("Couldn't connect (LE error %d)", d[0]);   /* 2: we cancelled it */
+        if (d[0] != 0x02) say("Couldn't connect (LE error %d)", d[0]);
         if (i >= 0 && B.dev[i].state == BTD_PAIRING) { B.dev[i].state = BTD_FOUND; B.pairing = 0; }
         return;
     }
@@ -1202,7 +1169,7 @@ static void le_connected(const uint8_t *d, int n, int enhanced) {
     kprintf("[bt] LE link to %s: handle %d\n", B.dev[i].addr_str, l->handle);
     if (l->have_ltk) le_start_enc(i, l->rnd, l->ediv, l->ltk);
     else {
-        uint8_t q[7] = { 0x01, 0x00, 0x00, 0x05, 16, 0x00, 0x03 };   /* display only, bond with MITM, its keys */
+        uint8_t q[7] = { 0x01, 0x00, 0x00, 0x05, 16, 0x00, 0x03 };
         memcpy(l->preq, q, 7);
         smp_send(l, q, 7);
     }
@@ -1215,7 +1182,6 @@ static void le_encrypted(int i) {
     if (!l->g_step) { l->g_step = G_MTU; gatt_step(i); }
 }
 
-/* ---- the H4 stream ------------------------------------------------------------------------------ */
 static void rx(int chn, const uint8_t *p, int len) {
     (void)chn;
     for (int k = 0; k < len; k++) {
@@ -1224,7 +1190,7 @@ static void rx(int chn, const uint8_t *p, int len) {
         int need = 0;
         if (B.rx[0] == H4_EVT) need = B.rxn >= 3 ? 3 + B.rx[2] : 0;
         else if (B.rx[0] == H4_ACL) need = B.rxn >= 5 ? 5 + g16(B.rx + 3) : 0;
-        else { B.rxn = 0; continue; }                       /* lost our place: wait for a type byte */
+        else { B.rxn = 0; continue; }
         if (need && B.rxn >= need) {
             if (B.rx[0] == H4_EVT) event_in(B.rx + 1, need - 1);
             else acl_in(B.rx + 1, need - 1);
@@ -1233,7 +1199,6 @@ static void rx(int chn, const uint8_t *p, int len) {
     }
 }
 
-/* ---- giving up on a device ------------------------------------------------------------------------ */
 #define OP_CREATE_CONN_CANCEL OP(1, 0x08)
 static void le_cancel_wait(void);
 
@@ -1241,16 +1206,15 @@ static void drop_link(int i, int reason) {
     link_t *l = &B.lk[i];
     if (l->handle >= 0) { uint8_t dc[3]; p16(dc, (uint16_t)l->handle); dc[2] = (uint8_t)reason; cmd(OP_DISCONNECT, dc, 3); }
     else if (B.dev[i].state == BTD_PAIRING) {
-        if (B.dev[i].le) cmd(OP(8, 0x0E), 0, 0);            /* LE Create Connection Cancel */
+        if (B.dev[i].le) cmd(OP(8, 0x0E), 0, 0);
         else cmd(OP_CREATE_CONN_CANCEL, B.dev[i].addr, 6);
     }
 }
 
-/* Not something Mini can use (or it never answered): let go, and don't keep it. */
 static void give_up(int i, const char *why) {
     const char *nm = B.dev[i].name[0] ? B.dev[i].name : B.dev[i].addr_str;
     drop_link(i, 0x13);
-    if (B.dev[i].state == BTD_PAIRING || !B.lk[i].map) {    /* paired just now and of no use: forget it */
+    if (B.dev[i].state == BTD_PAIRING || !B.lk[i].map) {
         if (B.lk[i].have_key && B.dev[i].state != BTD_CONNECTED) { B.lk[i].have_key = 0; B.lk[i].have_ltk = 0; save_keys(); }
     }
     B.dev[i].state = B.lk[i].have_key ? BTD_PAIRED : BTD_FOUND;
@@ -1259,7 +1223,6 @@ static void give_up(int i, const char *why) {
     say("%s %s", nm, why);
 }
 
-/* ---- starting ------------------------------------------------------------------------------------- */
 int bt_start(void) {
     if (B.state == BT_READY || B.state == BT_STARTING) return 0;
     B.state = BT_STARTING;
@@ -1272,22 +1235,21 @@ int bt_start(void) {
     B.qh = B.qt = 0;
     B.rxn = 0;
 
-    /* The vendor's three: settings (with our own address), RF tables, enable. */
     uint32_t pl, rl;
     const uint8_t *ps = wcn_blob(WCN_FW_BT_PSKEY, &pl), *rf = wcn_blob(WCN_FW_BT_RF, &rl);
     int plen = (int)pl, rlen = (int)rl;
     if (plen < 26 || plen > 255 || rlen < 1 || rlen > 255) { B.state = BT_FAILED; say("This kernel has no Bluetooth settings, and the card has no copy of them"); return -1; }
     uint8_t pskey[255];
     memcpy(pskey, ps, (size_t)plen);
-    uint32_t h = 0x811C9DC5u;                               /* from the H618's ID, as the USB link's MAC */
+    uint32_t h = 0x811C9DC5u;
     for (int i = 0; i < 4; i++) { h ^= r32(0x03006200u + 4u * (uint32_t)i) + 0x42u; h *= 16777619u; }
     uint8_t a[6] = { (uint8_t)h, (uint8_t)(h >> 8), (uint8_t)(h >> 16), (uint8_t)(h >> 24), 0x2E, 0xB0 };
-    if (a[2] == 0x9E && a[1] == 0x8B && a[0] < 0x40) a[0] |= 0x40;   /* not an inquiry access code */
+    if (a[2] == 0x9E && a[1] == 0x8B && a[0] < 0x40) a[0] |= 0x40;
     memcpy(pskey + 20, a, 6);
     if (cmd_wait(OP_VSC_PSKEY, pskey, plen, 2000) < 0 || cmd_wait(OP_VSC_RF, rf, rlen, 2000) < 0) {
         B.state = BT_FAILED; say("The Bluetooth controller didn't answer"); return -1;
     }
-    uint8_t en[3] = { 0, 0, 1 };                            /* dual mode, enable */
+    uint8_t en[3] = { 0, 0, 1 };
     if (cmd_wait(OP_VSC_ENABLE, en, 3, 2000) < 0) { B.state = BT_FAILED; say("The Bluetooth controller wouldn't start"); return -1; }
     delay_ms(20);
     if (cmd_wait(OP_RESET, 0, 0, 3000)) { B.state = BT_FAILED; say("The Bluetooth controller didn't reset"); return -1; }
@@ -1298,22 +1260,22 @@ int bt_start(void) {
     if (B.acl_credits <= 0) B.acl_credits = 4;
     int ver = -1;
     if (cmd_wait(OP_READ_VERSION, 0, 0, 1000) == 0) ver = B.rsp[1];
-    static const uint8_t mask[8] = { 0xFF, 0xFF, 0xFB, 0xFF, 0x07, 0xF8, 0xBF, 0x3D };   /* BlueZ's: SSP and LE too */
+    static const uint8_t mask[8] = { 0xFF, 0xFF, 0xFB, 0xFF, 0x07, 0xF8, 0xBF, 0x3D };
     cmd_wait(OP_SET_EVENT_MASK, mask, 8, 1000);
     uint8_t one = 1, two = 2;
     cmd_wait(OP_WRITE_SSP, &one, 1, 1000);
     cmd_wait(OP_WRITE_INQ_MODE, &two, 1, 1000);
     uint8_t le_host[2] = { 1, 0 };
     cmd_wait(OP_WRITE_LE_HOST, le_host, 2, 1000);
-    uint8_t lemask[8] = { 0x1F, 0x02, 0, 0, 0, 0, 0, 0 };   /* + enhanced connection complete */
+    uint8_t lemask[8] = { 0x1F, 0x02, 0, 0, 0, 0, 0, 0 };
     cmd_wait(OP_LE_EVENT_MASK, lemask, 8, 1000);
-    uint8_t cod[3] = { 0x0C, 0x01, 0x10 };                  /* a laptop-ish computer */
+    uint8_t cod[3] = { 0x0C, 0x01, 0x10 };
     cmd_wait(OP_WRITE_COD, cod, 3, 1000);
     uint8_t name[248];
     memset(name, 0, sizeof name);
     memcpy(name, "BoltOS Mini", 11);
     cmd_wait(OP_WRITE_NAME, name, 248, 1000);
-    uint8_t scan = 0x02;                                    /* page scan: paired devices can come back */
+    uint8_t scan = 0x02;
     cmd_wait(OP_WRITE_SCAN, &scan, 1, 1000);
 
     load_keys();
@@ -1325,18 +1287,16 @@ int bt_start(void) {
     return 0;
 }
 
-/* ---- looking ---------------------------------------------------------------------------------- */
 int bt_scan(void) {
     if (B.state != BT_READY || B.scanning) return -1;
     le_cancel_wait();
-    /* Forget what was only seen, keep what's paired. */
     int k = 0;
     for (int i = 0; i < B.ndev; i++)
         if (B.lk[i].have_key || B.lk[i].handle >= 0) { if (k != i) { B.dev[k] = B.dev[i]; B.lk[k] = B.lk[i]; } k++; }
     B.ndev = k;
-    uint8_t inq[5] = { 0x33, 0x8B, 0x9E, 0x08, 0x00 };     /* GIAC, 10.24 s, as many as answer */
+    uint8_t inq[5] = { 0x33, 0x8B, 0x9E, 0x08, 0x00 };
     B.inquiring = cmd(OP_INQUIRY, inq, 5) == 0;
-    uint8_t sp[7] = { 0x01, 0x30, 0x00, 0x30, 0x00, 0x00, 0x00 };   /* active, 30 ms of every 30 ms */
+    uint8_t sp[7] = { 0x01, 0x30, 0x00, 0x30, 0x00, 0x00, 0x00 };
     cmd(OP_LE_SCAN_PARAMS, sp, 7);
     uint8_t se[2] = { 1, 1 };
     cmd(OP_LE_SCAN_ENABLE, se, 2);
@@ -1347,7 +1307,6 @@ int bt_scan(void) {
     return 0;
 }
 
-/* ---- pairing ---------------------------------------------------------------------------------- */
 int bt_pair(int vi) {
     int i = real(vi);
     if (B.state != BT_READY || i < 0 || B.pairing) return -1;
@@ -1361,7 +1320,7 @@ int bt_pair(int vi) {
     B.scanning = 0;
     le_cancel_wait();
     if (d->le) {
-        uint8_t c[25] = { 0x60, 0x00, 0x30, 0x00, 0x00 };   /* this one device */
+        uint8_t c[25] = { 0x60, 0x00, 0x30, 0x00, 0x00 };
         c[5] = d->addr_type & 1;
         memcpy(c + 6, d->addr, 6);
         c[12] = 0;
@@ -1375,10 +1334,10 @@ int bt_pair(int vi) {
     }
     uint8_t p[13];
     memcpy(p, d->addr, 6);
-    p16(p + 6, 0xCC18);                                     /* DM1, DH1, DM3, DH3, DM5, DH5 */
+    p16(p + 6, 0xCC18);
     p[8] = l->psrm; p[9] = 0;
     p16(p + 10, (uint16_t)(l->clkoff | (l->clkoff ? 0x8000 : 0)));
-    p[12] = 1;                                              /* role switch allowed */
+    p[12] = 1;
     l->initiator = 1;
     d->state = BTD_PAIRING;
     B.pairing = 1;
@@ -1401,14 +1360,12 @@ int bt_disconnect(int vi) {
     return 0;
 }
 
-/* Off: let every device go, stop looking and listening, and turn the controller's
- * Bluetooth off (the chip stays up for Wi-Fi). Stays off across a restart. */
 void bt_stop(void) {
     if (B.state != BT_READY) return;
     if (B.inquiring) { cmd(OP_INQUIRY_CANCEL, 0, 0); B.inquiring = 0; }
     if (B.le_scanning) { uint8_t se[2] = { 0, 0 }; cmd(OP_LE_SCAN_ENABLE, se, 2); B.le_scanning = 0; }
     le_cancel_wait();
-    for (int i = 0; i < B.ndev; i++) if (B.lk[i].handle >= 0) drop_link(i, 0x15);   /* powering off */
+    for (int i = 0; i < B.ndev; i++) if (B.lk[i].handle >= 0) drop_link(i, 0x15);
     uint8_t scan = 0;
     cmd_wait(OP_WRITE_SCAN, &scan, 1, 1000);
     uint8_t dis[3] = { 0, 0, 0 };
@@ -1436,7 +1393,7 @@ int bt_forget(int vi) {
 void bt_poll(void) {
     static int autostarted;
     if (!autostarted && B.state == BT_OFF && now_ms() > 4000 && g_plat == PLAT_H618) {
-        autostarted = 1;                                    /* a paired keyboard should just work */
+        autostarted = 1;
         if (keep_get("bt", 0, 0) >= 0 && keep_get("btoff", 0, 0) < 0) bt_start();
         return;
     }
@@ -1449,7 +1406,7 @@ void bt_poll(void) {
         int k = bt_device_count();
         say(k ? "Found %d device%s. Return pairs one." : "Nothing found%.0d%s. Put the device in pairing mode, then look again.", k, k == 1 ? "" : "s");
     }
-    for (int i = 0; i < B.ndev; i++) {                      /* held keys repeat */
+    for (int i = 0; i < B.ndev; i++) {
         link_t *l = &B.lk[i];
         if (l->rep_key && now_ms() >= l->rep_at) { input_key(l->rep_key, l->rep_ch, l->rep_mods, SRC_BT); l->rep_at = now_ms() + 33; }
         if (l->handle >= 0) hid_repeat(&l->hs, SRC_BT);

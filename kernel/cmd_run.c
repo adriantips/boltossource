@@ -6,8 +6,6 @@
 #include "string.h"
 #include <stdio.h>
 
-/* run: start a ring-3 program with arguments and wait for its exit status. */
-
 #define RUN_TIMEOUT_MS 60000
 
 int cmd_run(int argc, char **argv) {
@@ -44,7 +42,6 @@ int cmd_run(int argc, char **argv) {
         return 2;
     }
 
-    /* argv[0] is the program, as the ABI says; the rest is passed through. */
     const char *av[PROC_MAX_ARGV];
     int n = 0;
     av[n++] = path;

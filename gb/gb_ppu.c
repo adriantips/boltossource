@@ -1,4 +1,3 @@
-/* The PPU, one scanline at a time (not a pixel FIFO). */
 #include <stdint.h>
 #include "gb.h"
 
@@ -11,8 +10,6 @@
 #define LCDC_WIN_MAP  0x40
 #define LCDC_ON       0x80
 
-/* Which of the four shades a two-bit colour maps to, through a palette
- * register. Three registers, same three lines of arithmetic. */
 static uint8_t pal(uint8_t reg, int color) { return (uint8_t)((reg >> (color * 2)) & 3); }
 
 static uint8_t vram(gb_t *g, uint16_t addr) { return g->vram[addr & 0x1FFF]; }
@@ -24,9 +21,6 @@ static void draw_line(gb_t *gb) {
     uint8_t lcdc = gb->io[R_LCDC];
     uint8_t *out = &gb->fb[ly * GB_W];
 
-    /* The raw (pre-palette) background colour of each pixel, kept because
-     * sprite priority is decided against colour 0, not against the shade the
-     * palette happened to map it to. */
     uint8_t bgraw[GB_W];
 
     if (!(lcdc & LCDC_BG_ON)) {
@@ -52,10 +46,6 @@ static void draw_line(gb_t *gb) {
         }
     }
 
-    /* The window. It has its own line counter, which only advances on lines
-     * where it was actually visible: a window switched off for ten lines and
-     * back on resumes where it left off, and getting this wrong tears every
-     * status bar in the library. */
     if ((lcdc & LCDC_WIN_ON) && (lcdc & LCDC_BG_ON) &&
         ly >= gb->io[R_WY] && gb->io[R_WX] <= 166) {
         int wx = (int)gb->io[R_WX] - 7;
@@ -84,9 +74,6 @@ static void draw_line(gb_t *gb) {
 
     if (!(lcdc & LCDC_OBJ_ON)) return;
 
-    /* Ten sprites per line, taken in OAM order: the eleventh is dropped even
-     * if it would have been on top. Priority among those ten goes to the
-     * smallest X, and to the lowest OAM index when two share an X. */
     int h = (lcdc & LCDC_OBJ_16) ? 16 : 8;
     int cand[10], n = 0;
     for (int i = 0; i < 40 && n < 10; i++) {
@@ -94,8 +81,6 @@ static void draw_line(gb_t *gb) {
         if (ly < sy || ly >= sy + h) continue;
         cand[n++] = i;
     }
-    /* Insertion sort into priority order, then draw worst-first so the best
-     * ends up on top without a per-pixel priority test. */
     for (int i = 1; i < n; i++) {
         int k = cand[i], j = i - 1;
         while (j >= 0 && (gb->oam[cand[j] * 4 + 1] > gb->oam[k * 4 + 1] ||
@@ -112,10 +97,10 @@ static void draw_line(gb_t *gb) {
         int sx = gb->oam[i * 4 + 1] - 8;
         uint8_t tile = gb->oam[i * 4 + 2];
         uint8_t at = gb->oam[i * 4 + 3];
-        if (h == 16) tile &= 0xFE;               /* an 8x16 sprite ignores bit 0 */
+        if (h == 16) tile &= 0xFE;
 
         int row = ly - sy;
-        if (at & 0x40) row = h - 1 - row;         /* vertical flip               */
+        if (at & 0x40) row = h - 1 - row;
         uint16_t addr = (uint16_t)(0x8000 + tile * 16 + row * 2);
         uint8_t lo = vram(gb, addr), hi = vram(gb, (uint16_t)(addr + 1));
         uint8_t reg = (at & 0x10) ? gb->io[R_OBP1] : gb->io[R_OBP0];
@@ -123,11 +108,9 @@ static void draw_line(gb_t *gb) {
         for (int px = 0; px < 8; px++) {
             int x = sx + px;
             if (x < 0 || x >= GB_W) continue;
-            int b = (at & 0x20) ? px : 7 - px;    /* horizontal flip             */
+            int b = (at & 0x20) ? px : 7 - px;
             int c = (((hi >> b) & 1) << 1) | ((lo >> b) & 1);
-            if (c == 0) continue;                 /* colour 0 is transparent     */
-            /* Attribute bit 7 puts the sprite behind every background colour
-             * except 0, not behind the background as a whole. */
+            if (c == 0) continue;
             if ((at & 0x80) && bgraw[x] != 0) continue;
             out[x] = pal(reg, c);
         }
@@ -138,9 +121,6 @@ void gb_ppu_step(gb_t *gb, int t) {
     uint8_t lcdc = gb->io[R_LCDC];
 
     if (!(lcdc & LCDC_ON)) {
-        /* The LCD is off: LY reads 0 and the mode reads 0. Keep counting
-         * anyway and hand the caller a frame at the usual rate, or a ROM that
-         * leaves the screen off while it decompresses looks like a hang. */
         gb->io[R_LY] = 0;
         gb->io[R_STAT] = (uint8_t)(gb->io[R_STAT] & ~0x03);
         gb->win_line = 0;
@@ -154,15 +134,13 @@ void gb_ppu_step(gb_t *gb, int t) {
     int ly = gb->io[R_LY];
     int old_mode = gb->io[R_STAT] & 3;
     int mode;
-    if (ly >= GB_H)            mode = 1;          /* vblank                     */
-    else if (gb->line_t < 80)  mode = 2;          /* searching OAM              */
-    else if (gb->line_t < 252) mode = 3;          /* handing pixels to the LCD  */
-    else                       mode = 0;          /* blanking                   */
+    if (ly >= GB_H)            mode = 1;
+    else if (gb->line_t < 80)  mode = 2;
+    else if (gb->line_t < 252) mode = 3;
+    else                       mode = 0;
 
     if (mode != old_mode) {
         gb->io[R_STAT] = (uint8_t)((gb->io[R_STAT] & ~0x03) | mode);
-        /* The line is drawn on the 3->0 edge: everything that was going to
-         * affect it has been written by then. */
         if (mode == 0) draw_line(gb);
         if ((mode == 0 && (gb->io[R_STAT] & 0x08)) ||
             (mode == 2 && (gb->io[R_STAT] & 0x20)) ||
@@ -182,9 +160,6 @@ void gb_ppu_step(gb_t *gb, int t) {
         }
         if (ly == 0) gb->win_line = 0;
 
-        /* LY == LYC is latched into STAT bit 2 and can raise its own
-         * interrupt. Games use it as a scanline trigger far more than they
-         * use mode 0. */
         int coin = (ly == gb->io[R_LYC]);
         gb->io[R_STAT] = (uint8_t)((gb->io[R_STAT] & ~0x04) | (coin ? 0x04 : 0));
         if (coin && (gb->io[R_STAT] & 0x40)) gb_irq(gb, 1);

@@ -1,4 +1,3 @@
-/* Network: the Wi-Fi list and the wired settings. Same code as the wifi and ifconfig commands. */
 #include "keyboard.h"
 #include <stdint.h>
 #include "gui.h"
@@ -21,17 +20,15 @@ static window_t *win;
 
 static struct {
     int  job;
-    int  sel;                 /* the highlighted scan row, -1 for none      */
+    int  sel;
     int  rows, cw, ch;
-    int  saved[WIFI_MAX_BSS]; /* is this scan row a remembered network?     */
-    int  asking;              /* the passphrase field has the keyboard      */
+    int  saved[WIFI_MAX_BSS];
+    int  asking;
     char pass[64];
     int  passlen;
     char status[96];
     char job_ssid[33];
 } st = { .sel = -1 };
-
-/* --------------------------------------------------------------- drawing -- */
 
 static const char *sec_name(const struct wifi_bss *b) {
     if (b->akm == WIFI_AKM_SAE) return "WPA3";
@@ -41,9 +38,6 @@ static const char *sec_name(const struct wifi_bss *b) {
     return "open";
 }
 
-/* Four bars, filled by signal: -55 dBm and better is full, below -78 is one
- * bar, because a network you cannot actually use should not look like one you
- * can. */
 static void bars(int x, int y, int rssi, uint32_t col) {
     int level = 1;
     if      (rssi >= -55) level = 4;
@@ -60,8 +54,6 @@ static void btn(int x, int y, int w, const char *label, int on) {
     g_text(x + (w - g_text_width(label, 1)) / 2, y + 9, label, on ? 0xFFFFFF : COL_TEXT, 1);
 }
 
-/* The buttons sit in one row under the header; laid out once here so the draw
- * and the click agree without either of them owning the numbers. */
 static void btn_rect(int cx, int cw, int i, int *bx, int *by, int *bw) {
     int w = (cw - 2 * PAD - 3 * 8) / 4;
     if (w < 70) w = 70;
@@ -133,7 +125,6 @@ static void net_draw(window_t *w, int cx, int cy, int cw, int ch) {
     }
     g_text(cx + PAD, cy + 34, line, cur ? COL_GOOD : COL_TEXT_DIM, 1);
 
-    /* buttons */
     int bx, by, bw;
     btn_rect(cx, cw, 0, &bx, &by, &bw);
     btn(bx, cy + by, bw, "Scan", 0);
@@ -146,7 +137,6 @@ static void net_draw(window_t *w, int cx, int cy, int cw, int ch) {
 
     draw_rows(cx, cy, cw, ch);
 
-    /* The passphrase field replaces the status line while it is being typed. */
     int fy = cy + ch - 34;
     if (st.asking) {
         const struct wifi_bss *b = st.sel >= 0 ? wifi_scan_get(st.sel) : 0;
@@ -166,11 +156,6 @@ static void net_draw(window_t *w, int cx, int cy, int cw, int ch) {
     }
 }
 
-/* ----------------------------------------------------------------- input -- */
-
-/* Which rows are remembered, worked out once rather than by reading
- * /etc/wifi.conf for every row of every frame: six frames a second times
- * sixteen rows is a hundred filesystem lookups a second to draw one word. */
 static void refresh_saved(void) {
     int n = wifi_scan_count();
     for (int i = 0; i < WIFI_MAX_BSS; i++) {
@@ -183,9 +168,6 @@ static void queue(int job, const char *ssid, const char *saying) {
     st.job = job;
     snprintf(st.job_ssid, sizeof st.job_ssid, "%s", ssid ? ssid : "");
     snprintf(st.status, sizeof st.status, "%s", saying);
-    /* The desktop loop checks the tick timer before it composites, so without
-     * this the job could finish before the frame that says it started was ever
-     * drawn, and a five-second join would look like a frozen window. */
     gui_pump();
 }
 
@@ -195,7 +177,7 @@ static void begin_connect(void) {
     if (!b) return;
 
     char saved[80];
-    if (!b->rsn && !b->privacy) {                     /* open network */
+    if (!b->rsn && !b->privacy) {
         st.pass[0] = 0; st.passlen = 0;
         queue(JOB_CONNECT, b->ssid, "Connecting...");
         return;
@@ -215,7 +197,7 @@ static void begin_connect(void) {
 
 static void net_click(window_t *w, int lx, int ly) {
     (void)w;
-    if (st.job) return;                                /* one thing at a time */
+    if (st.job) return;
     int cw = st.cw;
     if (!cw) return;
 
@@ -227,10 +209,6 @@ static void net_click(window_t *w, int lx, int ly) {
         st.asking = 0;
         switch (i) {
         case 0:
-            /* Scan with no radio bound turns one on first. Making somebody
-             * press "Radio on" and then "Scan" is asking them to know the
-             * difference, and the answer to "what is in range" is the same
-             * either way. */
             if (!r) queue(JOB_RADIO, "on", "Starting the radio...");
             else    queue(JOB_SCAN, 0, "Scanning...");
             break;
@@ -349,10 +327,6 @@ static void net_tick(window_t *w) {
         } else {
             snprintf(st.status, sizeof st.status, "%s: %s", ssid, wifi_err_str(rc));
             gui_notify(NOTE_ERROR, "Network", st.status);
-            /* The saved passphrase is left alone. A join can fail for reasons
-             * that are not the passphrase, and throwing away a working
-             * credential because of one bad moment is worse than making
-             * somebody press Forget when they actually changed it. */
         }
         memset(st.pass, 0, sizeof st.pass);
         st.passlen = 0;
@@ -373,8 +347,6 @@ void network_app_init(void) {
     snprintf(st.status, sizeof st.status, "%s", "");
 }
 
-/* Opened from the tray's network button, which is where somebody actually
- * looks when the Wi-Fi is not working. */
 void network_app_open(void) {
     if (!win) return;
     gui_open(win);

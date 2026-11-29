@@ -10,26 +10,17 @@
 #include "proc.h"
 
 static irq_handler_t handlers[16];
-static irq_handler_t msi_handlers[16];      /* vectors 0x70..0x7F */
+static irq_handler_t msi_handlers[16];
 static tick_hook_t   tick_hook;
 
 void irq_install(int irq, irq_handler_t h) {
     if (irq >= 0 && irq < 16) handlers[irq] = h;
 }
 
-/* A PCI device's legacy interrupt. Installing the handler was never enough:
- * apic_init() masks every IO-APIC redirection entry and then unmasks exactly
- * four ISA lines, so a driver that registered an ISR for its PCI line got an
- * interrupt that could not be delivered. The e1000 had one for its receive
- * ring, which meant the machine only ever took packets off the card while
- * something was already polling, so an idle BoltOS did not answer so much as
- * an ARP request, and nothing could open a connection to it. Registering the
- * handler and opening the line are the same decision, so they are one call. */
 void irq_install_pci(int irq, irq_handler_t h) {
     if (irq < 0 || irq >= 16) return;
     handlers[irq] = h;
     if (apic_active()) ioapic_route_pci_irq((uint8_t)irq, (uint8_t)(32 + irq));
-    /* Without an APIC the PIC is already unmasked across the board. */
 }
 
 void msi_install(uint8_t vector, irq_handler_t h) {
@@ -39,8 +30,6 @@ void msi_install(uint8_t vector, irq_handler_t h) {
 
 void irq_set_tick_hook(tick_hook_t h) { tick_hook = h; }
 
-/* Stuck interrupt lines. PCI INTx is shared and level-triggered, so a line nobody clears
- * fires forever. Count them, and mask a line that fires 10k times in a tick. */
 #define IRQ_STORM_PER_TICK 10000
 
 static uint32_t irq_count[16];
@@ -70,14 +59,10 @@ static const char *exc[32] = {
 
 static inline uint64_t read_cr3(void) { uint64_t v; __asm__ volatile("mov %%cr3,%0":"=r"(v)); return v; }
 
-/* A frame pointer is only safe to dereference if it lands in mapped memory:
- * either identity-mapped low RAM or the higher-half kernel window (where this
- * kernel's stacks live). Anything else ends the walk rather than risking a
- * fault inside the dump that would triple-fault the machine. */
 static int rbp_ok(uint64_t p) {
     if (p & 7) return 0;
-    if (p >= 0x1000 && p < 0x100000000ull)   return 1;   /* low identity map */
-    if (p >= 0xffffffff80000000ull)           return 1;   /* higher-half kernel */
+    if (p >= 0x1000 && p < 0x100000000ull)   return 1;
+    if (p >= 0xffffffff80000000ull)           return 1;
     return 0;
 }
 
@@ -88,15 +73,13 @@ static void backtrace(uint64_t rbp, uint64_t rip) {
         uint64_t ret  = ((uint64_t *)rbp)[1];
         if (ret < 0x1000) break;
         kprintf("      #%d 0x%lx\n", i, ret);
-        if (next <= rbp || next - rbp > 0x40000) break;   /* not a sane frame */
+        if (next <= rbp || next - rbp > 0x40000) break;
         rbp = next;
     }
 }
 
-/* Full crash dump: cause, every GPR, control/segment state, page-fault decode,
- * and a stack backtrace. Mirrors to screen and COM1, then halts. */
 static void panic_dump(struct registers *r) {
-    console_reveal();      /* a quiet boot shows the log now (no-op once the desktop runs) */
+    console_reveal();
     kprintf("\n\n================ KERNEL PANIC ================\n");
     kprintf("  CPU EXCEPTION #%lu", r->int_no);
     if (r->int_no < 32) kprintf(" (%s)", exc[r->int_no]);
@@ -111,7 +94,7 @@ static void panic_dump(struct registers *r) {
     kprintf("  R11=0x%016lx  R12=0x%016lx\n", r->r11, r->r12);
     kprintf("  R13=0x%016lx  R14=0x%016lx  R15=0x%016lx\n", r->r13, r->r14, r->r15);
     kprintf("  CR2=0x%016lx  CR3=0x%016lx\n", read_cr2(), read_cr3());
-    if (r->int_no == 14) {                                  /* page fault: decode err bits */
+    if (r->int_no == 14) {
         uint64_t e = r->err_code;
         kprintf("  page fault: %s while %s in %s mode%s%s\n",
                 (e & 1) ? "protection-violation" : "non-present page",
@@ -127,21 +110,12 @@ static void panic_dump(struct registers *r) {
 
 struct registers *isr_handler(struct registers *r) {
     if (r->int_no < 32) {
-        /* A fault raised in ring 3 is the process's problem, not the machine's.
-         * It used to take the whole kernel down with it, which meant one bad
-         * pointer in the browser or a user program killed the desktop and
-         * everything else running. Now the process is reported and reaped and
-         * the machine carries on, which is the difference between an OS you
-         * can leave running and a demo.
-         *
-         * Ring 0 still panics: a kernel fault means kernel state is already
-         * untrustworthy, and continuing would corrupt more than it saved. */
         if ((r->cs & 3) == 3 && sched_current_proc() && !crash_in_progress()) {
             struct registers *next = proc_fault_kill(r);
             if (next) return next;
         }
         if (!crash_in_progress())
-            crash_record("kernel panic", 0, r);   /* persisted for the next boot */
+            crash_record("kernel panic", 0, r);
         panic_dump(r);
         kprintf("  (crash log saved to %s)\n", CRASH_LOG_PATH);
         for (;;) __asm__ volatile("cli; hlt");
@@ -152,15 +126,12 @@ struct registers *isr_handler(struct registers *r) {
         irq_count[irq]++;
         if (handlers[irq]) handlers[irq](r);
         if (apic_active()) lapic_eoi(); else pic_eoi(irq);
-        /* preemptive reschedule on the timer tick; may return a new frame */
         if (irq == 0) {
             irq_storm_check();
             if (tick_hook) r = tick_hook(r);
         }
     }
 
-    /* Message-signalled interrupts (NVMe completions, xHCI events). Delivered
-     * straight to the local APIC, so only it needs the EOI. */
     if (r->int_no >= MSI_VECTOR_BASE && r->int_no < MSI_VECTOR_BASE + 16) {
         irq_handler_t h = msi_handlers[r->int_no - MSI_VECTOR_BASE];
         if (h) h(r);

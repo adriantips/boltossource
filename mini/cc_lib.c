@@ -1,4 +1,3 @@
-/* The C and C++ library a Code app program gets: printf, scanf, strings, math, and the rest. */
 #include <stdint.h>
 #include <stdarg.h>
 #include "cc.h"
@@ -12,14 +11,12 @@
 static inline uint64_t ld64(uint64_t a) { uint64_t v; memcpy(&v, cc_at(a, 8, 0), 8); return v; }
 static inline void st64(uint64_t a, uint64_t v) { memcpy(cc_at(a, 8, 1), &v, 8); }
 static const char *cstr(uint64_t a) {
-    /* a C string in program memory, checked to its end */
     if (a < 4096) cc_error("Segmentation fault: a null pointer used as a string");
     uint64_t i = a;
     while (*cc_at(i, 1, 0)) i++;
     return (const char *)cc_mem + a;
 }
 
-/* ---- output -------------------------------------------------------------------------------------------- */
 static char obuf[4096]; static int on;
 void cc_flush(void) { if (on) { rt_write(obuf, (size_t)on); on = 0; } }
 void cc_out(const char *s, uint64_t n) {
@@ -29,7 +26,6 @@ void cc_out(const char *s, uint64_t n) {
     }
 }
 
-/* ---- input: a line at a time from the Code app ----------------------------------------------------------- */
 static char ibuf[4096]; static int ipos, ilen, ieof;
 static int unget_c = -1;
 int cc_stdin_getc(void *ctx) {
@@ -41,7 +37,7 @@ int cc_stdin_getc(void *ctx) {
         char line[4000];
         int n = rt_readline("", line, sizeof line);
         if (n < 0) { ieof = 1; return -1; }
-        rt_write(line, (size_t)n); rt_write("\n", 1);     /* what was typed stays in the output */
+        rt_write(line, (size_t)n); rt_write("\n", 1);
         memcpy(ibuf, line, (size_t)n); ibuf[n] = '\n';
         ilen = n + 1; ipos = 0;
     }
@@ -49,7 +45,6 @@ int cc_stdin_getc(void *ctx) {
 }
 void cc_stdin_unget(int c) { unget_c = c; }
 
-/* ---- printf ------------------------------------------------------------------------------------------------ */
 typedef struct { char *b; int n, cap; } OB;
 static void ob_c(OB *o, char c) { if (o->n < o->cap - 1) o->b[o->n] = c; o->n++; }
 static void ob_s(OB *o, const char *s, int n) { for (int i = 0; i < n; i++) ob_c(o, s[i]); }
@@ -145,7 +140,6 @@ int cc_format(char *out, int cap, const char *f, CV *args, int nargs, CType **ty
     return o.n;
 }
 
-/* ---- scanf ------------------------------------------------------------------------------------------------ */
 typedef struct { const char *s; int i; } SS;
 static int str_getc(void *ctx) { SS *x = ctx; return x->s[x->i] ? (unsigned char)x->s[x->i++] : -1; }
 static int peeked = -2;
@@ -199,7 +193,6 @@ int cc_scanf(const char *f, CV *args, int nargs, int (*gc)(void *), void *ctx) {
             if (!skip && ai < nargs) { memcpy(cc_at(args[ai].u, (uint64_t)tn + 1, 1), tok, (size_t)tn); cc_mem[args[ai].u + tn] = 0; ai++; got++; }
             continue;
         }
-        /* numbers: take the characters a number can have */
         int isf = conv == 'f' || conv == 'e' || conv == 'g' || conv == 'E' || conv == 'G';
         int hex = conv == 'x' || conv == 'X';
         while (tn < width && GET() >= 0) {
@@ -232,7 +225,6 @@ int cc_scanf(const char *f, CV *args, int nargs, int (*gc)(void *), void *ctx) {
     #undef UNGET
 }
 
-/* ---- the library's functions ---------------------------------------------------------------------------- */
 #define LIBS(X) \
     X(printf,'i') X(puts,'i') X(putchar,'i') X(scanf,'i') X(getchar,'i') X(sprintf,'i') X(snprintf,'i') X(fprintf,'i') \
     X(sscanf,'i') X(fputs,'i') X(fputc,'i') X(putc,'i') X(getc,'i') X(fgetc,'i') X(fflush,'i') X(fgets,'c') X(gets,'c') \
@@ -319,7 +311,6 @@ void cc_lib_fix_type(CNode *n) {
     }
 }
 
-/* ---- containers ------------------------------------------------------------------------------------------- */
 static CType *elem_of(CType *t) { return t->kind == TY_MAP ? ty_pair(t->base, t->base2) : t->kind == TY_STRING ? ty_char : t->base; }
 static uint64_t esize(CType *t) { return (uint64_t)elem_of(t)->size; }
 static uint64_t vsize(uint64_t a) { return ld64(a + 8); }
@@ -337,7 +328,6 @@ static void reserve(uint64_t a, uint64_t es, uint64_t n) {
     st64(a, d); st64(a + 16, nc);
 }
 
-/* a new element at index i, zeroed, the rest moved up: its address */
 static uint64_t open_at(uint64_t a, uint64_t es, uint64_t i) {
     uint64_t n = vsize(a);
     reserve(a, es, n + 1);
@@ -387,7 +377,6 @@ int cc_compare(CType *t, uint64_t a, uint64_t b) {
     return x.i < y.i ? -1 : x.i > y.i;
 }
 
-/* binary search in a sorted set or map: where key is, or would go */
 static uint64_t sorted_find(CType *t, uint64_t a, uint64_t key, int *found) {
     CType *kt = t->kind == TY_MAP ? t->base : t->base;
     uint64_t lo = 0, hi = vsize(a), es = esize(t), d = vdata(a);
@@ -401,7 +390,6 @@ static uint64_t sorted_find(CType *t, uint64_t a, uint64_t key, int *found) {
     return lo;
 }
 
-/* a key's slot in a map, made (with a default value) if missing */
 static uint64_t map_at(CType *t, uint64_t a, uint64_t key, int create) {
     int found;
     uint64_t i = sorted_find(t, a, key, &found);
@@ -426,7 +414,6 @@ static int set_insert(CType *t, uint64_t a, uint64_t src) {
     return 1;
 }
 
-/* a value of type t from v, kept somewhere it has an address */
 static uint64_t addr_of_value(CType *t, CV v) {
     if (is_objk(t)) return v.u;
     uint64_t tmp = cc_temp(t);
@@ -434,7 +421,6 @@ static uint64_t addr_of_value(CType *t, CV v) {
     return tmp;
 }
 
-/* x converted to element type et, where x is the value of a node of type xt */
 static CV conv_to(CType *et, CType *xt, CV x) {
     xt = strip(xt);
     if (ty_is_flt(et) && !ty_is_flt(xt)) x.d = (double)x.i;
@@ -493,7 +479,6 @@ void cc_lib_container_init(CType *t, uint64_t a, CNode *init) {
     }
 }
 
-/* ---- calling what was passed in: comparators, predicates ----------------------------------------------------- */
 static CType *callee_params(CType *ct, int *np) {
     ct = strip(ct);
     if (ct->kind == TY_LAMBDA) { *np = ct->nparams; return (CType *)ct->params; }
@@ -503,7 +488,6 @@ static CType *callee_params(CType *ct, int *np) {
     return 0;
 }
 
-/* f(elements at addresses...) */
 static CV call_with(CV f, CType *ct, CType *et, uint64_t *addrs, int n) {
     int np; CType **ps = (CType **)callee_params(ct, &np);
     CV args[4];
@@ -534,7 +518,7 @@ static void msort(CType *et, uint64_t base, uint64_t n, uint64_t tmp, CV f, CTyp
         for (uint64_t i = 1; i < n; i++) {
             uint64_t j = i;
             memcpy(x, cc_mem + base + i * es, (size_t)es);
-            uint64_t xa = tmp;                              /* the element being placed, at a stable address */
+            uint64_t xa = tmp;
             memcpy(cc_mem + xa, x, (size_t)es);
             while (j > 0 && less_with(f, ct, et, xa, base + (j - 1) * es)) { memcpy(cc_mem + base + j * es, cc_mem + base + (j - 1) * es, (size_t)es); j--; }
             memcpy(cc_mem + base + j * es, x, (size_t)es);
@@ -566,7 +550,6 @@ static void sort_range(CType *et, uint64_t lo, uint64_t hi, CV f, CType *ct) {
     cc_free(tmp);
 }
 
-/* ---- iostream ----------------------------------------------------------------------------------------------- */
 static struct { int prec, fixed, sci, width, left, boolalpha, base, showpoint; char fill; } io = { 6, 0, 0, 0, 0, 0, 10, 0, ' ' };
 static int stream_ok = 1;
 int cc_stream_ok(void) { return stream_ok; }
@@ -584,7 +567,7 @@ static void print_value(CType *t, CV v) {
     if (t == ty_manip) {
         int code = (int)(v.u >> 32), arg = (int)(int32_t)v.u;
         switch (code) {
-        case 0: cc_out("\n", 1); cc_flush(); break;                       /* endl */
+        case 0: cc_out("\n", 1); cc_flush(); break;
         case 1: io.fixed = 1; io.sci = 0; break;
         case 2: io.sci = 1; io.fixed = 0; break;
         case 3: io.boolalpha = 1; break;
@@ -636,7 +619,6 @@ static void print_value(CType *t, CV v) {
     out_padded(b, n);
 }
 
-/* cin >> x: one word, as x's type reads it */
 static void read_value(CType *t, uint64_t a) {
     char tok[4096]; int n = 0, c;
     do c = cc_stdin_getc(0); while (c == ' ' || c == '\n' || c == '\t' || c == '\r');
@@ -660,7 +642,6 @@ static void read_value(CType *t, uint64_t a) {
     cc_error("cin can't read a %s", ty_str(t, tn, sizeof tn));
 }
 
-/* ---- string and container methods --------------------------------------------------------------------------- */
 static uint64_t npos = (uint64_t)-1;
 void cc_throw_std(const char *cls, const char *msg) __attribute__((noreturn));
 static void out_of_range(const char *fmt, ...) __attribute__((noreturn));
@@ -671,7 +652,6 @@ static void out_of_range(const char *fmt, ...) {
 static CV argv_(CNode *n, int i) { return cc_eval(n->kids[i]); }
 static int64_t argi(CNode *n, int i) { CV v = argv_(n, i); return ty_is_flt(n->kids[i]->ty) ? (int64_t)v.d : v.i; }
 
-/* the text of an argument that is a string, a char* or a char */
 static const char *text_arg(CNode *n, int i, uint64_t *len, char *one) {
     CType *t = strip(n->kids[i]->ty);
     CV v = cc_eval(n->kids[i]);
@@ -738,7 +718,6 @@ static CV string_method(CNode *n, uint64_t s) {
         else {
             CType *t0 = n->nk ? strip(n->kids[0]->ty) : 0;
             if (t0 && t0->kind == TY_PTR) {
-                /* erase(iterator) or erase(first, last) */
                 uint64_t a0 = argv_(n, 0).u, a1 = n->nk > 1 ? argv_(n, 1).u : a0 + 1;
                 pos = a0 - ld64(s); cnt = a1 - a0;
             } else { pos = n->nk ? (uint64_t)argi(n, 0) : 0; cnt = n->nk > 1 ? (uint64_t)argi(n, 1) : npos; }
@@ -780,15 +759,13 @@ static CV vector_method(CNode *n, uint64_t v, CType *t) {
         CV x;
         uint64_t tmp = 0;
         if (IS("emplace_back") && et->kind == TY_STRUCT && (n->nk != 1 || strip(n->kids[0]->ty) != et)) {
-            /* emplace_back(args): the element made from them */
             tmp = cc_temp(et);
             CNode init; memset(&init, 0, sizeof init);
             init.k = C_INIT; init.ty = et; init.kids = n->kids; init.nk = n->nk;
-            /* the constructor that takes them */
             for (int i = 0; i < et->nmeth; i++) if (et->meth[i]->is_ctor && et->meth[i]->ty->nparams == n->nk) init.fn = et->meth[i];
             if (!init.fn && et->has_ctor) cc_error("no constructor of %s takes %d arguments", et->name, n->nk);
             if (init.fn) { CV args[16]; for (int i = 0; i < n->nk && i < 16; i++) { args[i] = cc_eval(n->kids[i]); CType *pt = init.fn->ty->params[i]; args[i] = pt->kind == TY_REF ? (CV){ .u = addr_of_value(strip(pt), conv_to(strip(pt), n->kids[i]->ty, args[i])) } : conv_to(pt, n->kids[i]->ty, args[i]); } cc_call(init.fn, args, n->nk, tmp, 0); }
-            else { /* an aggregate: members in order */
+            else {
                 for (int i = 0; i < n->nk && i < et->nmem; i++) { CV a = conv_to(et->mem[i].ty, n->kids[i]->ty, cc_eval(n->kids[i])); put_elem(et->mem[i].ty, tmp + (uint64_t)et->mem[i].offset, 0, a); }
             }
             x.u = tmp;
@@ -802,7 +779,6 @@ static CV vector_method(CNode *n, uint64_t v, CType *t) {
             if (n->kids[0]->k == C_INIT) { tmp = cc_temp(et); cc_init_at(tmp, et, n->kids[0]); x.u = tmp; }
             else x = conv_to(et, n->kids[0]->ty, cc_eval(n->kids[0]));
         }
-        /* the value may be inside this vector: copied before it can move */
         uint64_t src = is_objk(et) ? x.u : 0;
         if (src && src >= vdata(v) && src < vdata(v) + sz * es) { uint64_t c = cc_temp(et); cc_copy_value(et, c, src); x.u = c; }
         int front = IS("push_front") || IS("emplace_front");
@@ -897,7 +873,6 @@ static CV assoc_method(CNode *n, uint64_t a, CType *t) {
             CType *xt = strip(n->kids[0]->ty);
             CV x = cc_eval(n->kids[0]);
             if (t->kind == TY_MAP && xt != et) {
-                /* a pair of other types: converted member by member */
                 src = cc_temp(et);
                 CV f0 = cc_load(xt->mem[0].ty, x.u), f1 = cc_load(xt->mem[1].ty, x.u + (uint64_t)xt->mem[1].offset);
                 put_elem(t->base, src, 0, conv_to(t->base, xt->mem[0].ty, f0));
@@ -907,12 +882,10 @@ static CV assoc_method(CNode *n, uint64_t a, CType *t) {
         r.u = (uint64_t)set_insert(t, a, src);
         return r;
     }
-    /* the rest take a key */
     uint64_t key = 0;
     if (n->nk) {
         CType *xt = strip(n->kids[0]->ty);
         if (xt->kind == TY_PTR && xt->base->kind == et->kind && xt->base->size == et->size && IS("erase")) {
-            /* erase(iterator) */
             uint64_t it = cc_eval(n->kids[0]).u, i = (it - vdata(a)) / es;
             if (i >= sz) cc_error("erase: the iterator is past the end");
             if (et->owns) cc_destroy(et, it);
@@ -943,7 +916,6 @@ static CV assoc_method(CNode *n, uint64_t a, CType *t) {
     #undef IS
 }
 
-/* ---- the C library -------------------------------------------------------------------------------------------- */
 rt_jmp_t *cc_exit_jmp;
 static int exit_code;
 int cc_lib_exit_code(int *code) { *code = exit_code; return 0; }
@@ -960,7 +932,6 @@ static CV lib_call(CNode *n) {
     int id = n->op;
     CV av[64]; CType *ty[64];
     int na = n->nk < 64 ? n->nk : 64;
-    /* most take their arguments as values; the ones that change a variable take it as an address */
     int by_addr = id == L_swap || id == L_getline;
     for (int i = 0; i < na; i++) {
         ty[i] = strip(n->kids[i]->ty);
@@ -1055,10 +1026,8 @@ static CV lib_call(CNode *n) {
         if (!es || !cnt) break;
         CType *et = rt_alloc(sizeof(CType)); et->kind = TY_ARRAY; et->size = (int)es; et->align = 1; et->len = 1; et->base = ty_uchar;
         check_range(base, cnt * es);
-        /* the comparator takes two const void* and returns <0 0 >0 */
         uint64_t tmp = cc_malloc(cnt * es + es);
         CV f = av[3];
-        /* merge sort with it */
         struct { uint64_t base, tmp, es; CV f; } q = { base, tmp, es, f };
         uint64_t width;
         for (width = 1; width < cnt; width *= 2) {
@@ -1137,7 +1106,6 @@ static CV lib_call(CNode *n) {
     case L_isgraph: NEED(1); r.i = av[0].i > 32 && av[0].i < 127; break;
     case L_iscntrl: NEED(1); r.i = av[0].i < 32 || av[0].i == 127; break;
 
-    /* ---- C++ ---- */
     case L_to_string: {
         NEED(1);
         uint64_t s = cc_temp(ty_string);
@@ -1409,7 +1377,6 @@ static CV lib_call(CNode *n) {
 }
 
 int cc_lib_native_call(int id, CV *args, int n, CV *out) {
-    /* a library function through a pointer: the one-number ones */
     CV r; r.u = 0;
     int64_t a = n ? args[0].i : 0;
     switch (id) {
@@ -1426,18 +1393,15 @@ int cc_lib_native_call(int id, CV *args, int n, CV *out) {
     return 0;
 }
 
-/* ---- the C_BUILTIN node -------------------------------------------------------------------------------------- */
 CV cc_lib_builtin(CNode *n) {
     CV r; r.u = 0;
     if (n->op == -1 && n->flag == 0) {
-        /* setw(n), setprecision(n), setfill(c) */
         r.u = (uint64_t)n->ival << 32 | (uint32_t)cc_eval(n->a).i;
         return r;
     }
     switch (n->flag) {
     case 0: return lib_call(n);
     case 1: {
-        /* operators on strings, vectors and pairs */
         CType *ta = strip(n->a->ty), *tb = strip(n->b->ty);
         CV a = cc_eval(n->a), b = cc_eval(n->b);
         if (n->op == C_ADD) {
@@ -1481,7 +1445,7 @@ CV cc_lib_builtin(CNode *n) {
         return assoc_method(n, obj, t);
     }
     case 3: {
-        cc_eval(n->a);                                     /* what's to the left prints first */
+        cc_eval(n->a);
         CV v = cc_eval(n->b);
         print_value(n->b->ty, v);
         return r;
@@ -1494,7 +1458,6 @@ CV cc_lib_builtin(CNode *n) {
         return r;
     }
     case 5: {
-        /* cin.ignore(), cin.get(), cout.precision(n), cout.flush(), cin.fail() ... */
         const char *m = n->name;
         if (!strcmp(m, "ignore")) { int64_t k = n->nk ? cc_eval(n->kids[0]).i : 1; int d = n->nk > 1 ? (int)cc_eval(n->kids[1]).i : -1; for (int64_t i = 0; i < k && i < 1000000; i++) { int c = cc_stdin_getc(0); if (c < 0 || c == d) break; } }
         else if (!strcmp(m, "get")) { r.i = cc_stdin_getc(0); if (n->nk) { uint64_t a = cc_addr(n->kids[0]); *cc_at(a, 1, 1) = (uint8_t)r.i; } }
@@ -1525,7 +1488,6 @@ CV cc_lib_builtin(CNode *n) {
         return r;
     }
     case 6: {
-        /* s[i], v[i], m[key] */
         CType *t = strip(n->a->ty);
         uint64_t obj = cc_addr(n->a);
         if (t->kind == TY_MAP) {

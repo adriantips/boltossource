@@ -1,4 +1,3 @@
-/* A small IPv4 stack for a small machine on a short wire (usually a USB cable to a Mac). */
 #include <stdint.h>
 #include "mini.h"
 #include "kheap.h"
@@ -23,7 +22,6 @@ static inline void put32(uint8_t *p, uint32_t v) {
 
 static const uint8_t bcast_mac[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
 
-/* ---- interfaces ------------------------------------------------------------- */
 #define MAX_IF 4
 static netif_t *ifs[MAX_IF];
 static int nifs;
@@ -72,7 +70,6 @@ static uint16_t csum_fold(uint32_t sum) {
     return (uint16_t)~sum;
 }
 
-/* ---- ARP -------------------------------------------------------------------- */
 #define ARP_N 16
 static struct { uint32_t ip; uint8_t mac[6]; uint64_t t; } arp[ARP_N];
 
@@ -129,11 +126,8 @@ static void arp_input(netif_t *nif, const uint8_t *a, int len) {
     }
 }
 
-/* ---- IPv4 ------------------------------------------------------------------- */
 static uint16_t ip_id;
 
-/* `frame` has room for the Ethernet and IP headers in front of the payload,
- * which the caller has already written at frame + 34. */
 static int ip_send(netif_t *nif, const uint8_t *dmac, uint32_t src, uint32_t dst, uint8_t proto,
                    uint8_t *frame, int paylen) {
     uint8_t mac[6];
@@ -153,7 +147,7 @@ static int ip_send(netif_t *nif, const uint8_t *dmac, uint32_t src, uint32_t dst
     ip[0] = 0x45; ip[1] = 0;
     put16(ip + 2, (uint16_t)(20 + paylen));
     put16(ip + 4, ip_id++);
-    put16(ip + 6, 0x4000);                         /* don't fragment       */
+    put16(ip + 6, 0x4000);
     ip[8] = (dst & 0xF0000000u) == 0xE0000000u ? 255 : 64;
     ip[9] = proto;
     put16(ip + 10, 0);
@@ -163,10 +157,6 @@ static int ip_send(netif_t *nif, const uint8_t *dmac, uint32_t src, uint32_t dst
     return eth_send(nif, dmac, ETH_IP, frame, 20 + paylen);
 }
 
-/* ---- NAT, for the Firefox machine (vdev.c) ---------------------------------- *
- *  Its packets leave with this machine's address (vdev.c rewrites them and
- *  hands them here, an IPv4 packet with 14 bytes of room in front); what
- *  comes back to a port vdev.c gave out goes to it first.                    */
 int (*net_nat_in)(netif_t *nif, const uint8_t *ip, int len);
 
 int net_ip_out(uint8_t *frame, int iplen) {
@@ -180,7 +170,6 @@ int net_ip_out(uint8_t *frame, int iplen) {
 }
 uint32_t net_ip_of(uint32_t dst) { netif_t *nif = net_route(dst); return nif ? nif->ip : 0; }
 
-/* ---- UDP -------------------------------------------------------------------- */
 #define UDP_N 24
 static struct { uint16_t port; udp_fn fn; } udp_tab[UDP_N];
 
@@ -224,9 +213,8 @@ static void udp_input(netif_t *nif, const uint8_t *eth, uint32_t src, uint32_t d
         if (udp_tab[i].port == m.dport && udp_tab[i].fn) { udp_tab[i].fn(&m, u + 8, ulen - 8); return; }
 }
 
-/* ---- ICMP ------------------------------------------------------------------- */
 static void icmp_input(netif_t *nif, const uint8_t *eth, uint32_t src, const uint8_t *p, int len) {
-    if (len < 8 || p[0] != 8) return;                  /* echo request only    */
+    if (len < 8 || p[0] != 8) return;
     if (len > 1472) return;
     uint8_t f[1514];
     uint8_t *r = f + 34;
@@ -236,18 +224,17 @@ static void icmp_input(netif_t *nif, const uint8_t *eth, uint32_t src, const uin
     ip_send(nif, eth + 6, nif->ip, src, PROTO_ICMP, f, len);
 }
 
-/* ---- TCP -------------------------------------------------------------------- */
 enum { T_FREE = 0, T_SYN_RCVD, T_SYN_SENT, T_ESTAB, T_CLOSE_WAIT, T_FIN_WAIT1, T_FIN_WAIT2,
        T_CLOSING, T_LAST_ACK, T_TIME_WAIT,
-       T_DEAD };   /* gone, but a service still holds the handle: freed on its tcp_close */
+       T_DEAD };
 #define TF_FIN 0x01
 #define TF_SYN 0x02
 #define TF_RST 0x04
 #define TF_PSH 0x08
 #define TF_ACK 0x10
 
-#define SBUF  (256 * 1024)               /* a served connection's send ring  */
-#define CBUF  (32 * 1024)                /* a client's                       */
+#define SBUF  (256 * 1024)
+#define CBUF  (32 * 1024)
 #define RBUF  (64 * 1024)
 #define TCB_N 16
 #define RTO_MIN 200
@@ -261,12 +248,12 @@ struct tcb {
     uint8_t  rmac[6];
     uint32_t iss, snd_una, snd_nxt, snd_max, snd_wnd, rcv_nxt;
     uint16_t mss;
-    uint8_t *sbuf; uint32_t s_start, s_len, scap;   /* ring: s_len bytes from snd_una */
+    uint8_t *sbuf; uint32_t s_start, s_len, scap;
     uint8_t *rbuf; uint32_t r_head, r_tail;
     int      accepted, user_closed, fin_sent, peer_fin;
-    int      client, refused;                   /* we opened it; the peer said no */
+    int      client, refused;
     uint32_t fin_seq;
-    uint64_t rto_at;                            /* when the oldest unacked byte times out */
+    uint64_t rto_at;
     uint32_t rto;
     int      dupacks;
     uint64_t last_rx, dead_at;
@@ -286,9 +273,6 @@ static int listening(uint16_t port) {
     return 0;
 }
 
-/* A connection a service has accepted and not yet closed keeps its slot as
- * T_DEAD when the network ends it, so the handle the service holds can
- * never come to mean somebody else's new connection. */
 static void tcb_free(struct tcb *c) {
     if (c->sbuf) kfree(c->sbuf);
     if (c->rbuf) kfree(c->rbuf);
@@ -299,8 +283,6 @@ static void tcb_free(struct tcb *c) {
 
 static uint32_t rx_space(struct tcb *c) { return RBUF - (c->r_head - c->r_tail); }
 
-/* Send one segment: `flags`, sequence `seq`, `len` bytes of the send ring
- * from offset `off` (bytes past snd_una). */
 static int seg_send(struct tcb *c, uint8_t flags, uint32_t seq, uint32_t off, int len) {
     uint8_t f[1514];
     uint8_t *t = f + 34;
@@ -313,7 +295,7 @@ static int seg_send(struct tcb *c, uint8_t flags, uint32_t seq, uint32_t off, in
     uint32_t win = rx_space(c); if (win > 0xFFFF) win = 0xFFFF;
     put16(t + 14, (uint16_t)win);
     put16(t + 16, 0); put16(t + 18, 0);
-    if (flags & TF_SYN) { t[20] = 2; t[21] = 4; put16(t + 22, 1460); }   /* MSS */
+    if (flags & TF_SYN) { t[20] = 2; t[21] = 4; put16(t + 22, 1460); }
     for (int i = 0; i < len; i++) t[hl + i] = c->sbuf[(c->s_start + off + (uint32_t)i) % c->scap];
     uint8_t ph[12];
     put32(ph, c->lip); put32(ph + 4, c->rip); ph[8] = 0; ph[9] = PROTO_TCP; put16(ph + 10, (uint16_t)(hl + len));
@@ -335,7 +317,6 @@ static void send_rst_reply(netif_t *nif, const uint8_t *eth, uint32_t src, uint3
            seg_send(&tmp, TF_RST | TF_ACK, 0, 0, 0); }
 }
 
-/* Push out whatever the window allows. */
 static void tcp_output(struct tcb *c) {
     if (c->state != T_ESTAB && c->state != T_CLOSE_WAIT &&
         c->state != T_FIN_WAIT1 && c->state != T_CLOSING && c->state != T_LAST_ACK) return;
@@ -349,14 +330,12 @@ static void tcp_output(struct tcb *c) {
         if (n > c->mss) n = c->mss;
         if (n > wnd - inflight) n = wnd - inflight;
         uint8_t fl = TF_ACK | ((off + n == c->s_len) ? TF_PSH : 0);
-        if (seg_send(c, fl, c->snd_nxt, off, (int)n) != 0) break;   /* link busy  */
+        if (seg_send(c, fl, c->snd_nxt, off, (int)n) != 0) break;
         if (c->snd_nxt == c->snd_una) c->rto_at = now_ms() + c->rto;
         c->snd_nxt += n;
         if ((int32_t)(c->snd_nxt - c->snd_max) > 0) c->snd_max = c->snd_nxt;
     }
-    /* A shut window with data waiting: probe it when the timer runs out. */
     if (!wnd && c->s_len && c->snd_nxt == c->snd_una && !c->rto_at) c->rto_at = now_ms() + c->rto;
-    /* Everything handed over and the user is done: our FIN. */
     if (c->user_closed && !c->fin_sent && c->snd_nxt == c->snd_una + c->s_len) {
         c->fin_seq = c->snd_nxt;
         if (seg_send(c, TF_FIN | TF_ACK, c->snd_nxt, 0, 0) == 0) {
@@ -395,7 +374,7 @@ static void tcp_input(netif_t *nif, const uint8_t *eth, uint32_t src, uint32_t d
             return;
         }
         for (int i = 0; i < TCB_N; i++) if (!tcbs[i].state) { c = &tcbs[i]; break; }
-        if (!c) return;                                /* full: let them retry */
+        if (!c) return;
         memset(c, 0, sizeof *c);
         c->sbuf = kmalloc(SBUF);
         c->scap = SBUF;
@@ -404,7 +383,7 @@ static void tcp_input(netif_t *nif, const uint8_t *eth, uint32_t src, uint32_t d
         c->nif = nif; c->lip = dst; c->rip = src; c->lport = dport; c->rport = sport;
         memcpy(c->rmac, eth + 6, 6);
         c->mss = 536;
-        for (int o = 20; o + 1 < hl; ) {               /* options: MSS          */
+        for (int o = 20; o + 1 < hl; ) {
             uint8_t kind = t[o];
             if (kind == 0) break;
             if (kind == 1) { o++; continue; }
@@ -437,7 +416,7 @@ static void tcp_input(netif_t *nif, const uint8_t *eth, uint32_t src, uint32_t d
     if (c->state == T_SYN_SENT) {
         if ((fl & TF_ACK) && ack != c->iss + 1) return;
         if (!(fl & TF_SYN) || !(fl & TF_ACK)) return;
-        for (int o = 20; o + 1 < hl; ) {               /* options: MSS          */
+        for (int o = 20; o + 1 < hl; ) {
             uint8_t kind = t[o];
             if (kind == 0) break;
             if (kind == 1) { o++; continue; }
@@ -456,25 +435,24 @@ static void tcp_input(netif_t *nif, const uint8_t *eth, uint32_t src, uint32_t d
         return;
     }
     if (c->state == T_SYN_RCVD) {
-        if (fl & TF_SYN) { seg_send(c, TF_SYN | TF_ACK, c->iss, 0, 0); return; }   /* their retry */
+        if (fl & TF_SYN) { seg_send(c, TF_SYN | TF_ACK, c->iss, 0, 0); return; }
         if (!(fl & TF_ACK) || ack != c->iss + 1) return;
         c->snd_una = ack;
         c->state = T_ESTAB;
         c->rto_at = 0;
     }
 
-    /* ACK processing */
     if (fl & TF_ACK) {
         uint32_t acked = ack - c->snd_una;
         uint32_t outstanding = c->snd_max - c->snd_una;
         if (acked > 0 && acked <= outstanding) {
             uint32_t data_acked = acked;
-            if (c->fin_sent && ack == c->fin_seq + 1) data_acked--;     /* our FIN    */
+            if (c->fin_sent && ack == c->fin_seq + 1) data_acked--;
             if (data_acked > c->s_len) data_acked = c->s_len;
             c->s_start = (c->s_start + data_acked) % c->scap;
             c->s_len -= data_acked;
             c->snd_una = ack;
-            if ((int32_t)(ack - c->snd_nxt) > 0) c->snd_nxt = ack;   /* after a rewind */
+            if ((int32_t)(ack - c->snd_nxt) > 0) c->snd_nxt = ack;
             c->dupacks = 0;
             c->rto = RTO_MIN;
             c->rto_at = (c->snd_max != c->snd_una) ? now_ms() + c->rto : 0;
@@ -484,12 +462,11 @@ static void tcp_input(netif_t *nif, const uint8_t *eth, uint32_t src, uint32_t d
                 else if (c->state == T_LAST_ACK) { tcb_free(c); return; }
             }
         } else if (acked == 0 && dlen == 0 && outstanding && wnd == c->snd_wnd && !(fl & (TF_SYN | TF_FIN))) {
-            if (++c->dupacks == 3) { c->snd_nxt = c->snd_una; c->dupacks = 0; }  /* fast retransmit */
+            if (++c->dupacks == 3) { c->snd_nxt = c->snd_una; c->dupacks = 0; }
         }
         c->snd_wnd = wnd;
     }
 
-    /* Data, in order only. */
     if (dlen > 0) {
         if (seq == c->rcv_nxt && (c->state == T_ESTAB || c->state == T_FIN_WAIT1 || c->state == T_FIN_WAIT2)) {
             uint32_t take = (uint32_t)dlen;
@@ -511,9 +488,6 @@ static void tcp_input(netif_t *nif, const uint8_t *eth, uint32_t src, uint32_t d
     tcp_output(c);
 }
 
-/* Active open: a SYN to ip:port through whichever link reaches it. The
- * handle is ESTAB once tcp_open() says so; if the peer refuses or never
- * answers it ends up T_DEAD (tcp_connecting() and tcp_open() both 0). */
 tcb_t *tcp_connect(uint32_t ip, uint16_t port) {
     static uint16_t next_port;
     netif_t *nif = net_route(ip);
@@ -579,7 +553,7 @@ int tcp_read(tcb_t *c, void *buf, int cap) {
     int n = 0;
     uint8_t *o = (uint8_t *)buf;
     while (n < cap && c->r_tail != c->r_head) o[n++] = c->rbuf[(c->r_tail++) % RBUF];
-    if (was_full && n) send_ack(c);                    /* window update      */
+    if (was_full && n) send_ack(c);
     return n;
 }
 
@@ -592,7 +566,7 @@ void tcp_close(tcb_t *c) {
     if (c->state == T_DEAD) { memset(c, 0, sizeof *c); return; }
     c->user_closed = 1;
     c->accepted = 1;
-    c->dead_at = now_ms() + 10000;                     /* give up eventually */
+    c->dead_at = now_ms() + 10000;
     tcp_output(c);
 }
 
@@ -618,21 +592,20 @@ static void tcp_timers(void) {
             (c->state == T_TIME_WAIT || c->user_closed)) { tcb_free(c); continue; }
         if (c->state == T_SYN_RCVD && now - c->last_rx > 5000) { tcb_free(c); continue; }
         if (c->state == T_SYN_SENT && now - c->last_rx > 10000) { tcb_free(c); continue; }
-        /* A peer that vanished (the cable came out) is never going to ACK. */
         if (now - c->last_rx > 60000 && c->s_len) { tcb_free(c); continue; }
         if (c->rto_at && now >= c->rto_at) {
             if (c->state == T_SYN_RCVD) seg_send(c, TF_SYN | TF_ACK, c->iss, 0, 0);
             else if (c->state == T_SYN_SENT) seg_send(c, TF_SYN, c->iss, 0, 0);
             else {
-                c->snd_nxt = c->snd_una;               /* go back N         */
+                c->snd_nxt = c->snd_una;
                 if (c->fin_sent && c->s_len == 0) {
                     seg_send(c, TF_FIN | TF_ACK, c->fin_seq, 0, 0);
                     c->snd_nxt = c->fin_seq + 1;
                 } else if (c->fin_sent) {
-                    c->fin_sent = 0;                   /* resent after the data */
+                    c->fin_sent = 0;
                     c->state = (c->state == T_LAST_ACK) ? T_CLOSE_WAIT : T_ESTAB;
                 } else if (c->snd_wnd == 0 && c->s_len) {
-                    seg_send(c, TF_ACK, c->snd_una, 0, 1);        /* window probe */
+                    seg_send(c, TF_ACK, c->snd_una, 0, 1);
                 }
             }
             c->rto = c->rto * 2 > RTO_MAX ? RTO_MAX : c->rto * 2;
@@ -642,7 +615,6 @@ static void tcp_timers(void) {
     }
 }
 
-/* ---- the way in ---------------------------------------------------------------- */
 void net_rx(netif_t *nif, const uint8_t *f, int len) {
     nif->rx_pkts++; nif->rx_bytes += (uint64_t)len;
     if (len < 14) return;
@@ -655,7 +627,7 @@ void net_rx(netif_t *nif, const uint8_t *f, int len) {
     int tot = be16(ip + 2);
     if (ihl < 20 || tot < ihl || tot > len - 14) return;
     if (csum_fold(csum_add(0, ip, ihl)) != 0) return;
-    if (be16(ip + 6) & 0x3FFF) return;                 /* fragments: no     */
+    if (be16(ip + 6) & 0x3FFF) return;
     uint32_t src = be32(ip + 12), dst = be32(ip + 16);
     int for_us = (nif->ip && dst == nif->ip) || dst == 0xFFFFFFFFu ||
                  (nif->ip && dst == (nif->ip | ~nif->mask)) || (dst & 0xF0000000u) == 0xE0000000u;

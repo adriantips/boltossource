@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Finds QEMU and OVMF for run.sh, run-uefi.sh and the tests. Source it, don't run it.
-# Exports QEMU, OVMF_CODE, OVMF_VARS and ROOT. Override with BOLTOS_QEMU / BOLTOS_OVMF_CODE.
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -18,8 +16,6 @@ if [ -z "$QEMU" ] && command -v qemu-system-x86_64 >/dev/null 2>&1; then
 fi
 [ -n "$QEMU" ] || { echo "ERROR: QEMU not found (set BOLTOS_QEMU)"; exit 1; }
 
-# UEFI firmware ships beside QEMU as edk2-x86_64-code.fd (msys2/Arch naming) or
-# as OVMF_CODE.fd (Debian/Fedora). The vars template is looked up alongside it.
 OVMF_CODE="${BOLTOS_OVMF_CODE-}"
 OVMF_VARS="${BOLTOS_OVMF_VARS-}"
 if [ -z "$OVMF_CODE" ]; then
@@ -37,5 +33,4 @@ if [ -n "$OVMF_CODE" ] && [ -z "$OVMF_VARS" ]; then
     done
 fi
 
-# QEMU is a Windows executable even under WSL, so hand it Windows paths.
 command -v wslpath >/dev/null 2>&1 && ROOT=$(wslpath -w "$ROOT")

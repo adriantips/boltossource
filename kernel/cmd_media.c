@@ -7,8 +7,6 @@
 #include "string.h"
 #include "stdlib.h"
 
-/* media: the player's controls, from a prompt. Same state as the window. */
-
 static void fmt_time(uint32_t ms, char *out) {
     uint32_t s = ms / 1000, m = s / 60;
     int n = 0;
@@ -21,8 +19,6 @@ static void fmt_time(uint32_t ms, char *out) {
     out[n] = 0;
 }
 
-/* "90", "1:30" and "+15" / "-15" all mean something here; the last two are
- * relative to where the track is now. Returns milliseconds. */
 static uint32_t parse_pos(const char *a) {
     int rel = (a[0] == '+' || a[0] == '-');
     int neg = (a[0] == '-');
@@ -51,11 +47,6 @@ static void print_status(void) {
     fmt_time(media_position_ms(), pos);
     fmt_time(media_duration_ms(), dur);
 
-    /* Order matters here in a way that is not obvious: test/t_media.py waits
-     * for the Device line as its end-of-output marker and reads the fields out
-     * of what it has. A field added *after* Device would be printed after that
-     * test had already stopped reading, which passes locally and fails under
-     * load, in somebody else's test. New fields go above it. */
     kprintf("Track   : %s\n", t[0] ? t : "(none)");
     if (media_format()[0]) kprintf("Format  : %s\n", media_format());
     kprintf("Folder  : %s\n", media_folder());
@@ -90,7 +81,7 @@ int cmd_media(int argc, char **argv) {
 
     if (strcmp(sub, "open") == 0) {
         if (argc < 3) { kprintf("usage: media open FILE (.wav or .mp3)\n"); return 1; }
-        media_open_path_bg(argv[2]);   /* the window, not the keyboard */
+        media_open_path_bg(argv[2]);
         if (!media_loaded()) { kprintf("media: %s: %s\n", argv[2], media_status()); return 1; }
         print_status();
         return media_status()[0] ? 1 : 0;
@@ -98,9 +89,6 @@ int cmd_media(int argc, char **argv) {
 
     if (strcmp(sub, "play") == 0 || strcmp(sub, "pause") == 0 || strcmp(sub, "toggle") == 0) {
         int want_play = strcmp(sub, "pause") != 0;
-        /* `play` on something already playing should not stop it, and `pause`
-         * on something already paused should not start it: only `toggle` flips
-         * regardless. A script that says play means play. */
         if (strcmp(sub, "toggle") == 0 || media_playing() != want_play) media_toggle();
         if (want_play && !media_playing() && media_status()[0]) {
             kprintf("media: %s\n", media_status());

@@ -1,4 +1,3 @@
-/* Sheets: a small spreadsheet with formulas (SUM, AVG, MIN, MAX, COUNT). */
 #include <stdint.h>
 #include "gui.h"
 #include "fs.h"
@@ -8,37 +7,33 @@
 
 #define COLS    26
 #define ROWS    100
-#define CELLTXT 24            /* max chars stored per cell (incl. NUL)         */
-#define SCALE   1000          /* fixed-point: 3 decimal places                 */
+#define CELLTXT 24
+#define SCALE   1000
 
-#define TOOLH   34            /* toolbar height                                */
-#define FBH     22            /* formula-bar height                            */
-#define HH      18            /* column-header row height                      */
-#define RHW     38            /* row-number column width                       */
-#define CW      72            /* data column width                             */
-#define RH      18            /* data row height                               */
+#define TOOLH   34
+#define FBH     22
+#define HH      18
+#define RHW     38
+#define CW      72
+#define RH      18
 
 static char cells[ROWS][COLS][CELLTXT];
-static char        sp_path[FS_PATH_MAX] = "/sheet.csv";  /* current workbook    */
-static window_t   *sp_win;                                /* our window, for open */
+static char        sp_path[FS_PATH_MAX] = "/sheet.csv";
+static window_t   *sp_win;
 
-static int  sel_r, sel_c;     /* active cell                                   */
-static int  top_row, left_col;/* scroll origin                                 */
-static int  editing;          /* 1 while the active cell is being edited       */
-static char ebuf[CELLTXT];    /* edit buffer                                   */
-static int  elen, ecur;       /* edit length + caret                           */
+static int  sel_r, sel_c;
+static int  top_row, left_col;
+static int  editing;
+static char ebuf[CELLTXT];
+static int  elen, ecur;
 static int  s_dirty;
 static int  s_saved_flash;
 
-/* toolbar hot rects (client-local), rebuilt each draw */
 enum { B_SAVE = 1, B_NEW, B_SAVEAS };
 typedef struct { int x, y, w, h, id; } shot_t;
 static shot_t shots[6];
 static int    nshots;
 
-/* ===========================================================================
- *  Fixed-point formula engine
- * ===========================================================================*/
 static int eval_err;
 
 static int64_t eval_cell(int r, int c, int depth);
@@ -50,7 +45,6 @@ static int is_digit(char c) { return c >= '0' && c <= '9'; }
 static int is_alpha(char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); }
 static char up(char c) { return (c >= 'a' && c <= 'z') ? (char)(c - 32) : c; }
 
-/* "[ddd][.ddd]" -> scaled int64. Advances *p. */
 static int64_t parse_number(const char **p) {
     const char *s = *p;
     int64_t ip = 0;
@@ -59,13 +53,12 @@ static int64_t parse_number(const char **p) {
     if (*s == '.') {
         s++;
         while (is_digit(*s) && place > 1) { place /= 10; fp += (*s - '0') * place; s++; }
-        while (is_digit(*s)) s++;                 /* drop excess precision     */
+        while (is_digit(*s)) s++;
     }
     *p = s;
     return ip * SCALE + fp;
 }
 
-/* parse a cell reference like "B12" -> row/col (0-based). returns 1 on success */
 static int parse_cref(const char **p, int *pr, int *pc) {
     skipws(p);
     const char *s = *p;
@@ -121,7 +114,6 @@ static int64_t parse_factor(const char **p, int depth) {
         while (is_alpha(*s) && n < 11) { id[n++] = up(*s); s++; }
         id[n] = 0;
         if (*s == '(') { *p = s + 1; return parse_func(id, p, depth); }
-        /* a cell reference: letters form the column, digits the row */
         int col = 0;
         for (int i = 0; i < n; i++) col = col * 26 + (id[i] - 'A' + 1);
         col -= 1;
@@ -162,7 +154,6 @@ static int64_t parse_expr(const char **p, int depth) {
     return v;
 }
 
-/* is the raw cell text a plain number (optionally signed/decimal)? */
 static int looks_numeric(const char *t) {
     const char *s = t;
     if (*s == '-' || *s == '+') s++;
@@ -176,11 +167,6 @@ static int looks_numeric(const char *t) {
 }
 
 static int64_t eval_cell(int r, int c, int depth) {
-    /* depth also bounds recursion through parse_expr/parse_factor, so this is
-     * doing double duty as a circular-reference guard and a kernel-stack
-     * guard: 40 is a guess with no real headroom measurement behind it,
-     * just "clearly enough for any spreadsheet a human would type by hand,
-     * clearly short of the stack running out first" */
     if (depth > 40) { eval_err = 1; return 0; }
     const char *t = cells[r][c];
     if (t[0] == 0) return 0;
@@ -192,10 +178,9 @@ static int64_t eval_cell(int r, int c, int depth) {
         int64_t v = parse_number(&p);
         return neg ? -v : v;
     }
-    return 0;                                          /* text label = 0 in math */
+    return 0;
 }
 
-/* format a scaled int64 into "[-]ddd[.ddd]" trimming trailing zeros */
 static void fmt_scaled(int64_t v, char *out, int cap) {
     char tmp[32]; int n = 0;
     int neg = v < 0;
@@ -220,7 +205,6 @@ static void fmt_scaled(int64_t v, char *out, int cap) {
     out[o] = 0;
 }
 
-/* displayed text of a cell (evaluates formulas). right = numeric, for align. */
 static void cell_disp(int r, int c, char *out, int cap, int *right) {
     *right = 0;
     const char *t = cells[r][c];
@@ -240,18 +224,11 @@ static void cell_disp(int r, int c, char *out, int cap, int *right) {
     if (looks_numeric(t)) *right = 1;
 }
 
-/* ===========================================================================
- *  Column labels
- * ===========================================================================*/
 static void col_label(int c, char *out) {
-    /* single-letter A..Z covers all 26 columns */
     out[0] = (char)('A' + c);
     out[1] = 0;
 }
 
-/* ===========================================================================
- *  Editing
- * ===========================================================================*/
 static void edit_begin(int preserve) {
     editing = 1;
     if (preserve) {
@@ -292,9 +269,6 @@ static void move_sel(int dr, int dc) {
     if (sel_c < 0) sel_c = 0; if (sel_c >= COLS) sel_c = COLS - 1;
 }
 
-/* ===========================================================================
- *  File I/O  (CSV)
- * ===========================================================================*/
 static char iobuf[ROWS * COLS * CELLTXT];
 
 static int field_needs_quote(const char *s) {
@@ -303,7 +277,6 @@ static int field_needs_quote(const char *s) {
 }
 
 static void s_save(void) {
-    /* find the used bounds so the file stays small */
     int maxr = -1, maxc = -1;
     for (int r = 0; r < ROWS; r++)
         for (int c = 0; c < COLS; c++)
@@ -316,7 +289,7 @@ static void s_save(void) {
             if (field_needs_quote(t)) {
                 if (o < (int)sizeof(iobuf) - 1) iobuf[o++] = '"';
                 for (const char *s = t; *s && o < (int)sizeof(iobuf) - 2; s++) {
-                    if (*s == '"') iobuf[o++] = '"';     /* escape by doubling */
+                    if (*s == '"') iobuf[o++] = '"';
                     iobuf[o++] = *s;
                 }
                 if (o < (int)sizeof(iobuf) - 1) iobuf[o++] = '"';
@@ -377,8 +350,6 @@ static void s_new(void) {
     editing = 0; s_dirty = 1;
 }
 
-/* Save As: bare names land in /home/Documents (with a .csv default); an
- * absolute path is used verbatim. */
 static void s_saveas_cb(const char *name) {
     if (!name || !name[0]) return;
     if (name[0] == '/') {
@@ -392,13 +363,10 @@ static void s_saveas_cb(const char *name) {
     s_save();
 }
 
-/* ===========================================================================
- *  Layout helpers (client-local geometry, recomputed by draw)
- * ===========================================================================*/
-static int gl_cw, gl_ch;          /* last client size                          */
+static int gl_cw, gl_ch;
 
-static int grid_y0(void) { return TOOLH + FBH + HH; }   /* first data row top   */
-static int grid_x0(void) { return RHW; }                /* first data col left  */
+static int grid_y0(void) { return TOOLH + FBH + HH; }
+static int grid_x0(void) { return RHW; }
 static int vis_rows(void) { int v = (gl_ch - grid_y0()) / RH; return v < 1 ? 1 : v; }
 static int vis_cols(void) { int v = (gl_cw - grid_x0()) / CW; return v < 1 ? 1 : v; }
 
@@ -411,16 +379,13 @@ static void ensure_visible(void) {
     if (left_col < 0) left_col = 0;
 }
 
-/* ===========================================================================
- *  Input
- * ===========================================================================*/
 static void sheets_key(window_t *w, char c) {
     (void)w;
     if (editing) {
         switch ((unsigned char)c) {
         case '\n':           edit_commit(); move_sel(1, 0);  break;
         case '\t':           edit_commit(); move_sel(0, 1);  break;
-        case 27:             editing = 0;                    break;  /* Esc: cancel */
+        case 27:             editing = 0;                    break;
         case '\b':           edit_backspace();               break;
         case KEY_DEL:        edit_del();                     break;
         case KEY_LEFT:       if (ecur > 0) ecur--;           break;
@@ -463,7 +428,6 @@ static void sheets_key(window_t *w, char c) {
 
 static void sheets_click(window_t *w, int lx, int ly) {
     (void)w;
-    /* toolbar buttons */
     for (int i = 0; i < nshots; i++) {
         shot_t *h = &shots[i];
         if (lx >= h->x && lx < h->x + h->w && ly >= h->y && ly < h->y + h->h) {
@@ -474,12 +438,10 @@ static void sheets_click(window_t *w, int lx, int ly) {
             return;
         }
     }
-    /* formula bar: edit active cell preserving its content */
     if (ly >= TOOLH && ly < TOOLH + FBH && lx >= RHW) {
         edit_begin(1);
         return;
     }
-    /* grid cells */
     int gx = grid_x0(), gy = grid_y0();
     if (lx >= gx && ly >= gy) {
         int c = left_col + (lx - gx) / CW;
@@ -499,9 +461,6 @@ static void sheets_scroll(window_t *w, int delta) {
     if (top_row > ROWS - 1) top_row = ROWS - 1;
 }
 
-/* ===========================================================================
- *  Draw
- * ===========================================================================*/
 static int tool_btn(int x, int y, const char *label, int id, uint32_t bg, int ox, int oy) {
     int w = g_text_width(label, 1) + 24, h = 22;
     g_round(x, y, w, h, 6, bg, 255);
@@ -516,7 +475,6 @@ static void sheets_draw(window_t *w, int cx, int cy, int cw, int ch) {
     gl_cw = cw; gl_ch = ch;
     ensure_visible();
 
-    /* toolbar */
     g_fill(cx, cy, cw, TOOLH, COL_PANEL_2);
     g_hline(cx, cy + TOOLH, cw, COL_PANEL_3);
     int bx = cx + 10, by = cy + 6;
@@ -528,7 +486,6 @@ static void sheets_draw(window_t *w, int cx, int cy, int cw, int ch) {
     else if (s_dirty)
         g_text(bx + 6, cy + 11, "Unsaved", COL_WARN, 1);
 
-    /* formula bar: cell ref tag + active cell content (or live edit buffer) */
     int fby = cy + TOOLH;
     g_fill(cx, fby, cw, FBH, COL_PANEL);
     g_hline(cx, fby + FBH, cw, COL_PANEL_3);
@@ -549,13 +506,11 @@ static void sheets_draw(window_t *w, int cx, int cy, int cw, int ch) {
         g_fill(caret_px, fby + 4, 1, FBH - 8, COL_ACCENT);
     }
 
-    /* grid background */
     int gx = cx + grid_x0(), gy = cy + grid_y0();
     g_fill(cx, gy - HH, cw, ch - (grid_y0() - HH), 0x14141C);
 
     int vr = vis_rows(), vc = vis_cols();
 
-    /* column headers */
     g_fill(cx, cy + TOOLH + FBH, cw, HH, COL_PANEL_2);
     for (int j = 0; j < vc && left_col + j < COLS; j++) {
         int c = left_col + j;
@@ -565,14 +520,11 @@ static void sheets_draw(window_t *w, int cx, int cy, int cw, int ch) {
         g_text(x + CW / 2 - 4, cy + TOOLH + FBH + 5, lbl, hc, 1);
         g_vline(x, cy + TOOLH + FBH, HH, COL_PANEL_3);
     }
-    /* corner box */
     g_fill(cx, cy + TOOLH + FBH, RHW, HH, COL_PANEL_2);
 
-    /* rows */
     for (int i = 0; i < vr && top_row + i < ROWS; i++) {
         int r = top_row + i;
         int y = gy + i * RH;
-        /* row number gutter */
         g_fill(cx, y, RHW, RH, COL_PANEL_2);
         char num[6]; int nn = 0, v = r + 1;
         char rev[6]; int rl = 0;
@@ -588,7 +540,7 @@ static void sheets_draw(window_t *w, int cx, int cy, int cw, int ch) {
             int is_sel = (r == sel_r && c == sel_c);
             if (is_sel) g_fill(x, y, CW, RH, 0x223046);
             char disp[40]; int right;
-            if (editing && is_sel) { /* show live buffer while editing in-cell */
+            if (editing && is_sel) {
                 int k = 0; for (; ebuf[k] && k < 39; k++) disp[k] = ebuf[k]; disp[k] = 0; right = 0;
             } else {
                 cell_disp(r, c, disp, sizeof(disp), &right);
@@ -603,7 +555,6 @@ static void sheets_draw(window_t *w, int cx, int cy, int cw, int ch) {
         }
         g_hline(gx, y + RH, vc * CW, 0x20202C);
     }
-    /* selection outline */
     if (sel_r >= top_row && sel_r < top_row + vr && sel_c >= left_col && sel_c < left_col + vc) {
         int sx = gx + (sel_c - left_col) * CW;
         int sy = gy + (sel_r - top_row) * RH;
@@ -631,7 +582,6 @@ void sheets_app_init(void) {
     sp_win = win;
 }
 
-/* Open an arbitrary CSV file in Sheets (called by the file manager). */
 void sheets_open_path(const char *path) {
     if (!path || !path[0]) return;
     strncpy(sp_path, path, sizeof(sp_path) - 1);

@@ -9,7 +9,6 @@ def main():
     with BoltVM(name="boot") as vm:
         vm.expect("BoltOS kernel", timeout=60)
 
-        # Core bring-up, in the order kmain reports it.
         for marker in ("[ok] GDT + TSS loaded",
                        "[ok] IDT (256 vectors)",
                        "[ok] VMM online",
@@ -22,15 +21,10 @@ def main():
                        "[ok] preemptive scheduler"):
             vm.expect(marker, timeout=90)
 
-        # Check completion from inside ring 3. The scheduler may start hello
-        # halfway through the kernel's "[exec] /bin/hello" log line, so that
-        # diagnostic is not necessarily contiguous on the serial stream.
         vm.expect("hello: done, exiting 0", timeout=60)
 
-        # And the desktop came up rather than falling back to the text shell.
         vm.expect("BoltOS is up. Launching desktop.", timeout=60)
 
-        # A panic anywhere in boot invalidates the run.
         vm.expect_absent("KERNEL PANIC")
         print("PASS boot: kernel reached the desktop with no panic")
     return 0

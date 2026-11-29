@@ -1,11 +1,10 @@
 #pragma once
 #include <stdint.h>
 
-/* An MP4's index read into a table of samples: where each frame is, how big, and when. */
 typedef struct {
     uint64_t off;
     uint32_t size;
-    int64_t  dts, pts;                 /* in the track's timescale               */
+    int64_t  dts, pts;
     uint8_t  key;
 } mp4_sample;
 
@@ -18,13 +17,11 @@ typedef struct {
 typedef struct {
     mp4_track video, audio;
     int       w, h;
-    uint8_t   avcc[512]; int avcc_len;  /* the decoder's configuration          */
-    uint8_t   asc[64];   int asc_len;   /* AAC's AudioSpecificConfig            */
+    uint8_t   avcc[512]; int avcc_len;
+    uint8_t   asc[64];   int asc_len;
     int       channels, rate;
 } mp4_t;
 
-/* Find a top-level box: returns its offset and size (header included), 0 if not in buf. */
 int  mp4_find_box(const uint8_t *buf, uint64_t len, const char *type, uint64_t *off, uint64_t *size);
-/* moov's whole box, from its header on. 0 on success. */
 int  mp4_parse(const uint8_t *moov, uint64_t len, mp4_t *m);
 void mp4_free(mp4_t *m);

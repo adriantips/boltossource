@@ -7,9 +7,6 @@
 #include "string.h"
 #include <stdio.h>
 
-/* core: list the dumps in /var/crash and turn one into a named backtrace with the
- * program's own .symtab. */
-
 static void usage(void) {
     kprintf("usage: core [list | show FILE | rm FILE|all]\n"
             "  list          the dumps in " CORE_DIR " (the default)\n"
@@ -20,7 +17,6 @@ static void usage(void) {
             "are kept. FILE may be given bare or as a full path.\n", CORE_KEEP);
 }
 
-/* Accept "hello.3.core" as well as "/var/crash/hello.3.core". */
 static fs_node *open_dump(const char *name, char *path, uint32_t cap) {
     if (name[0] == '/') snprintf(path, cap, "%s", name);
     else                snprintf(path, cap, CORE_DIR "/%s", name);
@@ -68,7 +64,6 @@ static int core_list(void) {
     return 0;
 }
 
-/* The program's own file, so its symbols can be read. */
 static fs_node *exe_of(const core_hdr_t *h) {
     fs_node *e = fs_lookup(h->exe);
     if (!e || e->is_dir || !e->data) return 0;
@@ -83,7 +78,6 @@ static void print_addr(fs_node *exe, uint64_t addr) {
         kprintf("0x%016lx\n", addr);
 }
 
-/* Read 8 bytes out of the captured stack, if that address is in it. */
 static int stack_read(const core_hdr_t *h, const uint8_t *stack, uint64_t addr,
                       uint64_t *out) {
     if (addr < h->stack_base) return 0;
@@ -128,9 +122,6 @@ static int core_show(const char *name) {
     kprintf("    R13 0x%016lx  R14 0x%016lx\n", r->r13, r->r14);
     kprintf("    R15 0x%016lx  CS  0x%lx  RFLAGS 0x%lx\n", r->r15, r->cs, r->rflags);
 
-    /* The frame chain. Ring-3 programs are built with frame pointers kept
-     * precisely so this walk is possible; each frame holds the caller's RBP and
-     * the return address into the caller. */
     kprintf("\n  backtrace\n    #0  ");
     print_addr(exe, r->rip);
     uint64_t rbp = r->rbp;
@@ -142,13 +133,12 @@ static int core_show(const char *name) {
         if (ret < 0x1000) break;
         kprintf("    #%-2d ", depth);
         print_addr(exe, ret);
-        if (next <= rbp) break;                  /* stacks grow one way only */
+        if (next <= rbp) break;
         rbp = next;
     }
     if (depth == 1)
         kprintf("    (no further frames: the frame pointer is outside the saved stack)\n");
 
-    /* And the raw stack, which is where the arguments and locals are. */
     kprintf("\n  stack  %u bytes from 0x%lx\n", h->stack_len, h->stack_base);
     uint32_t show = h->stack_len < 256 ? h->stack_len : 256;
     for (uint32_t o = 0; o + 8 <= show; o += 8) {
@@ -202,6 +192,5 @@ int cmd_core(int argc, char **argv) {
         if (argc < 3) { kprintf("usage: core rm FILE|all\n"); return 1; }
         return core_rm(argv[2]);
     }
-    /* `core NAME` is what people type; treat it as `core show NAME`. */
     return core_show(argv[1]);
 }

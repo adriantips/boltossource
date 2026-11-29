@@ -49,15 +49,11 @@ def main():
             "150%% of 1024x768 is a 682x512 desktop, got %r" % field(out, "desktop")
         print("  ok: 150% gives the desktop the panel divided by 1.5")
 
-        # The window manager works in the new coordinate space, not the old one.
         ln = snap_line(vm, "max")
         assert "682x%d+0+0" % (512 - SHELF_H) in ln, \
             "a maximised window should fill the scaled desktop:\n" + ln
         print("  ok: maximise fills the scaled desktop, not the panel")
 
-        # Click the maximise button where the *panel* has it: the third traffic
-        # light, 18 + 2 * 20 px in from the window's left edge (light_cx() in
-        # kernel/gui_shell.c), on the middle of the 32px title bar.
         lx, ly = 18 + 2 * 20, 16
         vm.click(lx * PANEL_W // 682, ly * PANEL_H // 512)
         time.sleep(0.6)
@@ -66,10 +62,6 @@ def main():
             "a click at the scaled position missed the caption button:\n" + ln
         print("  ok: the pointer is mapped into the scaled desktop")
 
-        # The rect it restored to was saved on a 1024-wide desktop. It has to
-        # be cut down to this one, or the window comes back with its own close
-        # button past the right edge, which is how this was found. The bottom
-        # is allowed to sit under the dock; any window you drag down does.
         w, h = (int(v) for v in ln.split()[-1].split("+")[0].split("x"))
         x, y = (int(v) for v in ln.split()[-1].split("+")[1:])
         assert 0 <= x and x + w <= 682 and 0 <= y < 512 - SHELF_H, \
@@ -79,7 +71,6 @@ def main():
         shot = vm.screenshot("scale-150.ppm")
         assert os.path.getsize(shot) > 1000, "no frame while scaled"
 
-        # 200% of this panel would leave 512x384, which is not a desktop.
         out = gui_run(vm, "display scale 200%", "desktop")
         assert field(out, "desktop") == "1024 x 768", \
             "a scale that leaves too little should be declined:\n" + out[-600:]

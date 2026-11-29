@@ -1,6 +1,4 @@
 #pragma once
-/* <errno.h>: thread-unaware single global errno (libc/errno.c). Values follow
- * the Linux/asm-generic numbering so ported code that compares literals agrees. */
 extern int errno;
 
 #define EPERM    1

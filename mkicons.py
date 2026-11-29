@@ -17,10 +17,8 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
-from mkuifont import Font  # noqa: E402
+from mkuifont import Font
 
-# 20 and 40 are what the switcher, the dock and Start draw at; scaling the
-# next size down to them was a third of what a dock frame cost under TCG.
 APP_SIZES = [16, 20, 24, 32, 40, 48, 64, 96]
 GLYPH_SIZES = [16, 20, 24]
 COLS = 8
@@ -32,9 +30,6 @@ CHROME_CANDIDATES = [
 ]
 LUCIDE = os.path.join(ROOT, "website", "node_modules", "lucide-react", "dist", "esm", "icons")
 
-# ---------------------------------------------------------------------------
-#  Shapes
-# ---------------------------------------------------------------------------
 def squircle(cx=64.0, cy=64.0, a=56.0, n=4.6, pts=144):
     out = []
     for i in range(pts):
@@ -57,7 +52,6 @@ def gear(cx, cy, R, r, teeth, hole, tw=0.42, vw=0.62):
         for (rad, ang) in ((r, a0 - step * vw / 2), (R, a0 - step * tw / 2),
                            (R, a0 + step * tw / 2), (r, a0 + step * vw / 2)):
             pts.append((cx + rad * math.sin(ang), cy - rad * math.cos(ang)))
-        # valley arc to the next tooth
         for k in range(1, 4):
             ang = a0 + step * vw / 2 + (step * (1 - vw)) * k / 4
             pts.append((cx + r * math.sin(ang), cy - r * math.cos(ang)))
@@ -127,9 +121,6 @@ def text_path(s, size, x, y, weight=700, anchor="middle", opsz=None):
     return " ".join(d)
 
 
-# ---------------------------------------------------------------------------
-#  The house style
-# ---------------------------------------------------------------------------
 DEFS = """
 <filter id="ds" x="-25%%" y="-25%%" width="150%%" height="150%%">
   <feDropShadow dx="0" dy="2.6" stdDeviation="2.4" flood-color="#000" flood-opacity=".30"/></filter>
@@ -228,9 +219,6 @@ def page_shape(fold=True, lines=True, badge=None, badge_col="#0A84FF", x=24, y=1
 def lucide_inner(name):
     """The element list of a Lucide icon, as SVG, in its own 24-unit space."""
     src = open(os.path.join(LUCIDE, name + ".mjs"), encoding="utf-8").read()
-    # Renamed icons survive as one-line re-exports of the new name. Reading
-    # one of those as an icon finds no shapes, and the glyph came out blank:
-    # trash-2, circle-help and smile were empty squares from the redesign on.
     alias = re.search(r"export \{ default \} from '\./([\w-]+)\.mjs'", src)
     if alias:
         return lucide_inner(alias.group(1))
@@ -254,14 +242,8 @@ def lucide_glyph(name, x, y, size, color="#fff", sw=2.2, extra=""):
             'stroke-linecap="round" stroke-linejoin="round" %s>%s</g>' % (x, y, s, color, sw, extra, lucide_inner(name)))
 
 
-# ---------------------------------------------------------------------------
-#  The icons. Keys are ICON_* names without the prefix, lower case.
-# ---------------------------------------------------------------------------
 I = {}
 
-# The BoltOS mark from boltos.dev (website/src/components/site/Logo.tsx): the
-# website's favicon (the white mark on black) as a tile. mkmark.py draws
-# the same thing straight into the atlases, without Chrome.
 MARK = ('<path d="M61.9 28 A23.8 23.8 0 0 1 46.3 72.1" stroke="#fff" stroke-width="3.6" fill="none"/>'
         '<path d="M38.6 69.5 A23.8 23.8 0 0 1 53.3 25" stroke="#fff" stroke-width="3.6" fill="none"/>'
         '<path d="M63.2 18.2 L36.5 52 L48.2 52 L37.8 78 L63.6 44.8 L51.4 44.8 Z" fill="#fff"/>')
@@ -351,8 +333,6 @@ I["notes"] = tile("#FFFFFF", "#ECECF1",
     "".join('<circle cx="%s" cy="25" r="2.2" fill="#000" opacity=".18"/>' % (24 + i * 9) for i in range(10)),
     lg("ny", "#FFE15A", "#FFC53D"))
 
-# No date on it: kernel/icons.c writes today's month and day over the band
-# and the page, so the icon in the dock is a calendar and not a picture of one.
 I["calendar"] = tile("#FFFFFF", "#ECECF1",
     '<rect x="8" y="8" width="112" height="34" fill="url(#cr)"/>',
     lg("cr", "#FF6259", "#E8352D"))
@@ -564,7 +544,6 @@ I["taskmgr"] = tile("#2F4FA8", "#101C47",
     'stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>',
     lg("pulse", "#5BE37D", "#64D2FF", 0, 0, 1, 0))
 
-# ---- system icons, no tile ------------------------------------------------
 I["pc"] = svg(
     '<g filter="url(#ds)"><rect x="12" y="18" width="104" height="72" rx="9" fill="#2B2D33"/></g>'
     '<rect x="18" y="24" width="92" height="60" rx="4" fill="url(#scr)"/>'
@@ -612,9 +591,6 @@ I["user"] = svg(
     lg("av", "#9AA6B8", "#5D6878"))
 
 
-# ---------------------------------------------------------------------------
-#  Cursors: 32 px cells, drawn once at 1x. Hot spots live in kernel/gui.c.
-# ---------------------------------------------------------------------------
 CUR_DEFS = ('<filter id="cs" x="-30%" y="-30%" width="160%" height="160%">'
             '<feDropShadow dx="0" dy="1.2" stdDeviation="1.1" flood-color="#000" flood-opacity=".45"/></filter>')
 
@@ -625,7 +601,6 @@ def cursor_svg(body):
 
 
 def dbl_arrow(rot):
-    # a double-headed arrow along x, rotated; black with a white keyline
     d = "M4 16 L10 10 L10 14 L22 14 L22 10 L28 16 L22 22 L22 18 L10 18 L10 22 Z"
     return ('<path d="%s" transform="rotate(%s 16 16)" fill="#000" stroke="#fff" stroke-width="1.6" '
             'stroke-linejoin="round" paint-order="stroke"/>' % (d, rot))
@@ -650,9 +625,6 @@ CURSORS = [
 ]
 
 
-# ---------------------------------------------------------------------------
-#  Glyphs: name in the C enum -> Lucide icon
-# ---------------------------------------------------------------------------
 GLYPHS = [
     ("WIFI", "wifi"), ("WIFI_2", "wifi-high"), ("WIFI_1", "wifi-low"), ("WIFI_0", "wifi-zero"),
     ("WIFI_OFF", "wifi-off"), ("ETHERNET", "ethernet-port"),
@@ -686,9 +658,6 @@ GLYPHS = [
 ]
 
 
-# ---------------------------------------------------------------------------
-#  Rendering
-# ---------------------------------------------------------------------------
 def icon_order():
     """ICON_* from include/gui.h, in declaration order."""
     src = open(os.path.join(ROOT, "include", "gui.h"), encoding="utf-8").read()
@@ -746,7 +715,6 @@ def main(argv):
         from PIL import Image
     except ImportError:
         Image = None
-    # app icons: index 0 is ICON_NONE and stays empty
     files = [None]
     for n in order:
         p = os.path.join(work, "app_%s.svg" % n)
@@ -756,7 +724,6 @@ def main(argv):
         out = os.path.join(outdir, "apps-%d.png" % s)
         W, H = render_grid(chrome, files, s, COLS, out, work)
         print("      apps-%d.png: %dx%d, %d icons" % (s, W, H, len(order)))
-    # glyphs
     gfiles = []
     for cname, lname in GLYPHS:
         p = os.path.join(work, "g_%s.svg" % cname.lower())
@@ -767,7 +734,7 @@ def main(argv):
     for s in GLYPH_SIZES:
         out = os.path.join(outdir, "glyphs-%d.png" % s)
         W, H = render_grid(chrome, gfiles, s, 16, out, work)
-        if Image:      # the glyph atlases only need their alpha: keep them small
+        if Image:
             im = Image.open(out).convert("RGBA")
             a = im.getchannel("A")
             Image.merge("LA", (Image.new("L", im.size, 255), a)).save(out, optimize=True)
@@ -776,7 +743,6 @@ def main(argv):
         for s in APP_SIZES:
             p = os.path.join(outdir, "apps-%d.png" % s)
             Image.open(p).convert("RGBA").save(p, optimize=True)
-    # cursors
     cfiles = []
     for cname, body in CURSORS:
         p = os.path.join(work, "c_%s.svg" % cname.lower())
@@ -787,7 +753,6 @@ def main(argv):
     if Image:
         Image.open(out).convert("RGBA").save(out, optimize=True)
     print("      cursors-32.png: %dx%d, %d cursors" % (W, H, len(CURSORS)))
-    # the glyph enum
     hdr = os.path.join(ROOT, "include", "glyphs.h")
     with open(hdr, "w", encoding="utf-8", newline="\n") as f:
         f.write("#pragma once\n/* Generated by mkicons.py -- the order of assets/icons/glyphs-*.png.\n"

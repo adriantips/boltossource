@@ -6,8 +6,6 @@ from boltvm import BoltVM
 
 LOGIN_USER, LOGIN_PASS = "user", "bolt"
 
-# Client geometry once maximised, from kernel/app_software.c and the
-# compositor's TITLE_H: the first row's action button.
 TITLE_H, HEAD_H, ROW_H, BTN_W, BTN_H = 32, 76, 54, 78, 26
 SCREEN_W = 1024
 
@@ -27,16 +25,12 @@ def main():
         sign_in(vm)
 
         vm.open_app("Software", probe=False)
-        vm.key("up", meta=True)              # maximise: known geometry
+        vm.key("up", meta=True)
         time.sleep(1.5)
         shot = vm.screenshot("software.ppm")
         assert os.path.getsize(shot) > 1000, "the Software window drew nothing"
         print("  ok: the Software window opens and draws")
 
-        # Click the first row's button and let the deferred job run. Whether it
-        # says Install or Remove depends on what the catalogue happens to list
-        # first, and the test should not care, what matters is that a click
-        # reaches the package manager and the package manager reports back.
         x, y = row_button(0)
         vm.clear()
         vm.click(x, y)
@@ -49,8 +43,6 @@ def main():
             "the app neither installed nor removed:\n" + log[-1200:]
         print("  ok: a click runs the package manager and reports what it did")
 
-        # And back again, which proves both verbs and that the row's button
-        # followed the change in state rather than staying on one label.
         time.sleep(1.5)
         vm.clear()
         vm.click(x, y)
@@ -62,15 +54,10 @@ def main():
             "the button did not flip to %s:\n%s" % (want, log[-1200:])
         print("  ok: the button follows the package's state, both ways")
 
-        # Which package was it? The notification names it, and that is the name
-        # to interrogate the package manager about.
         line = [l for l in log.splitlines() if "Software: " + want in l][-1]
         name = line.split(want, 1)[1].strip()
         assert name, "the notification did not name the package:\n" + line
 
-        # The real check: the package database itself, read in a Terminal by
-        # the command. If the window and the command disagree about what is
-        # installed, one of them is lying about having done the work.
         vm.open_app("Terminal")
         vm.clear()
         vm.type("pkg info %s\n" % name)

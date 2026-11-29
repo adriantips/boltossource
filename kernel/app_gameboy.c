@@ -1,4 +1,3 @@
-/* Game Boy window: pick a cartridge and play. The emulator in gb/ has no idea it's on BoltOS. */
 #include <stdint.h>
 #include "gui.h"
 #include "pit.h"
@@ -10,7 +9,6 @@
 #include "string.h"
 #include "../gb/gb.h"
 
-/* Set-1 scancodes, extended keys with 0x200 as kbd_key_down expects. */
 #define SC_ESC   0x01
 #define SC_ENTER 0x1C
 #define SC_BKSP  0x0E
@@ -31,7 +29,7 @@
 
 static window_t *g_win;
 static gb_t     *g_gb;
-static int       running;          /* a cartridge is in the slot              */
+static int       running;
 static int       failed;
 static char      err[64];
 
@@ -39,7 +37,7 @@ static char      roms[MAX_ROMS][64];
 static char      rompath[MAX_ROMS][160];
 static int       nroms, sel;
 
-static uint32_t *screen;           /* GB_W*GB_H ARGB, what g_blit is handed   */
+static uint32_t *screen;
 static int16_t  *sndbuf;
 static uint64_t  last_frame;
 static int       frames, fps, fps_acc;
@@ -47,16 +45,12 @@ static uint64_t  fps_t;
 static char      loaded_path[160];
 static uint64_t  last_save;
 
-/* Four greens. Not a filter over a grey image: these are the shades a DMG
- * panel actually shows, and half the charm of the thing is that it is not
- * black and white. */
 static const uint32_t dmg[4] = { 0xE0F8D0, 0x88C070, 0x346856, 0x081820 };
 
 static int gameboy_active(void) {
     return g_win && g_win->open && !g_win->minimized && gui_window_focused(g_win);
 }
 
-/* ---- finding cartridges -------------------------------------------------- */
 static int is_rom_name(const char *n) {
     int len = 0;
     while (n[len]) len++;
@@ -98,7 +92,6 @@ static void find_roms(void) {
     scan_dir("/roms", 1);
 }
 
-/* ---- battery saves ------------------------------------------------------- */
 static void sav_path(const char *rom, char *out, int cap) {
     snprintf(out, (uint32_t)cap, "%s.sav", rom);
 }
@@ -124,7 +117,6 @@ static void save_sav(void) {
     if (fs_write(n, g_gb->xram, g_gb->xram_len) == 0) g_gb->xram_dirty = 0;
 }
 
-/* ---- loading ------------------------------------------------------------- */
 static void unload(void) {
     if (g_gb) {
         save_sav();
@@ -153,9 +145,6 @@ static void load_rom(int idx) {
     g_gb = kmalloc(sizeof(gb_t));
     if (!g_gb) { failed = 1; strlcpy(err, "out of memory", sizeof(err)); return; }
 
-    /* The ROM is used where it already sits in the VFS rather than copied: a
-     * megabyte is a lot to ask the kernel heap for twice, and the node is not
-     * going anywhere while its window is open. */
     if (gb_load(g_gb, n->data, n->size) != 0) {
         failed = 1;
         strlcpy(err, g_gb->err ? g_gb->err : "not a cartridge", sizeof(err));
@@ -163,8 +152,6 @@ static void load_rom(int idx) {
         g_gb = 0;
         return;
     }
-    /* gb_load leaves err set for a bad header checksum and still returns 0:
-     * plenty of homebrew has one and runs fine. Show it, run it anyway. */
     if (g_gb->err) strlcpy(err, g_gb->err, sizeof(err));
 
     if (g_gb->xram_len) {
@@ -182,7 +169,6 @@ static void load_rom(int idx) {
     frames = 0; fps = 0; fps_acc = 0; fps_t = pit_ticks();
 }
 
-/* ---- input --------------------------------------------------------------- */
 static uint8_t read_buttons(void) {
     uint8_t b = 0;
     if (kbd_key_down(SC_RIGHT) || kbd_key_down(SC_D)) b |= GB_RIGHT;
@@ -196,13 +182,12 @@ static uint8_t read_buttons(void) {
     return b;
 }
 
-/* ---- sound --------------------------------------------------------------- */
 static void feed_audio(void) {
     if (!sndbuf || !audio_pcm_ok() || audio_busy()) return;
 
     int avail = gb_audio_w - gb_audio_r;
     if (avail < 0) avail += GB_AUDIO_RING;
-    if (avail < SND_CHUNK) return;          /* wait for a full chunk           */
+    if (avail < SND_CHUNK) return;
 
     for (int i = 0; i < SND_CHUNK; i++) {
         int r = gb_audio_r;
@@ -213,7 +198,6 @@ static void feed_audio(void) {
     audio_play_async(sndbuf, SND_CHUNK);
 }
 
-/* -------------------------------------------------------------------------- */
 void gameboy_pump(void) {
     if (!g_win) return;
 
@@ -224,7 +208,6 @@ void gameboy_pump(void) {
 
     if (!running) {
         if (!nroms && !failed) find_roms();
-        /* list mode: arrows pick, Enter loads */
         static int prev_up, prev_dn, prev_ret;
         int up = kbd_key_down(SC_UP), dn = kbd_key_down(SC_DOWN), ret = kbd_key_down(SC_ENTER);
         if (up && !prev_up && sel > 0) { sel--; gui_request_redraw(); }
@@ -240,9 +223,6 @@ void gameboy_pump(void) {
     prev_esc = esc;
 
     uint64_t now = pit_ticks();
-    /* 60 frames a second is the target and the cap. If the machine cannot keep
-     * up the game runs slow rather than dropping frames, which for something
-     * whose whole timebase is the frame is the less wrong of the two. */
     if (now - last_frame < 16) return;
     last_frame = now;
 
@@ -250,23 +230,17 @@ void gameboy_pump(void) {
     gb_run_frame(g_gb, GB_FRAME_T * 2);
     feed_audio();
 
-    /* Convert once, here, rather than in the draw callback: the compositor can
-     * repaint for reasons that have nothing to do with a new frame. */
     for (int i = 0; i < GB_W * GB_H; i++)
         screen[i] = 0xFF000000u | dmg[g_gb->fb[i] & 3];
 
     frames++;
     if (now - fps_t >= 1000) { fps = frames; frames = 0; fps_t = now; }
 
-    /* Commit the cartridge RAM every few seconds. A save game lost to a hard
-     * power-off is a bad afternoon, and this costs nothing when nothing has
-     * been written. */
     if (now - last_save > 4000) { save_sav(); last_save = now; }
 
     gui_request_redraw();
 }
 
-/* -------------------------------------------------------------------------- */
 static void draw_list(int cx, int cy, int cw, int ch) {
     g_fill(cx, cy, cw, ch, 0x14181A);
     g_text(cx + 18, cy + 16, "GAME BOY", 0x88C070, 3);
@@ -295,9 +269,6 @@ static void draw_list(int cx, int cy, int cw, int ch) {
 }
 
 static void draw_running(int cx, int cy, int cw, int ch) {
-    /* Letterbox to whole-pixel multiples where we can: the Game Boy's pixels
-     * are square and large, and a non-integer scale turns a two-pixel-wide
-     * sprite outline into a shimmering mess. */
     int sx = cw / GB_W, sy = (ch - 20) / GB_H;
     int s = sx < sy ? sx : sy;
     if (s < 1) s = 1;
@@ -340,8 +311,6 @@ void gameboy_app_init(void) {
     screen = kmalloc(GB_W * GB_H * 4);
     sndbuf = kmalloc(SND_CHUNK * 2 * sizeof(int16_t));
     if (!screen || !sndbuf) {
-        /* Half a megabyte between them; if this fails the machine has bigger
-         * problems, but the window should still open and say so. */
         kfree(screen); screen = 0;
         kfree(sndbuf); sndbuf = 0;
         failed = 1;

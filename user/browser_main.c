@@ -1,21 +1,15 @@
-/* The web browser as a ring-3 program. Parsing, layout and JS all happen in user mode. */
 #include "ulibc.h"
 #include "string.h"
 #include "dom.h"
 #include "layout.h"
 #include "js.h"
 
-/* the public-domain 8x8 bitmap font, compiled in from kernel/font8x8.c */
 extern const unsigned char font8x8_basic[128][8];
 
-/* ----------------------------------------------------------------- screen --*/
-/* The renderer paints into VRAM (a packed FB.w*FB.h RAM backbuffer) and hands it
- * to the kernel with fb_present() each frame; the kernel performs the actual
- * panel write. No framebuffer memory is mapped into this ring-3 process. */
 static struct user_fbinfo FB;
 static uint32_t *VRAM;
 
-#define TOPBAR 28                       /* address/status chrome height */
+#define TOPBAR 28
 #define COL_BG     0x00FFFFFF
 #define COL_TEXT   0x00101015
 #define COL_CHROME 0x00202833
@@ -53,13 +47,12 @@ static void text(int x, int y, const char *str, uint32_t c, int s) {
     for (; *str; str++) { if (*str != ' ') glyph(x, y, *str, c, s); x += 8 * s; }
 }
 
-/* ------------------------------------------------------------- page state --*/
 #define PAGE_CAP  (768 * 1024)
 #define CSS_CAP   (96  * 1024)
 #define MAX_LINKS 512
 
-static char  *pagebuf;                  /* raw HTML */
-static char  *cssbuf;                   /* concatenated <style> + linked CSS */
+static char  *pagebuf;
+static char  *cssbuf;
 static uint32_t csslen;
 static char   cur_url[1024];
 static char   title[256];
@@ -70,10 +63,8 @@ static int    scroll;
 static int    nlink, sel_link;
 static struct { int x, y, w, h; char href[512]; } links[MAX_LINKS];
 
-/* log lines from console.log(), shown along the bottom of the chrome */
 static char logbuf[256];
 
-/* ------------------------------------------------------- JS <-> DOM host ----*/
 static void  h_log  (void *u, const char *m){ (void)u; strncpy(logbuf, m, sizeof logbuf - 1); logbuf[sizeof logbuf - 1] = 0; }
 static void  h_write(void *u, const char *h){ (void)u; (void)h; }
 static js_dom_node h_byid(void *u, const char *i){ return dom_get_by_id((dom_document *)u, i); }
@@ -95,7 +86,6 @@ static int   h_getattr(void *u, js_dom_node n, const char *k, char *o, uint32_t 
     uint32_t l = (uint32_t)strlen(v); if (l > c - 1) l = c - 1;
     memcpy(o, v, l); o[l] = 0; return (int)l;
 }
-/* fetch(): the ring-3 engine reaches the kernel network stack through SYS_HTTPGET */
 static int h_fetch(void *u, const char *url, char *out, uint32_t cap, int *status){
     (void)u; return (int)http_get_u(url, out, cap, status);
 }
@@ -103,7 +93,7 @@ static int h_fetch(void *u, const char *url, char *out, uint32_t cap, int *statu
 static js_host host;
 static void host_init(void) {
     memset(&host, 0, sizeof host);
-    host.ud = 0;                    /* set to `doc` before each run */
+    host.ud = 0;
     host.get_by_id = h_byid;  host.get_by_tag = h_bytag;
     host.set_inner = h_sinner; host.get_inner = h_ginner;
     host.set_text = h_stext;   host.doc_write = h_write;
@@ -114,17 +104,13 @@ static void host_init(void) {
     host.fetch = h_fetch;
 }
 
-/* ----------------------------------------------------------- page loading --*/
-/* Pull every <style>...</style> block. <link rel=stylesheet> is not fetched here
- * (just embedded CSS) which is enough for every page this has been pointed
- * at so far, but a real external stylesheet would silently render unstyled. */
 static void collect_css(const char *html, int hlen) {
     csslen = 0;
     for (int i = 0; i + 6 < hlen; i++) {
         if ((html[i] == '<') &&
             (html[i+1] == 's' || html[i+1] == 'S') &&
             !strncasecmp(html + i + 1, "style", 5)) {
-            int j = i + 6; while (j < hlen && html[j] != '>') j++;   /* skip to '>' */
+            int j = i + 6; while (j < hlen && html[j] != '>') j++;
             j++;
             int s0 = j;
             while (j + 7 < hlen && !(html[j] == '<' && html[j+1] == '/' &&
@@ -140,14 +126,12 @@ static void collect_css(const char *html, int hlen) {
     cssbuf[csslen] = 0;
 }
 
-/* Run each <script>...</script> in ring 3 against the live DOM. */
 static void run_scripts(const char *html, int hlen) {
     char err[160];
     host.ud = doc;
     for (int i = 0; i + 7 < hlen; i++) {
         if (html[i] == '<' && !strncasecmp(html + i + 1, "script", 6)) {
-            int j = i + 7; while (j < hlen && html[j] != '>') j++;     /* skip attrs */
-            /* a <script src=...> has no inline body to run; skip to its close */
+            int j = i + 7; while (j < hlen && html[j] != '>') j++;
             j++;
             int s0 = j;
             while (j + 8 < hlen && !(html[j] == '<' && html[j+1] == '/' &&
@@ -159,7 +143,6 @@ static void run_scripts(const char *html, int hlen) {
     }
 }
 
-/* Build (or rebuild) the DOM + layout tree for the current viewport width. */
 static void build(int hlen) {
     if (lt)  { layout_free(lt);  lt = 0; }
     if (doc) { dom_free(doc);    doc = 0; }
@@ -167,11 +150,10 @@ static void build(int hlen) {
     collect_css(pagebuf, hlen);
     doc = dom_parse(pagebuf, (uint32_t)hlen);
     if (!doc) return;
-    run_scripts(pagebuf, hlen);                 /* scripts may mutate the DOM */
+    run_scripts(pagebuf, hlen);
     lt = layout_build(doc, cssbuf, csslen, (int)FB.w);
 }
 
-/* Fetch over http(s) via the kernel, or read a local file via the VFS. */
 static int load(const char *url) {
     strncpy(cur_url, url, sizeof cur_url - 1); cur_url[sizeof cur_url - 1] = 0;
     logbuf[0] = 0;
@@ -188,7 +170,6 @@ static int load(const char *url) {
     pagebuf[n] = 0; return (int)n;
 }
 
-/* ----------------------------------------------------------- rendering -----*/
 static const char *box_href(layout_box *b) {
     for (dom_node *n = b->node; n; n = n->parent)
         if (n->tag && n->tag[0] == 'a' && n->tag[1] == 0) {
@@ -231,12 +212,11 @@ static void paint_box(layout_box *b, int ox, int oy) {
     for (layout_box *c = b->first_child; c; c = c->next) paint_box(c, ox, oy);
 }
 
-static int url_edit;                    /* 1 while typing in the address bar */
+static int url_edit;
 static char url_buf[1024];
 
 static void paint_chrome(void) {
     fill(0, 0, (int)FB.w, TOPBAR, COL_CHROME);
-    /* address bar */
     fill(6, 4, (int)FB.w - 12, TOPBAR - 8, COL_BAR);
     const char *shown = url_edit ? url_buf : cur_url;
     int max = ((int)FB.w - 24) / 8;
@@ -245,7 +225,6 @@ static void paint_chrome(void) {
     strncpy(line, shown + start, sizeof line - 1); line[sizeof line - 1] = 0;
     text(12, 10, line, 0x00101015, 1);
     if (url_edit) frame(6, 4, (int)FB.w - 12, TOPBAR - 8, COL_SEL);
-    /* status / title / log along the very top-right, drawn small */
     if (title[0]) {
         int tw = (int)strlen(title) * 8;
         if (tw < (int)FB.w - 16) text((int)FB.w - tw - 8, 2, title, 0x00A0A8B4, 1);
@@ -257,7 +236,7 @@ static void render(void) {
     nlink = 0;
     if (lt && lt->root) paint_box(lt->root, 0, TOPBAR - scroll);
     if (sel_link >= nlink) sel_link = nlink ? nlink - 1 : 0;
-    if (nlink && sel_link < nlink)                     /* highlight the focused link */
+    if (nlink && sel_link < nlink)
         frame(links[sel_link].x - 1, links[sel_link].y - 1,
               links[sel_link].w + 2, links[sel_link].h + 2, COL_SEL);
     paint_chrome();
@@ -268,22 +247,20 @@ static void render(void) {
     }
 }
 
-/* Resolve a possibly-relative href against the current URL (scheme/host kept). */
 static void resolve(const char *href, char *out, int cap) {
     if (!strncasecmp(href, "http://", 7) || !strncasecmp(href, "https://", 8)) {
         strncpy(out, href, cap - 1); out[cap - 1] = 0; return;
     }
-    /* find scheme://host end of cur_url */
     const char *p = strstr(cur_url, "://");
     if (!p) { strncpy(out, href, cap - 1); out[cap - 1] = 0; return; }
     const char *hoststart = p + 3;
     const char *slash = strchr(hoststart, '/');
     int rootlen = slash ? (int)(slash - cur_url) : (int)strlen(cur_url);
-    if (href[0] == '/') {                       /* root-relative */
+    if (href[0] == '/') {
         int k = rootlen; if (k > cap - 1) k = cap - 1;
         memcpy(out, cur_url, k);
         strncpy(out + k, href, cap - 1 - k); out[cap - 1] = 0;
-    } else {                                    /* doc-relative: append after last '/' */
+    } else {
         int base = rootlen;
         for (int i = rootlen; cur_url[i]; i++) if (cur_url[i] == '/') base = i + 1;
         if (base > cap - 1) base = cap - 1;
@@ -298,7 +275,6 @@ static void navigate(const char *url) {
     if (n >= 0) build(n);
 }
 
-/* ----------------------------------------------------------------- main ----*/
 int main(int argc, char **argv) {
     pagebuf = (char *)malloc(PAGE_CAP);
     cssbuf  = (char *)malloc(CSS_CAP);
@@ -313,14 +289,14 @@ int main(int argc, char **argv) {
     navigate(start);
     render();
 
-    int step = 60;                              /* scroll amount per key */
+    int step = 60;
     for (;;) {
-        fb_present(VRAM);                        /* push the backbuffer to the panel */
+        fb_present(VRAM);
         int k = getkey();
-        if (k < 0) { yield(); continue; }       /* idle: let other threads run */
+        if (k < 0) { yield(); continue; }
 
-        if (url_edit) {                          /* ---- address-bar editing ---- */
-            if (k == 27) { url_edit = 0; }                       /* Esc cancel */
+        if (url_edit) {
+            if (k == 27) { url_edit = 0; }
             else if (k == '\n' || k == '\r') {
                 url_edit = 0;
                 if (url_buf[0]) navigate(url_buf);
@@ -334,7 +310,7 @@ int main(int argc, char **argv) {
             continue;
         }
 
-        switch (k) {                             /* ---- normal mode ---- */
+        switch (k) {
         case 'q': case 27:
             fb_release(); return 0;
         case 'g': case '/':
@@ -348,12 +324,12 @@ int main(int argc, char **argv) {
                 char u[1024]; resolve(links[sel_link].href, u, sizeof u); navigate(u);
             }
             break;
-        case 0x11: /* KEY_UP   */ scroll -= step; break;
-        case 0x12: /* KEY_DOWN */ scroll += step; break;
-        case 0x10: /* KEY_PGUP */ scroll -= (int)FB.h - TOPBAR - 20; break;
-        case 0x0E: /* KEY_PGDN */
+        case 0x11:   scroll -= step; break;
+        case 0x12:   scroll += step; break;
+        case 0x10:   scroll -= (int)FB.h - TOPBAR - 20; break;
+        case 0x0E:
         case ' ':                 scroll += (int)FB.h - TOPBAR - 20; break;
-        case 0x02: /* KEY_HOME */ scroll = 0; break;
+        case 0x02:   scroll = 0; break;
         default: break;
         }
         int maxs = lt ? lt->doc_h - ((int)FB.h - TOPBAR) : 0;

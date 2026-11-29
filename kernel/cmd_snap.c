@@ -5,8 +5,6 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* snap: window tiling from a prompt. Prints the rectangle so tests can check it. */
-
 static const struct { const char *name; int zone; } ZONES[] = {
     { "left",         SNAP_L    },
     { "right",        SNAP_R    },
@@ -19,9 +17,6 @@ static const struct { const char *name; int zone; } ZONES[] = {
 };
 #define NZONE ((int)(sizeof(ZONES) / sizeof(ZONES[0])))
 
-/* "restore" is the verb; "floating" is the state it leaves the window in, and
- * the table would happily report the former for a window nobody has ever
- * tiled. */
 static const char *zone_name(int zone) {
     if (zone == SNAP_NONE) return "floating";
     for (int i = 0; i < NZONE; i++) if (ZONES[i].zone == zone) return ZONES[i].name;

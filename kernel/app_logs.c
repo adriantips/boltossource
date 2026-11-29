@@ -1,8 +1,7 @@
-/* Logs: this boot, earlier boots and the crash log, side by side. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"
-#include "keyboard.h"   /* KEY_PGUP and friends */
+#include "keyboard.h"
 #include "klog.h"
 #include "fs.h"
 #include "notify.h"
@@ -19,11 +18,11 @@ typedef struct {
     int    tab;
     char   buf[LOGBUF];
     uint32_t len;
-    uint32_t line[MAXLINE];          /* offset of each line's first character */
+    uint32_t line[MAXLINE];
     int    nline;
     int    scroll;
     int    rows, cw, ch;
-    uint64_t loaded;                 /* pit tick of the last load             */
+    uint64_t loaded;
 } logs_t;
 
 static logs_t st;
@@ -42,8 +41,6 @@ static void load_file(const char *path) {
     st.len = 0;
     fs_node *f = fs_lookup(path);
     if (f && f->data && f->size) {
-        /* The tail is the part anybody wants; a log longer than the buffer is
-         * shown from its end, not its beginning. */
         uint32_t n = f->size, from = 0;
         if (n > LOGBUF) { from = n - LOGBUF; n = LOGBUF; }
         memcpy(st.buf, f->data + from, n);
@@ -60,7 +57,6 @@ static void load(int tab) {
     if (st.scroll < 0) st.scroll = 0;
 }
 
-/* ------------------------------------------------------------- drawing ---- */
 static void tab_rect(int cx, int cy, int i, int *x, int *y, int *w, int *h) {
     *w = 118; *h = 24;
     *x = cx + 12 + i * (*w + 5);
@@ -111,7 +107,6 @@ static void logs_draw(window_t *w, int cx, int cy, int cw, int ch) {
         int n = (int)(e - s);
         if (n > cols) n = cols;
 
-        /* Colour by the kernel's own tag, so a page of log can be skimmed. */
         uint32_t col = COL_TEXT_DIM;
         if (n >= 4 && st.buf[s] == '[') {
             if      (!memcmp(st.buf + s, "[ok]", 4)) col = COL_GOOD;
@@ -136,7 +131,6 @@ static void logs_draw(window_t *w, int cx, int cy, int cw, int ch) {
     g_text(cx + cw - g_text_width(pos, 1) - 14, cy + ch - 16, pos, COL_TEXT_DIM, 1);
 }
 
-/* --------------------------------------------------------------- input ---- */
 static void logs_scroll(window_t *w, int delta) {
     (void)w;
     st.scroll -= delta * 3;
@@ -154,7 +148,6 @@ static void logs_click(window_t *w, int lx, int ly) {
         int x, y, bw, bh; tab_rect(0, 0, t, &x, &y, &bw, &bh);
         if (lx >= x && lx < x + bw && ly >= y && ly < y + bh) {
             st.tab = t; st.scroll = 0; load(t);
-            /* Land at the bottom: the newest lines are the ones worth seeing. */
             st.scroll = st.nline > st.rows ? st.nline - st.rows : 0;
             gui_request_redraw();
             return;
@@ -185,8 +178,6 @@ static void logs_key(window_t *w, char c) {
                               gui_request_redraw(); }
 }
 
-/* The ring grows while the window is open; re-read it so "This boot" is live
- * rather than a snapshot of whenever the tab was clicked. */
 static void logs_tick(window_t *w) {
     (void)w;
     if (st.tab != TAB_BOOT) return;

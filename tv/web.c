@@ -1,4 +1,3 @@
-/* A browser for the sofa. Every page becomes a reader view in big type. */
 #include <stdint.h>
 #include "tv.h"
 #include "dom.h"
@@ -19,19 +18,16 @@
 typedef struct { int x, y, w, h; int href; } link_t;
 
 typedef struct {
-    char        src[512];                  /* resolved URL                    */
-    image_t    *im;                        /* premultiplied once decoded      */
+    char        src[512];
+    image_t    *im;
     int         tried;
 } img_t;
 
-/* One thing to draw: a word, a picture, a rule or a form field. y is the top
- * of its line on the page (canvas pixels from the top of the document), and
- * `base` is how far down that line its baseline sits. */
 enum { IK_WORD, IK_IMG, IK_RULE, IK_FIELD };
 typedef struct {
     int         x, y, w, h, base;
     const char *s; int len;
-    int         link;                      /* index into doc->hrefs, or -1   */
+    int         link;
     uint32_t    color;
     uint8_t     kind, face, italic, px;
     int16_t     img;
@@ -45,15 +41,14 @@ static struct {
     img_t         imgs[MAXIMG]; int nimg;
     link_t        links[MAXLINK]; int nlink;
     int           doc_h;
-    int           hidden;                  /* ad slots removed                */
-    int           blocked;                 /* requests refused on this page   */
+    int           hidden;
+    int           blocked;
     int           bytes;
 } pg;
 
 static char hist[MAXHIST][1024];
 static int  nhist;
 
-/* loading */
 enum { L_IDLE, L_PAGE, L_IMAGES };
 static int      lstage;
 static fetch_t *job;
@@ -63,23 +58,20 @@ static int      img_i;
 static char     status[160];
 static uint64_t relayout_at;
 
-/* view state */
-static int   start_page = 1;               /* the tiles, not a web page       */
-static int   area;                         /* 0 page, 1 toolbar               */
-static int   tb;                           /* toolbar focus: 0 back 1 reload 2 address 3 home */
+static int   start_page = 1;
+static int   area;
+static int   tb;
 static int   lfocus = -1, tile = 0;
 static float scroll, scroll_to;
 static uint64_t last_tick;
 static glasscache_t gc_bar, gc_osk, gc_tiles;
 
-/* address editing */
 static int  editing;
 static char edit[512];
 static int  osk_r, osk_c;
-static int  last_typed;                    /* the last key was a typed one: Enter means Go */
+static int  last_typed;
 
 
-/* ---- URLs ---------------------------------------------------------------- */
 static int is_remote(const char *u) { return !strncmp(u, "http://", 7) || !strncmp(u, "https://", 8); }
 
 static void url_origin(const char *url, char *out, int cap) {
@@ -102,7 +94,6 @@ static void resolve(const char *href, char *out, int cap) {
     url_origin(pg.url, origin, sizeof origin);
     if (href[0] == '/') { snprintf(out, (size_t)cap, "%s%s", origin, href); return; }
     if (href[0] == '#' || !href[0]) { snprintf(out, (size_t)cap, "%s", pg.url); return; }
-    /* relative to the current directory */
     char dir[1024];
     snprintf(dir, sizeof dir, "%s", pg.url);
     char *q = strchr(dir + strlen(origin), '?'); if (q) *q = 0;
@@ -115,8 +106,6 @@ static int hexv(char c) {
     return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
 }
 
-/* DuckDuckGo's result links bounce through /l/?uddg=<target>, answered with
- * a script redirect a browser without JavaScript cannot follow. */
 static int unwrap_ddg(const char *url, char *out, int cap) {
     if (!strstr(url, "duckduckgo.com/l/")) return 0;
     const char *q = strstr(url, "uddg=");
@@ -143,7 +132,6 @@ static void search_url(const char *q, char *out, int cap) {
     out[o] = 0;
 }
 
-/* What was typed into the address bar: a URL, a bare host, or a search. */
 static void typed_to_url(const char *t, char *out, int cap) {
     while (*t == ' ') t++;
     if (is_remote(t)) { snprintf(out, (size_t)cap, "%s", t); return; }
@@ -153,7 +141,6 @@ static void typed_to_url(const char *t, char *out, int cap) {
     else search_url(t, out, cap);
 }
 
-/* ---- page lifetime ------------------------------------------------------- */
 static void free_page(void) {
     if (pg.doc) html_free(pg.doc);
     if (pg.items) kfree(pg.items);
@@ -204,17 +191,6 @@ static void navigate(const char *url, int push) {
 
 void web_open(const char *url) { navigate(url, 1); }
 
-/* ---- ad slots ------------------------------------------------------------ */
-/* Take the ad slots out of the tree, so the space they held closes up; and
- * the things this renderer has no use for, so they are not parsed twice. */
-/* A first pass over the raw bytes, before any parser sees them. Real pages
- * put kilobytes of JSON in single-quoted data-* attributes, '>' included
- * (Wikipedia's data-mw), and a tokenizer that ends a tag at the first '>'
- * turns the rest of the page into text. This walks tags properly: quotes
- * respected, and writes back only the attributes the reader can use,
- * double-quoted and escaped, with comments, scripts and styles gone. The
- * page usually comes out a third of the size, which the two parsers after
- * it are grateful for. */
 static int keep_attr(const char *n, int len) {
     static const char *const KEEP[] = { "href", "src", "alt", "width", "height", "value", "placeholder",
                                         "type", "name", "id", "class", "role", "colspan" };
@@ -227,14 +203,14 @@ static uint32_t sanitize(const char *in, uint32_t n, char *out) {
     uint32_t i = 0, o = 0;
     while (i < n) {
         if (in[i] != '<') { out[o++] = in[i++]; continue; }
-        if (i + 3 < n && !strncmp(in + i, "<!--", 4)) {            /* comment */
+        if (i + 3 < n && !strncmp(in + i, "<!--", 4)) {
             const char *e = memmem(in + i + 4, n - i - 4, "-->", 3);
             i = e ? (uint32_t)(e - in) + 3 : n;
             continue;
         }
         int raw = (i + 7 < n && !strncasecmp(in + i, "<script", 7)) ? 1 :
                   (i + 6 < n && !strncasecmp(in + i, "<style", 6)) ? 2 : 0;
-        if (raw) {                                                   /* drop element and body */
+        if (raw) {
             const char *close = raw == 1 ? "</script" : "</style";
             uint32_t j = i + 1;
             while (j + 8 <= n && strncasecmp(in + j, close, strlen(close))) j++;
@@ -242,7 +218,6 @@ static uint32_t sanitize(const char *in, uint32_t n, char *out) {
             i = j < n ? j + 1 : n;
             continue;
         }
-        /* a tag: its name, then attributes one at a time */
         out[o++] = in[i++];
         while (i < n && in[i] != '>' && in[i] != ' ' && in[i] != '\t' && in[i] != '\n' && in[i] != '\r' &&
                !(in[i] == '/' && i + 1 < n && in[i + 1] == '>'))
@@ -293,10 +268,6 @@ static uint32_t sanitize(const char *in, uint32_t n, char *out) {
     return o;
 }
 
-/* Only the attributes the reader uses survive to the second parse. Pages
- * carry kilobytes of JSON in data-* attributes, quotes and all, and the
- * serializer writes values as they came: one stray quote and the rest of
- * the page parses as attribute soup. */
 static void trim_attrs(dom_node *e) {
     static const char *const KEEP[] = { "href", "src", "alt", "width", "height", "value", "placeholder",
                                         "type", "name", "colspan" };
@@ -307,7 +278,7 @@ static void trim_attrs(dom_node *e) {
         for (unsigned i = 0; i < sizeof KEEP / sizeof KEEP[0] && !keep; i++) keep = a->name && !strcmp(a->name, KEEP[i]);
         if (keep && a->value) for (char *v = a->value; *v; v++) if (*v == '"' || *v == '<' || *v == '>') *v = '\'';
         if (keep) pp = &a->next;
-        else *pp = a->next;                   /* bump-allocated: nothing to free */
+        else *pp = a->next;
     }
 }
 
@@ -322,7 +293,7 @@ static int prune(dom_node *n) {
             } else if (!strcmp(c->tag, "nav") || !strcmp(c->tag, "aside") ||
                        (dom_attr_get(c, "role") && (!strcmp(dom_attr_get(c, "role"), "navigation") ||
                                                     !strcmp(dom_attr_get(c, "role"), "complementary")))) {
-                dom_remove(c);                 /* menus and sidebars: not what anyone sat down to read */
+                dom_remove(c);
             } else if (!strcmp(c->tag, "script") || !strcmp(c->tag, "style") || !strcmp(c->tag, "iframe") ||
                        !strcmp(c->tag, "svg") || !strcmp(c->tag, "template") || !strcmp(c->tag, "canvas") ||
                        !strcmp(c->tag, "video") || !strcmp(c->tag, "audio") || !strcmp(c->tag, "object") ||
@@ -335,9 +306,6 @@ static int prune(dom_node *n) {
     return removed;
 }
 
-/* The part of the page that is the page: <main>, or role="main", or the one
- * <article> if there is exactly one, or an element whose id says so. A page
- * with none of those is shown whole. */
 static dom_node *find_tag(dom_node *n, const char *tag, int *count, dom_node **first) {
     for (dom_node *c = n->first_child; c; c = c->next) {
         if (c->type != DOM_ELEMENT || !c->tag) continue;
@@ -370,7 +338,6 @@ static dom_node *main_content(dom_document *d) {
     return 0;
 }
 
-/* ---- reader layout ------------------------------------------------------- */
 static int content_w(void);
 static int content_x(void);
 
@@ -410,8 +377,6 @@ static rstyle_t style_of(const html_run *r) {
     return s;
 }
 
-/* Lines are built a word at a time and settled when they end: every item on
- * a line shares its top, and each sits on the line's deepest baseline. */
 static int L_y, L_x, L_start, L_asc, L_desc, L_x0;
 
 static void line_end(int min_h) {
@@ -421,7 +386,7 @@ static void line_end(int min_h) {
             item_t *it = &pg.items[i];
             if (it->kind == IK_WORD) { it->y = L_y; it->base = L_asc; it->h = h; }
         }
-        L_y += h + h * 45 / 100 - h * 25 / 100;      /* leading: ~1.2 line height */
+        L_y += h + h * 45 / 100 - h * 25 / 100;
     } else if (min_h) L_y += min_h;
     L_start = pg.nitems;
     L_x = L_x0;
@@ -457,7 +422,7 @@ static void reflow(void) {
             }
             int w = 0, h = 0;
             if (im && im->im) {
-                w = im->im->w * 2; h = im->im->h * 2;     /* CSS pixels look right doubled at 1080p */
+                w = im->im->w * 2; h = im->im->h * 2;
                 if (w > cw) { h = h * cw / w; w = cw; }
                 if (h > S(900)) { w = w * S(900) / h; h = S(900); }
             } else if (r->iw > 0 && r->ih > 0 && (!im || !im->tried)) {
@@ -476,7 +441,7 @@ static void reflow(void) {
             continue;
         }
         if (r->kind == HRUN_INPUT) {
-            if (!r->text || strlen(r->text) < 3 || r->text[0] == '[') continue;   /* hidden fields, checkboxes */
+            if (!r->text || strlen(r->text) < 3 || r->text[0] == '[') continue;
             int fw = r->img == 2 ? cw / 2 : S(420), fh = S(56);
             if (L_x + fw > x0 + cw) line_end(0);
             item_t *it = push_item();
@@ -490,7 +455,6 @@ static void reflow(void) {
         }
         const char *t = r->text;
         if (!t) continue;
-        /* html.c's renderings of <hr> and <li>, shown as a rule and a bullet */
         if (!strncmp(t, "----------------", 16)) {
             line_end(0);
             item_t *it = push_item();
@@ -511,10 +475,6 @@ static void reflow(void) {
             int wl = 0;
             while (*p && *p != ' ' && *p != '\n' && *p != '\t' && *p != '\r') { p++; wl++; }
             int ww = font_width(st.face, st.px, w, wl);
-            /* A space between runs even where the markup had none: real pages
-             * lean on CSS for that gap ("<a>user</a><span>3 hours ago</span>"),
-             * and a word run into the next is worse than an extra space:
-             * except against punctuation that hugs, "(" before, ")" after. */
             int boundary = w == t, glue = 0;
             if (boundary && pg.nitems > L_start && pg.items[pg.nitems - 1].kind == IK_WORD) {
                 const item_t *pv = &pg.items[pg.nitems - 1];
@@ -522,7 +482,7 @@ static void reflow(void) {
             }
             int gap = (L_x > L_x0 && (lead || (boundary && !glue))) ? sp : 0;
             if (L_x > L_x0 && L_x + gap + ww > x0 + cw) { line_end(0); gap = 0; }
-            if (ww > cw - indent) ww = cw - indent;       /* one enormous word: clip it */
+            if (ww > cw - indent) ww = cw - indent;
             item_t *it = push_item();
             if (!it) goto done;
             L_x += gap;
@@ -537,7 +497,6 @@ static void reflow(void) {
 done:
     line_end(0);
     pg.doc_h = L_y + S(80);
-    /* links: consecutive items of one link on one line make one target */
     for (int i = 0; i < pg.nitems && pg.nlink < MAXLINK; i++) {
         item_t *it = &pg.items[i];
         if (it->link < 0) continue;
@@ -567,7 +526,6 @@ static void page_arrived(const char *body, int len, const char *url) {
     if (text) {
         pg.doc = html_parse_text(body, (uint32_t)len);
     } else {
-        /* DOM first, for the ad blocker; then the run parser over what is left */
         char *san = (char *)kmalloc((uint64_t)len + 1);
         if (san) { len = (int)sanitize(body, (uint32_t)len, san); body = san; }
         dom_document *dom = dom_parse(body, (uint32_t)len);
@@ -575,7 +533,6 @@ static void page_arrived(const char *body, int len, const char *url) {
         if (dom && clean) {
             pg.hidden = prune(dom->root);
             adblock_note_hidden(pg.hidden);
-            /* keep the title, which lives outside <main> */
             char title[160] = "";
             int tc = 0; dom_node *tn = 0;
             if (find_tag(dom->root, "title", &tc, &tn)) dom_inner_text(tn, title, sizeof title);
@@ -619,7 +576,6 @@ static void premultiply(image_t *im) {
     }
 }
 
-/* Poll the job in flight and move the load along. */
 static void load_tick(uint64_t now) {
     if (relayout_at && now >= relayout_at) {
         relayout_at = 0;
@@ -633,7 +589,7 @@ static void load_tick(uint64_t now) {
     if (lstage == L_PAGE) {
         if (ok && j->status >= 300 && j->status < 400 && j->location[0] && redirects < 6) {
             char u[1024];
-            snprintf(pg.url, sizeof pg.url, "%s", j->url);   /* resolve against the old URL */
+            snprintf(pg.url, sizeof pg.url, "%s", j->url);
             resolve(j->location, u, sizeof u);
             redirects++;
             snprintf(pending_url, sizeof pending_url, "%s", u);
@@ -673,7 +629,6 @@ static void load_tick(uint64_t now) {
     }
 }
 
-/* ---- geometry ------------------------------------------------------------ */
 static int bar_y(void) { return S(36); }
 static int bar_h(void) { return S(84); }
 static int page_x(void) { return S(56); }
@@ -705,7 +660,6 @@ static int link_visible(int i, float s) {
     return y >= (int)s && y < (int)s + page_h();
 }
 
-/* ---- the start page ------------------------------------------------------ */
 static const struct { const char *name, *what, *url; uint32_t c; } SITES[] = {
     { "Wikipedia",   "The free encyclopedia",           "https://en.m.wikipedia.org/wiki/Main_Page", 0x6E7681 },
     { "Hacker News", "What programmers are reading",    "https://news.ycombinator.com",              0xFF6600 },
@@ -718,9 +672,8 @@ static const struct { const char *name, *what, *url; uint32_t c; } SITES[] = {
 };
 #define NSITES ((int)(sizeof SITES / sizeof SITES[0]))
 
-/* ---- the on-screen keyboard ---------------------------------------------- */
 static const char *const OSK[4] = { "1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm./:" };
-#define OSK_SPECIAL 4                     /* row 4: .com, space, delete, go */
+#define OSK_SPECIAL 4
 
 static void begin_edit(void) {
     editing = 1;
@@ -758,13 +711,10 @@ static void edit_key(tvkey_t k) {
     switch (k.k) {
     case K_CHAR: { char s[2] = { (char)k.ch, 0 }; edit_put(s); break; }
     case K_ERASE: { size_t n = strlen(edit); if (n) edit[n - 1] = 0; break; }
-    /* OK on a remote types the highlighted key; Enter after typing on a
-     * keyboard is the end of the address. They are the same key code, so
-     * which one it was is told by what came before it. */
     case K_OK: if (last_typed) end_edit(1); else osk_press(); break;
     case K_BACK: end_edit(0); break;
     case K_UP:
-        if (osk_r == OSK_SPECIAL) osk_c = osk_c == 0 ? 0 : osk_c == 1 ? 4 : osk_c == 2 ? 7 : 9;  /* back onto a key above */
+        if (osk_r == OSK_SPECIAL) osk_c = osk_c == 0 ? 0 : osk_c == 1 ? 4 : osk_c == 2 ? 7 : 9;
         if (osk_r > 0) osk_r--;
         sfx_move();
         break;
@@ -778,7 +728,6 @@ static void edit_key(tvkey_t k) {
     last_typed = typed;
 }
 
-/* ---- input --------------------------------------------------------------- */
 static void go_back(void) {
     if (nhist > 0) {
         char u[1024];
@@ -807,7 +756,7 @@ static void tb_activate(int i) {
 
 static void web_key(tvkey_t k) {
     if (editing) { edit_key(k); return; }
-    if (k.k == K_CHAR) { begin_edit(); edit[0] = 0; edit_key(k); return; }   /* just start typing */
+    if (k.k == K_CHAR) { begin_edit(); edit[0] = 0; edit_key(k); return; }
     if (area == 1) {
         switch (k.k) {
         case K_LEFT:  if (tb > 0) { tb--; sfx_move(); } break;
@@ -875,7 +824,6 @@ static void web_key(tvkey_t k) {
 static void web_pointer(int x, int y, int click, int wheel) {
     if (wheel) { scroll_to -= wheel * S(140); clamp_scroll(); return; }
     if (y < page_y() - S(8)) {
-        /* toolbar: back, reload, address, home */
         int bx = page_x();
         int xs[4] = { bx, bx + S(92), bx + S(184), tv_w - S(56) - S(84) };
         int ws[4] = { S(84), S(84), tv_w - S(56) - S(84) - S(16) - (bx + S(184)), S(84) };
@@ -918,7 +866,6 @@ static void web_tick(uint64_t now) {
     if (lstage != L_IDLE || tv_view_t() < 1.0f) tv_redraw();
 }
 
-/* ---- drawing ------------------------------------------------------------- */
 static void tb_button(int x, int y, int s, int glyph, int on, int a, int enabled) {
     if (on) ui_focus(x, y, s, s, s / 2, a);
     art_glyph(glyph, x + s / 2, y + s / 2, S(32), on ? 0x101318 : 0xFFFFFF, enabled ? a : a / 3);
@@ -943,7 +890,6 @@ static void draw_toolbar(uint64_t now, int a) {
     int tw = font_draw_fit(on || editing ? FONT_MEDIUM : FONT_REGULAR, S(25), fx + S(64), y + h / 2 + S(9), disp,
                            fw - S(64) - S(180), ink, start_page && !editing ? a * 160 / 255 : a);
     if (editing && (now / 500) % 2) gfx_fill(fx + S(66) + tw, y + h / 2 - S(15), S(3), S(30), ink);
-    /* right end of the field: a spinner while loading, else the blocker's count */
     int rx = fx + fw - S(28);
     if (lstage != L_IDLE) ui_spinner(rx - S(10), y + h / 2, S(14), now, ink);
     else if (!start_page && tvs.adblock && (pg.hidden || pg.blocked)) {
@@ -1026,7 +972,6 @@ static void draw_page(uint64_t now, int a) {
             break;
         }
     }
-    /* the focused link */
     if (area == 0 && lfocus >= 0 && lfocus < pg.nlink) {
         link_t *l = &pg.links[lfocus];
         int lx = x + l->x - S(8), ly = oy + l->y - S(2), lw = l->w + S(16), lh = l->h + S(4);

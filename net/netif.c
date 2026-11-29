@@ -5,19 +5,18 @@
 #include "kprintf.h"
 #include "io.h"
 
-static struct netif   *netifs;       /* singly-linked list of registered ifaces */
-static netif_input_fn  input_fn;     /* protocol-stack hook (P3)                 */
+static struct netif   *netifs;
+static netif_input_fn  input_fn;
 
 void net_init(void) {
     netifs = 0;
     input_fn = 0;
     kprintf("[net] core up; probing link drivers\n");
-    netif_set_input(eth_input);          /* IPv4 stack handles inbound frames */
-    driver_probe_all();                  /* bind drivers from the .drivers table */
+    netif_set_input(eth_input);
+    driver_probe_all();
     if (!netifs) kprintf("[net] no network interface found\n");
 }
 
-/* kprintf has no %02x, so format the MAC into "xx:xx:xx:xx:xx:xx" ourselves. */
 static char *mac_str(const uint8_t *m, char *buf) {
     static const char hx[] = "0123456789abcdef";
     int p = 0;
@@ -47,9 +46,6 @@ struct netif *netif_list(void)    { return netifs; }
 
 int netif_send(struct netif *nif, const void *frame, uint16_t len) {
     if (!nif || !nif->send) return -1;
-    /* One frame onto the ring at a time: two threads that both talk to the
-     * network (BoltOS TV's fetches and its Firefox engine link) would
-     * otherwise interleave inside a driver's transmit descriptors. */
     uint64_t f = irq_save();
     int r = nif->send(nif, frame, len);
     irq_restore(f);
@@ -59,17 +55,6 @@ int netif_send(struct netif *nif, const void *frame, uint16_t len) {
 }
 
 void netif_poll_all(void) {
-    /* A handler that polls is a handler that can be re-entered by the frame
-     * its own poll delivers, and there is no bound on how deep that goes:
-     * every level is another packet's worth of kernel stack. Neighbour
-     * Discovery found this the moment the NIC started accepting multicast:
-     * a router advertisement ran duplicate detection, which polled, which
-     * delivered the next advertisement, which ran duplicate detection. It cost
-     * a page fault two seconds into the boot, and it would be a remotely
-     * triggered one on a network with a chatty router.
-     *
-     * The work belongs outside the handler, and this makes the mistake a
-     * dropped poll rather than a crash. */
     static int busy;
     if (busy) return;
     busy = 1;
@@ -85,5 +70,5 @@ void netif_rx(struct netif *nif, const uint8_t *frame, uint16_t len) {
     nif->rx_bytes += len;
     if (nif->rx_hook && nif->rx_hook(nif, frame, len)) return;
     if (input_fn) input_fn(nif, frame, len);
-    else          nif->rx_dropped++;   /* no stack bound yet */
+    else          nif->rx_dropped++;
 }

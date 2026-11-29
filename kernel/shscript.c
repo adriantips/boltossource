@@ -8,17 +8,14 @@
 #include <stdio.h>
 #include <limits.h>
 
-/* The shell as a language: variables, if/elif/else, while, for, functions, and sh FILE. */
-
-#define MAXSEG    512        /* segments in one script                        */
+#define MAXSEG    512
 #define VAR_MAX   48
 #define VAR_NAME  24
 #define VAR_VAL   192
 #define FUNC_MAX  16
 #define FUNC_BODY 1024
-#define DEPTH_MAX 16         /* nested function calls / script includes       */
+#define DEPTH_MAX 16
 
-/* ------------------------------------------------------------- variables --- */
 static struct { char name[VAR_NAME]; char val[VAR_VAL]; int used; } vars[VAR_MAX];
 
 static int var_find(const char *n) {
@@ -54,10 +51,9 @@ void sh_var_unset(const char *name) {
     if (i >= 0) vars[i].used = 0;
 }
 
-/* ------------------------------------------------ status and parameters ---- */
-static int  g_status;                  /* $? */
-static int  g_exit_req, g_exit_code;   /* `exit N` unwinds every enclosing block */
-static int  g_loop;                    /* 1 = break, 2 = continue                */
+static int  g_status;
+static int  g_exit_req, g_exit_code;
+static int  g_loop;
 static int  g_return_req, g_return_code;
 static int  script_depth, stmt_depth;
 static int  steps_left;
@@ -69,12 +65,6 @@ static int step(void) {
     return 0;
 }
 
-/* Positional parameters, one frame per script or function call.
- *
- * A frame keeps its own copy of the words. They arrive as pointers into the
- * tokenizer's buffer, which the very next command overwrites, so borrowing
- * them meant `$1` read whatever the last command line happened to leave
- * behind, which is the sort of bug that looks like the shell forgetting. */
 #define ARG_MAX_LEN 96
 typedef struct { char *argv[10]; int argc; char store[10][ARG_MAX_LEN]; } argframe_t;
 static argframe_t frames[DEPTH_MAX];
@@ -105,18 +95,11 @@ static const char *positional(int n) {
     return f->argv[n];
 }
 
-/* -------------------------------------------------------------- expansion -- */
 static int isname(char c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
            (c >= '0' && c <= '9') || c == '_';
 }
 
-/* ---------------------------------------------------------- arithmetic ----
- *  `$((...))`. A shell without it can write a loop it cannot get out of: the
- *  counter has nothing to increment it. Integers only, with the precedence
- *  everyone expects, and a division by zero yields 0 rather than trapping:
- *  a script is not worth a fault.
- * ------------------------------------------------------------------------ */
 static long ar_expr(const char **p);
 static int ar_depth;
 
@@ -136,7 +119,6 @@ static long ar_atom(const char **p) {
     int any = 0;
     while (**p >= '0' && **p <= '9') { v = (long)((unsigned long)v * 10 + (**p - '0')); (*p)++; any = 1; }
     if (!any) {
-        /* A bare name inside $(( )) is a variable, as in every shell. */
         char name[VAR_NAME];
         int n = 0;
         while (isname(**p) && n < VAR_NAME - 1) name[n++] = *(*p)++;
@@ -156,7 +138,7 @@ static long ar_mul(const char **p) {
         (*p)++;
         long r = ar_atom(p);
         if (c == '*') v = (long)((unsigned long)v * (unsigned long)r);
-        else if (!r) v = 0;                 /* division by zero: 0, not a fault */
+        else if (!r) v = 0;
         else if (v == LONG_MIN && r == -1) v = c == '/' ? LONG_MIN : 0;
         else if (c == '/') v /= r;
         else v %= r;
@@ -176,7 +158,6 @@ static long ar_add(const char **p) {
     }
 }
 
-/* Comparisons too, so `X=$((A < B))` works the way a script expects. */
 static long ar_expr(const char **p) {
     long v = ar_add(p);
     for (;;) {
@@ -202,11 +183,8 @@ static long ar_expr(const char **p) {
     }
 }
 
-/* One $-reference at *p (which points at the '$'), appended to out at *o.
- * Factored out because the tokenizer expands as it goes: it has to know
- * which characters were inside single quotes, and only it does. */
 void sh_expand_at(const char **p, char *out, int cap, int *o) {
-    const char *in = *p + 1;                  /* past the '$' */
+    const char *in = *p + 1;
     char name[VAR_NAME];
     int n = 0;
     const char *val = 0;
@@ -240,7 +218,7 @@ void sh_expand_at(const char **p, char *out, int cap, int *o) {
         name[n] = 0;
         val = sh_var_get(name);
     } else {
-        if (*o < cap - 1) out[(*o)++] = '$';   /* a lone $ is just a $ */
+        if (*o < cap - 1) out[(*o)++] = '$';
         *p = in;
         return;
     }
@@ -248,8 +226,6 @@ void sh_expand_at(const char **p, char *out, int cap, int *o) {
     *p = in;
 }
 
-/* $NAME, ${NAME}, $?, $#, $0..$9. An unset variable expands to nothing, which
- * is what every shell does and what makes `X=$X$Y` work from empty. */
 int sh_expand(const char *in, char *out, int cap) {
     int o = 0;
     const char *p = in;
@@ -261,14 +237,12 @@ int sh_expand(const char *in, char *out, int cap) {
     return o;
 }
 
-/* -------------------------------------------------------------- functions -- */
 static struct { char name[VAR_NAME]; char body[FUNC_BODY]; int used; } funcs[FUNC_MAX];
 
 void sh_script_reset(void) {
     memset(vars, 0, sizeof vars);
     memset(funcs, 0, sizeof funcs);
     g_status = 0;
-    /* Active calls retain their frames until they unwind. */
 }
 
 static int func_find(const char *n) {
@@ -290,7 +264,6 @@ static int func_define(const char *name, const char *body) {
     return 0;
 }
 
-/* ---------------------------------------------------------------- parsing -- */
 static char *trim(char *s) {
     while (*s == ' ' || *s == '\t') s++;
     int n = (int)strlen(s);
@@ -298,7 +271,6 @@ static char *trim(char *s) {
     return s;
 }
 
-/* Is `seg`'s first word exactly `kw`? */
 static int kw_is(const char *seg, const char *kw) {
     uint32_t n = (uint32_t)strlen(kw);
     if (strncmp(seg, kw, n)) return 0;
@@ -310,13 +282,6 @@ static const char *kw_rest(const char *seg, const char *kw) {
     return p;
 }
 
-/* Add one segment, splitting a leading keyword off first.
- *
- * `then`, `do` and `else` are written with the command right after them:
- * `if C; then echo yes; fi`, so they arrive glued to the first command of
- * their body. Cutting them apart here is what lets the statement machine see
- * one uniform list where every keyword is a segment of its own, whether the
- * script was written on one line or on five. */
 static void push_seg(char **seg, int *n, int max, char *s) {
 again:
     s = trim(s);
@@ -327,7 +292,7 @@ again:
         uint32_t L = (uint32_t)strlen(kws[k]);
         if (strncmp(s, kws[k], L) || (s[L] != ' ' && s[L] != '\t')) continue;
         char *rest = s + L;
-        *rest++ = 0;                      /* the space becomes the terminator */
+        *rest++ = 0;
         if (*n < max) seg[(*n)++] = s;
         s = rest;
         goto again;
@@ -335,8 +300,6 @@ again:
     if (*n < max) seg[(*n)++] = s;
 }
 
-/* Split a script into segments at every `;` and newline outside quotes. The
- * text is modified in place, which is why callers hand over a copy. */
 static int split(char *text, char **seg, int max) {
     int n = 0;
     char *p = text;
@@ -344,10 +307,6 @@ static int split(char *text, char **seg, int max) {
     char *start = p;
     for (;; p++) {
         char c = *p;
-        /* A comment runs to the newline, even when it contains semicolons.
-         * Blanking it out in place (rather than skipping it) keeps every
-         * later offset into `text` valid: getting this wrong once turned
-         * a `#` inside a later quoted string into part of the comment. */
         if (!quote && c == '#' && (p == start || p[-1] == ' ' || p[-1] == '\t')) {
             while (*p && *p != '\n') *p++ = ' ';
             c = *p;
@@ -366,12 +325,8 @@ static int split(char *text, char **seg, int max) {
     return n;
 }
 
-/* ------------------------------------------------------------ the machine -- */
 static int run_stmts(char **s, int n);
 
-/* Where does the block opened at `i` end? Returns the index of its closer
- * (fi / done / }), or -1. Nesting is counted so an inner `if` does not steal
- * the outer one's `fi`. */
 static int block_end(char **s, int i, int n) {
     int depth = 0;
     for (int k = i; k < n; k++) {
@@ -385,7 +340,6 @@ static int block_end(char **s, int i, int n) {
     return -1;
 }
 
-/* The next segment at this block's own level that is one of the keywords. */
 static int find_at_level(char **s, int from, int to, const char *a, const char *b) {
     int depth = 0;
     for (int k = from; k < to; k++) {
@@ -398,9 +352,7 @@ static int find_at_level(char **s, int from, int to, const char *a, const char *
     return -1;
 }
 
-/* One simple command: assignment, function call, or a real command line. */
 static int run_simple(char *seg) {
-    /* NAME=value, before any tokenizing: the value may contain anything. */
     int eq = -1;
     for (int i = 0; seg[i]; i++) {
         if (seg[i] == '=') { eq = i; break; }
@@ -419,7 +371,6 @@ static int run_simple(char *seg) {
         return sh_var_set(name, ac ? av[0] : "") < 0 ? 1 : 0;
     }
 
-    /* A function call: run its body with the arguments as $1.. */
     char first[VAR_NAME];
     int fn = 0;
     while (seg[fn] && seg[fn] != ' ' && seg[fn] != '\t' && fn < VAR_NAME - 1) { first[fn] = seg[fn]; fn++; }
@@ -427,7 +378,6 @@ static int run_simple(char *seg) {
     int fi = func_find(first);
     if (fi >= 0) {
         if (nframe >= DEPTH_MAX) { kprintf("sh: functions nested too deeply\n"); return 1; }
-        /* the call's words become the positional parameters */
         char args[VAR_VAL];
         char *av[10]; int ac = 0;
         ac = sh_words(seg, args, sizeof args, av, 10, 0);
@@ -453,7 +403,6 @@ static int run_simple(char *seg) {
     return sh_exec_simple(seg);
 }
 
-/* Run a list of segments. Returns the status of the last command. */
 static int run_block(char **s, int n) {
     int rc = 0;
     for (int i = 0; i < n; i++) {
@@ -462,7 +411,6 @@ static int run_block(char **s, int n) {
         char *seg = s[i];
         if (!seg[0]) continue;
 
-        /* ---- if COND; then ...; [elif COND; then ...;] [else ...;] fi ---- */
         if (kw_is(seg, "if")) {
             int end = block_end(s, i, n);
             if (end < 0 || strcmp(s[end], "fi")) { kprintf("sh: `if` with no `fi`\n"); return 2; }
@@ -477,7 +425,7 @@ static int run_block(char **s, int n) {
                 char cond[256];
                 snprintf(cond, sizeof cond, "%s",
                          kw_rest(s[cur], kw_is(s[cur], "elif") ? "elif" : "if"));
-                rc = run_simple(cond);               /* the condition itself */
+                rc = run_simple(cond);
                 if (g_exit_req || g_return_req) return rc;
                 g_status = rc;
                 if (rc == 0) {
@@ -489,13 +437,12 @@ static int run_block(char **s, int n) {
                     rc = run_stmts(&s[nxt + 1], end - nxt - 1);
                     done = 1;
                 } else {
-                    cur = nxt;                       /* elif: same shape again */
+                    cur = nxt;
                 }
             }
             i = end;
             continue;
         }
-        /* ---- while COND; do ...; done ------------------------------------ */
         if (kw_is(seg, "while")) {
             int end = block_end(s, i, n);
             if (end < 0 || strcmp(s[end], "done")) { kprintf("sh: `while` with no `done`\n"); return 2; }
@@ -519,7 +466,6 @@ static int run_block(char **s, int n) {
             continue;
         }
 
-        /* ---- for NAME in WORDS; do ...; done ----------------------------- */
         if (kw_is(seg, "for")) {
             int end = block_end(s, i, n);
             if (end < 0 || strcmp(s[end], "done")) { kprintf("sh: `for` with no `done`\n"); return 2; }
@@ -541,7 +487,6 @@ static int run_block(char **s, int n) {
             continue;
         }
 
-        /* ---- NAME() { ... } ---------------------------------------------- */
         {
             int len = (int)strlen(seg);
             if (len > 3 && seg[len - 1] == '{') {
@@ -550,9 +495,6 @@ static int run_block(char **s, int n) {
                 while (seg[k] && seg[k] != '(' && k < VAR_NAME - 1) { nm[k] = seg[k]; k++; }
                 nm[k] = 0;
                 if (seg[k] == '(' && k > 0) {
-                    /* A definition's braces are not block_end's business: its
-                     * openers are keywords, and here the opener is a trailing
-                     * `{` on the header line. */
                     int close = -1;
                     int depth = 1;
                     for (int q = i + 1; q < n; q++) {
@@ -579,7 +521,6 @@ static int run_block(char **s, int n) {
             }
         }
 
-        /* ---- break / continue / return / exit ---------------------------- */
         if (kw_is(seg, "break"))    { g_loop = 1; continue; }
         if (kw_is(seg, "continue")) { g_loop = 2; continue; }
         if (kw_is(seg, "return")) {
@@ -595,7 +536,6 @@ static int run_block(char **s, int n) {
             return g_exit_code;
         }
 
-        /* keywords that are not statements on their own */
         if (kw_is(seg, "then") || kw_is(seg, "do") || kw_is(seg, "else") ||
             kw_is(seg, "fi") || kw_is(seg, "done") || !strcmp(seg, "}")) continue;
 
@@ -614,7 +554,6 @@ static int run_stmts(char **s, int n) {
     return rc;
 }
 
-/* --------------------------------------------------------------- entries -- */
 int sh_run_script(const char *text, int argc, char **argv) {
     if (script_depth >= 8 || (argc > 0 && nframe >= DEPTH_MAX)) {
         kprintf("sh: scripts nested too deeply\n"); return 2;
@@ -651,17 +590,14 @@ int sh_run_script(const char *text, int argc, char **argv) {
     return rc;
 }
 
-/* ------------------------------------------------------------- builtins ---- */
-/* `test` / `[`: the thing a condition is about. */
 int cmd_test(int argc, char **argv) {
-    /* `[ ... ]` is `test ...` with a closing bracket that must be last. */
     if (!strcmp(argv[0], "[")) {
         if (argc < 2 || strcmp(argv[argc - 1], "]")) { kprintf("[: missing ']'\n"); return 2; }
         argc--;
     }
-    if (argc == 1) return 1;                       /* nothing is false */
+    if (argc == 1) return 1;
 
-    if (argc == 2) return argv[1][0] ? 0 : 1;      /* a non-empty word is true */
+    if (argc == 2) return argv[1][0] ? 0 : 1;
 
     if (argc == 3) {
         const char *op = argv[1], *a = argv[2];
@@ -714,9 +650,6 @@ int cmd_unset(int argc, char **argv) {
     return 0;
 }
 
-/* `sh FILE [args]`: run a script. Also `source` / `.`, which are the same
- * thing here: there are no subshells, so a script already sees and keeps the
- * variables of the session that started it. */
 int cmd_sh(int argc, char **argv) {
     if (argc < 2) {
         kprintf("usage: sh FILE [args...]\n"
@@ -734,7 +667,6 @@ int cmd_sh(int argc, char **argv) {
     if (f->data && f->size) memcpy(text, f->data, f->size);
     text[f->size] = 0;
 
-    /* A leading #! line is a comment to us: there is one shell. */
     int rc = sh_run_script(text, argc - 1, argv + 1);
     kfree(text);
     return rc;

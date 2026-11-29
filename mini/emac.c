@@ -1,4 +1,3 @@
-/* The Zero3's Ethernet: the H618's EMAC0 over RGMII to a Motorcomm PHY. */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"
@@ -7,11 +6,11 @@
 
 #define EMAC        0x05020000u
 #define SYSCON_EMAC 0x03000030u
-#define CCU_EMAC    0x0300197Cu             /* EMAC_BGR: bit 0 gate, bit 16 reset */
+#define CCU_EMAC    0x0300197Cu
 #define PIO_I       (0x0300B000u + 8 * 0x24u)
 
-#define E_CTL0      0x00                    /* duplex bit 0, speed bits 3:2     */
-#define E_CTL1      0x04                    /* soft reset bit 0, burst 31:24     */
+#define E_CTL0      0x00
+#define E_CTL1      0x04
 #define E_INT_STA   0x08
 #define E_TX_CTL0   0x10
 #define E_TX_CTL1   0x14
@@ -49,7 +48,6 @@ static uint32_t phy_id, rx_errs;
 static inline uint32_t er(int r) { return r32(EMAC + (uint32_t)r); }
 static inline void ew(int r, uint32_t v) { w32(EMAC + (uint32_t)r, v); }
 
-/* ---- MDIO: the EMAC runs at 200-300 MHz, so divide by 128 to stay under 2.5 MHz */
 static int mdio_wait(void) {
     for (int i = 0; i < 10000; i++) { if (!(er(E_MII_CMD) & 1)) return 0; delay_us(1); }
     return -1;
@@ -64,7 +62,6 @@ static int mdio_wr(int addr, int reg, uint16_t v) {
     ew(E_MII_CMD, ((uint32_t)reg << 4) | ((uint32_t)addr << 12) | (3u << 20) | 2u | 1u);
     return mdio_wait();
 }
-/* The YT8531's extended registers sit behind a page select (0x1E) and data (0x1F). */
 static int ext_rd(int reg) { mdio_wr(phy, 0x1E, (uint16_t)reg); return mdio_rd(phy, 0x1F); }
 static void ext_mod(int reg, uint16_t mask, uint16_t set) {
     int v = ext_rd(reg);
@@ -73,17 +70,16 @@ static void ext_mod(int reg, uint16_t mask, uint16_t set) {
 }
 
 static void phy_setup(void) {
-    mdio_wr(phy, 0, 0x8000);                                     /* BMCR: reset    */
+    mdio_wr(phy, 0, 0x8000);
     for (int i = 0; i < 100 && (mdio_rd(phy, 0) & 0x8000); i++) delay_ms(1);
-    ext_mod(0xA012, 0x005E, 0x0050);         /* clock out: on, 125 MHz, from the PLL */
-    ext_mod(0xA001, 0x0100, 0);              /* no fixed 1.9 ns RXC delay ...        */
-    ext_mod(0xA003, 0x3C0F, 13u << 10);      /* ... RX 1.95 ns from RGMII_CONFIG1, TX 0 */
-    ext_mod(0xA010, 0xE030, (3u << 13) | (3u << 4));            /* RX drive strength */
-    ext_mod(0x000C, 0x1000, 0);              /* keep RXC running with no cable, so the
-                                              * EMAC's own reset always completes   */
-    mdio_wr(phy, 4, 0x01E1);                 /* advertise 10/100, half and full      */
-    mdio_wr(phy, 9, 0x0300);                 /* and 1000 full/half                   */
-    mdio_wr(phy, 0, 0x1200);                 /* autonegotiate, restart               */
+    ext_mod(0xA012, 0x005E, 0x0050);
+    ext_mod(0xA001, 0x0100, 0);
+    ext_mod(0xA003, 0x3C0F, 13u << 10);
+    ext_mod(0xA010, 0xE030, (3u << 13) | (3u << 4));
+    ext_mod(0x000C, 0x1000, 0);
+    mdio_wr(phy, 4, 0x01E1);
+    mdio_wr(phy, 9, 0x0300);
+    mdio_wr(phy, 0, 0x1200);
 }
 
 static void rings_init(void) {
@@ -106,21 +102,21 @@ static void rings_init(void) {
 }
 
 static void mac_start(void) {
-    ew(E_CTL1, 1);                                              /* soft reset     */
+    ew(E_CTL1, 1);
     for (int i = 0; i < 1000 && (er(E_CTL1) & 1); i++) delay_us(10);
     if (er(E_CTL1) & 1) kprintf("[eth] the EMAC did not come out of reset (no clock from the PHY?)\n");
     const uint8_t *m = eth0.mac;
     ew(E_ADDR_HI, (uint32_t)m[4] | (uint32_t)m[5] << 8);
     ew(E_ADDR_LO, (uint32_t)m[0] | (uint32_t)m[1] << 8 | (uint32_t)m[2] << 16 | (uint32_t)m[3] << 24);
-    ew(E_CTL1, 8u << 24);                                        /* DMA burst 8    */
-    ew(E_TX_CTL1, 1u << 1);                  /* send once a whole frame is in the FIFO */
-    ew(E_RX_CTL1, 1u << 1);                  /* and hand one up once it has all arrived */
-    ew(E_RX_FLT, 0);                         /* ours and broadcast                   */
+    ew(E_CTL1, 8u << 24);
+    ew(E_TX_CTL1, 1u << 1);
+    ew(E_RX_CTL1, 1u << 1);
+    ew(E_RX_FLT, 0);
     rings_init();
-    set32(EMAC + E_RX_CTL1, 1u << 30);                           /* RX DMA on      */
-    set32(EMAC + E_TX_CTL1, 1u << 30);                           /* TX DMA on      */
-    set32(EMAC + E_RX_CTL0, 1u << 31);                           /* receiver on    */
-    set32(EMAC + E_TX_CTL0, 1u << 31);                           /* transmitter on */
+    set32(EMAC + E_RX_CTL1, 1u << 30);
+    set32(EMAC + E_TX_CTL1, 1u << 30);
+    set32(EMAC + E_RX_CTL0, 1u << 31);
+    set32(EMAC + E_TX_CTL0, 1u << 31);
 }
 
 static void set_speed(void) {
@@ -134,21 +130,19 @@ static int eth_tx(netif_t *nif, const void *frame, int len) {
     (void)nif;
     if (!link || len > BUFSZ) return -1;
     desc_t *d = &tx[tx_i];
-    if (d->status & D_OWN) return -1;                            /* ring full      */
+    if (d->status & D_OWN) return -1;
     memcpy(txb + tx_i * BUFSZ, frame, (size_t)len);
     d->ctl = (uint32_t)len | D_FIRST | D_LAST | D_CHAIN;
     dsb();
     d->status = D_OWN;
     dsb();
     tx_i = (tx_i + 1) % NTX;
-    set32(EMAC + E_TX_CTL1, 1u << 31);                           /* start          */
+    set32(EMAC + E_TX_CTL1, 1u << 31);
     return 0;
 }
 
 int eth_init(void) {
     if (g_plat != PLAT_H618) return -1;
-    /* Pins: PI0-PI5 and PI7-PI16 are the RGMII and MDIO lines (function 2), at the
-     * strongest drive. PI6 belongs to I2C0. */
     for (int p = 0; p <= 16; p++) {
         if (p == 6) continue;
         uintptr_t cfg = PIO_I + (uint32_t)(p / 8) * 4;
@@ -158,13 +152,12 @@ int eth_init(void) {
         int dsh = (p % 16) * 2;
         w32(drv, (r32(drv) & ~(3u << dsh)) | (3u << dsh));
     }
-    set32(CCU_EMAC, 1u << 0);                                    /* bus clock      */
-    set32(CCU_EMAC, 1u << 16);                                   /* out of reset   */
+    set32(CCU_EMAC, 1u << 0);
+    set32(CCU_EMAC, 1u << 16);
     delay_us(100);
-    /* RGMII, the 125 MHz TX clock made inside, TX delayed 0.7 ns; no internal PHY. */
     w32(SYSCON_EMAC, (1u << 16) | (7u << 10) | (1u << 2) | 2u);
 
-    for (int a = 1; a < 32 + 1 && phy < 0; a++) {                /* address 1 first */
+    for (int a = 1; a < 32 + 1 && phy < 0; a++) {
         int addr = a & 31;
         int id1 = mdio_rd(addr, 2), id2 = mdio_rd(addr, 3);
         if (id1 > 0 && id1 != 0xFFFF && id2 >= 0) { phy = addr; phy_id = (uint32_t)id1 << 16 | (uint32_t)id2; }
@@ -172,7 +165,6 @@ int eth_init(void) {
     if (phy < 0) { kprintf("[eth] no PHY answers on MDIO\n"); return -1; }
     present = 1;
 
-    /* The MAC: from the chip ID, like the USB-C link's, with a different second byte. */
     uint32_t h = 0x811C9DC5u;
     for (int i = 0; i < 4; i++) { h ^= r32(0x03006200u + 4u * (uint32_t)i); h *= 16777619u; }
     uint8_t m[6] = { 0x02, 0xE0, (uint8_t)(h >> 24), (uint8_t)(h >> 16), (uint8_t)(h >> 8), (uint8_t)h };
@@ -197,12 +189,12 @@ int eth_init(void) {
 static void phy_poll(void) {
     if (now_ms() < next_phy_poll) return;
     next_phy_poll = now_ms() + 500;
-    mdio_rd(phy, 1);                                             /* latched-low link bit */
+    mdio_rd(phy, 1);
     int bmsr = mdio_rd(phy, 1);
     int up = bmsr >= 0 && (bmsr & 4);
     if (up && !link) {
-        int st = mdio_rd(phy, 0x11);                             /* specific status */
-        if (st < 0 || !(st & (1 << 11))) return;                 /* not resolved yet */
+        int st = mdio_rd(phy, 0x11);
+        if (st < 0 || !(st & (1 << 11))) return;
         int sm = (st >> 14) & 3;
         speed = sm == 2 ? 1000 : sm == 1 ? 100 : 10;
         duplex = (st >> 13) & 1;
@@ -230,12 +222,12 @@ void eth_poll(void) {
         if (st & D_OWN) break;
         int len = (int)((st >> 16) & 0x3FFF);
         if (st & RX_ERR) rx_errs++;
-        else if (len >= 18 && len <= BUFSZ - 4) net_rx(&eth0, rxb + rx_i * BUFSZ, len - 4);   /* minus the FCS */
+        else if (len >= 18 && len <= BUFSZ - 4) net_rx(&eth0, rxb + rx_i * BUFSZ, len - 4);
         d->status = D_OWN;
         rx_i = (rx_i + 1) % NRX;
         n++;
     }
-    if (n) { dsb(); set32(EMAC + E_RX_CTL1, 1u << 31); }        /* resume a starved DMA */
+    if (n) { dsb(); set32(EMAC + E_RX_CTL1, 1u << 31); }
 }
 
 int eth_link(void) { return link ? speed : 0; }

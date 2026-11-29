@@ -1,4 +1,3 @@
-/* YouTube: search, a grid of thumbnails, and a player. */
 #include <stdint.h>
 #include "tv.h"
 #include "yt.h"
@@ -12,20 +11,18 @@ static const char *const TOPICS[] = { "Music", "Nature 4K", "News", "Science", "
 #define NTOPICS ((int)(sizeof TOPICS / sizeof TOPICS[0]))
 #define COLS 4
 
-/* thumbnails, one per result, fetched a few at a time */
 typedef struct { fetch_t *job; image_t *im; int tried; } thumb_t;
 static thumb_t thumbs[YT_MAX_RESULTS];
 
 static osk_t kb;
 static char  query[256] = "Music";
-static int   topic = 0;                /* the chip for the query, -1 a typed one */
+static int   topic = 0;
 static int   searching, searched;
-static int   row = -1, col = 0;        /* row -1: the search field and the chips  */
+static int   row = -1, col = 0;
 static float scroll_y, scroll_to;
 static uint64_t last_tick;
 static glasscache_t gc_bar;
 
-/* ---- thumbnails ---------------------------------------------------------- */
 static void thumbs_free(void) {
     for (int i = 0; i < YT_MAX_RESULTS; i++) {
         if (thumbs[i].job) netsvc_cancel(thumbs[i].job);
@@ -47,10 +44,9 @@ static void thumbs_tick(void) {
             if (t->im) for (int k = 0; k < t->im->w * t->im->h; k++) t->im->px[k] |= 0xFF000000u;
             tv_redraw();
         }
-        netsvc_cancel(t->job);           /* frees the job and its buffer */
+        netsvc_cancel(t->job);
         t->job = 0;
     }
-    /* the visible rows first, three at a time */
     int first = row < 0 ? 0 : (row > 0 ? row - 1 : 0) * COLS;
     for (int i = first; i < n && busy < 3; i++) {
         thumb_t *t = &thumbs[i];
@@ -66,7 +62,6 @@ static void thumbs_tick(void) {
     }
 }
 
-/* ---- search -------------------------------------------------------------- */
 static void search(const char *q) {
     if (!q[0]) return;
     snprintf(query, sizeof query, "%s", q);
@@ -83,17 +78,15 @@ static void yt_enter(void) {
 
 static void yt_leave(void) { if (tv_top() == &view_home) thumbs_free(); }
 
-/* ---- geometry (design px) ------------------------------------------------ */
-#define MX 96                       /* side margin                            */
-#define TOP 92                      /* the search row's centre                */
-#define GRID_Y 200                  /* the grid's top                         */
+#define MX 96
+#define TOP 92
+#define GRID_Y 200
 static int card_w(void) { return (1080 * 100 / UI_DENSITY * 16 / 9 - 2 * MX - (COLS - 1) * 36) / COLS; }
 static int card_h(void) { return card_w() * 9 / 16 + 112; }
 static int row_y(int r) { return GRID_Y + r * (card_h() + 36); }
 
 static int nresults(void) { int n; yt_results(&n); return searching ? 0 : n; }
 
-/* ---- keys ---------------------------------------------------------------- */
 static void open_video(int i) {
     int n; const yt_item *it = yt_results(&n);
     if (i < 0 || i >= n) return;
@@ -112,7 +105,7 @@ static void yt_key(tvkey_t k) {
     int n = nresults(), rows = (n + COLS - 1) / COLS;
     int oldr = row, oldc = col;
     switch (k.k) {
-    case K_CHAR:                                  /* a keyboard: straight into search */
+    case K_CHAR:
         osk_begin(&kb, "", "Search YouTube", "Search");
         { char s[2] = { (char)k.ch, 0 }; snprintf(kb.text, sizeof kb.text, "%s", s); kb.last_typed = 1; }
         return;
@@ -140,14 +133,14 @@ static void yt_key(tvkey_t k) {
     default: return;
     }
     if (row != oldr || col != oldc) sfx_move();
-    if (row >= 0) {                                  /* keep the focused row in view */
+    if (row >= 0) {
         int top = row_y(row) - GRID_Y, bottom = row_y(row) + card_h() - (1080 * 100 / UI_DENSITY - 40);
         if (top < scroll_to) scroll_to = (float)top;
         if (bottom > scroll_to) scroll_to = (float)bottom;
     } else scroll_to = 0;
 }
 
-static void chip_geom(int i, int *x, int *w) {      /* i 0 = the search field */
+static void chip_geom(int i, int *x, int *w) {
     int cx = MX;
     for (int j = 0; j <= i; j++) {
         int ww = j == 0 ? 520 : font_width(FONT_MEDIUM, S(24), TOPICS[j - 1], -1) * 1080 / tv_h * 100 / UI_DENSITY + 56;
@@ -185,15 +178,14 @@ static void yt_tick_view(uint64_t now) {
     if (searching) {
         int r = yt_search_poll();
         if (r) { searching = 0; searched = 1; tv_redraw(); }
-        else if (now % 50 < 17) tv_redraw();          /* the spinner */
+        else if (now % 50 < 17) tv_redraw();
     }
     thumbs_tick();
     float ns = ui_ease(scroll_y, scroll_to, dt, 220);
     if (ns != scroll_y) { scroll_y = ns; tv_redraw(); }
-    if (kb.active && now % 530 < 17) tv_redraw();     /* the caret */
+    if (kb.active && now % 530 < 17) tv_redraw();
 }
 
-/* ---- drawing ------------------------------------------------------------- */
 static void draw_card(int i, const yt_item *it, int x, int y, int a) {
     int w = S(card_w()), th = w * 9 / 16, on = row >= 0 && row * COLS + col == i;
     if (on) ui_focus(x - S(12), y - S(12), w + S(24), S(card_h()) + S(16), S(26), a);
@@ -217,7 +209,6 @@ static void yt_draw(uint64_t now) {
     int a = (int)(tv_view_t() * 255);
     ui_scrim_top(S(260), 120 * a / 255);
 
-    /* the grid, under the bar */
     int n;
     const yt_item *it = yt_results(&n);
     if (searching) ui_spinner(tv_w / 2, tv_h / 2, S(30), now, 0xFFFFFF);
@@ -234,7 +225,6 @@ static void yt_draw(uint64_t now) {
         gfx_clip_pop();
     }
 
-    /* the bar: a name, the search field, the topics */
     for (int i = 0; i <= NTOPICS; i++) {
         int cx, cw; chip_geom(i, &cx, &cw);
         int x = S(cx), y = S(TOP - 34), w = S(cw), h = S(68);
@@ -260,10 +250,7 @@ const view_t view_youtube = {
     .draw = yt_draw, .tick = yt_tick_view,
 };
 
-/* ======================================================================== *
- *  The player
- * ======================================================================== */
-static uint64_t osd_t0;                 /* the overlay's last wake            */
+static uint64_t osd_t0;
 static int      last_pos_s = -1, last_state, last_buf;
 
 static void osd(void) { osd_t0 = tv_now_ms(); tv_redraw(); }
@@ -298,8 +285,8 @@ static void play_tick(uint64_t now) {
         last_state = st; last_buf = b; last_pos_s = s;
         tv_redraw();
     }
-    if (b && now % 40 < 17) tv_redraw();                /* the spinner */
-    if (now - osd_t0 >= 4000 && now - osd_t0 < 4600) tv_redraw();   /* the fade */
+    if (b && now % 40 < 17) tv_redraw();
+    if (now - osd_t0 >= 4000 && now - osd_t0 < 4600) tv_redraw();
 }
 
 static void fmt_clock(char *o, int cap, int ms) {
@@ -308,7 +295,6 @@ static void fmt_clock(char *o, int cap, int ms) {
     else snprintf(o, (size_t)cap, "%d:%02d", s / 60, s % 60);
 }
 
-/* The frame, fitted to the screen (nearest pixel: it is going up, not down). */
 static void draw_picture(const surface_t *p) {
     int w = tv_w, h = tv_w * p->h / p->w;
     if (h > tv_h) { h = tv_h; w = tv_h * p->w / p->h; }
@@ -335,7 +321,6 @@ static void play_draw(uint64_t now) {
     }
     if (yt_buffering()) ui_spinner(tv_w / 2, tv_h / 2, S(34), now, 0xFFFFFF);
 
-    /* the overlay: the title at the top, the time along the bottom */
     uint64_t since = now - osd_t0;
     int a = st == YT_PAUSED || st == YT_LOADING ? 255 : since < 4000 ? 255 : since < 4600 ? (int)(255 * (4600 - since) / 600) : 0;
     if (a <= 0) return;

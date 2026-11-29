@@ -7,22 +7,16 @@
 #include "pit.h"
 #include "kprintf.h"
 
-/* Audio dispatch: pick a codec driver at boot (HDA, then AC'97, then the PC speaker)
- * and forward everything to it. */
-
 static const audio_dev_t *dev;
-static void (*preempt)(void);          /* stop whatever is streaming */
+static void (*preempt)(void);
 
 void audio_set_preempt(void (*stop_streams)(void)) { preempt = stop_streams; }
 
-int         audio_present(void) { return 1; }         /* the speaker is always there */
+int         audio_present(void) { return 1; }
 const char *audio_name(void)    { return dev ? dev->name : "PC speaker"; }
 int         audio_pcm_ok(void)  { return dev != 0; }
 int         audio_volume(void)  { return dev ? mixer_volume(MIX_MASTER) : 100; }
 
-/* Hand the codec master*channel for whoever is playing. One gain register is
- * all the hardware has, and only one stream reaches it at a time, so the
- * product is the whole mix: see the note at the top of include/mixer.h. */
 static void apply_gain(int mix_ch) {
     if (!dev) return;
     mixer_set_active(mix_ch);
@@ -56,17 +50,11 @@ void audio_stop(void) { if (dev && !ring_on) dev->stop(); }
 
 void audio_play_pcm_ch(int mix_ch, const int16_t *interleaved, uint32_t frames) {
     if (!dev || !interleaved || !frames || ring_on) return;
-    if (preempt) preempt();               /* this buffer, not the one already going */
+    if (preempt) preempt();
     uint32_t cap = dev->capacity();
     if (frames > cap) frames = cap;
     audio_play_async_ch(mix_ch, interleaved, frames);
 
-    /* Wait on the clock, not on a spin count. The buffer is `frames`/48000 of a
-     * second long, so a codec that is working reports itself drained inside
-     * that plus a little slack; one that has wedged: a stream engine that
-     * never starts reads as permanently busy: gives the caller its thread
-     * back at the same moment instead of holding it for as long as an
-     * iteration count happens to take on that machine. */
     uint64_t deadline = pit_ticks() + frames / (AUDIO_RATE / 1000u) + 500u;
     while (dev->busy() && pit_ticks() < deadline) __asm__ volatile("pause");
     dev->stop();
@@ -77,9 +65,6 @@ void audio_play_pcm(const int16_t *interleaved, uint32_t frames) {
 }
 
 void audio_tone_ch(int mix_ch, uint32_t freq, uint32_t ms) {
-    /* No preempt here: the fallback path is the PC speaker, which shares
-     * nothing with the codec, and the codec path below goes out through
-     * audio_play_pcm(), which does it. */
     if (!dev || freq == 0) {
         pcspk_tone(freq);
         uint64_t end = pit_ticks() + ms;
@@ -95,8 +80,6 @@ void audio_tone_ch(int mix_ch, uint32_t freq, uint32_t ms) {
     int16_t *buf = (int16_t *)kmalloc((uint64_t)frames * 4);
     if (!buf) return;
 
-    /* Integer square wave at ~25% of full scale: loud enough to hear, quiet
-     * enough that the codec's own gain does not clip it into a rasp. */
     uint32_t half = AUDIO_RATE / (freq * 2);
     if (half == 0) half = 1;
     int16_t lvl = 8000;
@@ -112,19 +95,13 @@ void audio_tone_ch(int mix_ch, uint32_t freq, uint32_t ms) {
 
 void audio_tone(uint32_t freq, uint32_t ms) { audio_tone_ch(MIX_APP, freq, ms); }
 
-/* --- the ring ----------------------------------------------------------------
- *  Positions are bytes into the device's buffer. `queued` is what has been
- *  written and not yet read; it is brought up to date from how far the read
- *  position moved since the last call, which only works if calls come more
- *  often than the buffer's length (1.3 s on HDA): a player calls every frame.
- * ------------------------------------------------------------------------*/
 static uint8_t *ring_mem;
 static uint32_t ring_bytes, ring_wr, ring_rd, ring_q;
 static uint64_t ring_heard;
-#define RING_LEAD  (48u * 4 * 20)       /* write this far ahead after a gap: 20 ms */
-#define RING_GUARD (4096u)              /* never write right up to the reader      */
+#define RING_LEAD  (48u * 4 * 20)
+#define RING_GUARD (4096u)
 
-static void ring_zero(uint32_t a, uint32_t b) {      /* [a, b) of the ring, wrapping */
+static void ring_zero(uint32_t a, uint32_t b) {
     if (a == b) return;
     if (a < b) { for (uint32_t i = a; i < b; i++) ring_mem[i] = 0; return; }
     for (uint32_t i = a; i < ring_bytes; i++) ring_mem[i] = 0;
@@ -134,10 +111,10 @@ static void ring_zero(uint32_t a, uint32_t b) {      /* [a, b) of the ring, wrap
 static void ring_catch_up(void) {
     uint32_t rd = dev->ring_pos() % ring_bytes & ~3u;
     uint32_t moved = (rd + ring_bytes - ring_rd) % ring_bytes;
-    ring_zero(ring_rd, rd);                            /* heard: silence from now on */
+    ring_zero(ring_rd, rd);
     ring_rd = rd;
     ring_heard += moved / 4;
-    if (moved >= ring_q) {                            /* ran dry: start again just ahead */
+    if (moved >= ring_q) {
         ring_q = 0;
         ring_wr = (rd + RING_LEAD) % ring_bytes;
     } else ring_q -= moved;
@@ -199,12 +176,6 @@ void audio_ring_close(void) {
     ring_on = 0; ring_mem = 0; ring_q = 0;
 }
 
-/* --- capture --------------------------------------------------------------
- *  Opened on demand and closed again, unlike the output route. Holding it open
- *  costs a running DMA engine, a stream descriptor and (on real hardware)
- *  a bias supply on the microphone ring, none of which a machine that is not
- *  recording should be paying for.
- * ------------------------------------------------------------------------*/
 static int cap_open;
 
 int audio_capture_ok(void)     { return dev && dev->cap_open != 0; }
@@ -236,21 +207,15 @@ uint32_t audio_capture_read(int16_t *out, uint32_t frames) {
     return got;
 }
 
-/* Drain the ring into a small scratch just to measure it. Static rather than
- * on the stack: kernel stacks here are not big enough to hold a tenth of a
- * second of stereo PCM, and this is called from a window tick. */
 void audio_capture_pump(void) {
     static int16_t scratch[2048 * 2];
     if (!cap_open) return;
-    /* Loop, because a tick that arrives late can have more waiting than the
-     * scratch holds, and a meter reading the oldest 40 ms of a 600 ms backlog
-     * is a meter showing the past. */
     for (int i = 0; i < 16; i++)
         if (audio_capture_read(scratch, 2048) == 0) break;
 }
 
 void audio_init(void) {
-    mixer_init();                    /* levels from /etc/mixer.conf, if it exists */
+    mixer_init();
     dev = hda_probe();
     if (!dev) dev = ac97_probe();
     if (!dev) { kprintf("[audio] no PCI codec; PC speaker only\n"); return; }

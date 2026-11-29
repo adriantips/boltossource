@@ -5,36 +5,25 @@
 #include "io.h"
 #include "kprintf.h"
 
-/* A first-fit heap over one 96 MiB run taken from the PMM at boot (DOOM alone wants ~6 MiB).
- * Every block is on an address-ordered list, free blocks also on their own list, and
- * freeing merges with both neighbours. kheap_check() walks both lists. */
-#define KHEAP_SIZE  0x6000000ull   /* 96 MiB, if there is a run that long  */
-#define KHEAP_MIN   0x2000000ull   /* below this, give up and say so       */
+#define KHEAP_SIZE  0x6000000ull
+#define KHEAP_MIN   0x2000000ull
 
-/* The smallest payload worth leaving behind when a block is split. It is also
- * the smallest a free block may be, because a free block stores its free-list
- * links inside its own payload. */
 #define MIN_PAYLOAD 16u
-#define BLK_MAGIC   0x424C4B31u    /* "BLK1" */
+#define BLK_MAGIC   0x424C4B31u
 
 typedef struct block {
-    uint64_t      size;            /* payload bytes, not counting this header */
-    struct block *prev, *next;     /* address order: every block in the heap */
+    uint64_t      size;
+    struct block *prev, *next;
     uint32_t      free;
-    uint32_t      magic;           /* a kfree of a stray pointer is caught, not
-                                    * silently allowed to corrupt the heap */
+    uint32_t      magic;
 } block_t;
 
-/* A free block's payload is dead space, so the free list lives in it. */
 typedef struct { struct block *prev, *next; } freelink;
 
-static block_t *head;              /* lowest-addressed block */
+static block_t *head;
 static block_t *freehead;
-static uint64_t heap_base, heap_size;   /* physical, as the PMM gave it */
-static uint8_t *heap_lo;           /* the window itself, so kfree can tell a
-                                    * pointer that came from here from one that
-                                    * did not without depending on `head` still
-                                    * being the lowest block */
+static uint64_t heap_base, heap_size;
+static uint8_t *heap_lo;
 static uint64_t g_failures, g_bad_frees;
 
 static freelink *fl(block_t *b)      { return (freelink *)((uint8_t *)b + sizeof(block_t)); }
@@ -58,15 +47,11 @@ static void fl_remove(block_t *b) {
 }
 
 void kheap_init(void) {
-    /* Shrink in 16 MiB steps on a machine whose usable RAM is in pieces. */
     heap_base = 0;
     for (heap_size = KHEAP_SIZE; heap_size >= KHEAP_MIN; heap_size -= 0x1000000ull)
         if ((heap_base = pmm_alloc_contig(heap_size / PAGE_SIZE)) != 0) break;
-    /* No 32 MiB run of free RAM anywhere below 4 GiB is not a machine this
-     * can run on, and saying so beats the old fixed window, which would
-     * now sit on top of the kernel. */
     if (!heap_base) panic("kheap: no contiguous run of 32 MiB of free RAM");
-    head = (block_t *)P2V(heap_base);      /* direct map: valid under any CR3 */
+    head = (block_t *)P2V(heap_base);
     heap_lo = (uint8_t *)head;
     head->size  = heap_size - sizeof(block_t);
     head->prev  = head->next = 0;
@@ -93,9 +78,6 @@ static void split(block_t *b, uint64_t size) {
 void *kmalloc(uint64_t size) {
     if (size == 0) size = 1;
     uint64_t f = irq_save();
-    /* The bound is tested before the round-up, which would otherwise wrap a
-     * huge request into a small one and hand back a buffer that is nothing
-     * like the size that was asked for. */
     if (size <= heap_size) {
         size = (size + 15) & ~15ull;
         for (block_t *b = freehead; b; b = fl(b)->next) {
@@ -112,7 +94,6 @@ void *kmalloc(uint64_t size) {
     return 0;
 }
 
-/* Absorb b->next into b. Both must be free. */
 static void merge_next(block_t *b) {
     block_t *n = b->next;
     if (!n || !n->free) return;
@@ -132,23 +113,18 @@ void kfree(void *p) {
     }
     block_t *b = (block_t *)(q - sizeof(block_t));
     uint64_t f = irq_save();
-    if (b->magic != BLK_MAGIC || b->free) {       /* not ours, or freed twice */
+    if (b->magic != BLK_MAGIC || b->free) {
         g_bad_frees++;
         irq_restore(f);
         return;
     }
     b->free = 1;
     fl_insert(b);
-    /* Both neighbours, which is enough: no two adjacent free blocks can exist
-     * before this call (every previous free merged its own) so b's are the
-     * only ones there are. */
     merge_next(b);
     if (b->prev && b->prev->free) merge_next(b->prev);
     irq_restore(f);
 }
 
-/* Walk the free list to report live allocation. *used = payload bytes handed
- * out, *total = bytes under management. Backs the Task Manager heap readout. */
 void kheap_usage(uint64_t *used, uint64_t *total) {
     kheap_stats st;
     kheap_get_stats(&st);
@@ -159,7 +135,7 @@ void kheap_usage(uint64_t *used, uint64_t *total) {
 void kheap_get_stats(kheap_stats *s) {
     uint64_t used = 0, total = 0, freeb = 0, largest = 0;
     uint32_t blocks = 0, freeblocks = 0;
-    uint64_t f = irq_save();                      /* one consistent snapshot */
+    uint64_t f = irq_save();
     for (block_t *b = head; b; b = b->next) {
         total += b->size + sizeof(block_t);
         blocks++;
@@ -178,10 +154,6 @@ void kheap_get_stats(kheap_stats *s) {
     irq_restore(f);
 }
 
-/* Walk both lists and check they agree with each other and with the memory
- * between them. Returns 0 if the heap is sound, or a negative code naming the
- * first thing that was not. Cheap enough to call from a test after every
- * operation; not on any hot path. */
 int kheap_check(void) {
     uint64_t f = irq_save();
 #define KHEAP_BAD(code) do { irq_restore(f); return (code); } while (0)
@@ -190,10 +162,10 @@ int kheap_check(void) {
     block_t *prev = 0;
     for (block_t *b = head; b; prev = b, b = b->next) {
         if (b->magic != BLK_MAGIC)            KHEAP_BAD(-1);
-        if (b->prev != prev)                  KHEAP_BAD(-2);  /* not doubly linked */
+        if (b->prev != prev)                  KHEAP_BAD(-2);
         if (prev && (uint8_t *)b != (uint8_t *)prev + sizeof(block_t) + prev->size)
-                                              KHEAP_BAD(-3);  /* hole or overlap  */
-        if (prev && prev->free && b->free)    KHEAP_BAD(-4);  /* should have merged */
+                                              KHEAP_BAD(-3);
+        if (prev && prev->free && b->free)    KHEAP_BAD(-4);
         span += b->size + sizeof(block_t);
         if (b->free) frees++;
     }
@@ -203,10 +175,9 @@ int kheap_check(void) {
     for (block_t *b = freehead; b; fprev = b, b = fl(b)->next) {
         if (!b->free || b->magic != BLK_MAGIC) KHEAP_BAD(-6);
         if (fl(b)->prev != fprev)              KHEAP_BAD(-7);
-        if (++seen > frees)                    KHEAP_BAD(-8); /* a cycle */
+        if (++seen > frees)                    KHEAP_BAD(-8);
     }
-    if (seen != frees)                         KHEAP_BAD(-9); /* a free block the
-                                                               * free list lost */
+    if (seen != frees)                         KHEAP_BAD(-9);
 #undef KHEAP_BAD
     irq_restore(f);
     return 0;

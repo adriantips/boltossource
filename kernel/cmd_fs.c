@@ -7,10 +7,6 @@
 #include "string.h"
 #include "pit.h"
 
-/* ===========================================================================
- *  File & Directory + File Inspection commands (all backed by the RAM fs)
- * ===========================================================================*/
-
 static fs_node *need(const char *p, const char *cmd) {
     fs_node *n = fs_lookup(p);
     if (!n) kprintf("%s: %s: no such file or directory\n", cmd, p);
@@ -26,10 +22,6 @@ static fs_node *need_file(const char *p, const char *cmd) {
     return n;
 }
 
-/* The write-side counterpart. Every command that modifies a node's *contents*
- * goes through this, so "readable but not writable" means the same thing
- * everywhere. (Commands that add or remove directory entries check the parent
- * with fs_may_create_in / may_create instead, since that is what changes.) */
 __attribute__((unused))
 static fs_node *need_writable(const char *p, const char *cmd) {
     fs_node *n = need(p, cmd);
@@ -40,8 +32,6 @@ static fs_node *need_writable(const char *p, const char *cmd) {
     return n;
 }
 
-/* May a new entry be created at `path`? Checks write permission on the parent
- * directory, which is where the entry actually lands. */
 static int may_create(const char *path, const char *cmd) {
     char leaf[FS_NAME_MAX];
     fs_node *parent = fs_parent_of(path, leaf, sizeof leaf);
@@ -64,8 +54,6 @@ static int contains(const char *hay, const char *needle) {
 static void put_n(const uint8_t *d, uint32_t n) { while (n--) kputc((char)*d++); }
 static int is_printable(uint8_t c) { return (c >= 32 && c < 127) || c == '\n' || c == '\t' || c == '\r'; }
 
-/* ------------------------------- ls -------------------------------------- */
-/* One row of `ls -l`: mode string, owner, size, name. */
 static void ls_long_row(fs_node *c) {
     char perm[12], sz[12];
     fs_mode_string(c, perm);
@@ -88,7 +76,6 @@ int cmd_ls(int argc, char **argv) {
         else { char sz[12]; sh_human(d->size, sz); kprintf("- "); sh_pad(sz, 8); kprintf(" %s\n", d->name); }
         return 0;
     }
-    /* Listing a directory needs read permission on it, like anywhere else. */
     if (!fs_may(d, FS_PERM_READ)) { kprintf("ls: permission denied\n"); return 1; }
 
     int n = 0;
@@ -104,7 +91,6 @@ int cmd_ls(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------ tree ------------------------------------- */
 static void tree_rec(fs_node *d, int depth) {
     if (depth >= FS_MAX_DEPTH) return;
     for (fs_node *c = d->child; c; c = c->next) {
@@ -122,7 +108,6 @@ int cmd_tree(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------- cd -------------------------------------- */
 int cmd_cd(int argc, char **argv) {
     const char *p = (argc > 1) ? argv[1] : "/";
     if (fs_chdir(p) != 0) { kprintf("cd: %s: not a directory\n", p); return 1; }
@@ -135,7 +120,6 @@ int cmd_pwd(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------ mkdir ------------------------------------ */
 int cmd_mkdir(int argc, char **argv) {
     if (argc < 2) { kprintf("usage: mkdir DIR...\n"); return 1; }
     for (int i = 1; i < argc; i++) {
@@ -145,7 +129,6 @@ int cmd_mkdir(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------- rm -------------------------------------- */
 int cmd_rm(int argc, char **argv) {
     int rec = 0, first = 1;
     if (argc > 1 && strcmp(argv[1], "-r") == 0) { rec = 1; first = 2; }
@@ -153,8 +136,6 @@ int cmd_rm(int argc, char **argv) {
     for (int i = first; i < argc; i++) {
         fs_node *n = need(argv[i], "rm");
         if (!n) continue;
-        /* Removing an entry is a write to the directory that holds it, which is
-         * what actually changes, so that is what gets checked. */
         if (!fs_may_create_in(n->parent)) {
             kprintf("rm: %s: permission denied\n", argv[i]);
             continue;
@@ -168,12 +149,11 @@ int cmd_rm(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------- cp -------------------------------------- */
 int cmd_cp(int argc, char **argv) {
     if (argc != 3) { kprintf("usage: cp SRC DST\n"); return 1; }
     fs_node *src = need_file(argv[1], "cp");
     if (!src) return 1;
-    {   /* the copy has to be creatable where it is going */
+    {
         fs_node *dd = fs_lookup(argv[2]);
         if (dd && dd->is_dir) {
             if (!fs_may_create_in(dd)) { kprintf("cp: %s: permission denied\n", argv[2]); return 1; }
@@ -184,7 +164,7 @@ int cmd_cp(int argc, char **argv) {
 
     fs_node *d = fs_lookup(argv[2]);
     fs_node *dst;
-    if (d && d->is_dir) {                     /* cp file dir/ -> dir/srcname */
+    if (d && d->is_dir) {
         char full[FS_PATH_MAX];
         strncpy(full, argv[2], sizeof(full));
         uint32_t L = (uint32_t)strlen(full);
@@ -194,7 +174,7 @@ int cmd_cp(int argc, char **argv) {
         dst = fs_create(full, 0);
         if (!dst) dst = fs_lookup(full);
     } else if (d && !d->is_dir) {
-        dst = d;                              /* overwrite existing file */
+        dst = d;
     } else {
         dst = fs_create(argv[2], 0);
     }
@@ -203,17 +183,14 @@ int cmd_cp(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------- mv -------------------------------------- */
 int cmd_mv(int argc, char **argv) {
     if (argc != 3) { kprintf("usage: mv SRC DST\n"); return 1; }
     fs_node *src = need(argv[1], "mv");
     if (!src) return 1;
-    /* A move unlinks from one directory and links into another, so both need
-     * to be writable. */
     if (!fs_may_create_in(src->parent)) { kprintf("mv: %s: permission denied\n", argv[1]); return 1; }
 
     fs_node *d = fs_lookup(argv[2]);
-    if (d && d->is_dir) {                      /* move into directory */
+    if (d && d->is_dir) {
         if (!fs_may_create_in(d)) { kprintf("mv: %s: permission denied\n", argv[2]); return 1; }
         if (fs_move(src, d, src->name) != 0) { kprintf("mv: failed\n"); return 1; }
         return 0;
@@ -226,7 +203,6 @@ int cmd_mv(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------ find ------------------------------------- */
 static void find_rec(fs_node *d, const char *pat) {
     for (fs_node *c = d->child; c; c = c->next) {
         if (contains(c->name, pat)) {
@@ -246,7 +222,6 @@ int cmd_find(int argc, char **argv) {
     return 0;
 }
 
-/* ----------------------------- trash ------------------------------------- */
 int cmd_trash(int argc, char **argv) {
     if (argc < 2) { kprintf("usage: trash PATH...\n"); return 1; }
     fs_node *tr = fs_lookup("/.trash");
@@ -257,8 +232,6 @@ int cmd_trash(int argc, char **argv) {
         if (!n) continue;
         char orig[FS_TRASH_MAX]; fs_abspath(n, orig, sizeof(orig));
         char name[FS_NAME_MAX]; strncpy(name, n->name, sizeof(name));
-        /* avoid name clash inside /.trash: two files named the same thing
-         * from two different directories both land here flat */
         int suffix = 1;
         while (fs_child(tr, name)) {
             char base[FS_NAME_MAX]; strncpy(base, n->name, sizeof(base));
@@ -293,7 +266,6 @@ int cmd_recover(int argc, char **argv) {
     return 0;
 }
 
-/* ----------------------------- touch ------------------------------------- */
 int cmd_touch(int argc, char **argv) {
     if (argc < 2) { kprintf("usage: touch FILE...\n"); return 1; }
     for (int i = 1; i < argc; i++) {
@@ -310,11 +282,7 @@ int cmd_touch(int argc, char **argv) {
     return 0;
 }
 
-/* ----------------------------- write ------------------------------------- */
 int cmd_write(int argc, char **argv) {
-    /* `write -a` appends instead of replacing. Without it there was no way to
-     * build a file up a line at a time from the shell or from a script, and
-     * so no way to author anything multi-line outside the interactive editor. */
     int append = 0;
     if (argc > 1 && !strcmp(argv[1], "-a")) { append = 1; argc--; argv++; }
     if (argc < 2) { kprintf("usage: write [-a] FILE [TEXT...]\n"); return 1; }
@@ -339,12 +307,6 @@ int cmd_write(int argc, char **argv) {
     return 0;
 }
 
-/* =========================== File Inspection ============================== */
-
-/* Print a VFS-only path (/proc/..., /dev/...). Those are generated on read and
- * have no fs_node behind them, so the shell could not see them at all:
- * `cat /proc/meminfo` failed even though a ring-3 program could open it. 1 if
- * the path was handled here. */
 static int cat_vfs(const char *path) {
     if (strncmp(path, "/proc", 5) != 0 && strncmp(path, "/dev/", 5) != 0) return 0;
     file *f = vfs_open(path, O_RDONLY);
@@ -406,7 +368,7 @@ int cmd_hex(int argc, char **argv) {
     fs_node *n = need_file(argv[1], "hex");
     if (!n) return 1;
     for (uint32_t off = 0; off < n->size; off += 16) {
-        kprintf("%x: ", off);   /* offset */
+        kprintf("%x: ", off);
         for (uint32_t j = 0; j < 16; j++) {
             if (off + j < n->size) kprintf("%x%x ", n->data[off + j] >> 4, n->data[off + j] & 0xF);
             else kprintf("   ");
@@ -474,8 +436,8 @@ int cmd_grep(int argc, char **argv) {
     while (i < n->size) {
         uint32_t j = 0;
         while (i < n->size && n->data[i] != '\n' && j < sizeof(line) - 1) line[j++] = (char)n->data[i++];
-        while (i < n->size && n->data[i] != '\n') i++;     /* skip overlong */
-        if (i < n->size) i++;                              /* eat newline */
+        while (i < n->size && n->data[i] != '\n') i++;
+        if (i < n->size) i++;
         line[j] = 0;
         if (contains(line, argv[1])) { kprintf("%d: %s\n", ln, line); hits++; }
         ln++;
@@ -488,7 +450,7 @@ int cmd_checksum(int argc, char **argv) {
     if (argc < 2) { kprintf("usage: checksum FILE\n"); return 1; }
     fs_node *n = need_file(argv[1], "checksum");
     if (!n) return 1;
-    uint64_t h = 0xcbf29ce484222325ull;                   /* FNV-1a 64 */
+    uint64_t h = 0xcbf29ce484222325ull;
     for (uint32_t i = 0; i < n->size; i++) {
         h ^= n->data[i];
         h *= 1099511628211ull;

@@ -4,8 +4,6 @@
 #include "stdio.h"
 #include "stdlib.h"
 
-/* The syscall numbers come from include/syscall.h, via ulibc.h. */
-
 static long __syscall(long n, long a, long b, long c, long d, long e) {
     long ret;
     register long r10 __asm__("r10") = d;
@@ -29,9 +27,6 @@ void *mmap(void *addr, unsigned long len, int prot, int flags, int fd)
                                                            { return (void *)__syscall(SYS_MMAP, (long)addr, (long)len, prot, flags, fd); }
 void *sbrk_brk(void *addr)                                 { return (void *)__syscall(SYS_BRK, (long)addr, 0, 0, 0, 0); }
 int  getpid(void)                                          { return (int)__syscall(SYS_GETPID, 0, 0, 0, 0, 0); }
-/* The ABI this kernel implements. A program built against a newer SDK can
- * check it and say so, instead of failing in whatever way an unimplemented
- * syscall happens to fail. */
 int  bolt_abi(void)                                        { return (int)__syscall(SYS_ABI, 0, 0, 0, 0, 0); }
 void yield(void)                                           { __syscall(SYS_YIELD, 0, 0, 0, 0, 0); }
 void exit(int code) { __syscall(SYS_EXIT, code, 0, 0, 0, 0); for (;;) {} }
@@ -43,9 +38,6 @@ int  getkey(void)                   { return (int)__syscall(SYS_GETKEY, 0, 0, 0,
 long http_get_u(const char *url, char *buf, unsigned long cap, int *status)
                                     { return __syscall(SYS_HTTPGET, (long)url, (long)buf, (long)cap, (long)status, 0); }
 
-/* Sockets. The returned descriptor is an ordinary fd, so read()/write()/close()
- * above are what you use on it: there is no send()/recv() here because there
- * would be nothing for them to do that write()/read() do not already do. */
 int socket(int domain, int type)    { return (int)__syscall(SYS_SOCKET, domain, type, 0, 0, 0); }
 int connect_ip(int fd, uint32_t ip, uint16_t port, uint32_t timeout_ms)
                                     { return (int)__syscall(SYS_CONNECT, fd, (long)ip, port, (long)timeout_ms, 0); }
@@ -55,9 +47,6 @@ int accept_conn(int fd, uint32_t *peer_ip, uint16_t *peer_port, uint32_t timeout
 int resolve_host(const char *name, uint32_t *ip_out)
                                     { return (int)__syscall(SYS_RESOLVE, (long)name, (long)ip_out, 0, 0, 0); }
 
-/* IPv6: sixteen bytes by pointer, because they do not fit in the register an
- * argument travels in. Otherwise identical: the fd that comes back is the
- * same kind of fd. */
 int connect_ip6(int fd, const uint8_t addr[16], uint16_t port, uint32_t timeout_ms)
                                     { return (int)__syscall(SYS_CONNECT6, fd, (long)addr, port, (long)timeout_ms, 0); }
 int accept_conn6(int fd, uint8_t peer[16], uint16_t *peer_port, uint32_t timeout_ms)
@@ -65,10 +54,6 @@ int accept_conn6(int fd, uint8_t peer[16], uint16_t *peer_port, uint32_t timeout
 int resolve_host6(const char *name, uint8_t out[16])
                                     { return (int)__syscall(SYS_RESOLVE6, (long)name, (long)out, 0, 0, 0); }
 
-/* --------------------------------------------------------------- heap ------
- * First-fit free list backed by SYS_BRK. Each block carries a header with its
- * usable size and a free flag; free() coalesces with the following block, and
- * the allocator splits oversized blocks. Good enough for real programs. */
 typedef struct blk { unsigned long size; struct blk *next; int free_; } blk_t;
 #define BLK_HDR ((unsigned long)sizeof(blk_t))
 
@@ -78,8 +63,8 @@ static blk_t *free_head;
 static void heap_init(void) {
     if (!heap_cur) heap_cur = heap_end = (unsigned char *)sbrk_brk(0);
 }
-static void *heap_grow(unsigned long n) {        /* extend brk by >= n bytes */
-    unsigned long chunk = (n + 65535) & ~65535ul;     /* round to 64 KiB */
+static void *heap_grow(unsigned long n) {
+    unsigned long chunk = (n + 65535) & ~65535ul;
     unsigned char *want = heap_end + chunk;
     unsigned char *got  = (unsigned char *)sbrk_brk(want);
     if (got < want) return 0;
@@ -92,9 +77,9 @@ void *malloc(unsigned long n) {
     heap_init();
     if (n == 0) return 0;
     n = (n + 15) & ~15ul;
-    for (blk_t *b = free_head; b; b = b->next) {       /* first fit */
+    for (blk_t *b = free_head; b; b = b->next) {
         if (b->free_ && b->size >= n) {
-            if (b->size >= n + BLK_HDR + 16) {         /* split */
+            if (b->size >= n + BLK_HDR + 16) {
                 blk_t *s = (blk_t *)((unsigned char *)b + BLK_HDR + n);
                 s->size = b->size - n - BLK_HDR;
                 s->free_ = 1; s->next = b->next;
@@ -104,7 +89,7 @@ void *malloc(unsigned long n) {
             return (unsigned char *)b + BLK_HDR;
         }
     }
-    blk_t *b = (blk_t *)heap_grow(n + BLK_HDR);          /* new block */
+    blk_t *b = (blk_t *)heap_grow(n + BLK_HDR);
     if (!b) return 0;
     b->size = n; b->free_ = 0;
     b->next = free_head; free_head = b;
@@ -114,14 +99,10 @@ void free(void *p) {
     if (!p) return;
     blk_t *b = (blk_t *)((unsigned char *)p - BLK_HDR);
     b->free_ = 1;
-    if (b->next && b->next->free_) {                    /* coalesce forward */
+    if (b->next && b->next->free_) {
         b->size += BLK_HDR + b->next->size;
         b->next = b->next->next;
     }
-    /* TODO: only coalesces forward, never backward, and free_head is singly
-     * linked so there's no cheap way to find the previous block. Free/alloc
-     * churn can fragment worse than it should; hasn't been enough of a
-     * problem in practice for any userland program to force fixing it. */
 }
 void *calloc(unsigned long nm, unsigned long sz) {
     unsigned long n = nm * sz;
@@ -140,14 +121,11 @@ void *realloc(void *p, unsigned long n) {
     return q;
 }
 
-/* -------------------------------------------------------------- stdio ------
- * One sink-based formatter (fmt_core) drives printf (batched to fd 1),
- * snprintf/vsnprintf (into a caller buffer), and fprintf (any fd). */
 typedef struct {
-    char  *buf;      /* destination buffer, or 0 for direct-to-fd */
+    char  *buf;
     unsigned long cap, len;
-    int    fd;       /* used when buf == 0 */
-    char   fbuf[256]; unsigned fn;   /* fd batching window */
+    int    fd;
+    char   fbuf[256]; unsigned fn;
 } sink_t;
 
 static void s_flush(sink_t *s) { if (s->fn) { sys_write(s->fd, s->fbuf, s->fn); s->fn = 0; } }
@@ -175,7 +153,6 @@ static void emit_float(sink_t *s, double v, int prec) {
     if (prec < 0) prec = 6;
     if (v < 0) { s_put(s, '-'); v = -v; }
     if (v > 1.7e308) { s_str(s, "inf", 3); return; }
-    /* round at the requested precision */
     double scale = 1.0; for (int i = 0; i < prec; i++) scale *= 10.0;
     double r = v * scale + 0.5;
     unsigned long long scaled = (unsigned long long)r;
@@ -184,7 +161,6 @@ static void emit_float(sink_t *s, double v, int prec) {
     emit_uint(s, (unsigned long)ip, 10, 0);
     if (prec > 0) {
         s_put(s, '.');
-        /* leading zeros of the fractional part */
         double t = scale / 10.0;
         for (int i = 0; i < prec; i++) { if (fp < (unsigned long long)t && t >= 1.0) s_put(s, '0'); t /= 10.0; }
         if (fp) emit_uint(s, (unsigned long)fp, 10, 0);
@@ -201,7 +177,6 @@ static int fmt_core(sink_t *s, const char *fmt, va_list ap) {
         if (*p == '.') { p++; prec = 0; while (*p >= '0' && *p <= '9') prec = prec * 10 + (*p++ - '0'); }
         while (*p == 'l') { lng++; p++; }
         if (*p == 'z') { lng = 1; p++; }
-        /* render the conversion into a scratch sink to know its width */
         char scratch[64]; sink_t sc = { scratch, sizeof scratch, 0, 0, {0}, 0 };
         sink_t *o = (width > 0) ? &sc : s;
         switch (*p) {
@@ -219,7 +194,7 @@ static int fmt_core(sink_t *s, const char *fmt, va_list ap) {
         case '%': s_put(o, '%'); break;
         default:  s_put(o, '%'); if (*p) s_put(o, *p); break;
         }
-        if (width > 0) {                                /* apply field width padding */
+        if (width > 0) {
             int pad = width - (int)sc.len;
             char fill = (zero && !left) ? '0' : ' ';
             if (!left) while (pad-- > 0) s_put(s, fill);

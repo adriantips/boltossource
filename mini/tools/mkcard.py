@@ -8,11 +8,11 @@ Layout: MBR at LBA 0, firmware at 8 KiB, FAT32 "BOLTOS" from 1 MiB with BOLTOS.B
 import argparse, os, struct, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-import mkusb  # noqa: E402
+import mkusb
 
 SECTOR = 512
 UBOOT_OFFSET = 8 * 1024
-PART_LBA = 2048                      # 1 MiB
+PART_LBA = 2048
 
 README = b"""BoltOS Mini for the Orange Pi Zero3
 ===================================
@@ -53,13 +53,10 @@ def main(argv):
     fat = mkusb.build_esp(fat_sectors, PART_LBA, "BOLTOS", files, 0x424F4C54)
 
     mbr = bytearray(SECTOR)
-    mbr[440:444] = struct.pack("<I", 0x4D494E49)          # "MINI"
+    mbr[440:444] = struct.pack("<I", 0x4D494E49)
     mbr[446:462] = mkusb.part_entry(0x80, mkusb.PART_ESP, PART_LBA, fat_sectors)
     mbr[510:512] = b"\x55\xAA"
 
-    # Written beside the target and renamed into place, so a flash that
-    # starts while a build is running reads the old image or the new one,
-    # never half of each.
     tmp = a.out + ".tmp"
     with open(tmp, "wb") as f:
         f.write(mbr)

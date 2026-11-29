@@ -1,4 +1,3 @@
-/* Picks the screen size for QEMU's ramfb and VNC. */
 #include "mini.h"
 #include "stdio.h"
 
@@ -20,8 +19,6 @@ const char *display_mode_name(int i) {
     return i >= 0 && i < display_mode_count() ? modes[i].name : modes[0].name;
 }
 
-/* Auto currently has a safe fallback. When the H618 HDMI driver is added,
- * this is where its EDID preferred-mode result will be selected. */
 int display_set_auto(int on) {
     automatic = !!on;
     if (automatic) selected = 0;
@@ -43,7 +40,6 @@ int display_set_mode(int i) {
     return 0;
 }
 
-/* Called after the card's saved settings have been restored. */
 int display_restore(int i, int auto_mode) {
     if (i < 0 || i >= display_mode_count()) i = 0;
     selected = i;

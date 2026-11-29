@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# Writes the Mini card image to a microSD card in this Mac's reader.
-#
-#   bash mini/tools/flash-card.sh disk4                (see: diskutil list external)
-#   bash mini/tools/flash-card.sh disk4 path/to/sdcard.img
-#   bash mini/tools/flash-card.sh --boot-only disk4 [boot image]
-#
-# --boot-only rewrites just the firmware and leaves your files alone, which is the way
-# back if new firmware won't start. Only touches external disks, and asks first.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BOOT_ONLY=0
@@ -22,16 +14,12 @@ fi
 DISK="${DISK#/dev/}"
 [ -f "$IMG" ] || { echo "ERROR: $IMG not found -- run: bash build-mini.sh"; exit 1; }
 
-# `diskutil list external` names only disks macOS sees as external and
-# physical, which is exactly the set this may write to. (`diskutil info` would
-# say more, but it can hang for minutes on some card readers.)
 LIST="$(diskutil list external)"
 HEAD="$(echo "$LIST" | grep -E "^/dev/$DISK \\(external, physical\\):" || true)"
 [ -n "$HEAD" ] || { echo "ERROR: $DISK is not an external physical disk:"; echo "$LIST"; exit 1; }
 case "$DISK" in disk0|disk1|disk2|disk3) echo "ERROR: $DISK is a system disk. Refusing."; exit 1;; esac
 
 if [ "$BOOT_ONLY" = 1 ]; then
-    # A boot image starts with the eGON header; a card image has it 8 KiB in.
     if [ "$(head -c 12 "$IMG" | tail -c 8)" = "eGON.BT0" ]; then SKIP=0
     elif [ "$(dd if="$IMG" bs=512 skip=16 count=1 2>/dev/null | head -c 12 | tail -c 8)" = "eGON.BT0" ]; then SKIP=16
     else echo "ERROR: $IMG has no eGON boot header"; exit 1; fi

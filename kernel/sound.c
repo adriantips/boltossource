@@ -6,8 +6,6 @@
 #include "kheap.h"
 #include "string.h"
 
-/* Picks the decoder for a file by looking at its bytes (see sound.h). */
-
 #define MAX_FILE (64u * 1024 * 1024)
 
 static char about[96];
@@ -26,9 +24,6 @@ static char *put_num(char *at, char *end, uint32_t v) {
     return at;
 }
 
-/* Read the whole file. Both decoders work from the bytes in place, so this is
- * the only copy that exists, which is also why the buffer belongs to snd_t
- * and not to the caller. */
 static int slurp(const char *path, uint8_t **buf, uint32_t *len, const char **err) {
     *buf = 0;
     *len = 0;
@@ -49,7 +44,7 @@ static int slurp(const char *path, uint8_t **buf, uint32_t *len, const char **er
     int64_t got = 0;
     while (got < size) {
         int64_t n = vfs_read(fh, mem + got, (uint64_t)(size - got));
-        if (n <= 0) break;          /* a partial file still plays what it has */
+        if (n <= 0) break;
         got += n;
     }
     vfs_close(fh);
@@ -64,19 +59,8 @@ int snd_open(const char *path, snd_t *s, const char **err) {
     const char *why = "not a sound file";
     if (slurp(path, &s->bytes, &s->len, err) != 0) return -1;
 
-    /* WAV first, and the order is the point. "RIFF" at 0 and "WAVE" at 8 are
-     * eight bytes at fixed offsets and cannot be an accident; an MP3 is
-     * recognised by scanning for a frame header, which ordinary PCM can
-     * produce by chance. Ask the format that can prove itself. */
     if (wav_open(s->bytes, s->len, &s->wav, &why) == 0) { s->kind = SND_WAV; return 0; }
 
-    /* Sniffing an MP3 means scanning for frame headers, which is a guess, so a
-     * failure to open one is not the end of the question: it used to be. The
-     * reason it stopped: ordinary PCM contains byte pairs that look like frame
-     * syncs, two of five real WAVs on this machine scanned as MP3s, and a guess
-     * that returns "not a sound file" for a file that is obviously a sound file
-     * is worse than one that is merely wrong about the format. Nothing is
-     * decided here until a decoder has actually accepted the bytes. */
     if (mp3_sniff(s->bytes, s->len)) {
         s->mp3 = mp3_open(s->bytes, s->len, &why);
         if (s->mp3) { s->kind = SND_MP3; return 0; }
@@ -105,8 +89,6 @@ uint32_t snd_read(snd_t *s, int16_t *out, uint32_t frames) {
 uint32_t snd_step(snd_t *s, int16_t *out, uint32_t frames) {
     if (!s) return 0;
     if (s->kind == SND_MP3) return mp3_step(s->mp3, out, frames);
-    /* Resampling a WAV is three table-free multiplies a sample; there is no
-     * work here worth spreading out. */
     if (s->kind == SND_WAV) return wav_read(&s->wav, out, frames);
     return 0;
 }

@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Builds Mini's Firefox machine: a Linux kernel and a squashfs root with Debian,
-# Firefox and cage. Runs as root inside the engine VM (make-image.sh does that).
-#
-#     sudo bash build.sh kernel | root | all     -> /opt/boltfx/out/{Image,root.sqfs}
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK=/opt/boltfx
@@ -19,14 +15,9 @@ kernel() {
         curl -fsSL "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$LINUX.tar.xz" | tar xJ
     fi
     cd "linux-$LINUX"
-    # virtio-gpu sends the whole screen after every page flip, assuming the
-    # host keeps a copy of each buffer. BoltOS keeps none: it reads the
-    # buffer shown out of guest memory and compares it with its own screen,
-    # so the damage from one frame to the next is all it needs.
     sed -i '/old_plane_state->fb != new_plane_state->fb/{N;/ignore_damage_clips = true;/d}' \
         drivers/gpu/drm/virtio/virtgpu_plane.c
     make -s defconfig
-    # No platform's drivers: the machine is BoltOS's, made of virtio devices.
     for p in $(sed -n 's/^config \(ARCH_[A-Z0-9_]*\)$/\1/p' arch/arm64/Kconfig.platforms); do
         scripts/config -d "$p"
     done
@@ -57,7 +48,6 @@ root() {
         firefox cage seatd libavcodec61 ca-certificates iproute2 e2fsprogs util-linux procps cabextract curl \
         fontconfig fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea fonts-cascadia-code \
         fonts-noto-color-emoji fonts-wqy-microhei xcursor-themes adwaita-icon-theme-legacy unzip udev
-    # Selawik: Microsoft's open stand-in for Segoe UI
     mkdir -p "$R/usr/local/share/fonts/selawik"
     curl -fsSL -o /tmp/selawik.zip https://github.com/microsoft/Selawik/releases/download/1.01/Selawik_Release.zip
     unzip -q -o -j /tmp/selawik.zip '*.ttf' -d "$R/usr/local/share/fonts/selawik"
@@ -71,7 +61,6 @@ root() {
     install -m 644 "$HERE/userChrome.css" "$R/opt/boltfx/userChrome.css"
     chroot "$R" firefox --version > "$R/opt/boltfx/version" 2>/dev/null || true
     cp "$R/opt/boltfx/version" "$OUT/version"
-    # What a read-only root needs to be somewhere else, and what nobody reads.
     rm -rf "$R"/var/cache/apt/* "$R"/var/lib/apt/lists/* "$R"/usr/share/doc/* "$R"/usr/share/man/* \
            "$R"/usr/share/locale/[!e]* "$R"/usr/share/info/*
     umount -l "$R/proc" "$R/sys" "$R/dev"

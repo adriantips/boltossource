@@ -7,7 +7,7 @@ from boltvm import BoltVM, ROOT, _free_port
 OUT = os.path.join(ROOT, "test", "out", "winsdk")
 BOLT = os.path.join(ROOT, "sdk", "bolt.cmd")
 APP = "sdkwin"
-GUEST_HOST = "10.0.2.2"          # the host, as QEMU user networking presents it
+GUEST_HOST = "10.0.2.2"
 
 
 def fnv1a(data):
@@ -44,9 +44,6 @@ def host_half():
     binary = os.path.join(proj, "build", APP)
     blob = open(binary, "rb").read()
 
-    # The loader's rules, from SDK.md section 1. A program that fails any of
-    # these is refused before a page is mapped, which is a miserable thing to
-    # discover at the far end of a download.
     assert blob[:4] == b"\x7fELF" and blob[4] == 2 and blob[5] == 1, "not an ELF64 LSB file"
     etype, machine = struct.unpack_from("<HH", blob, 16)
     assert (etype, machine) == (2, 62), "expected a static ET_EXEC for x86-64, got %d/%d" % (etype, machine)
@@ -73,8 +70,6 @@ def host_half():
     pkg = os.path.join(proj, "build", "%s-1.0.pkg" % APP)
     img = open(pkg, "rb").read()
 
-    # Parse it the way kernel/pkg.c's unpack() does: header, blank line, then
-    # `file SIZE PATH` and exactly that many raw bytes.
     head, sep, body = img.partition(b"\n\n")
     assert sep, "no blank line ends the package header"
     fields = dict(l.split(" ", 1) for l in head.decode().splitlines() if " " in l)
@@ -115,12 +110,11 @@ def guest_half(proj):
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                            text=True, cwd=ROOT)
     try:
-        # Wait for it to say it is listening rather than racing the guest.
         deadline, listening = time.time() + 90, False
         while time.time() < deadline:
             line = srv.stdout.readline()
             if not line:
-                break                      # it exited; the assert below says so
+                break
             if "serving" in line:
                 listening = True
                 break
@@ -128,16 +122,11 @@ def guest_half(proj):
 
         url = "http://%s:%d" % (GUEST_HOST, port)
         with BoltVM(name="winsdk", extra=["-vga", "none"]) as vm:
-            vm.reach_shell(180, "1")          # normal boot, no panel: shell + network
+            vm.reach_shell(180, "1")
 
             out = vm.run("pkg repo " + url, timeout=60)
             assert url in out, "the repository was not set:\n" + out
 
-            # The guest's first outbound connection after boot does not always
-            # land: it fails, and the next one works. Retrying here rather
-            # than skipping: a transient miss used to look exactly like "this
-            # machine has no route to the host", which quietly threw away the
-            # half of this test that is worth having.
             for attempt in range(4):
                 out = vm.run("pkg update", timeout=120)
                 if "cannot read the index" not in out:
@@ -166,7 +155,6 @@ def guest_half(proj):
                 "the exit status did not come back:\n" + out
             print("  ok: `run` started it and the exit status came back")
 
-            # The other road in: the raw binary, no package manager at all.
             out = vm.run("download %s/%s /tmp/%s" % (url, APP, APP), timeout=120)
             assert "downloaded" in out, "the raw binary did not come over:\n" + out
             vm.run("chmod 755 /tmp/" + APP)

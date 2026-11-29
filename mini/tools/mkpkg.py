@@ -42,7 +42,6 @@ def main(argv):
     if e_machine != 183:
         die("not AArch64")
 
-    # The image: the loadable segments at their addresses.
     segs = []
     for i in range(e_phnum):
         p_type, p_flags, p_off, p_vaddr, _, p_filesz, p_memsz, _ = struct.unpack_from(
@@ -58,7 +57,6 @@ def main(argv):
         img[v:v + fs] = f[off:off + fs]
     mem_size = (mem_end + 4095) & ~4095
 
-    # Sections: the relocation tables and the dynamic symbols they refer to.
     secs = []
     for i in range(e_shnum):
         secs.append(struct.unpack_from("<IIQQQQIIQQ", f, e_shoff + i * e_shentsize))
@@ -100,7 +98,7 @@ def main(argv):
                 rel.append(r_off)
             elif typ in (R_ABS64, R_GLOB_DAT, R_JUMP_SLOT):
                 name, shndx, value = syms[si]
-                if shndx:                      # its own symbol
+                if shndx:
                     struct.pack_into("<q", img, r_off, value + r_add)
                     rel.append(r_off)
                 else:

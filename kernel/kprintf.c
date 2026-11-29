@@ -3,7 +3,6 @@
 #include "kprintf.h"
 #include "io.h"
 
-/* render an unsigned value into buf (no NUL); returns the digit count */
 static int u_to_dec(char *buf, uint64_t v) {
     char t[24]; int i = 0;
     if (!v) { buf[0] = '0'; return 1; }
@@ -20,9 +19,6 @@ static int u_to_hex(char *buf, uint64_t v) {
     return i;
 }
 
-/* printf with flags/width: supports %[-][0][width][l..]{s,c,d,i,u,x,p,%}.
- * `-` left-justifies, `0` zero-pads numerics, width is the minimum field
- * width. Precision is not supported. */
 void kprintf(const char *f, ...) {
     va_list ap; va_start(ap, f);
     for (; *f; f++) {
@@ -52,7 +48,7 @@ void kprintf(const char *f, ...) {
 
         int total = n + neg;
         int pad = width > total ? width - total : 0;
-        if (neg && zero && !left) { kputc('-'); neg = 0; }     /* sign before zero-pad */
+        if (neg && zero && !left) { kputc('-'); neg = 0; }
         if (!left) { char pc = (zero && numeric) ? '0' : ' '; for (int i = 0; i < pad; i++) kputc(pc); }
         if (neg) kputc('-');
         for (int i = 0; i < n; i++) kputc(out[i]);

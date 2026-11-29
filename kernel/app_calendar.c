@@ -1,4 +1,3 @@
-/* Calendar: a month grid. Zeller's congruence finds the first weekday. */
 #include <stdint.h>
 #include "gui.h"
 #include "gfx.h"
@@ -8,25 +7,23 @@
 #include "fs.h"
 #include "pit.h"
 #include "string.h"
-#include "commands.h"     /* sh_utoa */
+#include "commands.h"
 
-typedef struct { int year, month; int inited; } cal_t;   /* month: 1..12 */
+typedef struct { int year, month; int inited; } cal_t;
 static cal_t cal;
 
-/* prev/next hot rects (client-local) */
 static struct { int x, y, w, h, d; } chots[2];
 static int nchot;
 
-/* ---- events: persisted to /home/.calendar as "Y-M-D\ttext" lines --------- */
 #define MAXEV 256
 typedef struct { int y, m, d; char text[60]; } cevent_t;
 static cevent_t evs[MAXEV];
 static int  nev;
 static int  ev_loaded;
-static int  sel_day;            /* day-of-month selected in the current view, 0 = none */
-static int  pend_y, pend_m, pend_d;             /* date awaiting event text from the prompt */
-static int  gx0, gy0, gcolw, growh, gfirst, gdim;  /* grid geometry, client-local */
-static int  add_bx, add_by, add_bw, add_bh;     /* "Add event" button, client-local */
+static int  sel_day;
+static int  pend_y, pend_m, pend_d;
+static int  gx0, gy0, gcolw, growh, gfirst, gdim;
+static int  add_bx, add_by, add_bw, add_bh;
 static int  ev_saved_flash;
 
 static void cal_save(void) {
@@ -90,12 +87,11 @@ static int days_in(int y, int m) {
     return d[m];
 }
 
-/* weekday of (y,m,d): 0 = Sunday .. 6 = Saturday */
 static int weekday(int y, int m, int d) {
     if (m < 3) { m += 12; y--; }
     int K = y % 100, J = y / 100;
-    int h = (d + (13 * (m + 1)) / 5 + K + K / 4 + J / 4 + 5 * J) % 7;  /* 0=Sat */
-    return (h + 6) % 7;                                               /* ->0=Sun */
+    int h = (d + (13 * (m + 1)) / 5 + K + K / 4 + J / 4 + 5 * J) % 7;
+    return (h + 6) % 7;
 }
 
 static void ensure_init(void) {
@@ -123,7 +119,6 @@ static void cal_draw(window_t *w, int cx, int cy, int cw, int ch) {
 
     int pad = 16, x0 = cx + pad, y = cy + pad;
 
-    /* header: "< Month Year >" */
     char title[24];
     title[0] = 0;
     kstrlcat(title, MON[cal.month], sizeof(title));
@@ -132,7 +127,6 @@ static void cal_draw(window_t *w, int cx, int cy, int cw, int ch) {
     kstrlcat(title, yb, sizeof(title));
     text_c(cx + cw / 2, y + 9, title, FONT_SEMIBOLD, 20, COL_TEXT);
 
-    /* nav arrows */
     int aw = 28, ay = y - 4;
     g_round(x0, ay, aw, 26, 8, COL_PANEL_3, 255);
     glyph_draw_c(GLYPH_CHEV_L, x0 + aw / 2, ay + 13, 18, COL_TEXT, 255);
@@ -144,12 +138,10 @@ static void cal_draw(window_t *w, int cx, int cy, int cw, int ch) {
 
     y += 40;
 
-    /* grid geometry: 7 columns */
     int gridw = cw - 2 * pad;
     int colw = gridw / 7;
     int x = x0;
 
-    /* weekday header row */
     for (int i = 0; i < 7; i++) {
         uint32_t c = (i == 0 || i == 6) ? COL_ACCENT : COL_TEXT_DIM;
         g_text(x + i * colw + (colw - g_text_width(WD[i], 1)) / 2, y, WD[i], c, 1);
@@ -157,7 +149,6 @@ static void cal_draw(window_t *w, int cx, int cy, int cw, int ch) {
     y += 22;
     g_hline(x0, y - 4, gridw, COL_PANEL_3);
 
-    /* day cells (reserve a bottom panel for the selected day's events) */
     int evpanel = 92;
     int rowh = (cy + ch - pad - evpanel - y) / 6;
     if (rowh < 18) rowh = 18;
@@ -165,7 +156,6 @@ static void cal_draw(window_t *w, int cx, int cy, int cw, int ch) {
     int dim = days_in(cal.year, cal.month);
     int today = (cal.year == now.year && cal.month == now.mon) ? now.day : 0;
 
-    /* stash grid geometry (client-local) for the click handler */
     gx0 = x0 - cx; gy0 = y - cy; gcolw = colw; growh = rowh; gfirst = first; gdim = dim;
 
     for (int d = 1; d <= dim; d++) {
@@ -176,9 +166,9 @@ static void cal_draw(window_t *w, int cx, int cy, int cw, int ch) {
         char db[4]; sh_utoa((uint64_t)d, db);
         int dw = g_text_width(db, 1);
 
-        if (d == sel_day)                     /* selection ring */
+        if (d == sel_day)
             g_rect(cxp + 2, cyp + 2, colw - 4, rowh - 4, COL_ACCENT);
-        if (d == today) {                     /* today: filled accent pill */
+        if (d == today) {
             int r = 13;
             g_round(cxp + colw / 2 - r, cyp + rowh / 2 - r, 2 * r, 2 * r, r, COL_ACCENT, 255);
             g_text(cxp + (colw - dw) / 2, cyp + rowh / 2 - 7, db, 0xFFFFFF, 1);
@@ -186,11 +176,10 @@ static void cal_draw(window_t *w, int cx, int cy, int cw, int ch) {
             uint32_t c = (col == 0 || col == 6) ? COL_TEXT_DIM : COL_TEXT;
             g_text(cxp + (colw - dw) / 2, cyp + rowh / 2 - 7, db, c, 1);
         }
-        if (day_has_event(cal.year, cal.month, d))   /* event dot */
+        if (day_has_event(cal.year, cal.month, d))
             g_round(cxp + colw / 2 - 2, cyp + rowh - 7, 4, 4, 2, d == today ? 0xFFFFFF : COL_GOOD, 255);
     }
 
-    /* ---- selected-day events panel ------------------------------------- */
     int py = cy + ch - evpanel + 4;
     g_hline(x0, py - 6, gridw, COL_PANEL_3);
     if (sel_day == 0) {
@@ -203,13 +192,11 @@ static void cal_draw(window_t *w, int cx, int cy, int cw, int ch) {
     char nb[8]; sh_utoa((uint64_t)sel_day, nb); for (int i = 0; nb[i]; i++) hdr[hn++] = nb[i];
     hdr[hn] = 0;
     g_text(x0, py, hdr, COL_TEXT, 1);
-    /* "Add event" button on the right */
     add_bw = g_text_width("+ Add event", 1) + 16; add_bh = 20;
     int abx = cx + cw - pad - add_bw, aby = py - 4;
     g_round(abx, aby, add_bw, add_bh, 6, COL_ACCENT, 255);
     text_c(abx + add_bw / 2, aby + add_bh / 2, "+ Add event", FONT_MEDIUM, 12, 0xFFFFFF);
     add_bx = abx - cx; add_by = aby - cy;
-    /* list this day's events */
     int ey = py + 18, shown = 0;
     for (int i = 0; i < nev && shown < 3; i++) {
         if (evs[i].y != cal.year || evs[i].m != cal.month || evs[i].d != sel_day) continue;
@@ -231,14 +218,12 @@ static void cal_click(window_t *w, int lx, int ly) {
             return;
         }
     }
-    /* "Add event" button -> prompt for the selected day */
     if (add_bw && sel_day && lx >= add_bx && lx < add_bx + add_bw &&
         ly >= add_by && ly < add_by + add_bh) {
         pend_y = cal.year; pend_m = cal.month; pend_d = sel_day;
         gui_prompt("New event", "", ev_add_cb);
         return;
     }
-    /* a day cell -> select it */
     if (gcolw > 0 && growh > 0 && lx >= gx0 && lx < gx0 + 7 * gcolw &&
         ly >= gy0 && ly < gy0 + 6 * growh) {
         int col = (lx - gx0) / gcolw, row = (ly - gy0) / growh;

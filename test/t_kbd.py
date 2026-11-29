@@ -67,19 +67,12 @@ def typed(vm, keys, timeout=30):
     with open(vm.serial_path, "rb") as fh:
         fh.seek(before)
         raw = fh.read()
-    # What the shell echoed back, after the last "echo " it saw.
     i = raw.rfind(mark)
     tail = raw[i + len(mark):] if i >= 0 else raw
-    # The command line itself, then its output. Both carry the bytes; taking
-    # the last non-empty line avoids depending on which.
     lines = [l.strip() for l in tail.replace(b"\r", b"").split(b"\n") if l.strip()]
     return lines[-1] if lines else b""
 
 
-# Which physical key to press, on a German layout, to get each character of a
-# Unix path. Only two differ from US, and both of them matter: the slash is
-# Shift+7 (there is no unshifted slash on a German keyboard at all) and 'y' is
-# on the key marked Z.
 DE_KEYS = {"/": ("7", {"shift": True}), "y": ("z", {}), ".": ("dot", {}),
            "_": ("slash", {"shift": True}), " ": ("spc", {})}
 
@@ -124,33 +117,24 @@ def guest_tests():
 
         out = run(vm, "kbd show de", "layout:")
         assert "de" in out and "altgr" in out, out[-700:]
-        # Looking must not switch.
         out2 = run(vm, "kbd", "US English")
         assert re.search(r"\* us\b", out2), \
             "`kbd show de` left the machine on German:\n" + out2[-600:]
         print("  ok: `kbd show NAME` looks without switching")
 
-        # ---- German, for real ------------------------------------------
         run(vm, "kbd de", "German")
 
-        # QWERTZ: the physical Y key must now produce z. QEMU sends key events
-        # by name of the US key cap, which is exactly what a real keyboard's
-        # scancode is, so this goes through the same path a person would.
         got = typed(vm, [("y", {}), ("z", {})])
         assert got == b"zy", \
             "QWERTZ: the Y and Z keys should type 'zy', got %r" % got
         print("  ok: the Y and Z keys swap on German")
 
-        # AltGr+Q is an at-sign, and is the ONLY way to type one here.
         got = typed(vm, [("q", {"altgr": True})])
         assert got == b"@", \
             ("AltGr+Q should be an at-sign -- on a German keyboard there is no "
              "other way to type one at all. Got %r" % got)
         print("  ok: AltGr+Q is an at-sign -- AltGr is not Alt")
 
-        # A dead key: the acute (the key right of sharp-s, US '=') types
-        # nothing, and then 'e' arrives as ONE byte, e-acute. Two bytes would
-        # mean the accent was emitted and the letter typed after it.
         got = typed(vm, [("equal", {}), ("e", {})])
         assert got == b"\xe9", \
             ("a dead acute then 'e' should be one byte 0xE9 (e-acute); got %r. "
@@ -158,33 +142,22 @@ def guest_tests():
              "the compose table is." % got)
         print("  ok: a dead key composes with the letter after it")
 
-        # The accent on its own, which is how you type one.
         got = typed(vm, [("equal", {}), ("spc", {})])
         assert got == b"\xb4", \
             "a dead acute then space should be the bare accent 0xB4; got %r" % got
         print("  ok: a dead key then space gives the accent itself")
 
-        # A pair with no accented form. Both characters, in order, which is
-        # what every other system does, and needs the compose to say "no"
-        # rather than guess.
-        # 's', not 'y'. The first version of this used the key marked Z, which
-        # types 'y' on QWERTZ, and Latin-1 *has* a y-acute, so the assertion
-        # was the opposite of what it meant to say and the code was right.
         got = typed(vm, [("equal", {}), ("s", {})])
         assert got == b"\xb4s", \
             ("acute + s has no combined form in Latin-1, so both should come "
              "out in order: expected b'\\xb4s', got %r" % got)
         print("  ok: a pair that does not combine emits both, in order")
 
-        # And the umlaut keys, which are the reason anyone picks this layout.
         got = typed(vm, [("apostrophe", {}), ("semicolon", {}), ("bracket_left", {})])
         assert got == b"\xe4\xf6\xfc", \
             "the three umlaut keys should type a-o-u dieresis; got %r" % got
         print("  ok: the umlaut keys type umlauts")
 
-        # ---- persistence ------------------------------------------------
-        # Typed on the German layout, which is both how the file gets read and
-        # a last check that a whole path comes out right rather than one key.
         vm.clear()
         de_type(vm, "cat /etc/keyboard.conf")
         assert vm.wait_for("layout", timeout=30), \

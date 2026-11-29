@@ -1,4 +1,3 @@
-/* scanf and family. */
 #include <stdint.h>
 #include <stddef.h>
 #include <stdarg.h>
@@ -16,7 +15,6 @@ static int s_get(src *r) {
     r->last = c;
     return c;
 }
-/* simple one-char pushback */
 static void s_unget(src *r, int c) {
     if (c < 0) return;
     if (r->s) { r->s--; }
@@ -119,7 +117,7 @@ int vsscanf_impl(src *r, const char *fmt, va_list ap) {
             fmt++;
             int negate = 0; if (*fmt == '^') { negate = 1; fmt++; }
             const char *set = fmt;
-            if (*fmt == ']') fmt++;            /* leading ] is literal */
+            if (*fmt == ']') fmt++;
             while (*fmt && *fmt != ']') fmt++;
             int setlen = (int)(fmt - set);
             char *out = suppress ? 0 : va_arg(ap, char *);

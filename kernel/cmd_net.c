@@ -21,8 +21,6 @@
 #include "dhcp.h"
 #include "shell.h"
 
-/* Networking commands: ping, netinfo, download, browse, share, firewall. */
-
 static int find_nic(struct pci_dev *out) {
     struct pci_dev pds[32];
     int n = pci_scan(pds, 32);
@@ -37,7 +35,7 @@ static void print_ip(uint32_t ip) {
     kprintf("%u.%u.%u.%u", (ip >> 24) & 0xFF, (ip >> 16) & 0xFF,
             (ip >> 8) & 0xFF, ip & 0xFF);
 }
-static void print_mac(const uint8_t *m) {   /* kprintf has no %02x */
+static void print_mac(const uint8_t *m) {
     static const char h[] = "0123456789abcdef";
     for (int i = 0; i < 6; i++) {
         char s[3] = { h[m[i] >> 4], h[m[i] & 0xF], 0 };
@@ -85,7 +83,7 @@ int cmd_ping(int argc, char **argv) {
         return 1;
     }
 
-    uint16_t id = 0x4254;          /* 'BT' */
+    uint16_t id = 0x4254;
     int sent = 0, recv = 0;
     kprintf("PING "); print_ip(dst); kprintf(" 32 bytes of data:\n");
     for (uint16_t seq = 1; seq <= 4; seq++) {
@@ -106,7 +104,6 @@ int cmd_ping(int argc, char **argv) {
     return recv ? 0 : 1;
 }
 
-/* ------------------------------- ping6 ------------------------------------ */
 int cmd_ping6(int argc, char **argv) {
     struct netif *nif = netif_default();
     if (!nif) { kprintf("ping6: no network interface\n"); return 1; }
@@ -115,8 +112,6 @@ int cmd_ping6(int argc, char **argv) {
         return 1;
     }
     if (argc < 2) {
-        /* No argument: the router, if one advertised itself. Typing out a
-         * link-local address by hand is nobody's idea of a good time. */
         if (!net6_have_gw) { kprintf("usage: ping6 ADDRESS\n"); return 1; }
         char g[46]; ip6_format(&net6_gw, g);
         kprintf("ping6: no address given; using the router %s\n", g);
@@ -134,17 +129,12 @@ int cmd_ping6(int argc, char **argv) {
 
     char txt[46];
     ip6_format(&dst, txt);
-    /* :: is the address a machine uses before it has one. It is not somewhere
-     * to send a packet, and waiting out four timeouts to discover that is a
-     * poor way to say so. */
     if (ip6_is_zero(&dst)) {
         kprintf("ping6: %s is the unspecified address; there is nothing there\n", txt);
         return 1;
     }
     uint8_t mac[6];
     if (!ip6_is_multicast(&dst) && !nd6_resolve(nif, &dst, mac, 1500)) {
-        /* Off-link destinations are resolved through the router, so a failure
-         * here is either an unreachable neighbour or no router at all. */
         int offlink = !ip6_is_link_local(&dst) &&
                       (!net6_have_addr ||
                        memcmp(dst.b, net6_addr.b, (size_t)(net6_prefix_len / 8)) != 0);
@@ -154,7 +144,7 @@ int cmd_ping6(int argc, char **argv) {
         }
     }
 
-    uint16_t id = 0x4236;                  /* 'B6' */
+    uint16_t id = 0x4236;
     int sent = 0, recv = 0;
     kprintf("PING6 %s 32 bytes of data:\n", txt);
     for (uint16_t seq = 1; seq <= 4; seq++) {
@@ -182,7 +172,6 @@ int cmd_trace(int argc, char **argv) {
     return 1;
 }
 
-/* print an HTTP error from a negative/zero status code */
 static void http_err(int code) {
     if      (code == -3) kprintf("DNS lookup failed\n");
     else if (code == -4) kprintf("connection failed / timed out\n");
@@ -202,7 +191,6 @@ int cmd_download(int argc, char **argv) {
     int blen = http_get(argv[1], buf, cap, &code, loc, sizeof(loc));
     if (blen < 0) { http_err(code); kfree(buf); return 1; }
 
-    /* destination name: explicit arg, else the URL's last path component */
     const char *dest = (argc >= 3) ? argv[2] : 0;
     char name[64];
     if (!dest) {
@@ -220,7 +208,6 @@ int cmd_download(int argc, char **argv) {
     return 0;
 }
 
-/* render the text of a page/file to the terminal (no layout, just flow) */
 static void browse_print(html_doc *d) {
     if (!d) { kprintf("(empty)\n"); return; }
     if (d->title) kprintf("== %s ==\n", d->title);
@@ -241,7 +228,7 @@ int cmd_browse(int argc, char **argv) {
     int http = (strncmp(url, "http://", 7) == 0) || (strncmp(url, "https://", 8) == 0);
     if (!http && url[0] != '/' && strncmp(url, "file:", 5) != 0) {
         const char *slash = strchr(url, '/'), *dot = strchr(url, '.');
-        if (dot && (!slash || dot < slash)) http = 1;     /* looks like a host */
+        if (dot && (!slash || dot < slash)) http = 1;
     }
 
     if (http) {
@@ -278,13 +265,10 @@ int cmd_browse(int argc, char **argv) {
     return 0;
 }
 
-/* domq URL|FILE SELECTOR: parse a page into the BoltDOM tree and run a CSS
- * selector against it, printing each match's tag, id/class and text. Exercises
- * the real DOM tree + selector engine (querySelectorAll) deterministically. */
 int cmd_domq(int argc, char **argv) {
     if (argc < 3) { kprintf("usage: domq URL|FILE SELECTOR\n"); return 1; }
     const char *url = argv[1];
-    char selbuf[160]; selbuf[0] = 0;            /* join argv[2..] so "a > b" survives word-split */
+    char selbuf[160]; selbuf[0] = 0;
     for (int k = 2; k < argc; k++) { if (k > 2) strcat(selbuf, " "); strcat(selbuf, argv[k]); }
     const char *sel = selbuf;
     char *buf = 0; const char *data = 0; uint32_t dlen = 0;
@@ -329,7 +313,6 @@ int cmd_domq(int argc, char **argv) {
     return 0;
 }
 
-/* recursively print the layout box tree with computed geometry + key styles */
 static void print_box(layout_box *b, int depth) {
     if (!b) return;
     char ind[24]; int n = depth*2 < 22 ? depth*2 : 22; for (int i=0;i<n;i++) ind[i]=' '; ind[n]=0;
@@ -347,8 +330,6 @@ static void print_box(layout_box *b, int depth) {
     for (layout_box *c=b->first_child; c; c=c->next) print_box(c, depth+1);
 }
 
-/* domlayout URL|FILE [css]: parse to DOM, run the cascade + box layout engine
- * at 760px viewport, and print the computed box tree. */
 int cmd_domlayout(int argc, char **argv) {
     if (argc < 2) { kprintf("usage: domlayout URL|FILE\n"); return 1; }
     const char *url = argv[1];
@@ -366,7 +347,6 @@ int cmd_domlayout(int argc, char **argv) {
         const char *p=url; if(strncmp(p,"file:",5)==0)p+=5; fs_node*nf=fs_lookup(p);
         if(!nf||nf->is_dir){kprintf("domlayout: not found: %s\n",p);return 1;} data=(const char*)nf->data; dlen=nf->size;
     }
-    /* pull inline <style> blocks out for the cascade (external <link> skipped here) */
     char *css=(char*)kmalloc(64*1024); uint32_t clen=0;
     if(css){ for(uint32_t i=0;i+7<dlen;i++){ if((data[i]=='<')&&(data[i+1]=='s'||data[i+1]=='S')){
             if(strncmp(data+i,"<style",6)==0||strncmp(data+i,"<STYLE",6)==0){ uint32_t j=i+6; while(j<dlen&&data[j]!='>')j++; j++;
@@ -389,12 +369,10 @@ int cmd_upload(int argc, char **argv) {
     return 1;
 }
 
-/* share: LAN file transfer over UDP port 7373. `share recv` listens; `share` finds
- * receivers by broadcast and sends. */
 #define SHARE_PORT   7373
-#define SHARE_MAGIC  0x42534852u            /* 'BSHR' */
+#define SHARE_MAGIC  0x42534852u
 #define SHARE_CHUNK  1024
-#define SHARE_MAXFILE (4u * 1024 * 1024)    /* 4 MiB cap (kernel heap budget) */
+#define SHARE_MAXFILE (4u * 1024 * 1024)
 enum { SH_DISC = 1, SH_ANN, SH_OFFER, SH_ACCEPT, SH_DATA, SH_ACK, SH_DONE };
 
 struct shdr {
@@ -405,16 +383,13 @@ struct shdr {
 } __attribute__((packed));
 
 static struct {
-    int      active;                /* listener registered                     */
-    int      mode;                  /* 0 = sender/discovery, 1 = receiver       */
-    char     myname[32];            /* advertised name (receiver)              */
-    /* discovery results (sender) */
+    int      active;
+    int      mode;
+    char     myname[32];
     struct { uint32_t ip; char name[32]; } peers[16];
     int      npeer;
-    /* sender transfer state (written by the RX callback) */
     volatile int      got_accept;
-    volatile int      last_ack;     /* highest DATA seq the peer ACKed, or -1   */
-    /* receiver transfer state */
+    volatile int      last_ack;
     volatile int      recv_busy, recv_done;
     uint32_t recv_src;
     char     recv_name[64];
@@ -423,7 +398,6 @@ static struct {
     uint8_t *recv_buf;
 } S;
 
-/* build + send one share packet (payload optional, capped to one chunk) */
 static void sh_send(uint32_t ip, uint8_t type, uint16_t seq, uint32_t arg,
                     const void *pl, uint16_t pll) {
     struct netif *nif = netif_default();
@@ -439,11 +413,8 @@ static void sh_send(uint32_t ip, uint8_t type, uint16_t seq, uint32_t arg,
     udp_send(nif, ip, SHARE_PORT, SHARE_PORT, buf, (uint16_t)(sizeof(*h) + pll));
 }
 
-/* the single UDP listener: dispatches by our current role */
 static void share_cb(const netaddr *from, uint16_t sport, const uint8_t *data, uint16_t len) {
     (void)sport;
-    /* File share is an IPv4 broadcast protocol: discovery goes to
-     * 255.255.255.255, which has no v6 equivalent worth inventing here. */
     if (!netaddr_is_v4(from)) return;
     uint32_t src = from->v4;
     if (len < sizeof(struct shdr)) return;
@@ -453,13 +424,13 @@ static void share_cb(const netaddr *from, uint16_t sport, const uint8_t *data, u
     uint16_t pll = (uint16_t)(len - sizeof(*h));
     uint8_t  type = h->type;
 
-    if (S.mode == 1) {                          /* ---- receiver role ---- */
+    if (S.mode == 1) {
         switch (type) {
-        case SH_DISC:                           /* advertise ourselves */
+        case SH_DISC:
             sh_send(src, SH_ANN, 0, 0, S.myname, (uint16_t)strlen(S.myname));
             break;
-        case SH_OFFER: {                        /* incoming file */
-            if (S.recv_busy && src != S.recv_src) break;   /* one at a time */
+        case SH_OFFER: {
+            if (S.recv_busy && src != S.recv_src) break;
             uint32_t size = ntohl(h->arg);
             if (size > SHARE_MAXFILE) break;
             if (!S.recv_busy) {
@@ -471,7 +442,7 @@ static void share_cb(const netaddr *from, uint16_t sport, const uint8_t *data, u
                 S.recv_size = size; S.recv_got = 0; S.recv_expect = 0;
                 S.recv_src = src; S.recv_busy = 1;
             }
-            sh_send(src, SH_ACCEPT, 0, 0, 0, 0);           /* (re)accept */
+            sh_send(src, SH_ACCEPT, 0, 0, 0, 0);
             break; }
         case SH_DATA: {
             if (!S.recv_busy || src != S.recv_src) break;
@@ -482,7 +453,7 @@ static void share_cb(const netaddr *from, uint16_t sport, const uint8_t *data, u
                 if (take) memcpy(S.recv_buf + S.recv_got, pl, take);
                 S.recv_got += take; S.recv_expect++;
             }
-            sh_send(src, SH_ACK, seq, 0, 0, 0);            /* ack (even dups) */
+            sh_send(src, SH_ACK, seq, 0, 0, 0);
             break; }
         case SH_DONE:
             if (!S.recv_busy || src != S.recv_src) break;
@@ -490,9 +461,9 @@ static void share_cb(const netaddr *from, uint16_t sport, const uint8_t *data, u
             S.recv_done = 1;
             break;
         }
-    } else {                                    /* ---- sender / discovery role ---- */
+    } else {
         switch (type) {
-        case SH_ANN: {                          /* a receiver answered discovery */
+        case SH_ANN: {
             for (int i = 0; i < S.npeer; i++) if (S.peers[i].ip == src) return;
             if (S.npeer < 16) {
                 S.peers[S.npeer].ip = src;
@@ -509,7 +480,6 @@ static void share_cb(const netaddr *from, uint16_t sport, const uint8_t *data, u
     }
 }
 
-/* pump the stack until *flag reaches want, or timeout. returns 1 if reached. */
 static int sh_wait(volatile int *flag, int want, uint32_t ms) {
     uint64_t start = pit_ticks();
     while (pit_ticks() - start < ms) {
@@ -520,15 +490,11 @@ static int sh_wait(volatile int *flag, int want, uint32_t ms) {
     return *flag == want;
 }
 
-/* send file f to a known peer. assumes the listener is registered, mode 0. */
 static int share_send_to(uint32_t ip, fs_node *f) {
     const char *base = strrchr(f->name, '/');
     base = base ? base + 1 : f->name;
     uint32_t size = f->size;
 
-    /* handshake: OFFER -> ACCEPT, retransmit a few times. 12 tries * 300ms is
-     * about 3.6s before giving up: picked by feel in QEMU, never measured
-     * against real Wi-Fi. */
     S.got_accept = 0;
     int ok = 0;
     for (int tries = 0; tries < 12 && !ok; tries++) {
@@ -537,7 +503,6 @@ static int share_send_to(uint32_t ip, fs_node *f) {
     }
     if (!ok) { kprintf("share: target did not accept (no response)\n"); return 1; }
 
-    /* DATA chunks, stop-and-wait with retransmit */
     uint32_t nchunks = size ? (size + SHARE_CHUNK - 1) / SHARE_CHUNK : 0;
     kprintf("sending '%s' (%u bytes, %u chunks)\n", base, size, nchunks);
     for (uint32_t seq = 0; seq < nchunks; seq++) {
@@ -557,14 +522,12 @@ static int share_send_to(uint32_t ip, fs_node *f) {
         if (!acked) { kprintf("\nshare: transfer stalled at chunk %u\n", seq); return 1; }
         if ((seq & 31) == 0 || seq == nchunks - 1) { kputc('.'); }
     }
-    /* DONE (best effort, a few times) */
     for (int i = 0; i < 4; i++) { sh_send(ip, SH_DONE, 0, nchunks, 0, 0); sh_wait(&S.got_accept, 2, 60); }
     kprintf("\nsent %u bytes to ", size); print_ip(ip); kprintf("\n");
     return 0;
 }
 
 static void share_name_default(char *out, int cap) {
-    /* "bolt-<last octet of our IP>" */
     char num[8]; sh_utoa(net_ip & 0xFF, num);
     int n = 0; const char *p = "bolt-";
     while (*p && n < cap - 1) out[n++] = *p++;
@@ -572,7 +535,6 @@ static void share_name_default(char *out, int cap) {
     out[n] = 0;
 }
 
-/* `share recv [name]`: listen, advertise, receive one file, save it. */
 static int share_recv(int argc, char **argv) {
     if (!netif_default()) { kprintf("share: no network interface\n"); return 1; }
     memset(&S, 0, sizeof(S));
@@ -588,7 +550,7 @@ static int share_recv(int argc, char **argv) {
     while (!S.recv_done) {
         netif_poll_all();
         int k = kbd_trygetc();
-        if (k == 27) { cancelled = 1; break; }       /* ESC */
+        if (k == 27) { cancelled = 1; break; }
         __asm__ volatile("hlt");
     }
 
@@ -622,7 +584,6 @@ int cmd_share(int argc, char **argv) {
     if (strcmp(argv[1], "recv") == 0) return share_recv(argc, argv);
     if (!netif_default()) { kprintf("share: no network interface\n"); return 1; }
 
-    /* `share send IP PATH`: direct */
     if (strcmp(argv[1], "send") == 0) {
         if (argc < 4) { kprintf("usage: share send IP PATH\n"); return 1; }
         int ok; uint32_t ip = net_parse_ipv4(argv[2], &ok);
@@ -637,7 +598,6 @@ int cmd_share(int argc, char **argv) {
         return rc;
     }
 
-    /* `share PATH`: discover targets, choose one, send */
     fs_node *f = fs_lookup(argv[1]);
     if (!f || f->is_dir || !f->data) { kprintf("share: not a file: %s\n", argv[1]); return 1; }
     if (f->size > SHARE_MAXFILE) { kprintf("share: file too large (max 4 MiB)\n"); return 1; }
@@ -649,7 +609,7 @@ int cmd_share(int argc, char **argv) {
     uint64_t start = pit_ticks();
     int blasts = 0;
     while (pit_ticks() - start < 1600) {
-        if ((pit_ticks() - start) >= (uint64_t)blasts * 400) {   /* DISC every 400ms */
+        if ((pit_ticks() - start) >= (uint64_t)blasts * 400) {
             sh_send(0xFFFFFFFFu, SH_DISC, 0, 0, 0, 0); blasts++;
         }
         netif_poll_all();
@@ -721,8 +681,6 @@ static int wifi_do_connect(int argc, char **argv) {
         memset(psk, 0, sizeof psk);
         return 1;
     }
-    /* Remembering it is the whole difference between a network you join and a
-     * network you re-type the passphrase for every boot. */
     if (psk[0]) netcfg_wifi_save(ssid, psk);
     memset(psk, 0, sizeof psk);
 
@@ -828,14 +786,6 @@ int cmd_wifi(int argc, char **argv) {
     return 1;
 }
 
-/* ports: no TCP/UDP listeners (no stack). Show the real hardware I/O port map
- * instead, which is the closest thing BoltOS actually has. */
-/* This printed "network ports: none (no TCP/UDP stack)" and then the hardware
- * I/O map, on the grounds that the map was the closest thing the machine had.
- * It has had a stack that listens and accepts for a long time, and a command
- * that says otherwise is worse than one that does not exist: somebody
- * working out why their server is unreachable reads it and stops looking.
- * `ports -io` still prints the map. */
 static void print_io_map(void) {
     kprintf("hardware I/O port map:\n");
     kprintf("  0x0020-0x0021  PIC master\n");
@@ -866,8 +816,6 @@ int cmd_ports(int argc, char **argv) {
         if (!tcp_conn_dump(i, &peer, &rport, &lport, &st)) continue;
         char txt[NETADDR_STRLEN];
         netaddr_format(&peer, txt);
-        /* A listener hears both families on one port, so the family belongs
-         * on the connection rather than beside the port above. */
         kprintf("  tcp%s  :%u -> %s:%u  %s\n",
                 netaddr_is_v6(&peer) ? "6" : " ", (unsigned)lport,
                 txt, (unsigned)rport, st);
@@ -878,8 +826,6 @@ int cmd_ports(int argc, char **argv) {
     return 0;
 }
 
-/* scan: discover devices. No network, so this enumerates the PCI bus - the
- * real devices attached to the machine. */
 int cmd_scan(int argc, char **argv) {
     (void)argc; (void)argv;
     kprintf("no network to scan; enumerating PCI bus instead:\n");
@@ -895,8 +841,6 @@ int cmd_scan(int argc, char **argv) {
     return 0;
 }
 
-/* firewall: a real packet filter. The ruleset lives in net/firewall.c and the
- * IPv4 layer drops anything a BLOCK rule rejects, inbound and outbound. */
 static void fw_usage(void) {
     kprintf("usage: firewall [on|off|status|stats|clear|default allow|block]\n");
     kprintf("       firewall add <allow|block> [in|out] [tcp|udp|icmp]\n");
@@ -920,7 +864,6 @@ int cmd_firewall(int argc, char **argv) {
     }
     else if (strcmp(act, "add") == 0) {
         if (argc < 3) { fw_usage(); return 1; }
-        /* rebuild the raw rule text for display */
         char raw[56]; uint32_t L = 0;
         for (int i = 2; i < argc && L < sizeof(raw) - 1; i++) {
             if (i > 2 && L < sizeof(raw) - 1) raw[L++] = ' ';

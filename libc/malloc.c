@@ -1,14 +1,11 @@
-/* malloc and friends on top of kmalloc, with a size header so realloc works. */
 #include <stdint.h>
 #include <stddef.h>
 #include "kheap.h"
 #include "string.h"
 
 #define HDR     16u
-/* 0xA110C8ED / 0xA11C9ED read as ALLOCATED / ALIGNED if you squint: picked
- * so a stomped header shows up as garbage instead of as a plausible value. */
-#define MAGIC_N 0xA110C8EDu     /* normal block: header sits at the kmalloc base */
-#define MAGIC_A 0xA11C9EDu      /* aligned block: real base stored at hdr-8       */
+#define MAGIC_N 0xA110C8EDu
+#define MAGIC_A 0xA11C9EDu
 
 typedef struct { uint32_t magic; uint32_t pad; uint64_t size; } hdr_t;
 
@@ -34,7 +31,6 @@ void free(void *p) {
         h->magic = 0;
         kfree(base);
     }
-    /* unknown magic: not ours -> ignore (double-free / foreign pointer guard) */
 }
 
 void *calloc(size_t nmemb, size_t size) {
@@ -51,7 +47,7 @@ void *realloc(void *p, size_t n) {
     hdr_t *h = (hdr_t *)((uint8_t *)p - HDR);
     if (h->magic != MAGIC_N && h->magic != MAGIC_A) return 0;
     uint64_t old = h->size;
-    if (n <= old) return p;                     /* shrink/refit in place        */
+    if (n <= old) return p;
     void *np = malloc(n);
     if (!np) return 0;
     memcpy(np, p, (size_t)old);
@@ -66,9 +62,8 @@ void *reallocarray(void *p, size_t nmemb, size_t size) {
 
 void *aligned_alloc(size_t align, size_t size) {
     if (align <= HDR) return malloc(size);
-    if (align & (align - 1)) return 0;          /* power of two required        */
+    if (align & (align - 1)) return 0;
     if (size == 0) size = 1;
-    /* worst-case bump: align-1; plus header + base word below it */
     uint8_t *raw = (uint8_t *)kmalloc(size + align + HDR + sizeof(void *));
     if (!raw) return 0;
     uintptr_t lowest = (uintptr_t)raw + HDR + sizeof(void *);
@@ -81,9 +76,9 @@ void *aligned_alloc(size_t align, size_t size) {
 }
 
 int posix_memalign(void **out, size_t align, size_t size) {
-    if (align < sizeof(void *) || (align & (align - 1))) return 22 /*EINVAL*/;
+    if (align < sizeof(void *) || (align & (align - 1))) return 22  ;
     void *p = aligned_alloc(align, size);
-    if (!p) return 12 /*ENOMEM*/;
+    if (!p) return 12  ;
     *out = p;
     return 0;
 }

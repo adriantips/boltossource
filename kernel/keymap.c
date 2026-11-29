@@ -1,4 +1,3 @@
-/* The global shortcut table and /etc/keys.conf. */
 #include <stdint.h>
 #include <stdio.h>
 #include "keymap.h"
@@ -15,7 +14,6 @@ typedef struct {
     keybind_t   def;
 } action_def;
 
-/* NB: order must match the enum. */
 static const action_def ACTIONS[ACT_COUNT] = {
  { "start-menu",     "Open or close the Start menu",        { KMOD_WIN, 0 } },
  { "cycle-window",   "Focus the next window",               { KMOD_ALT, KEYK_TAB } },
@@ -59,8 +57,6 @@ void keymap_reset(void) {
     for (int i = 0; i < ACT_COUNT; i++) bindings[i] = ACTIONS[i].def;
 }
 
-/* The Start menu's default is the Super key tapped on its own, which is a
- * chord with no key at all. Everything else needs one. */
 int keymap_lookup(uint8_t mods, uint8_t key) {
     if (!key) return ACT_NONE;
     for (int i = 0; i < ACT_COUNT; i++)
@@ -89,11 +85,8 @@ int keymap_bind(int action, keybind_t b, int *clash) {
     return 0;
 }
 
-/* ------------------------------------------------------------ text form --- */
 typedef struct { const char *name; uint8_t code; } keyname;
 
-/* Only keys that make sense as a shortcut. A binding to a letter with no
- * modifier would swallow that letter everywhere, so the parser refuses it. */
 static const keyname KEYNAMES[] = {
     { "Left",  KEY_LEFT },  { "Right", KEY_RIGHT }, { "Up",    KEY_UP },
     { "Down",  KEY_DOWN },  { "Home",  KEY_HOME },  { "End",   KEY_END },
@@ -113,8 +106,8 @@ void keymap_format(keybind_t b, char *out, uint32_t cap) {
     if (b.mods & KMOD_ALT)   ADD("Alt+");
     if (b.mods & KMOD_SHIFT) ADD("Shift+");
     if (b.mods & KMOD_WIN)   ADD("Win+");
-    if (!b.key) {                       /* a modifier tapped on its own */
-        if (n) buf[n - 1] = 0;          /* drop the trailing '+' */
+    if (!b.key) {
+        if (n) buf[n - 1] = 0;
         snprintf(out, cap, "%s", buf);
         return;
     }
@@ -162,7 +155,6 @@ int keymap_parse(const char *text, keybind_t *out) {
         else if (ieq(part, "win") || ieq(part, "super") || ieq(part, "meta"))
                                      b.mods |= KMOD_WIN;
         else {
-            /* the key itself, which must be the last component */
             if (!last) return -1;
             if ((part[0] == 'f' || part[0] == 'F') && part[1] >= '0' && part[1] <= '9') {
                 int fn = part[1] - '0';
@@ -185,15 +177,11 @@ int keymap_parse(const char *text, keybind_t *out) {
         if (last) break;
     }
 
-    /* A bare key with no modifier would take that character away from every
-     * program on the machine. Function keys are the exception: nothing types
-     * an F key. */
     if (b.key && !b.mods && !(b.key >= KEYK_F1 && b.key <= KEYK_F12)) return -2;
     *out = b;
     return 0;
 }
 
-/* ------------------------------------------------------------- the file --- */
 int keymap_save(void) {
     char text[1400];
     uint32_t n = 0;
@@ -223,7 +211,6 @@ int keymap_load(void) {
     const char *p = (const char *)f->data;
     uint32_t left = f->size;
     while (left) {
-        /* one line */
         char line[96]; uint32_t n = 0;
         while (left && *p != '\n') { if (n < sizeof line - 1) line[n++] = *p; p++; left--; }
         if (left) { p++; left--; }
@@ -246,8 +233,6 @@ int keymap_load(void) {
             kprintf("[--] keys: %s ignores '%s = %s'\n", KEYS_PATH, name, val);
             continue;
         }
-        /* A file that binds two actions to one chord is the user's problem to
-         * see, not a reason to refuse to boot: the later line loses. */
         int clash = -1;
         if (keymap_bind(a, b, &clash) == -2)
             kprintf("[--] keys: %s already uses that chord; %s left alone\n",

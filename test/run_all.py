@@ -10,10 +10,6 @@ import os, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# Cheapest and most fundamental first, so a broken boot is reported in a minute
-# rather than after the slow durability runs. t_fuzz.py leads because it boots
-# nothing at all: it is the only one here that can fail before QEMU has
-# started.
 ORDER = ["t_fuzz.py", "t_boot.py", "t_bootmenu.py", "t_uefi.py",
          "t_usbboot.py", "t_fs.py", "t_persist.py"]
 
@@ -43,10 +39,6 @@ def main(argv):
         print("=" * 70)
         t0 = time.time()
         sys.stdout.flush()
-        # Children inherit this stdout. When the suite's own output is a file
-        # (CI, or a background run) Python buffers both ends, and a failing
-        # test's diagnostics are then lost behind the summary, which is the
-        # one moment they are actually needed.
         env = dict(os.environ)
         env["PYTHONUNBUFFERED"] = "1"
         rc = subprocess.call([sys.executable, "-u", os.path.join(HERE, name)], env=env)

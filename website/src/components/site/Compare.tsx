@@ -13,9 +13,6 @@ type Props = {
   className?: string
 }
 
-// Two screenshots of the same thing, one month apart, with a handle to drag
-// between them. The old one sits on top and gets clipped, so the new one is
-// what you see if the clip-path is ever unsupported.
 export function Compare({ before, after, beforeLabel = 'Before', afterLabel = 'After', start = 50, thumb = false, className }: Props) {
   const [pos, setPos] = useState(start)
   const box = useRef<HTMLDivElement>(null)
@@ -60,7 +57,7 @@ export function Compare({ before, after, beforeLabel = 'Before', afterLabel = 'A
         {afterLabel}
       </span>
 
-      {/* the keyboard's way in: Tab to it, then the arrow keys */}
+      { }
       <input
         type="range"
         min={0}

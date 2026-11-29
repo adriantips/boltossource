@@ -1,17 +1,11 @@
-/* BoltJS: a tree-walking JavaScript interpreter for the browser. Numbers are int64. */
 #include <stdint.h>
 #include "js.h"
 #include "string.h"
 #include "kheap.h"
 
-/* ----------------------------- arena ----------------------------------- */
 #define ARENA_BLK (64 * 1024)
-#define ARENA_MAX (8 * 1024 * 1024)     /* hard ceiling, runaway backstop */
+#define ARENA_MAX (8 * 1024 * 1024)
 
-/* _Alignas, or mem[] lands at offset 12 and the "8-byte align" below is
- * aligning offsets into a base that is 4 mod 8. Every Node, JObj and JVal in a
- * running script was misaligned; x86 shrugs, the standard does not. Same slip
- * in kernel/dom.c and kernel/layout.c, which grew from this one. */
 typedef struct ABlk { struct ABlk *next; uint32_t used; _Alignas(8) uint8_t mem[ARENA_BLK]; } ABlk;
 
 typedef struct {
@@ -21,7 +15,7 @@ typedef struct {
 } Arena;
 
 static void *arena_alloc(Arena *a, uint32_t n) {
-    n = (n + 7) & ~7u;                          /* 8-byte align */
+    n = (n + 7) & ~7u;
     if (n > ARENA_BLK) { a->oom = 1; return 0; }
     if (!a->head || a->head->used + n > ARENA_BLK) {
         if (a->total + ARENA_BLK > ARENA_MAX) { a->oom = 1; return 0; }
@@ -37,13 +31,6 @@ static void arena_free(Arena *a) {
     for (ABlk *b = a->head; b; ) { ABlk *n = b->next; kfree(b); b = n; }
     a->head = 0; a->total = 0;
 }
-/* An empty string, not a null. Every caller of this puts the result somewhere
- * a later strcmp() or strlen() will find it, and none of them checked: the
- * arena is only ever exhausted by a script big enough to have earned it, and
- * then the interpreter is about to stop anyway. str_concat() below has always
- * done this; the tokenizer's strings are the ones that were reaching strcmp as
- * a null. Writable static rather than a literal: nothing writes through these,
- * but a const literal in .rodata is a worse thing to be wrong about. */
 static char arena_nothing[1];
 static char *arena_str(Arena *a, const char *s, uint32_t n) {
     char *p = (char *)arena_alloc(a, n + 1);
@@ -53,7 +40,6 @@ static char *arena_str(Arena *a, const char *s, uint32_t n) {
     return p;
 }
 
-/* ----------------------------- values ---------------------------------- */
 typedef enum { T_UNDEF, T_NULL, T_BOOL, T_NUM, T_STR, T_OBJ } JType;
 typedef struct JObj JObj;
 typedef struct JVal { JType t; union { int64_t num; int b; char *str; JObj *obj; } u; } JVal;
@@ -64,7 +50,6 @@ typedef struct Interp Interp;
 
 typedef struct Prop { char *key; JVal val; struct Prop *next; } Prop;
 
-/* object kinds; HTAG marks a host singleton (console/Math/document/JSON) */
 enum { K_OBJ, K_ARR, K_FUN, K_NATIVE };
 enum { H_NONE, H_CONSOLE, H_MATH, H_DOCUMENT, H_JSON, H_WINDOW, H_LOCALSTORAGE,
        H_PROMISE, H_RESPONSE };
@@ -74,13 +59,13 @@ typedef JVal (*NativeFn)(Interp *, JVal thisv, JVal *args, int nargs);
 struct JObj {
     int    kind;
     int    htag;
-    Prop  *props;              /* OBJ properties                      */
-    JVal  *items; int len, cap;/* ARR storage                          */
-    Node  *params, *body;      /* FUN definition                       */
+    Prop  *props;
+    JVal  *items; int len, cap;
+    Node  *params, *body;
     JEnv  *closure;
-    NativeFn nat;              /* NATIVE                               */
-    JVal   bound_this;         /* NATIVE bound receiver (for methods)  */
-    js_dom_node dom;           /* non-null: this object wraps a DOM node */
+    NativeFn nat;
+    JVal   bound_this;
+    js_dom_node dom;
 };
 
 static JVal jundef(void){ JVal v; v.t=T_UNDEF; v.u.num=0; return v; }
@@ -90,8 +75,6 @@ static JVal jnum(int64_t n){ JVal v; v.t=T_NUM; v.u.num=n; return v; }
 static JVal jstr(char *s){ JVal v; v.t=T_STR; v.u.str=s; return v; }
 static JVal jobj(JObj *o){ JVal v; v.t=T_OBJ; v.u.obj=o; return v; }
 
-/* int64 arithmetic a script can't make undefined: wrap in unsigned, and special-case
- * INT64_MIN / -1 so a web page can't throw #DE in the kernel. */
 static int64_t jadd(int64_t a, int64_t b){ return (int64_t)((uint64_t)a + (uint64_t)b); }
 static int64_t jsub(int64_t a, int64_t b){ return (int64_t)((uint64_t)a - (uint64_t)b); }
 static int64_t jmul(int64_t a, int64_t b){ return (int64_t)((uint64_t)a * (uint64_t)b); }
@@ -99,10 +82,8 @@ static int64_t jdiv(int64_t a, int64_t b){ return !b ? 0 : b == -1 ? jsub(0, a) 
 static int64_t jmod(int64_t a, int64_t b){ return (!b || b == -1) ? 0 : a % b; }
 static int64_t jshl(int64_t a, int64_t b){ return (int64_t)((uint64_t)a << (b & 63)); }
 
-/* ----------------------------- environment ----------------------------- */
 struct JEnv { Prop *vars; JEnv *parent; };
 
-/* ----------------------------- AST ------------------------------------- */
 enum {
     N_NUM, N_STR, N_BOOL, N_NULL, N_UNDEF, N_IDENT, N_ARR, N_OBJ, N_FUN,
     N_MEMBER, N_INDEX, N_CALL, N_NEW, N_UNARY, N_UPDATE, N_BIN, N_LOGIC,
@@ -113,16 +94,15 @@ enum {
 
 struct Node {
     int   type;
-    int64_t num;          /* N_NUM */
-    char *str;            /* N_STR / N_IDENT / op spelling / member name */
-    int   op;             /* operator token for BIN/UNARY/ASSIGN/UPDATE */
-    int   prefix;         /* N_UPDATE prefix flag */
-    Node *a, *b, *c, *d;  /* children */
-    Node **list; int nlist;   /* arrays of children (args, params, elems, stmts) */
-    char **keys;              /* object literal keys (paired with list values) */
+    int64_t num;
+    char *str;
+    int   op;
+    int   prefix;
+    Node *a, *b, *c, *d;
+    Node **list; int nlist;
+    char **keys;
 };
 
-/* ----------------------------- lexer ----------------------------------- */
 #define JNUM_MAX ((int64_t)0x7FFFFFFFFFFFFFFFll)
 
 enum {
@@ -132,7 +112,6 @@ enum {
 
 typedef struct { int k; int64_t num; char *str; const char *p; int op; } Tok;
 
-/* operator/punctuator ids (also used as Node.op) */
 enum {
     OP_NONE,
     OP_PLUS, OP_MINUS, OP_STAR, OP_SLASH, OP_PCT,
@@ -151,23 +130,19 @@ struct Interp {
     JEnv    *global;
     js_host *host;
     char     err[160]; int errflag;
-    int      flow;            /* 0 normal, 1 return, 2 break, 3 continue */
+    int      flow;
     JVal     retval;
-    int      steps;           /* execution budget guard */
-    uintptr_t stack_top;      /* frame address on the way in; see stack_low() */
-    uint64_t now_ms;          /* current time, set by js_vm_pump (for timers) */
-    /* persistent-VM registries (timers + event listeners) */
+    int      steps;
+    uintptr_t stack_top;
+    uint64_t now_ms;
     struct { JObj *fn; uint64_t due; uint32_t interval; int active; } timers[32];
     int      ntimers;
     struct { js_dom_node target; char type[20]; JObj *fn; int active; } listeners[64];
     int      nlisteners;
-    /* promise microtask FIFO (drained after eval/pump/dispatch) */
     struct { JObj *onF, *onR, *rp; int state; JVal val; } microq[128];
     int      mq_head, mq_count;
 };
 
-/* A stack budget for the interpreter. Each JS call level costs about 1.1 KB of kernel stack
- * and the thread has 64 KB, so stop deep recursion before it stops us. */
 #define JS_STACK_BUDGET (40u * 1024u)
 
 static int stack_low(Interp *I) {
@@ -185,11 +160,9 @@ static int is_id_start(int c){ return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||c=='_'
 static int is_id_part(int c){ return is_id_start(c)||(c>='0'&&c<='9'); }
 static int is_digit(int c){ return c>='0'&&c<='9'; }
 
-/* read one token from src at I->pos */
 static Tok lex(Interp *I) {
     Tok t; t.k = TK_EOF; t.str = 0; t.num = 0; t.op = OP_NONE;
     const char *s = I->src; uint32_t n = I->slen;
-    /* skip whitespace + comments */
     for (;;) {
         while (I->pos < n && (s[I->pos]==' '||s[I->pos]=='\t'||s[I->pos]=='\r'||s[I->pos]=='\n')) I->pos++;
         if (I->pos+1 < n && s[I->pos]=='/' && s[I->pos+1]=='/') {
@@ -205,10 +178,6 @@ static Tok lex(Interp *I) {
     int c = s[I->pos];
 
     if (is_digit(c) || (c=='.' && I->pos+1<n && is_digit(s[I->pos+1]))) {
-        /* Saturating, because these are int64 and a literal is however many
-         * digits someone typed. Real JS would hold 1e30 as a double and lose
-         * precision; here it pins at the largest number the interpreter has,
-         * which is at least a number and not signed overflow. */
         int64_t v = 0;
         if (c=='0' && I->pos+1<n && (s[I->pos+1]=='x'||s[I->pos+1]=='X')) {
             I->pos += 2;
@@ -219,7 +188,7 @@ static Tok lex(Interp *I) {
             while (I->pos<n && is_digit(s[I->pos])) {
                 v = (v <= (JNUM_MAX-9)/10) ? v*10 + (s[I->pos]-'0') : JNUM_MAX;
                 I->pos++; }
-            if (I->pos<n && s[I->pos]=='.') { I->pos++; while (I->pos<n && is_digit(s[I->pos])) I->pos++; } /* drop fraction */
+            if (I->pos<n && s[I->pos]=='.') { I->pos++; while (I->pos<n && is_digit(s[I->pos])) I->pos++; }
             if (I->pos<n && (s[I->pos]=='e'||s[I->pos]=='E')) { I->pos++; if(I->pos<n&&(s[I->pos]=='+'||s[I->pos]=='-'))I->pos++; while(I->pos<n&&is_digit(s[I->pos]))I->pos++; }
         }
         t.k = TK_NUM; t.num = v; return t;
@@ -238,15 +207,14 @@ static Tok lex(Interp *I) {
                 int e = s[I->pos++];
                 ch = (e=='n')?'\n':(e=='t')?'\t':(e=='r')?'\r':(e=='\\')?'\\':
                      (e=='\'')?'\'':(e=='"')?'"':(e=='`')?'`':(e=='0')?0:(e=='b')?'\b':e;
-                if (e=='u') { /* \uXXXX -> '?' (ASCII fonts) */ for(int k=0;k<4&&I->pos<n;k++)I->pos++; ch='?'; }
+                if (e=='u') {   for(int k=0;k<4&&I->pos<n;k++)I->pos++; ch='?'; }
             }
             if (bl < sizeof(buf)-1) buf[bl++] = (char)ch;
         }
-        if (I->pos<n) I->pos++;             /* closing quote */
+        if (I->pos<n) I->pos++;
         t.k = TK_STR; t.str = arena_str(&I->a, buf, bl); return t;
     }
 
-    /* punctuators / operators */
     t.k = TK_PUNCT;
     #define TWO(x,y,o) if(c==x && I->pos+1<n && s[I->pos+1]==y){ I->pos+=2; t.op=o; return t; }
     #define THREE(x,y,z,o) if(c==x && I->pos+2<n && s[I->pos+1]==y && s[I->pos+2]==z){ I->pos+=3; t.op=o; return t; }
@@ -290,7 +258,6 @@ static int is_kw(Tok *t, const char *kw){ return t->k==TK_IDENT && strcmp(t->str
 static int eat_op(Interp *I, int op){ if(is_op(peek(I),op)){ next(I); return 1; } return 0; }
 static int eat_kw(Interp *I, const char *kw){ if(is_kw(peek(I),kw)){ next(I); return 1; } return 0; }
 
-/* ----------------------------- parser ---------------------------------- */
 static Node *new_node(Interp *I, int type) {
     Node *n = (Node *)arena_alloc(&I->a, sizeof(Node));
     if (!n) { seterr(I, "out of memory"); return 0; }
@@ -300,10 +267,6 @@ static Node *parse_expr(Interp *I);
 static Node *parse_assign(Interp *I);
 static Node *parse_stmt(Interp *I);
 
-/* Takes the count by pointer so a failed allocation can zero it. It used to
- * return the allocation unchecked and then write through it, and every caller
- * followed with `->nlist = cnt`, so a full arena gave the tree a null list
- * with a positive length on it, which the evaluator walks. */
 static Node **node_list(Interp *I, Node **tmp, int *cnt) {
     Node **arr = (Node **)arena_alloc(&I->a, sizeof(Node*) * (*cnt ? *cnt : 1));
     if (!arr) { seterr(I, "out of memory"); *cnt = 0; return 0; }
@@ -323,7 +286,7 @@ static Node *parse_primary(Interp *I) {
         if (is_kw(t,"function")) {
             next(I);
             Node *fn = new_node(I,N_FUN); if(!fn) return 0;
-            if (peek(I)->k==TK_IDENT) { next(I); fn->str = I->cur.str; }  /* name (optional) */
+            if (peek(I)->k==TK_IDENT) { next(I); fn->str = I->cur.str; }
             if (!eat_op(I,OP_LPAREN)) { seterr(I,"expected ("); return 0; }
             Node *ps[32]; int pc=0;
             while (!is_op(peek(I),OP_RPAREN)) {
@@ -334,7 +297,7 @@ static Node *parse_primary(Interp *I) {
             }
             if (!eat_op(I,OP_RPAREN)) { seterr(I,"expected )"); return 0; }
             fn->list = node_list(I,ps,&pc); fn->nlist = pc;
-            fn->a = parse_stmt(I);   /* body block */
+            fn->a = parse_stmt(I);
             return fn;
         }
         next(I); Node *n=new_node(I,N_IDENT); if(n)n->str=t->str; return n;
@@ -345,7 +308,7 @@ static Node *parse_primary(Interp *I) {
         if (!eat_op(I,OP_RPAREN)) { seterr(I,"expected )"); }
         return e;
     }
-    if (is_op(t,OP_LBRACK)) {            /* array literal */
+    if (is_op(t,OP_LBRACK)) {
         next(I);
         Node *n = new_node(I,N_ARR); if(!n) return 0;
         Node *el[64]; int c=0;
@@ -356,7 +319,7 @@ static Node *parse_primary(Interp *I) {
         eat_op(I,OP_RBRACK);
         n->list = node_list(I,el,&c); n->nlist=c; return n;
     }
-    if (is_op(t,OP_LBRACE)) {            /* object literal */
+    if (is_op(t,OP_LBRACE)) {
         next(I);
         Node *n = new_node(I,N_OBJ); if(!n) return 0;
         Node *vals[64]; char *keys[64]; int c=0;
@@ -365,7 +328,7 @@ static Node *parse_primary(Interp *I) {
             Tok *k = peek(I);
             if (k->k==TK_IDENT) { next(I); key=I->cur.str; }
             else if (k->k==TK_STR){ next(I); key=I->cur.str; }
-            else if (k->k==TK_NUM){ next(I); char b[24]; char *p=b; int64_t v=I->cur.num; /* simple itoa */
+            else if (k->k==TK_NUM){ next(I); char b[24]; char *p=b; int64_t v=I->cur.num;
                                     char tmp[24]; int ti=0; if(v==0)tmp[ti++]='0'; int neg=v<0; uint64_t uu=neg?-(uint64_t)v:(uint64_t)v; while(uu){tmp[ti++]='0'+uu%10;uu/=10;} if(neg)tmp[ti++]='-'; for(int z=0;z<ti;z++)p[z]=tmp[ti-1-z]; p[ti]=0; key=arena_str(&I->a,b,ti); }
             else break;
             if (!eat_op(I,OP_COLON)) { seterr(I,"expected :"); return 0; }
@@ -398,7 +361,6 @@ static Node *parse_primary(Interp *I) {
     return new_node(I,N_UNDEF);
 }
 
-/* member access, indexing, calls (left-assoc postfix) */
 static Node *parse_postfix(Interp *I) {
     Node *e = parse_primary(I);
     for (;;) {
@@ -438,7 +400,6 @@ static Node *parse_unary(Interp *I) {
     return parse_postfix(I);
 }
 
-/* binary precedence */
 static int bin_prec(int op) {
     switch(op){
         case OP_STAR: case OP_SLASH: case OP_PCT: return 11;
@@ -515,7 +476,7 @@ static Node *parse_block(Interp *I) {
 }
 
 static Node *parse_var(Interp *I) {
-    next(I); /* var/let/const */
+    next(I);
     Node *n=new_node(I,N_VAR); if(!n) return 0;
     Node *names[16]; Node *inits[16]; int c=0;
     for (;;) {
@@ -528,11 +489,10 @@ static Node *parse_var(Interp *I) {
     }
     n->list=node_list(I,names,&c); n->nlist=c;
     n->keys=0;
-    /* stash inits in a parallel Node** via ->d list trick: reuse 'list' for names, store inits in arena */
     Node **iv = (Node**)arena_alloc(&I->a, sizeof(Node*)*(c?c:1));
     if (!iv) { seterr(I,"out of memory"); n->nlist = 0; }
     else for(int i=0;i<c;i++) iv[i]=inits[i];
-    n->b = (Node*)0; n->c = (Node*)iv;  /* c holds inits array (cast) */
+    n->b = (Node*)0; n->c = (Node*)iv;
     eat_op(I,OP_SEMI);
     return n;
 }
@@ -551,11 +511,6 @@ static Node *parse_stmt_body(Interp *I) {
         if (is_kw(t,"function")) {
             next(I);
             Node *fn=new_node(I,N_FUNDECL); if(!fn)return 0;
-            /* A declaration, not an expression: `function (x) {}` on its own
-             * is a syntax error in every other engine too, and here it left
-             * fn->str null all the way to env_def(), which strcmp()s it. The
-             * expression form is parsed in parse_primary and does not come
-             * through here, so `var a = function (x) {}` is unaffected. */
             if (peek(I)->k!=TK_IDENT) { seterr(I,"function declaration needs a name"); return 0; }
             next(I); fn->str=I->cur.str;
             eat_op(I,OP_LPAREN);
@@ -578,12 +533,10 @@ static Node *parse_stmt_body(Interp *I) {
         }
         if (is_kw(t,"for")) {
             next(I); eat_op(I,OP_LPAREN);
-            /* detect for-in: (var? IDENT in EXPR) */
             Node *init=0;
             if (is_kw(peek(I),"var")||is_kw(peek(I),"let")||is_kw(peek(I),"const")) {
-                /* could be for-in or classic */
                 int save=I->pos; Tok savep=I->peeked; int savehp=I->has_peek;
-                next(I); /* var */
+                next(I);
                 if (peek(I)->k==TK_IDENT) {
                     next(I); char *nm=I->cur.str;
                     if (is_kw(peek(I),"in")) {
@@ -593,9 +546,8 @@ static Node *parse_stmt_body(Interp *I) {
                         n->a=idn; n->b=obj; n->c=parse_stmt(I); return n;
                     }
                 }
-                /* not for-in: rewind */
                 I->pos=save; I->peeked=savep; I->has_peek=savehp;
-                init = parse_var(I);   /* consumes its own ; */
+                init = parse_var(I);
             } else if (!is_op(peek(I),OP_SEMI)) {
                 init=new_node(I,N_EXPR); if(init)init->a=parse_expr(I); eat_op(I,OP_SEMI);
             } else eat_op(I,OP_SEMI);
@@ -614,7 +566,6 @@ static Node *parse_stmt_body(Interp *I) {
     Node *n=new_node(I,N_EXPR); if(!n)return 0; n->a=parse_expr(I); eat_op(I,OP_SEMI); return n;
 }
 
-/* ----------------------------- interpreter ----------------------------- */
 static JVal eval(Interp *I, Node *n, JEnv *env);
 static JVal call_fn(Interp *I, JObj *fn, JVal thisv, JVal *args, int nargs);
 static JVal eval_call(Interp *I, Node *n, JEnv *env);
@@ -645,16 +596,11 @@ static void arr_push(Interp *I, JObj *a, JVal v) {
     a->items[a->len++]=v;
 }
 
-/* environment ops */
 static JEnv *new_env(Interp *I, JEnv *parent) {
     JEnv *e=(JEnv*)arena_alloc(&I->a,sizeof(JEnv)); if(!e)return parent;
     e->vars=0; e->parent=parent; return e;
 }
 static void env_def(Interp *I, JEnv *e, const char *name, JVal v) {
-    /* new_env() hands back the parent when the arena is out, and the global
-     * environment's parent is nothing at all, so this is reachable with a
-     * null e on any script whose first allocation fails. env_find() below has
-     * always tolerated it; this did not. */
     if (!e) return;
     for (Prop *p=e->vars;p;p=p->next) if(strcmp(p->key,name)==0){ p->val=v; return; }
     Prop *p=(Prop*)arena_alloc(&I->a,sizeof(Prop)); if(!p)return;
@@ -665,7 +611,6 @@ static Prop *env_find(JEnv *e, const char *name) {
     return 0;
 }
 
-/* number/string formatting */
 static char *i64_to_str(Interp *I, int64_t v) {
     char tmp[24]; int ti=0; int neg=v<0; uint64_t u=neg?(uint64_t)(-(v+1))+1u:(uint64_t)v;
     if(u==0)tmp[ti++]='0'; while(u){tmp[ti++]='0'+(int)(u%10);u/=10;} if(neg)tmp[ti++]='-';
@@ -748,11 +693,9 @@ static int strict_eq(JVal a, JVal b) {
     return 0;
 }
 
-/* forward: builtin member dispatch */
 static int member_get(Interp *I, JVal recv, const char *name, JVal *out);
 static JVal method_call(Interp *I, JVal recv, const char *name, JVal *args, int nargs, int *handled);
 
-/* assignment target resolution */
 static void assign_to(Interp *I, Node *target, JVal v, JEnv *env) {
     if (target->type==N_IDENT) {
         Prop *p=env_find(env,target->str);
@@ -769,7 +712,7 @@ static void assign_to(Interp *I, Node *target, JVal v, JEnv *env) {
                     else I->host->set_text(I->host->ud,o->dom,val_to_str(I,v));
                     return;
                 }
-                if (I->host->set_attr) {                  /* el.id / className / href / src / value */
+                if (I->host->set_attr) {
                     if (strcmp(target->str,"id")==0)        { I->host->set_attr(I->host->ud,o->dom,"id",val_to_str(I,v)); return; }
                     if (strcmp(target->str,"className")==0)  { I->host->set_attr(I->host->ud,o->dom,"class",val_to_str(I,v)); return; }
                     if (strcmp(target->str,"href")==0||strcmp(target->str,"src")==0||strcmp(target->str,"value")==0)
@@ -798,15 +741,8 @@ static void assign_to(Interp *I, Node *target, JVal v, JEnv *env) {
     seterr(I,"invalid assignment target");
 }
 
-/* Out of line, and noinline on purpose. eval() is a switch over every node
- * type, so its frame is sized for the worst case in it, and that was these
- * two `JVal args[32]`, half a kilobyte apiece, carried down the stack by every
- * addition and every variable lookup as well, because a tree-walker recurses
- * once per node. Moving them here is most of the recursion depth a script has;
- * see stack_low() for the other half of the same problem. */
 __attribute__((noinline))
 static JVal eval_call(Interp *I, Node *n, JEnv *env) {
-    /* method call vs plain call */
     Node *callee=n->a;
     JVal args[32]; int ac=n->nlist>32?32:n->nlist;
     for(int i=0;i<ac;i++) args[i]=eval(I,n->list[i],env);
@@ -816,7 +752,6 @@ static JVal eval_call(Interp *I, Node *n, JEnv *env) {
         int handled=0;
         JVal r=method_call(I,recv,mname,args,ac,&handled);
         if (handled) return r;
-        /* fall back: property is a user function */
         JVal fn;
         if (recv.t==T_OBJ && obj_get(recv.u.obj,mname,&fn) && fn.t==T_OBJ && (fn.u.obj->kind==K_FUN||fn.u.obj->kind==K_NATIVE))
             return call_fn(I,fn.u.obj,recv,args,ac);
@@ -956,7 +891,6 @@ static JVal eval(Interp *I, Node *n, JEnv *env) {
         return rhs;
     }
 
-    /* statements */
     case N_BLOCK: {
         for(int i=0;i<n->nlist;i++){ eval(I,n->list[i],env); if(I->flow||I->errflag)break; }
         return jundef();
@@ -1026,10 +960,9 @@ static JVal eval(Interp *I, Node *n, JEnv *env) {
 static JVal call_fn(Interp *I, JObj *fn, JVal thisv, JVal *args, int nargs) {
     if (fn->kind==K_NATIVE) return fn->nat(I, fn->dom?fn->bound_this:thisv, args, nargs);
     if (++I->steps>50000000){ seterr(I,"too deep"); return jundef(); }
-    Node *def=fn->params;                 /* the N_FUN/N_FUNDECL node */
+    Node *def=fn->params;
     JEnv *fe=new_env(I,fn->closure);
     for(int i=0;i<def->nlist;i++) env_def(I,fe,def->list[i]->str, i<nargs?args[i]:jundef());
-    /* arguments array */
     JObj *ar=new_obj(I,K_ARR); if(ar){ for(int i=0;i<nargs;i++)arr_push(I,ar,args[i]); env_def(I,fe,"arguments",jobj(ar)); }
     env_def(I,fe,"this",thisv);
     int saved=I->flow; I->flow=0; I->retval=jundef();
@@ -1041,7 +974,6 @@ static JVal call_fn(Interp *I, JObj *fn, JVal thisv, JVal *args, int nargs) {
 
 #include "js_builtins.h"
 
-/* ----------------------------- public API ------------------------------ */
 int js_run(const char *src, uint32_t len, js_host *host, char *err, uint32_t errcap) {
     Interp *I=(Interp*)kmalloc(sizeof(Interp));
     if (!I) { if(err&&errcap)err[0]=0; return -1; }
@@ -1055,7 +987,6 @@ int js_run(const char *src, uint32_t len, js_host *host, char *err, uint32_t err
                       return -1; }
     js_install_globals(I);
 
-    /* parse + execute top-level statements */
     while (peek(I)->k!=TK_EOF && !I->errflag) {
         Node *s=parse_stmt(I);
         if (!s) break;
@@ -1063,7 +994,7 @@ int js_run(const char *src, uint32_t len, js_host *host, char *err, uint32_t err
         I->flow=0;
         if (I->a.oom){ seterr(I,"out of memory"); break; }
     }
-    js_drain_micro(I);                 /* run fetch()/Promise reactions */
+    js_drain_micro(I);
 
     int rc = I->errflag? -1: 0;
     if (err && errcap) { uint32_t i=0; for(;I->err[i]&&i<errcap-1;i++)err[i]=I->err[i]; err[i]=0; }
@@ -1072,10 +1003,6 @@ int js_run(const char *src, uint32_t len, js_host *host, char *err, uint32_t err
     return rc;
 }
 
-/* ===========================================================================
- *  Persistent VM: keep the interpreter (heap + global env + registered timers
- *  and event listeners) alive across calls so handlers can fire later.
- * ===========================================================================*/
 struct js_vm { Interp I; };
 
 js_vm *js_vm_create(js_host *host) {
@@ -1100,7 +1027,7 @@ int js_vm_eval(js_vm *vm, const char *src, uint32_t len, char *err, uint32_t err
         eval(I, s, I->global); I->flow = 0;
         if (I->a.oom) { seterr(I, "out of memory"); break; }
     }
-    js_drain_micro(I);                 /* run fetch()/Promise reactions */
+    js_drain_micro(I);
     int rc = I->errflag ? -1 : 0;
     if (err && errcap) { uint32_t i=0; for(;I->err[i]&&i<errcap-1;i++)err[i]=I->err[i]; err[i]=0; }
     return rc;
@@ -1121,7 +1048,7 @@ int js_vm_pump(js_vm *vm, uint64_t now_ms) {
         fired++;
         if (I->a.oom) break;
     }
-    js_drain_micro(I);                 /* timers may have scheduled promise work */
+    js_drain_micro(I);
     return fired;
 }
 
@@ -1133,7 +1060,6 @@ int js_vm_dispatch(js_vm *vm, js_dom_node target, const char *type) {
         if (!I->listeners[i].active) continue;
         if (strcmp(I->listeners[i].type, type) != 0) continue;
         if (I->listeners[i].target != JS_TARGET_DOC && I->listeners[i].target != target) continue;
-        /* event arg: { type, target } */
         JObj *ev = new_obj(I, K_OBJ);
         if (ev) { obj_set(I, ev, "type", jstr(arena_str(&I->a, type, strlen(type))));
                   if (target) obj_set(I, ev, "target", wrap_dom(I, target)); }
@@ -1144,7 +1070,7 @@ int js_vm_dispatch(js_vm *vm, js_dom_node target, const char *type) {
         n++;
         if (I->a.oom) break;
     }
-    js_drain_micro(I);                 /* handlers may have called fetch()/then */
+    js_drain_micro(I);
     return n;
 }
 

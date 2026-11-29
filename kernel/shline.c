@@ -8,14 +8,12 @@
 #include "string.h"
 #include <stdio.h>
 
-/* Command history and tab completion, shared by the text shell and the Terminal window. */
-
 #define HIST_MAX  48
 #define HIST_LINE 256
 #define MATCH_MAX 96
 
 static char hist[HIST_MAX][HIST_LINE];
-static int  hist_n;                    /* how many are stored (<= HIST_MAX)   */
+static int  hist_n;
 static int  hist_loaded;
 
 void sh_history_reset(void) {
@@ -71,14 +69,9 @@ void sh_history_save(void) {
 void sh_history_add(const char *line) {
     sh_history_load();
     if (!line || !line[0]) return;
-    /* A leading space opts out. Known credential-taking commands are excluded
-     * even when they occur inside a compound line. Interactive password entry
-     * uses sh_readline and never reaches history. */
     if (line[0] == ' ' || line[0] == '\t' || strstr(line, "users ") ||
         strstr(line, "useradd ") || strstr(line, "passwd ") ||
         strstr(line, "install ") || strstr(line, "vault ")) return;
-    /* The same command twice in a row is one entry: repeating a command is
-     * normal and a history full of it is useless. */
     if (hist_n && !strcmp(hist[hist_n - 1], line)) return;
     if (hist_n == HIST_MAX) {
         for (int i = 1; i < HIST_MAX; i++) memcpy(hist[i - 1], hist[i], HIST_LINE);
@@ -98,10 +91,6 @@ const char *sh_history_get(int back) {
     return hist[hist_n - back];
 }
 
-/* ------------------------------------------------------------ completion --- */
-/* The token the caret sits in. Quoting is not honoured here: a completion that
- * gets it wrong costs a keystroke, and the alternative is a second, subtly
- * different tokenizer living next to the real one. */
 static int tok_start(const char *line, int len) {
     int i = len;
     while (i > 0 && line[i - 1] != ' ' && line[i - 1] != '\t') i--;
@@ -113,7 +102,6 @@ static int is_first_token(const char *line, int start) {
     return 1;
 }
 
-/* How many leading characters `a` and `b` share. */
 static int common(const char *a, const char *b) {
     int i = 0;
     while (a[i] && b[i] && a[i] == b[i]) i++;
@@ -136,7 +124,6 @@ int sh_complete(char *line, int cap, int len, int *printed) {
     int isdir[MATCH_MAX];
     int cmds = is_first_token(line, start) && !strchr(tok, '/');
 
-    /* What is being completed: a command name, or a path. */
     char dirpath[192];
     const char *prefix = tok;
     if (cmds) {
@@ -168,7 +155,6 @@ int sh_complete(char *line, int cap, int len, int *printed) {
     }
     if (!n) return len;
 
-    /* Extend by as much as every candidate agrees on. */
     int share = (int)strlen(match[0]);
     for (int i = 1; i < n; i++) {
         int c = common(match[0], match[i]);
@@ -181,15 +167,11 @@ int sh_complete(char *line, int cap, int len, int *printed) {
         added++;
     }
     if (n == 1 && len < cap - 2) {
-        /* One answer: finish it. A directory gets a slash so the next Tab
-         * descends into it; anything else gets a space. */
         line[len++] = isdir[0] ? '/' : ' ';
         added++;
     }
     line[len] = 0;
 
-    /* Nothing to add and several ways to go: show them, which is the only
-     * useful thing left to do. */
     if (!added && n > 1) {
         kputc('\n');
         for (int i = 0; i < n; i++) {

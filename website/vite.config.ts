@@ -4,8 +4,6 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, type Plugin } from 'vite'
 
-// Google gets a sitemap built from the routes in App.tsx plus every
-// /system/:slug in systems.ts, so a new subsystem page shows up on its own.
 function sitemap(): Plugin {
   return {
     name: 'boltos-sitemap',

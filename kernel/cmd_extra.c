@@ -20,7 +20,6 @@ static uint64_t to_secs(uint64_t ticks) {
     return ticks / hz;
 }
 
-/* -------------------------------- focus ---------------------------------- */
 static int focus_on;
 int cmd_focus(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "off") == 0) focus_on = 0;
@@ -31,7 +30,6 @@ int cmd_focus(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------ timeline --------------------------------- */
 int cmd_timeline(int argc, char **argv) {
     (void)argc; (void)argv;
     int n = evlog_count();
@@ -44,7 +42,6 @@ int cmd_timeline(int argc, char **argv) {
     return 0;
 }
 
-/* -------------------------------- story ---------------------------------- */
 int cmd_story(int argc, char **argv) {
     (void)argc; (void)argv;
     int n = evlog_count();
@@ -58,10 +55,9 @@ int cmd_story(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------ snapshot --------------------------------- */
 static void snap_copy(fs_node *srcdir, const char *dstdir) {
     for (fs_node *c = srcdir->child; c; c = c->next) {
-        if (strcmp(c->name, ".snap") == 0) continue;      /* never recurse store */
+        if (strcmp(c->name, ".snap") == 0) continue;
         char p[FS_PATH_MAX];
         strncpy(p, dstdir, sizeof(p));
         uint32_t L = (uint32_t)strlen(p);
@@ -93,7 +89,7 @@ int cmd_snapshot(int argc, char **argv) {
     kstrlcat(path, argv[2], sizeof(path));
 
     if (strcmp(act, "save") == 0) {
-        fs_remove(path);                          /* replace if exists */
+        fs_remove(path);
         if (!fs_create(path, 1)) { kprintf("snapshot: cannot create %s\n", path); return 1; }
         snap_copy(fs_cwd(), path);
         kprintf("saved snapshot '%s' of current directory\n", argv[2]);
@@ -101,7 +97,7 @@ int cmd_snapshot(int argc, char **argv) {
         fs_node *snap = fs_lookup(path);
         if (!snap) { kprintf("snapshot: '%s' not found\n", argv[2]); return 1; }
         char cwdp[FS_PATH_MAX]; fs_abspath(fs_cwd(), cwdp, sizeof(cwdp));
-        snap_copy(snap, cwdp);                     /* merge back into cwd */
+        snap_copy(snap, cwdp);
         kprintf("restored snapshot '%s' into current directory (merge)\n", argv[2]);
     } else {
         kprintf("usage: snapshot save|restore NAME   |   snapshot list\n");
@@ -109,12 +105,6 @@ int cmd_snapshot(int argc, char **argv) {
     return 0;
 }
 
-/* `vault` lived here as a toy XOR cipher over one file, openly labelled as not
- * being a security boundary, which does not help much when the command is
- * still called vault and still says "locked". It is now a real encrypted
- * directory: kernel/vault.c and kernel/cmd_vault.c. */
-
-/* ------------------------------ assistant -------------------------------- */
 int cmd_assistant(int argc, char **argv) {
     if (argc < 2) {
         kprintf("BoltAssistant (offline keyword bot, no LLM).\n");
@@ -135,10 +125,6 @@ int cmd_assistant(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------ sandbox ---------------------------------- */
-/* Runs a command with the working directory confined to /tmp/.sandbox. This
- * isolates cwd-relative file effects; it is not a security boundary (single
- * address space, shared heap). */
 int cmd_sandbox(int argc, char **argv) {
     if (argc < 2) { kprintf("usage: sandbox COMMAND [args...]\n"); return 1; }
     if (!fs_lookup("/tmp")) fs_create("/tmp", 1);
@@ -157,7 +143,6 @@ int cmd_sandbox(int argc, char **argv) {
     return rc;
 }
 
-/* ----------------------------- workspace --------------------------------- */
 #define WS_MAX 8
 static char ws_name[WS_MAX][16];
 static char ws_path[WS_MAX][FS_PATH_MAX];
@@ -195,11 +180,10 @@ int cmd_workspace(int argc, char **argv) {
     return 0;
 }
 
-/* ------------------------------- panic ----------------------------------- */
 int cmd_panic(int argc, char **argv) {
     (void)argc; (void)argv;
     kprintf("WARNING: this halts the kernel. You will need to reboot the VM.\n");
     if (!sh_yesno("really trigger a kernel panic")) { kprintf("aborted\n"); return 0; }
     panic("user requested panic via shell");
-    return 0;   /* unreachable */
+    return 0;
 }

@@ -9,8 +9,6 @@
 #include "string.h"
 #include "fs.h"
 
-/* rec: screen recording from a prompt. */
-
 static void status(void) {
     if (!rec_active()) { kprintf("rec: not recording\n"); return; }
     uint32_t ms = rec_elapsed_ms();
@@ -39,8 +37,6 @@ int cmd_rec(int argc, char **argv) {
         if (rc != 0) { kprintf("rec: %s\n", rec_strerror(rc)); return 1; }
         kprintf("rec: recording %ux%u to %s at %d fps\n",
                 fb_width(), fb_height(), rec_path(), rec_fps());
-        /* Worth saying out loud rather than leaving somebody to wonder why
-         * everything got slower: the encoder shares the compositor's thread. */
         kprintf("     the desktop runs slower while this is on; `rec stop` ends it\n");
         return 0;
     }

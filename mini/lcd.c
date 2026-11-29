@@ -1,4 +1,3 @@
-/* The 3.5" ST7796S SPI screen on the 26-pin header (the cheap Arduino kind). */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"
@@ -10,9 +9,8 @@
 #define CCU      0x03001000u
 #define PIO       0x0300B000u
 #define DMAC      0x03002000u
-#define SPI       0x05011000u                  /* SPI1                         */
+#define SPI       0x05011000u
 
-/* SPI1 (the H3/H6 layout Linux's sun6i-spi knows) */
 #define SPI_GCR   (SPI + 0x04)
 #define SPI_TCR   (SPI + 0x08)
 #define SPI_IER   (SPI + 0x10)
@@ -29,18 +27,17 @@
 #define GCR_MASTER (1u << 1)
 #define GCR_TP     (1u << 7)
 #define GCR_SRST   (1u << 31)
-#define TCR_SS_OWNER (1u << 6)                 /* SS is ours (it's a GPIO anyway) */
+#define TCR_SS_OWNER (1u << 6)
 #define TCR_SS_LEVEL (1u << 7)
-#define TCR_DHB    (1u << 8)                   /* send only: nothing into the RX FIFO */
-#define TCR_SDM    (1u << 13)                  /* sample on the edge (slow reads)  */
+#define TCR_DHB    (1u << 8)
+#define TCR_SDM    (1u << 13)
 #define TCR_XCH    (1u << 31)
 #define ISR_TC     (1u << 12)
 #define FCR_RF_RST (1u << 15)
 #define FCR_TF_DRQ (1u << 24)
 #define FCR_TF_RST (1u << 31)
-#define FCR_LEVELS ((32u << 16) | 32u)        /* DMA asks when 32 bytes are free  */
+#define FCR_LEVELS ((32u << 16) | 32u)
 
-/* The DMA controller (H6/H616, Linux's sun6i-dma) */
 #define DMA_CH     0
 #define DMA_PEND0  (DMAC + 0x10)
 #define DMA_GATE   (DMAC + 0x28)
@@ -52,7 +49,6 @@
 #define DRQ_SPI1   23
 #define DMA_LAST   0xFFFFF800u
 
-/* The pins: bank, number. SCK, MOSI and MISO are PH6..PH8, function 4. */
 typedef struct { uint8_t bank, pin; } gpio_t;
 enum { BANK_C = 2, BANK_H = 7 };
 static const gpio_t P_SCK = { BANK_H, 6 }, P_MOSI = { BANK_H, 7 }, P_MISO = { BANK_H, 8 };
@@ -65,7 +61,7 @@ static void pin_func(gpio_t g, int f) {
     int sh = (g.pin % 8) * 4;
     w32(a, (r32(a) & ~(0xFu << sh)) | ((uint32_t)f << sh));
 }
-static void pin_bits2(gpio_t g, uint32_t off, int v) {       /* drive (0x14) or pull (0x1C) */
+static void pin_bits2(gpio_t g, uint32_t off, int v) {
     uintptr_t a = BANK(g.bank) + off + (g.pin / 16u) * 4u;
     int sh = (g.pin % 16) * 2;
     w32(a, (r32(a) & ~(3u << sh)) | ((uint32_t)v << sh));
@@ -73,19 +69,16 @@ static void pin_bits2(gpio_t g, uint32_t off, int v) {       /* drive (0x14) or 
 static void pin_set(gpio_t g, int v) {
     uintptr_t a = BANK(g.bank) + 0x10;
     if (v) set32(a, 1u << g.pin); else clr32(a, 1u << g.pin);
-    (void)r32(a);                                            /* on the pin before the SPI moves */
+    (void)r32(a);
 }
 static void pin_out(gpio_t g, int v) { pin_set(g, v); pin_func(g, 1); }
 
-/* ---- what's kept on the card ------------------------------------------------------------ */
 typedef struct {
-    uint8_t ver, mode;                 /* mode: 0 Automatic, 1 On, 2 Off              */
-    uint8_t flip, inv, rgb, mhz;       /* upside down, inverted, RGB order, SPI clock */
-    uint8_t swap, madctl;              /* touch: x from the other reading; MADCTL override */
-    int16_t cal[4];                    /* touch: raw x at left, right; raw y at top, bottom */
+    uint8_t ver, mode;
+    uint8_t flip, inv, rgb, mhz;
+    uint8_t swap, madctl;
+    int16_t cal[4];
 } lcd_cfg_t;
-/* Inverted by default: the TK035F5501 panel on these modules shows a
- * negative without INVON (seen on the Pi, 2026-11-24). */
 static lcd_cfg_t cfg = { 1, 0, 0, 1, 0, 30, 0, 0, { 200, 3900, 200, 3900 } };
 
 static void cfg_save(void) { keep_put("lcd", &cfg, (int)sizeof cfg); }
@@ -95,23 +88,22 @@ static int cfg_load(lcd_cfg_t *c) {
     return 1;
 }
 
-/* ---- the state ---------------------------------------------------------------------------- */
-static int hw;                         /* clocks, pins and SPI1 set up                */
-static int up;                         /* the panel is ours: being drawn on            */
-static int found;                      /* it answered the probe                        */
-static int lit;                        /* DISPON and the backlight on                  */
-static int asleep;                     /* SLPIN for screen sleep                       */
-static int need_on;                    /* light it once the batch that draws everything is out */
-static int touch;                      /* an XPT2046 answered                          */
-static int use_pio;                    /* DMA didn't finish once: the FIFO by hand from then on */
-static uint8_t probe_a[2], probe_b[2]; /* RDDPM after reset and after SLPOUT, both ways */
-static uint32_t mod_hz, fast_hz;       /* SPI1's module clock; the pixel clock          */
+static int hw;
+static int up;
+static int found;
+static int lit;
+static int asleep;
+static int need_on;
+static int touch;
+static int use_pio;
+static uint8_t probe_a[2], probe_b[2];
+static uint32_t mod_hz, fast_hz;
 static uint64_t wake_at, hold_until;
 
 static uint32_t sent_gen;
-static int full;                       /* the next look takes everything               */
-static int src_w, src_h;               /* the screen size the maps are for             */
-static int ox, oy, dw, dh;             /* where the screen sits on the panel           */
+static int full;
+static int src_w, src_h;
+static int ox, oy, dw, dh;
 static int16_t xmap[LCD_W], ymap[LCD_H];
 
 typedef struct { int16_t x, y, w, h; } lrect_t;
@@ -119,43 +111,39 @@ typedef struct { int16_t x, y, w, h; } lrect_t;
 static lrect_t q[QMAX];
 static int qn, qi, batch_full;
 
-static uint16_t *buf;                  /* RGB565 big-endian: a whole panel and one more pixel */
-static uint32_t *desc;                 /* the DMA descriptor, a cache line of its own  */
+static uint16_t *buf;
+static uint32_t *desc;
 enum { X_IDLE, X_DMA, X_PIO };
 static int xfer, xfer_bytes, xfer_off;
-static uint64_t xfer_t0, xfer_moved;   /* started; PIO last got bytes into the FIFO */
+static uint64_t xfer_t0, xfer_moved;
 static struct { uint32_t rects, frames, errors; uint64_t bytes, busy_us; } st;
 
-/* ---- SPI1 ------------------------------------------------------------------------------------ */
-static uint32_t peri1x_hz(void) {                          /* PLL_PERI0(1X), 600 MHz       */
+static uint32_t peri1x_hz(void) {
     uint32_t v = r32(CCU + 0x020);
     uint32_t n = ((v >> 8) & 0xFF) + 1, m = ((v >> 1) & 1) + 1, p0 = ((v >> 16) & 7) + 1;
     return 24000000u / m * n / p0 / 2;
 }
 
-/* The module clock is set for the pixels: SPI clock = module / 2. Slower
- * transfers (reads, the touch) divide it further in CCR. */
 static void spi_clock_setup(void) {
     uint32_t src = peri1x_hz(), want = (uint32_t)cfg.mhz * 1000000u;
-    uint32_t div = (src + 2 * want - 1) / (2 * want);       /* module = src / div, at most 100 MHz */
+    uint32_t div = (src + 2 * want - 1) / (2 * want);
     if (div < 6) div = 6;
     if (div > 16) div = 16;
-    w32(CCU + 0x944, (1u << 31) | (1u << 24) | (div - 1));   /* SPI1_CLK: on, PLL_PERI0(1X), M */
+    w32(CCU + 0x944, (1u << 31) | (1u << 24) | (div - 1));
     mod_hz = src / div;
     fast_hz = mod_hz / 2;
 }
 
-static void spi_speed(uint32_t hz) {                       /* hz 0: the pixel clock         */
+static void spi_speed(uint32_t hz) {
     uint32_t n = 1;
     if (hz) { n = (mod_hz + 2 * hz - 1) / (2 * hz); if (n < 1) n = 1; if (n > 256) n = 256; }
-    w32(SPI_CCR, (1u << 12) | (n - 1));                     /* DRS: module / (2 * (CDR2 + 1)) */
+    w32(SPI_CCR, (1u << 12) | (n - 1));
 }
 
 static int spi_done(void) { return (r32(SPI_ISR) & ISR_TC) || !(r32(SPI_TCR) & TCR_XCH); }
 
 static void spi_counts(int n) { w32(SPI_MBC, (uint32_t)n); w32(SPI_MTC, (uint32_t)n); w32(SPI_BCC, (uint32_t)n); }
 
-/* Up to 64 bytes out, and as many in when rx isn't 0. */
 static int spi_pio(const uint8_t *tx, uint8_t *rx, int n, int sdm) {
     w32(SPI_FCR, FCR_TF_RST | FCR_RF_RST | FCR_LEVELS);
     w32(SPI_ISR, ~0u);
@@ -171,7 +159,6 @@ static int spi_pio(const uint8_t *tx, uint8_t *rx, int n, int sdm) {
     return 0;
 }
 
-/* ---- the panel's commands ------------------------------------------------------------------- */
 static void cmd(uint8_t c, const uint8_t *p, int n) {
     pin_set(P_CS, 0);
     pin_set(P_DC, 0);
@@ -183,8 +170,6 @@ static void cmd(uint8_t c, const uint8_t *p, int n) {
 static void cmd0(uint8_t c) { cmd(c, 0, 0); }
 static void cmd1(uint8_t c, uint8_t v) { cmd(c, &v, 1); }
 
-/* RDDPM (0Ah): the power mode. Read slowly, and both as it comes and one bit
- * later (some controllers put a dummy clock before a read's data). */
 static void rddpm(uint8_t out[2]) {
     uint8_t tx[3] = { 0x0A, 0, 0 }, rx[3] = { 0 };
     spi_speed(6000000);
@@ -200,7 +185,7 @@ static void rddpm(uint8_t out[2]) {
 
 static uint8_t madctl(void) {
     if (cfg.madctl) return cfg.madctl;
-    return (uint8_t)((cfg.flip ? 0xE0 : 0x20) | (cfg.rgb ? 0 : 0x08));   /* MV (+MX MY), BGR */
+    return (uint8_t)((cfg.flip ? 0xE0 : 0x20) | (cfg.rgb ? 0 : 0x08));
 }
 
 static void window(int x, int y, int w, int h) {
@@ -210,18 +195,16 @@ static void window(int x, int y, int w, int h) {
     cmd(0x2B, r, 4);
 }
 
-/* The ST7796S's own power-up settings (Sitronix's, as TFT_eSPI sends them):
- * command, count, parameters. The command set is unlocked around them. */
 static const uint8_t init_seq[] = {
     0xF0, 1, 0xC3,
     0xF0, 1, 0x96,
-    0x3A, 1, 0x55,                                        /* 16 bits a pixel             */
-    0xB4, 1, 0x01,                                        /* 1-dot inversion             */
+    0x3A, 1, 0x55,
+    0xB4, 1, 0x01,
     0xB6, 3, 0x80, 0x02, 0x3B,
     0xE8, 8, 0x40, 0x8A, 0x00, 0x00, 0x29, 0x19, 0xA5, 0x33,
     0xC1, 1, 0x06,
     0xC2, 1, 0xA7,
-    0xC5, 1, 0x18,                                        /* VCOM                        */
+    0xC5, 1, 0x18,
     0xE0, 14, 0xF0, 0x09, 0x0B, 0x06, 0x04, 0x15, 0x2F, 0x54, 0x42, 0x3C, 0x17, 0x14, 0x18, 0x1B,
     0xE1, 14, 0xE0, 0x09, 0x0B, 0x06, 0x04, 0x03, 0x2B, 0x43, 0x42, 0x3B, 0x16, 0x14, 0x17, 0x1B,
     0xF0, 1, 0x3C,
@@ -241,20 +224,19 @@ static void light(int on) {
     lit = on;
 }
 
-/* ---- bring-up ------------------------------------------------------------------------------- */
 static void hw_setup(void) {
     if (hw) return;
-    set32(CCU + 0x70C, 1u << 16); set32(CCU + 0x70C, 1u);   /* DMA: out of reset, clock on */
-    set32(CCU + 0x804, 1u);                                  /* and its way to DRAM (MBUS)  */
-    w32(DMA_GATE, 4);                                        /* as Linux does for the H3/H6 */
-    clr32(CCU + 0x96C, (1u << 17) | (1u << 1));              /* SPI1: reset, clock off      */
+    set32(CCU + 0x70C, 1u << 16); set32(CCU + 0x70C, 1u);
+    set32(CCU + 0x804, 1u);
+    w32(DMA_GATE, 4);
+    clr32(CCU + 0x96C, (1u << 17) | (1u << 1));
     spi_clock_setup();
     set32(CCU + 0x96C, 1u << 17); set32(CCU + 0x96C, 1u << 1);
     delay_us(10);
 
     pin_func(P_SCK, 4); pin_func(P_MOSI, 4); pin_func(P_MISO, 4);
-    pin_bits2(P_MISO, 0x1C, 1);                              /* pull-up: nothing there reads 1s */
-    pin_bits2(P_SCK, 0x14, 2); pin_bits2(P_MOSI, 0x14, 2);   /* a little more drive for 30 MHz  */
+    pin_bits2(P_MISO, 0x1C, 1);
+    pin_bits2(P_SCK, 0x14, 2); pin_bits2(P_MOSI, 0x14, 2);
     pin_bits2(P_CS, 0x14, 2); pin_bits2(P_DC, 0x14, 2);
     pin_out(P_CS, 1); pin_out(P_TCS, 1); pin_out(P_DC, 1);
     pin_out(P_RST, 1); pin_out(P_BL, 0);
@@ -262,14 +244,13 @@ static void hw_setup(void) {
     w32(SPI_GCR, GCR_SRST);
     for (int i = 0; i < 1000 && (r32(SPI_GCR) & GCR_SRST); i++) delay_us(1);
     w32(SPI_GCR, GCR_EN | GCR_MASTER | GCR_TP);
-    w32(SPI_IER, ISR_TC);                                    /* latched; the GIC never hears it */
+    w32(SPI_IER, ISR_TC);
     w32(SPI_TCR, TCR_SS_OWNER | TCR_SS_LEVEL);
     w32(SPI_FCR, FCR_TF_RST | FCR_RF_RST | FCR_LEVELS);
     spi_speed(0);
     hw = 1;
 }
 
-/* Nothing on the header after all: its pins back to how U-Boot left them. */
 static void hw_release(void) {
     if (!hw) return;
     const gpio_t pins[] = { P_SCK, P_MOSI, P_MISO, P_CS, P_DC, P_RST, P_BL, P_TCS };
@@ -279,20 +260,18 @@ static void hw_release(void) {
     hw = 0;
 }
 
-/* A reset, then is a controller there? Leaves it awake (SLPOUT). With
- * force, carries on whatever the reads say. */
 static int probe(int force) {
     pin_set(P_CS, 1);
-    pin_set(P_RST, 0); delay_us(50); pin_set(P_RST, 1);      /* if RST is wired             */
+    pin_set(P_RST, 0); delay_us(50); pin_set(P_RST, 1);
     delay_ms(5);
-    cmd0(0x01);                                              /* SWRESET                     */
+    cmd0(0x01);
     uint64_t t = now_ms();
     delay_ms(8);
     rddpm(probe_a);
     int nothing = (probe_a[0] == 0xFF && probe_a[1] == 0xFF) || (probe_a[0] == 0 && probe_a[1] == 0);
     if (nothing && !force) return 0;
-    while (now_ms() - t < 125) delay_ms(1);                  /* after a reset from awake     */
-    cmd0(0x11);                                              /* SLPOUT                      */
+    while (now_ms() - t < 125) delay_ms(1);
+    cmd0(0x11);
     delay_ms(8);
     rddpm(probe_b);
     for (int k = 0; k < 2; k++)
@@ -300,10 +279,6 @@ static int probe(int force) {
     return 0;
 }
 
-/* ---- touch: XPT2046 --------------------------------------------------------------------------- *
- *  One transaction: Z1, Z2, then the two positions three times each, the
- *  next command going out in the last eight clocks of each answer. Answers
- *  are 16 bits: 0, twelve bits, 000.                                       */
 static struct { int down, on, off, x, y, u, v, z, ok; uint64_t last; } tp;
 static int touch_read(int *u, int *v, int *z) {
     static const uint8_t tx[19] = { 0xB1, 0, 0xC1, 0, 0x91, 0, 0x91, 0, 0xD1, 0, 0x91, 0, 0xD1, 0, 0x91, 0, 0xD0, 0, 0 };
@@ -317,12 +292,12 @@ static int touch_read(int *u, int *v, int *z) {
     int w[9], any = 0;
     for (int i = 0; i < 9; i++) {
         uint16_t x = (uint16_t)(rx[1 + 2 * i] << 8 | rx[2 + 2 * i]);
-        if (x & 0x8007) return 0;                           /* not an XPT2046's answer      */
+        if (x & 0x8007) return 0;
         w[i] = x >> 3;
         any |= w[i];
     }
     if (!any) return 0;
-    int a = w[3], b = w[5], c = w[7];                        /* w[2]: the first, noisy one   */
+    int a = w[3], b = w[5], c = w[7];
     int d0 = abs(a - b), d1 = abs(a - c), d2 = abs(b - c);
     *u = d0 <= d1 && d0 <= d2 ? (a + b) / 2 : d1 <= d2 ? (a + c) / 2 : (b + c) / 2;
     a = w[4]; b = w[6]; c = w[8];
@@ -338,7 +313,6 @@ static int touch_probe(void) {
     return 1;
 }
 
-/* Where the screen sits on the panel: as large as fits, centred. */
 static void fit(int sw, int shh, int *x, int *y, int *w, int *h) {
     if (sw <= 0 || shh <= 0) { *x = *y = 0; *w = LCD_W; *h = LCD_H; return; }
     if ((long)sw * LCD_H >= (long)shh * LCD_W) { *w = LCD_W; *h = (int)((long)shh * LCD_W / sw); }
@@ -348,7 +322,6 @@ static void fit(int sw, int shh, int *x, int *y, int *w, int *h) {
     *x = (LCD_W - *w) / 2; *y = (LCD_H - *h) / 2;
 }
 
-/* A raw touch to the screen: calibrated onto the panel, then undo the fit. */
 static void touch_map(int u, int v, int *sx, int *sy) {
     int rx = cfg.swap ? v : u, ry = cfg.swap ? u : v;
     int c0 = cfg.cal[0], c1 = cfg.cal[1], c2 = cfg.cal[2], c3 = cfg.cal[3];
@@ -366,7 +339,6 @@ static void touch_map(int u, int v, int *sx, int *sy) {
     *sy = y < 0 ? 0 : y >= scr_h ? scr_h - 1 : y;
 }
 
-/* ---- calibration: three crosses, drawn on the panel itself ------------------------------------- */
 static const int16_t cal_px[3] = { 40, LCD_W - 41, 40 }, cal_py[3] = { 40, 40, LCD_H - 41 };
 static struct { int active, step, armed, n; long su, sv; int ru[3], rv[3]; uint64_t t0; } cal;
 static void send_blocking(int x, int y, int w, int h);
@@ -394,12 +366,10 @@ static void cal_end(const char *msg) {
 
 static void cal_finish(void) {
     int tx[3], ty[3];
-    for (int i = 0; i < 3; i++) {                            /* the crosses, upright          */
+    for (int i = 0; i < 3; i++) {
         tx[i] = cfg.flip ? LCD_W - 1 - cal_px[i] : cal_px[i];
         ty[i] = cfg.flip ? LCD_H - 1 - cal_py[i] : cal_py[i];
     }
-    /* From the first cross to the second only x changes: the reading that
-     * moved more is x's. */
     int swap = abs(cal.rv[1] - cal.rv[0]) > abs(cal.ru[1] - cal.ru[0]);
     int x0 = swap ? cal.rv[0] : cal.ru[0], x1 = swap ? cal.rv[1] : cal.ru[1];
     int y0 = swap ? cal.ru[0] : cal.rv[0], y2 = swap ? cal.ru[2] : cal.rv[2];
@@ -414,7 +384,6 @@ static void cal_finish(void) {
     cal_end("Touch calibrated");
 }
 
-/* A sample while the crosses are up: the finger's average, once it lifts. */
 static void cal_feed(int pressed, int u, int v) {
     if (now_ms() - cal.t0 > 30000) { cal_end("Calibration stopped"); return; }
     if (!pressed) {
@@ -426,7 +395,7 @@ static void cal_feed(int pressed, int u, int v) {
         else cal_draw();
         return;
     }
-    if (!cal.armed) return;                                  /* the finger that started it   */
+    if (!cal.armed) return;
     cal.su += u; cal.sv += v; cal.n++;
 }
 
@@ -443,9 +412,9 @@ static void touch_poll(void) {
         touch_map(u, v, &x, &y);
         tp.off = 0;
         if (!tp.down) {
-            if (++tp.on < 2) return;                         /* two in a row before it counts */
+            if (++tp.on < 2) return;
             tp.down = 1; tp.x = x; tp.y = y;
-        } else {                                             /* a resistive panel jitters     */
+        } else {
             tp.x = (tp.x * 3 + x + 2) / 4; tp.y = (tp.y * 3 + y + 2) / 4;
         }
         input_touch(tp.x, tp.y, 1, SRC_TOUCH);
@@ -458,7 +427,6 @@ static void touch_poll(void) {
     else input_touch_tick();
 }
 
-/* ---- the pixels ------------------------------------------------------------------------------ */
 static void remap(void) {
     src_w = scr_w; src_h = scr_h;
     fit(src_w, src_h, &ox, &oy, &dw, &dh);
@@ -466,8 +434,6 @@ static void remap(void) {
     for (int y = 0; y < LCD_H; y++) ymap[y] = (int16_t)(y >= oy && y < oy + dh ? (y - oy) * src_h / dh : -1);
 }
 
-/* The panel's pixels showing screen pixels sx..sx+sw, sy..sy+sh: the ones
- * whose map lands in there. 0 if a shrunk screen gives it none. */
 static int map_rect(int sx, int sy, int sw, int shh, lrect_t *r) {
     int x0 = ox + (sx * dw + src_w - 1) / src_w, x1 = ox + ((sx + sw) * dw + src_w - 1) / src_w;
     int y0 = oy + (sy * dh + src_h - 1) / src_h, y1 = oy + ((sy + shh) * dh + src_h - 1) / src_h;
@@ -478,9 +444,6 @@ static int map_rect(int sx, int sy, int sw, int shh, lrect_t *r) {
     return 1;
 }
 
-/* What changed since the last look, as panel rectangles: per row of tiles
- * the span of changed ones, and a row joins the one above it when that
- * wastes little. A new size (or the first look) is the whole panel. */
 static void collect(void) {
     qn = qi = 0;
     batch_full = 0;
@@ -489,7 +452,7 @@ static void collect(void) {
     if (!full && sent_gen == g_front_gen) return;
     uint32_t gen = g_front_gen;
     if (full) {
-        q[qn++] = (lrect_t){ 0, 0, LCD_W, LCD_H };            /* the black bars too            */
+        q[qn++] = (lrect_t){ 0, 0, LCD_W, LCD_H };
         batch_full = 1;
     } else for (int ty = 0; ty < scr_th; ty++) {
         const uint32_t *tg = g_tile_gen + ty * scr_tw;
@@ -512,7 +475,7 @@ static void collect(void) {
                     continue;
                 }
             }
-            if (qn == QMAX) {                                 /* not next to it: grow to cover */
+            if (qn == QMAX) {
                 int ux = p->x < r.x ? p->x : r.x, uy = p->y;
                 int ux1 = p->x + p->w > r.x + r.w ? p->x + p->w : r.x + r.w;
                 p->x = (int16_t)ux; p->w = (int16_t)(ux1 - ux); p->h = (int16_t)(r.y + r.h - uy);
@@ -527,7 +490,7 @@ static void collect(void) {
 
 static inline uint16_t px565(uint32_t p) {
     uint32_t v = ((p >> 8) & 0xF800) | ((p >> 5) & 0x07E0) | ((p >> 3) & 0x001F);
-    return (uint16_t)(v >> 8 | v << 8);                      /* big-endian on the wire        */
+    return (uint16_t)(v >> 8 | v << 8);
 }
 
 static void convert(const lrect_t *r) {
@@ -554,8 +517,6 @@ static void clean(const void *p, size_t n) {
     __asm__ volatile("dsb sy" ::: "memory");
 }
 
-/* buf holds w x h pixels for the window x, y: send them. The window wraps,
- * so an odd count gets one more of its first pixel (DMA moves 4 bytes). */
 static void start(int x, int y, int w, int h) {
     int n = w * h;
     if (n & 1) buf[n++] = buf[0];
@@ -563,7 +524,7 @@ static void start(int x, int y, int w, int h) {
     window(x, y, w, h);
     pin_set(P_CS, 0);
     pin_set(P_DC, 0);
-    uint8_t c = 0x2C;                                         /* RAMWR, CS held for the pixels */
+    uint8_t c = 0x2C;
     spi_pio(&c, 0, 1, 0);
     pin_set(P_DC, 1);
     w32(SPI_ISR, ~0u);
@@ -574,12 +535,12 @@ static void start(int x, int y, int w, int h) {
     st.bytes += (uint64_t)xfer_bytes;
     if (!use_pio) {
         clean(buf, (size_t)xfer_bytes);
-        desc[0] = DRQ_DRAM | (2u << 6) | (0u << 8) | (2u << 9)            /* DRAM, burst 8, linear, 32-bit */
-                | ((uint32_t)DRQ_SPI1 << 16) | (2u << 22) | (1u << 24) | (2u << 25);   /* SPI1, burst 8, fixed, 32-bit */
+        desc[0] = DRQ_DRAM | (2u << 6) | (0u << 8) | (2u << 9)
+                | ((uint32_t)DRQ_SPI1 << 16) | (2u << 22) | (1u << 24) | (2u << 25);
         desc[1] = (uint32_t)(uintptr_t)buf;
         desc[2] = SPI_TXD;
         desc[3] = (uint32_t)xfer_bytes;
-        desc[4] = 8;                                          /* a few cycles between bursts   */
+        desc[4] = 8;
         desc[5] = DMA_LAST;
         clean(desc, 24);
         w32(DMA_EN, 0);
@@ -606,7 +567,6 @@ static void xfer_end(void) {
     xfer = X_IDLE;
 }
 
-/* Is the rectangle out? Moves it along by hand in PIO mode (2 ms a turn). */
 static int xfer_step(void) {
     if (xfer == X_IDLE) return 1;
     if (xfer == X_PIO) {
@@ -618,11 +578,9 @@ static int xfer_step(void) {
             while (room-- > 0 && xfer_off < xfer_bytes) w8(SPI_TXD, b[xfer_off++]);
         }
         if (xfer_off >= xfer_bytes && spi_done()) { xfer_end(); return 1; }
-        /* By hand it only moves while we're here: stuck is the FIFO not draining. */
         if (now_us() - xfer_moved < 200000) return 0;
     } else {
         if (spi_done() && !(r32(DMA_STA) & (1u << DMA_CH))) { xfer_end(); return 1; }
-        /* Three times as long as it should take, and 50 ms more: give up on it. */
         uint64_t limit = (uint64_t)xfer_bytes * 8 * 3 / (fast_hz / 1000000u) + 50000;
         if (now_us() - xfer_t0 < limit) return 0;
     }
@@ -649,7 +607,6 @@ static void send_blocking(int x, int y, int w, int h) {
     quiesce();
 }
 
-/* ---- the rest of Mini asks ------------------------------------------------------------------- */
 static int bring_up(int force) {
     if (g_plat != PLAT_H618) return 0;
     if (!buf) {
@@ -686,7 +643,6 @@ static void shut_down(void) {
     hw_release();
 }
 
-/* Before screen_init: 1 if the screen is the panel's from now on. */
 int lcd_start(void) {
     lcd_cfg_t c;
     if (cfg_load(&c)) cfg = c;
@@ -694,8 +650,6 @@ int lcd_start(void) {
     return bring_up(cfg.mode == 1);
 }
 
-/* The card's copy of the settings, once it's mounted (a power cut loses the
- * other one). 1 if the panel came or went. */
 int lcd_restore(void) {
     lcd_cfg_t c;
     if (!cfg_load(&c) || !memcmp(&c, &cfg, sizeof c)) return 0;
@@ -721,7 +675,6 @@ int lcd_found(void) { return found; }
 int lcd_flipped(void) { return cfg.flip; }
 int lcd_scaled(void) { return up && (scr_w != LCD_W || scr_h != LCD_H); }
 
-/* Settings: Automatic, On, Off. The caller fits the screen to the result. */
 void lcd_set_mode(int m) {
     if (m < 0 || m > 2 || m == cfg.mode) return;
     cfg.mode = (uint8_t)m;
@@ -748,35 +701,32 @@ void lcd_calibrate(void) {
     cal_draw();
 }
 
-/* Screen sleep: the backlight off and the panel asleep; back on with its
- * picture sent again before it lights. */
 int lcd_sleep(void) {
     if (!up || asleep) return 0;
     quiesce();
     cal.active = 0;
     light(0);
-    cmd0(0x10);                                              /* SLPIN                        */
+    cmd0(0x10);
     asleep = 1; wake_at = 0;
     return 1;
 }
 
 void lcd_wake(void) {
     if (!up || !asleep) return;
-    cmd0(0x11);                                              /* SLPOUT; 5 ms before the next */
+    cmd0(0x11);
     asleep = 0;
     wake_at = now_ms() + 10;
     need_on = 1; full = 1; qn = qi = 0;
 }
 
-/* Every turn of the main loop: finish or start a rectangle, read the touch. */
 void lcd_poll(void) {
     if (!up) return;
     if (!xfer_step()) return;
-    touch_poll();                                            /* asleep too: a touch wakes it */
+    touch_poll();
     if (asleep || cal.active) return;
     if (wake_at) { if (now_ms() < wake_at) return; wake_at = 0; }
     if (hold_until) { if (now_ms() < hold_until) return; hold_until = 0; full = 1; qn = qi = 0; }
-    if (qi < qn && (scr_w != src_w || scr_h != src_h)) qn = qi = 0;   /* resized under it */
+    if (qi < qn && (scr_w != src_w || scr_h != src_h)) qn = qi = 0;
     if (qi >= qn) {
         if (need_on && batch_full && qn) { light(1); need_on = 0; st.frames++; }
         else if (qn) st.frames++;
@@ -788,7 +738,6 @@ void lcd_poll(void) {
     start(r->x, r->y, r->w, r->h);
 }
 
-/* ---- /lcd (developer) --------------------------------------------------------------------------- */
 static const char *qarg(const char *q, const char *key) {
     size_t k = strlen(key);
     for (const char *p = q; p && *p; ) {
@@ -815,7 +764,7 @@ int lcd_debug(const char *path, char *out, int cap) {
         cfg_save();
         if (hw) { quiesce(); spi_clock_setup(); spi_speed(0); }
     }
-    if ((a = qarg(q, "cal="))) {                             /* x-left,x-right,y-top,y-bottom,swap */
+    if ((a = qarg(q, "cal="))) {
         int v[5] = { 0 }, n = 0;
         for (const char *p = a; n < 5 && p; n++) { v[n] = atoi(p); p = strchr(p, ','); if (p) p++; }
         if (n >= 4) { for (int i = 0; i < 4; i++) cfg.cal[i] = (int16_t)v[i]; cfg.swap = (uint8_t)(n == 5 && v[4]); cfg_save(); }
@@ -825,7 +774,7 @@ int lcd_debug(const char *path, char *out, int cap) {
         if (up) { quiesce(); cmd1(0x36, madctl()); cmd0(cfg.inv ? 0x21 : 0x20); full = 1; qn = qi = 0; }
     }
     if (changed == 2) { void display_lcd_changed(void); display_lcd_changed(); }
-    if ((a = qarg(q, "fill=")) && up && !asleep) {           /* RRGGBB, held for 5 s          */
+    if ((a = qarg(q, "fill=")) && up && !asleep) {
         uint32_t c = (uint32_t)strtoul(a, 0, 16);
         uint16_t v = (uint16_t)(((c >> 8) & 0xF800) | ((c >> 5) & 0x07E0) | ((c >> 3) & 0x1F));
         panel_fill(0, 0, LCD_W, LCD_H, v);

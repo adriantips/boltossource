@@ -13,7 +13,6 @@ def main():
     with BoltVM(name="core", extra=["-vga", "none"]) as vm:
         reach_shell(vm)
 
-        # --- a ring-3 fault writes a dump ------------------------------------
         out = vm.run("crash ring3 null", timeout=90)
         assert "[core]" in out, "no core dump was written for a ring-3 fault:\n" + out
         m = re.search(r"/var/crash/(\S+\.core)", out)
@@ -25,7 +24,6 @@ def main():
         assert dump in out, "`core list` does not show the dump:\n" + out
         assert "page fault" in out, "the listing does not say what killed it:\n" + out
 
-        # --- and it can be read back -----------------------------------------
         out = vm.run("core show " + dump, timeout=90)
         assert "/bin/crashme" in out, "the dump does not name the program:\n" + out
         assert "page fault" in out, "the fault was not decoded:\n" + out
@@ -35,7 +33,6 @@ def main():
         assert "stack " in out, "the saved stack is missing:\n" + out
         print("  ok: `core show` decodes the fault and names the frames")
 
-        # --- a different fault, and the dumps do not pile up unboundedly -----
         out = vm.run("crash ring3 ud", timeout=90)
         assert "[core]" in out, "no dump for an invalid-opcode fault:\n" + out
         for _ in range(9):
@@ -44,7 +41,6 @@ def main():
         assert out.count(".core") <= 9, "dumps are not being pruned:\n" + out
         print("  ok: the newest dumps are kept and the rest pruned")
 
-        # --- it is still there after a reboot ---------------------------------
         vm.run("sync")
         vm.clear()
         vm.reset()

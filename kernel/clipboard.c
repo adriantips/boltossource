@@ -1,4 +1,3 @@
-/* The clipboard: one item, which is text, an image or a list of files. */
 #include "clipboard.h"
 #include "kheap.h"
 #include "string.h"
@@ -9,15 +8,9 @@ static int       g_kind;
 static uint32_t *g_img;
 static int       g_iw, g_ih;
 
-/* ---- history ------------------------------------------------------------- *
- *  Every write lands here too, newest first. `recording` is the guard that
- *  stops clip_hist_restore(), which puts an old entry back by calling
- *  clip_set(): from pushing a copy of it onto the front; without it,
- *  restoring the third entry three times leaves you with four of them.
- * -------------------------------------------------------------------------*/
 typedef struct {
     int       kind;
-    char     *text;        /* NUL-terminated; TEXT and FILES both live here */
+    char     *text;
     int       len;
     uint32_t *img;
     int       iw, ih;
@@ -26,7 +19,7 @@ typedef struct {
 
 static hist_t   g_hist[CLIP_HIST];
 static int      g_nhist;
-static uint32_t g_imgbytes;       /* what the kept images add up to */
+static uint32_t g_imgbytes;
 static int      recording = 1;
 
 static void hist_push_text(int kind, const char *s, int len);
@@ -53,7 +46,6 @@ void clip_clear(void) {
     g_clip[0] = 0; g_len = 0; g_kind = CLIP_EMPTY;
 }
 
-/* ------------------------------------------------------------------ text --- */
 void clip_set(const char *s, int len) {
     drop_image();
     if (!s || len <= 0) { g_len = 0; g_clip[0] = 0; g_kind = CLIP_EMPTY; return; }
@@ -65,26 +57,22 @@ void clip_set(const char *s, int len) {
     hist_push_text(CLIP_TEXT, g_clip, g_len);
 }
 
-/* An image and a file list both read back as text, because every existing
- * paste target expects text and a clipboard that returned nothing to them
- * would be a regression. An image has no sensible text form, so it says so. */
 const char *clip_get(void) {
     if (g_kind == CLIP_IMAGE) return "[image]";
     return g_clip;
 }
 
 int clip_len(void) {
-    if (g_kind == CLIP_IMAGE) return 7;          /* strlen("[image]") */
+    if (g_kind == CLIP_IMAGE) return 7;
     return g_len;
 }
 
-/* ----------------------------------------------------------------- image --- */
 int clip_set_image(const uint32_t *px, int w, int h) {
     if (!px || w <= 0 || h <= 0) return -1;
     if ((uint64_t)w * h > CLIP_IMG_MAX) return -1;
 
     uint32_t *copy = (uint32_t *)kmalloc((uint64_t)w * h * 4);
-    if (!copy) return -1;                        /* the old contents survive */
+    if (!copy) return -1;
     memcpy(copy, px, (uint64_t)w * h * 4);
 
     drop_image();
@@ -102,16 +90,11 @@ const uint32_t *clip_image(int *w, int *h) {
     return g_img;
 }
 
-/* ----------------------------------------------------------------- files --- */
 int clip_set_files(const char *paths, int len) {
     if (!paths || len <= 0) return -1;
-    clip_set(paths, len);                        /* stores it, sets CLIP_TEXT */
+    clip_set(paths, len);
     if (!g_len) return -1;
     g_kind = CLIP_FILES;
-    /* clip_set has already pushed it as text; the only thing wrong with that
-     * history entry is its label, and re-pushing would duplicate it. Not while
-     * restoring, though: nothing was pushed then, and stamping entry 0 would
-     * relabel whatever happens to be sitting at the front. */
     if (recording && g_nhist) g_hist[0].kind = CLIP_FILES;
     return 0;
 }
@@ -121,7 +104,6 @@ int clip_file_count(void) {
     int n = 0;
     for (int i = 0; i < g_len; i++) {
         if (g_clip[i] == '\n') continue;
-        /* start of a line */
         if (i == 0 || g_clip[i - 1] == '\n') n++;
     }
     return n;
@@ -148,9 +130,6 @@ int clip_file_at(int i, char *out, uint32_t cap) {
     return 0;
 }
 
-/* ===========================================================================
- *  History, the implementation.
- * ===========================================================================*/
 static void hist_free(hist_t *h) {
     if (h->text) kfree(h->text);
     if (h->img)  { g_imgbytes -= (uint32_t)h->iw * (uint32_t)h->ih * 4; kfree(h->img); }
@@ -164,9 +143,6 @@ static void hist_drop(int i) {
     memset(&g_hist[--g_nhist], 0, sizeof g_hist[0]);
 }
 
-/* Evict from the back, skipping pins. 0 if no slot could be freed, which means
- * every entry is pinned, and then the right answer is to not record, rather
- * than to throw away something somebody asked to keep. */
 static int hist_make_room(void) {
     if (g_nhist < CLIP_HIST) return 1;
     for (int i = g_nhist - 1; i >= 0; i--)
@@ -192,9 +168,6 @@ static void hist_to_front(int i) {
     g_hist[0] = t;
 }
 
-/* Copying the same thing twice moves it to the front rather than filling the
- * ring with it: Ctrl+C on a selection you are re-reading is a common idle
- * habit and it used to flush everything else out. */
 static void hist_push_text(int kind, const char *s, int len) {
     if (!recording || !s || len <= 0) return;
     for (int i = 0; i < g_nhist; i++) {
@@ -207,7 +180,7 @@ static void hist_push_text(int kind, const char *s, int len) {
     }
     if (!hist_make_room()) return;
     char *copy = (char *)kmalloc((uint64_t)len + 1);
-    if (!copy) return;                         /* a full heap is not worth a panic */
+    if (!copy) return;
     memcpy(copy, s, (uint32_t)len);
     copy[len] = 0;
 
@@ -220,7 +193,7 @@ static void hist_push_text(int kind, const char *s, int len) {
 static void hist_push_image(const uint32_t *px, int w, int h) {
     if (!recording || !px || w <= 0 || h <= 0) return;
     uint32_t bytes = (uint32_t)w * (uint32_t)h * 4;
-    if (bytes > CLIP_HIST_IMG) return;         /* too big to be worth keeping */
+    if (bytes > CLIP_HIST_IMG) return;
     if (!hist_free_image_bytes(bytes)) return;
     if (!hist_make_room()) return;
 
@@ -272,7 +245,6 @@ int clip_hist_restore(int i) {
     else                            clip_set(h->text, h->len);
     recording = 1;
     if (rc != 0) return rc;
-    /* It is the most recent thing copied now, whatever it was before. */
     hist_to_front(i);
     return 0;
 }

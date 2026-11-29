@@ -39,13 +39,10 @@ def main():
     with BoltVM(name="security", net=False) as vm:
         reach_shell(vm)
 
-        # The shell starts with nobody signed in, which is the bootstrap
-        # identity (uid -1): sign in as the default admin first.
         shell(vm, "users su user bolt", "now acting as 'user'")
         shell(vm, "id", "uid=1000(user)")
         print("  ok: signed in as a normal account")
 
-        # --- passwords are hashed, not stored ------------------------------
         vm.clear()
         shell(vm, "cat /etc/passwd", "user:", timeout=40)
         time.sleep(1.0)
@@ -58,8 +55,6 @@ def main():
                 "a plaintext password appears in /etc/passwd: %r" % r
             assert len(f[1]) == 32, "salt is not 16 bytes of hex: %r" % f[1]
             assert len(f[2]) == 64, "hash is not a 32-byte digest: %r" % f[2]
-        # Two accounts with the SAME password must not share a hash: that is
-        # what the per-account salt is for.
         sudo(vm, "sudo useradd alice samepass", "bolt", "added 'alice'")
         sudo(vm, "sudo useradd bob samepass", "bolt", "added 'bob'")
         vm.clear()
@@ -73,7 +68,6 @@ def main():
         assert len(a_hash) == 64, "hash is not a 32-byte digest: %r" % a_hash
         print("  ok: passwords are salted and stretched, no plaintext on disk")
 
-        # --- one user cannot read another's private file --------------------
         shell(vm, "users su alice samepass", "now acting as 'alice'")
         shell(vm, "write /home/alice/secret.txt alice-private-data")
         shell(vm, "chmod 600 /home/alice/secret.txt")
@@ -87,17 +81,14 @@ def main():
             "bob read alice's 0600 file"
         print("  ok: a standard user cannot read another user's private file")
 
-        # --- nor write into a directory they do not own ---------------------
         vm.clear()
         shell(vm, "write /home/alice/intruder.txt nope", "permission denied", timeout=40)
         print("  ok: a standard user cannot write into another user's home")
 
-        # --- privilege: no account management without admin -----------------
         vm.clear()
         shell(vm, "useradd mallory hunter2", "permission denied", timeout=40)
         print("  ok: a standard user cannot create accounts")
 
-        # --- sudo works for an admin, and drops afterwards ------------------
         vm.clear()
         shell(vm, "users su user bolt", "now acting as 'user'")
         sudo(vm, "sudo id", "bolt", "uid=0")
@@ -106,7 +97,6 @@ def main():
         assert "uid=0" not in vm.serial(), "elevation leaked past the sudo command"
         print("  ok: sudo elevates one command and drops it afterwards")
 
-        # --- throttling -----------------------------------------------------
         vm.clear()
         for _ in range(4):
             shell(vm, "users su alice wrongpass")
@@ -116,7 +106,6 @@ def main():
         assert "too many failures" in log, "repeated failures were not throttled"
         print("  ok: repeated wrong passwords are throttled")
 
-        # --- ownership survives a reboot ------------------------------------
         vm.clear()
         shell(vm, "reboot", "BoltFS committed and marked clean", timeout=60)
         reach_shell(vm)

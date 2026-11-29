@@ -1,18 +1,17 @@
-/* boot0's AArch64 entry at EL3, after start32.S's warm reset. */
 #include "boot.h"
 
     .section .text.head, "ax"
     .globl _start
 _start:
-    .incbin START32_BIN             /* 0x20000: header + AArch32 stubs      */
-    .space  0x1000                  /* 0x21000: the ROM's, while in FEL     */
+    .incbin START32_BIN
+    .space  0x1000
 
-entry64:                            /* 0x22000 = BOOT0_ENTRY64              */
+entry64:
     ldr     x0, =BOOT0_STACK_TOP
     mov     sp, x0
-    msr     daifset, #0xF           /* no interrupts, no aborts taken       */
+    msr     daifset, #0xF
     mrs     x0, sctlr_el3
-    orr     x0, x0, #(1 << 12)      /* I-cache on: fetches from SRAM, faster */
+    orr     x0, x0, #(1 << 12)
     msr     sctlr_el3, x0
     isb
 
@@ -28,10 +27,6 @@ entry64:                            /* 0x22000 = BOOT0_ENTRY64              */
     b       3b
     .ltorg
 
-/* Back to the ROM's FEL loop: reset the core into AArch32 with the hotplug
- * mailbox pointing at back_in_32, which restores what start32 saved. Only
- * the core resets: SRAM, the DRAM controller and every other block keep
- * what boot0 did to them, so the Mac can read the results. */
     .text
     .globl return_to_fel
 return_to_fel:
@@ -44,7 +39,7 @@ return_to_fel:
     ic      iallu
     dsb     sy
     isb
-    mov     x0, #2                  /* RR, AArch32                          */
+    mov     x0, #2
     msr     rmr_el3, x0
     isb
 4:  wfi

@@ -1,4 +1,3 @@
-/* HID report descriptors, parsed, so Bluetooth keyboards, mice and pads can be read. */
 #include <stdint.h>
 #include "mini.h"
 #include "hid.h"
@@ -16,7 +15,7 @@ int hid_parse(hid_map_t *m, const uint8_t *d, int len) {
     memset(pos, 0, sizeof pos);
     for (int i = 0; i < len; ) {
         uint8_t b = d[i];
-        if (b == 0xFE) { i += 3 + (i + 1 < len ? d[i + 1] : 0); continue; }   /* long item */
+        if (b == 0xFE) { i += 3 + (i + 1 < len ? d[i + 1] : 0); continue; }
         int sz = b & 3; if (sz == 3) sz = 4;
         if (i + 1 + sz > len) break;
         uint32_t v = 0;
@@ -33,9 +32,9 @@ int hid_parse(hid_map_t *m, const uint8_t *d, int len) {
         case 0x08: if (nus < 32) usages[nus++] = sz == 4 ? v : (uint32_t)page << 16 | v; break;
         case 0x18: umin = sz == 4 ? v : (uint32_t)page << 16 | v; have_range = 1; break;
         case 0x28: umax = sz == 4 ? v : (uint32_t)page << 16 | v; have_range = 1; break;
-        case 0x80:                                          /* Input */
-            if (!(v & 1)) {                                 /* not padding */
-                if (v & 2) {                                /* variables: one each */
+        case 0x80:
+            if (!(v & 1)) {
+                if (v & 2) {
                     for (int k = 0; k < count && m->nel < HID_MAXEL; k++) {
                         uint32_t u = nus ? usages[k < nus ? k : nus - 1] : have_range ? umin + (uint32_t)k : 0;
                         if (have_range && !nus && umin + (uint32_t)k > umax) break;
@@ -46,7 +45,7 @@ int hid_parse(hid_map_t *m, const uint8_t *d, int len) {
                         e->bit = (uint16_t)(pos[rid] + k * size);
                         e->lmin = lmin; e->lmax = lmax;
                     }
-                } else if (m->nel < HID_MAXEL) {            /* an array of usages */
+                } else if (m->nel < HID_MAXEL) {
                     hid_el_t *e = &m->el[m->nel++];
                     uint32_t u0 = have_range ? umin : nus ? usages[0] : 0, u1 = have_range ? umax : u0;
                     e->rid = (uint8_t)rid; e->flags = 0;
@@ -59,7 +58,7 @@ int hid_parse(hid_map_t *m, const uint8_t *d, int len) {
             pos[rid] = (uint16_t)(pos[rid] + size * count);
             nus = 0; have_range = 0;
             break;
-        case 0x90: case 0xB0: case 0xA0: case 0xC0:          /* output, feature, collections */
+        case 0x90: case 0xB0: case 0xA0: case 0xC0:
             nus = 0; have_range = 0;
             break;
         }
@@ -100,7 +99,7 @@ void hid_report(const hid_map_t *m, hid_state_t *st, int rid, const uint8_t *r, 
     for (int k = 0; k < m->nel; k++) {
         const hid_el_t *e = &m->el[k];
         if (e->rid != rid) continue;
-        if (!(e->flags & 1)) {                              /* array: the keys held */
+        if (!(e->flags & 1)) {
             for (int c = 0; c < e->count; c++) {
                 int32_t v = field(r, n, e->bit + c * e->size, e->size, 0);
                 if (e->page == 7 && v >= 4 && v <= 0xE7 && nk < 16) keys[nk++] = (uint8_t)v;
@@ -110,13 +109,13 @@ void hid_report(const hid_map_t *m, hid_state_t *st, int rid, const uint8_t *r, 
         int sign = e->lmin < 0;
         int32_t v = field(r, n, e->bit, e->size, sign);
         if (e->page == 7 && e->usage >= 0xE0 && e->usage <= 0xE7) { if (mods < 0) mods = 0; if (v) mods |= 1 << (e->usage - 0xE0); }
-        else if (e->page == 7 && v && e->usage >= 4 && nk < 16) keys[nk++] = (uint8_t)e->usage;   /* a bitmap keyboard */
+        else if (e->page == 7 && v && e->usage >= 4 && nk < 16) keys[nk++] = (uint8_t)e->usage;
         else if (e->page == 9) { has_buttons = 1; if (v && e->usage >= 1 && e->usage <= 32) buttons |= 1u << (e->usage - 1); }
         else if (e->page == 1 && (e->flags & 2)) {
             if (e->usage == 0x30) { dx = v; rel = 1; }
             else if (e->usage == 0x31) { dy = v; rel = 1; }
             else if (e->usage == 0x38) { wheel = v; rel = 1; }
-        } else if (e->page == 1 && e->usage == 0x39) {    /* hat: 0 up, clockwise, outside the range: none */
+        } else if (e->page == 1 && e->usage == 0x39) {
             int h = v - e->lmin, steps = e->lmax - e->lmin + 1;
             dirs = 0;
             if (v >= e->lmin && v <= e->lmax && steps >= 4) {
@@ -158,7 +157,7 @@ void hid_report(const hid_map_t *m, hid_state_t *st, int rid, const uint8_t *r, 
         return;
     }
     if (m->gamepad) {
-        if (dirs < 0) {                                     /* no hat: the left stick, past halfway */
+        if (dirs < 0) {
             dirs = 0;
             if (ay != 0x7FFF) { if (ay < -50) dirs |= 1; if (ay > 50) dirs |= 2; }
             if (ax != 0x7FFF) { if (ax < -50) dirs |= 4; if (ax > 50) dirs |= 8; }

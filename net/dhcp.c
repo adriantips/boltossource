@@ -6,16 +6,6 @@
 #include "string.h"
 #include "kprintf.h"
 
-/* DHCP client (RFC 2131). Blocking and poll-driven, same model as the ARP/DNS
- * resolvers: send, then spin netif_poll_all() until the listener sets a flag
- * or the timeout runs out.
- *
- * Runs once at boot, requests, gets an ACK, done: there is no renewal timer.
- * lease_secs is recorded and handed back to callers but nothing here ever
- * checks it against the clock, so a lease that expires mid-session is just
- * never noticed. Fine for a VM/QEMU lease (effectively infinite in practice),
- * would not be fine on a network that actually reclaims addresses. */
-
 #define DHCP_CLIENT_PORT 68
 #define DHCP_SERVER_PORT 67
 #define DHCP_MAGIC       0x63825363u
@@ -50,7 +40,6 @@ static uint32_t rdtsc32(void) {
     return lo ^ (hi << 1);
 }
 
-/* Append a DHCP option; returns new write pointer. */
 static uint8_t *opt(uint8_t *p, uint8_t code, uint8_t len, const void *val) {
     *p++ = code; *p++ = len;
     memcpy(p, val, len);
@@ -61,24 +50,23 @@ static int build_msg(struct dhcp_msg *m, uint8_t type, const uint8_t mac[6]) {
     memset(m, 0, sizeof(*m));
     m->op = 1; m->htype = 1; m->hlen = 6;
     m->xid = cur_xid;
-    m->flags = htons(0x8000);                   /* ask server to broadcast reply */
+    m->flags = htons(0x8000);
     memcpy(m->chaddr, mac, 6);
     uint8_t *p = m->options;
     *(uint32_t *)p = htonl(DHCP_MAGIC); p += 4;
-    p = opt(p, 53, 1, &type);                   /* message type */
+    p = opt(p, 53, 1, &type);
     if (type == DHCPREQUEST) {
         uint32_t ip = htonl(offered_ip);
         uint32_t sid = htonl(server_id);
-        p = opt(p, 50, 4, &ip);                 /* requested IP */
-        p = opt(p, 54, 4, &sid);                /* server identifier */
+        p = opt(p, 50, 4, &ip);
+        p = opt(p, 54, 4, &sid);
     }
-    uint8_t params[] = {1, 3, 6, 15, 51};       /* mask, router, dns, domain, lease */
+    uint8_t params[] = {1, 3, 6, 15, 51};
     p = opt(p, 55, sizeof(params), params);
-    *p++ = 255;                                 /* end */
+    *p++ = 255;
     return (int)((uint8_t *)p - (uint8_t *)m);
 }
 
-/* parse options, return DHCP message type (0 if none) */
 static uint8_t parse_reply(const struct dhcp_msg *m, uint16_t len) {
     if (len < 240) return 0;
     if (m->xid != cur_xid) return 0;
@@ -126,13 +114,12 @@ int dhcp_configure(uint32_t timeout_ms) {
     struct netif *nif = netif_default();
     if (!nif) return -1;
 
-    /* save static config so we can roll back on failure */
     uint32_t save_ip = net_ip, save_mask = net_mask, save_gw = net_gw, save_dns = net_dns;
     got_offer = got_ack = 0;
     offered_ip = server_id = lease_secs = sub_mask = router_ip = dns_ip = 0;
     cur_xid = rdtsc32();
 
-    net_ip = 0;                                 /* unconfigured during discovery */
+    net_ip = 0;
     udp_listen(DHCP_CLIENT_PORT, on_dhcp);
 
     struct dhcp_msg m;
@@ -159,7 +146,6 @@ int dhcp_configure(uint32_t timeout_ms) {
 
     udp_unlisten(DHCP_CLIENT_PORT);
 
-    /* install the lease */
     net_ip   = offered_ip;
     net_mask = sub_mask ? sub_mask : net_mask;
     net_gw   = router_ip ? router_ip : net_gw;

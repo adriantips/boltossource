@@ -28,7 +28,7 @@ def tone(path, rate, channels, bits, hz, ms, level=0.7):
         s = max(-peak, min(peak, s))
         for _ in range(channels):
             if bits == 8:
-                body.append(s + 128)          # 8-bit WAV samples are unsigned
+                body.append(s + 128)
             else:
                 body += struct.pack("<h", s)
 

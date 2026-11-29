@@ -108,7 +108,7 @@ def main(argv):
     w, h = struct.unpack(">HH", recv(s, 4))
     recv(s, 16)
     name = recv(s, struct.unpack(">I", recv(s, 4))[0]).decode()
-    s.sendall(struct.pack(">BxHi", 2, 1, 5))                    # Hextile
+    s.sendall(struct.pack(">BxHi", 2, 1, 5))
     t0 = time.time()
     for ch in a.keys.encode().decode("unicode_escape"):
         sym = KEYSYM.get(ch, ord(ch))

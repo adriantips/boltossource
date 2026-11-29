@@ -5,9 +5,6 @@
 #include "pit.h"
 #include "string.h"
 
-/* ICMPv6: echo, and the door Neighbour Discovery comes in through. Its checksum is
- * mandatory and covers both addresses. */
-
 #define ICMP6_PAYLOAD 32
 
 static volatile uint16_t reply_id, reply_seq;
@@ -42,9 +39,6 @@ void icmp6_input(struct netif *nif, const ip6_addr *src, const ip6_addr *dst,
     if (len < (uint16_t)sizeof(struct icmp6_hdr)) return;
     const struct icmp6_hdr *h = (const struct icmp6_hdr *)pkt;
 
-    /* Verify before acting on it. A corrupt Neighbour Advertisement that is
-     * believed puts a wrong MAC in the neighbour cache, which is a harder
-     * problem than a dropped packet. */
     if (ip6_checksum(src, dst, IPPROTO_ICMPV6, pkt, len) != 0) return;
 
     switch (h->type) {
@@ -63,8 +57,6 @@ void icmp6_input(struct netif *nif, const ip6_addr *src, const ip6_addr *dst,
         struct icmp6_hdr *r = (struct icmp6_hdr *)reply;
         r->type = ICMP6_ECHO_REPLY;
         r->checksum = 0;
-        /* Answer from the address it was sent to, unless that was a multicast
-         * group: nothing may use one as a source. */
         const ip6_addr *from = ip6_is_multicast(dst) ? &net6_link : dst;
         r->checksum = htons(ip6_checksum(from, src, IPPROTO_ICMPV6, reply, len));
         ip6_output_from(nif, from, src, IPPROTO_ICMPV6, reply, len, 64);

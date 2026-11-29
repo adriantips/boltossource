@@ -1,4 +1,3 @@
-/* setjmp/longjmp for x86-64. jmp_buf: rbx rbp r12 r13 r14 r15 rsp rip. */
     .intel_syntax noprefix
     .text
     .globl setjmp
@@ -14,9 +13,9 @@ _setjmp:
     mov     [rdi + 0x18], r13
     mov     [rdi + 0x20], r14
     mov     [rdi + 0x28], r15
-    lea     rax, [rsp + 8]          /* caller's rsp (after the call returns) */
+    lea     rax, [rsp + 8]
     mov     [rdi + 0x30], rax
-    mov     rax, [rsp]              /* saved return address (rip)            */
+    mov     rax, [rsp]
     mov     [rdi + 0x38], rax
     xor     eax, eax
     ret
@@ -30,10 +29,10 @@ _longjmp:
     mov     r14, [rdi + 0x20]
     mov     r15, [rdi + 0x28]
     mov     rsp, [rdi + 0x30]
-    mov     rax, rsi               /* return value                          */
+    mov     rax, rsi
     test    rax, rax
     jnz     1f
-    inc     rax                    /* longjmp(env,0) must surface as 1       */
+    inc     rax
 1:
     mov     rdx, [rdi + 0x38]
     jmp     rdx

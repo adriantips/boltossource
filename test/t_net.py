@@ -68,25 +68,20 @@ def test_driver(nic, label):
 
 
 def main():
-    # --- 1. both NIC drivers ------------------------------------------------
     test_driver("e1000", "e1000")
     test_driver("virtio-net-pci", "virtio-net")
 
-    # --- 2. everything else, on one machine ---------------------------------
     disks = scratch_disks(fresh=True)
     with BoltVM(name="net-cfg", extra=HEADLESS, snapshot=False,
                 data_disks=disks) as vm:
         reach_shell(vm)
 
 
-        # /etc/hosts answers without touching the network.
         shell(vm, "hosts add printer 192.168.7.9", "printer -> 192.168.7.9")
         out = shell(vm, "dns printer")
         assert "192.168.7.9" in out, "hosts entry not used by the resolver:\n" + out
         print("  ok: /etc/hosts answers a lookup without going to the wire")
 
-        # A real lookup, then the cache in front of it. Best effort: a sandbox
-        # with no DNS should not fail the suite.
         out = shell(vm, "dns example.com", settle=4.0)
         if re.search(r"example\.com -> \d+\.\d+\.\d+\.\d+", out):
             cached = shell(vm, "dns")
@@ -99,7 +94,6 @@ def main():
         else:
             print("  SKIP: no outbound DNS in this environment")
 
-        # The clock. Also best effort: UDP/123 may not leave the sandbox.
         out = shell(vm, "ntp sync", settle=6.0)
         if "clock set:" in out:
             status = shell(vm, "ntp")
@@ -109,7 +103,6 @@ def main():
         else:
             print("  SKIP: no outbound NTP in this environment")
 
-        # A static configuration, saved.
         out = shell(vm, "ifconfig 10.0.2.50 255.255.255.0 10.0.2.2 10.0.2.3")
         assert "10.0.2.50" in out and "saved" in out, "static config was not applied:\n" + out
         conf = shell(vm, "cat /etc/network.conf")
@@ -120,9 +113,6 @@ def main():
         shell(vm, "sync", settle=2.0)
         vm.expect_absent("KERNEL PANIC")
 
-    # --- 3. and it is still there after a reboot ----------------------------
-    # The same disks, kept: this is the reboot the saved configuration has to
-    # survive, which is the whole point of writing it to /etc.
     with BoltVM(name="net-cfg2", extra=HEADLESS, snapshot=False,
                 data_disks=scratch_disks(fresh=False)) as vm:
         log = reach_shell(vm)

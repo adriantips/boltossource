@@ -1,4 +1,3 @@
-/* What a Code app program stands on: its memory, its core, its stack and its heap. */
 #include <stdint.h>
 #include <stdarg.h>
 #include "mini.h"
@@ -10,7 +9,6 @@
 #include "string.h"
 #include "stdio.h"
 
-/* ---- setjmp/longjmp, and a call on another stack ----------------------------------------------- */
 __asm__(
     ".text\n.global rt_setjmp\n.type rt_setjmp,%function\nrt_setjmp:\n"
     "  stp x19, x20, [x0, #0]\n  stp x21, x22, [x0, #16]\n  stp x23, x24, [x0, #32]\n"
@@ -24,7 +22,6 @@ __asm__(
     "  ldr x2, [x0, #96]\n  mov sp, x2\n"
     "  ldp d8, d9, [x0, #104]\n  ldp d10, d11, [x0, #120]\n  ldp d12, d13, [x0, #136]\n  ldp d14, d15, [x0, #152]\n"
     "  mov x0, x1\n  cbnz x0, 1f\n  mov x0, #1\n1: br x30\n"
-    /* rt_on_stack(fn, arg, top): fn(arg) with sp = top, then back. */
     ".global rt_on_stack\n.type rt_on_stack,%function\nrt_on_stack:\n"
     "  stp x29, x30, [sp, #-16]!\n  mov x29, sp\n"
     "  mov x3, sp\n  mov sp, x2\n  sub sp, sp, #16\n  str x3, [sp]\n"
@@ -34,31 +31,27 @@ void rt_on_stack(void (*fn)(void *), void *arg, void *top);
 
 static inline uintptr_t cur_sp(void) { uintptr_t s; __asm__ volatile("mov %0, sp" : "=r"(s)); return s; }
 
-/* ---- the shared state --------------------------------------------------------------------------- */
 #define RING      (64 * 1024)
-#define XBUF      (1024 * 1024)                  /* files to and from the program  */
+#define XBUF      (1024 * 1024)
 #define STACK     (8u << 20)
 #define ERRCAP    3072
 
 enum { RQ_NONE, RQ_INPUT, RQ_READ, RQ_WRITE, RQ_APPEND };
 
 static struct {
-    /* written by the boot core */
     volatile int      stop __attribute__((aligned(64)));
-    volatile uint32_t tail;                      /* output consumed up to here      */
-    volatile int      rq_done;                   /* the request's answer is in      */
+    volatile uint32_t tail;
+    volatile int      rq_done;
     int               rq_result;
     uint32_t          rq_len;
     char              rq_why[96];
-    /* written by the program's core */
     volatile uint32_t head __attribute__((aligned(64)));
     volatile int      state;
-    volatile int      rq;                        /* RQ_*: a request is waiting      */
+    volatile int      rq;
     char              rq_path[FS_PATH];
     char              prompt[160];
     int               ok, err_line;
     char              err[ERRCAP];
-    /* set before the start, read by both */
     int               lang, cpu;
     uint8_t          *base;  uint64_t size;  int big;
     char             *src;   uint32_t src_len;
@@ -72,11 +65,9 @@ static struct {
 static void bump_state(int s) { __atomic_store_n(&R.state, s, __ATOMIC_RELEASE); }
 int run_state(void) { return __atomic_load_n(&R.state, __ATOMIC_ACQUIRE); }
 
-/* ---- the heap: mini/gc.c --------------------------------------------------------------------------- */
 void gc_init(uint8_t *base, uint64_t size, uint8_t *stack_top);
 int  gc_debug(char *out, int cap);
 
-/* ---- the program's side: output, input, files ---------------------------------------------------- */
 int rt_stopping(void) { return __atomic_load_n(&R.stop, __ATOMIC_ACQUIRE); }
 
 void rt_check(void) {
@@ -110,7 +101,6 @@ void rt_printf(const char *fmt, ...) {
     if (n > 0) rt_write(b, (size_t)n);
 }
 
-/* Hand a request to the boot core and wait for its answer. */
 static int request(int kind) {
     __atomic_store_n(&R.rq_done, 0, __ATOMIC_RELEASE);
     __atomic_store_n(&R.rq, kind, __ATOMIC_RELEASE);
@@ -125,7 +115,6 @@ static int request(int kind) {
 int rt_readline(const char *prompt, char *buf, int cap) {
     snprintf(R.prompt, sizeof R.prompt, "%s", prompt ? prompt : "");
     if (prompt && *prompt) rt_puts(prompt);
-    /* The prompt has to be on screen before the wait. */
     while (__atomic_load_n(&R.tail, __ATOMIC_ACQUIRE) != R.head) { rt_check(); delay_us(300); }
     bump_state(RUN_INPUT);
     int r = request(RQ_INPUT);
@@ -180,7 +169,6 @@ void rt_fail(int line, const char *fmt, ...) {
     rt_longjmp(&R.top, 1);
 }
 
-/* ---- the program's core -------------------------------------------------------------------------- */
 static void on_stack(void *arg) {
     (void)arg;
     if (rt_setjmp(&R.top) == 0) {
@@ -198,11 +186,9 @@ static void job(void *arg) {
     bump_state(RUN_DONE);
 }
 
-/* ---- the boot core's side ------------------------------------------------------------------------ */
 static void give_back(void);
 
 static void release_cb(void) {
-    /* Local AI wants the window: the program stops, and must be out of it. */
     run_stop();
     for (int i = 0; i < 2000 && run_state() != RUN_DONE; i++) delay_ms(1);
     give_back();
@@ -230,7 +216,6 @@ int run_start(int lang, const char *src, uint32_t len, const char *path) {
     if (st == RUN_STARTING || st == RUN_RUNNING || st == RUN_INPUT) { snprintf(R.err, sizeof R.err, "A program is still running"); return -1; }
     if (lang != LANG_PY && lang != LANG_C && lang != LANG_CPP) { snprintf(R.err, sizeof R.err, "Only .py, .c and .cpp files run"); return -1; }
     give_back();
-    /* Memory: the low window if nobody has it, or a piece of the heap. */
     R.base = bigmem_claim(0, "Code", release_cb);
     R.big = R.base != 0;
     R.size = MINI_LOW_SIZE;
@@ -239,7 +224,6 @@ int run_start(int lang, const char *src, uint32_t len, const char *path) {
         for (unsigned i = 0; i < 3 && !R.base; i++) { R.base = kmalloc(tries[i]); R.size = tries[i]; }
         if (!R.base) { snprintf(R.err, sizeof R.err, "There isn't memory free to run a program"); return -1; }
     }
-    /* stack | ring | xbuf | source | heap */
     uint8_t *p = R.base;
     R.stack_lo = p; R.stack_top = p + STACK; p += STACK;
     R.ring = (char *)p; p += RING;
@@ -258,7 +242,6 @@ int run_start(int lang, const char *src, uint32_t len, const char *path) {
     R.t0 = now_ms(); R.t1 = 0;
     bump_state(RUN_STARTING);
     dsb();
-    /* A core: the last ones first, as video takes core 1. */
     static const int order[] = { 3, 2, 1 };
     for (int i = 0; i < 3; i++) {
         int c = order[i];
@@ -313,12 +296,11 @@ int run_poll(void) {
                 kfree(all);
             }
             kfree(old);
-            news = 1;                                /* a file changed: the Code app's list */
+            news = 1;
         }
         __atomic_store_n(&R.rq_done, 1, __ATOMIC_RELEASE);
     }
     if (st == RUN_DONE && R.base) {
-        /* Everything it printed is read before the memory goes back. */
         if (__atomic_load_n(&R.head, __ATOMIC_ACQUIRE) == R.tail) { give_back(); news = 1; }
     }
     if (R.ring && __atomic_load_n(&R.head, __ATOMIC_ACQUIRE) != R.tail) news = 1;
@@ -347,8 +329,6 @@ uint64_t run_elapsed_ms(void) {
     return (R.t1 ? R.t1 : now_ms()) - R.t0;
 }
 
-/* Development: GET /run?file=/Code/x.py runs a file, ?status says how it went
- * (with what it printed), ?input=... answers input(), ?stop stops it. */
 int run_dev(const char *cmd, char *out, int cap) {
     static char acc[16384]; static int acc_n;
     int n0 = run_output(acc + acc_n, (int)sizeof acc - 1 - acc_n);
@@ -371,7 +351,6 @@ int run_dev(const char *cmd, char *out, int cap) {
     return n;
 }
 
-/* Until a C interpreter is built in (cc.c). */
 __attribute__((weak)) int cc_main(const char *src, const char *path, int cpp) {
     (void)src; (void)path; (void)cpp;
     rt_fail(0, "C and C++ aren't in this build");

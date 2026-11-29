@@ -1,4 +1,3 @@
-/* The Firefox machine's devices: virtio over MMIO, so the guest's stock drivers just work. */
 #include <stdint.h>
 #include "mini.h"
 #include "vm.h"
@@ -15,7 +14,7 @@
 typedef struct {
     volatile uint32_t num, ready;
     volatile uint64_t desc, avail, used;
-    uint16_t last;                         /* core 0: the next avail entry to take */
+    uint16_t last;
     volatile uint32_t kicked;
 } vq_t;
 
@@ -30,7 +29,7 @@ typedef struct vdev {
     volatile uint32_t status, isr, gen;
     uint8_t   cfg[256];
     int       cfg_len;
-    vd_fn     run;                         /* core 0: a queue has work              */
+    vd_fn     run;
     void    (*cfg_write)(struct vdev *d, uint32_t off, uint32_t v);
     volatile int kicked;
     const store_entry_t *disk; int ro;
@@ -43,7 +42,6 @@ static int on;
 
 int vdev_count(void) { return on ? ndev : 0; }
 
-/* ---- the rings ---------------------------------------------------------------- */
 typedef struct { uint8_t *p; uint32_t len; int wr; } seg_t;
 typedef struct { int head, n; seg_t s[64]; uint32_t rlen, wlen; } chain_t;
 
@@ -90,7 +88,6 @@ static void vd_irq(vdev_t *d) {
     vm_irq(VM_SPI_VIRTIO + d->slot);
 }
 
-/* Bytes from a chain's readable part, from its start. */
 static uint32_t chain_read(const chain_t *c, void *out, uint32_t cap) {
     uint32_t o = 0;
     for (int i = 0; i < c->n && o < cap; i++) {
@@ -101,7 +98,6 @@ static uint32_t chain_read(const chain_t *c, void *out, uint32_t cap) {
     }
     return o;
 }
-/* Bytes into a chain's writable part, from its start. */
 static uint32_t chain_write(const chain_t *c, const void *in, uint32_t len) {
     uint32_t o = 0;
     for (int i = 0; i < c->n && o < len; i++) {
@@ -113,7 +109,6 @@ static uint32_t chain_write(const chain_t *c, const void *in, uint32_t len) {
     return o;
 }
 
-/* ---- the registers (a vCPU core) ------------------------------------------------- */
 int vdev_mmio(int i, uint32_t off, int wr, int size, uint64_t *val) {
     if (i < 0 || i >= ndev) return -1;
     vdev_t *d = &dev[i];
@@ -133,14 +128,14 @@ int vdev_mmio(int i, uint32_t off, int wr, int size, uint64_t *val) {
         case 0x000: r = 0x74726976; break;
         case 0x004: r = 2; break;
         case 0x008: r = (uint64_t)d->type; break;
-        case 0x00C: r = 0x544C4F42; break;                       /* "BOLT" */
+        case 0x00C: r = 0x544C4F42; break;
         case 0x010: r = d->fsel == 0 ? (uint32_t)d->features : d->fsel == 1 ? (uint32_t)(d->features >> 32) : 0; break;
         case 0x034: r = d->qsel < NQ ? QMAX : 0; break;
         case 0x044: r = q->ready; break;
         case 0x060: r = d->isr; break;
         case 0x070: r = d->status; break;
         case 0x0FC: r = d->gen; break;
-        case 0x0B0: case 0x0B4: case 0x0B8: case 0x0BC: r = 0xFFFFFFFF; break;   /* no shared memory regions */
+        case 0x0B0: case 0x0B4: case 0x0B8: case 0x0BC: r = 0xFFFFFFFF; break;
         }
         *val = r;
         return 0;
@@ -176,8 +171,7 @@ static void put_le(uint8_t *p, uint64_t v, int n) { for (int i = 0; i < n; i++) 
 static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static uint64_t le64(const uint8_t *p) { return le32(p) | (uint64_t)le32(p + 4) << 32; }
 
-/* ---- disks -------------------------------------------------------------------------- */
-static uint8_t *bounce;                    /* 64 KiB, for pieces the card can't take straight */
+static uint8_t *bounce;
 static uint64_t blk_reads, blk_writes;
 
 static int blk_io(vdev_t *d, int wr, uint64_t off, uint8_t *p, uint32_t len) {
@@ -203,7 +197,7 @@ static int blk_io(vdev_t *d, int wr, uint64_t off, uint8_t *p, uint32_t len) {
 
 static void blk_run(vdev_t *d, int qi) {
     chain_t c;
-    uint64_t end = now_ms() + 30;                  /* the rest next turn: keep the screen alive */
+    uint64_t end = now_ms() + 30;
     while (now_ms() < end && vq_pop(d, qi, &c) > 0) {
         uint8_t hdr[16] = { 0 };
         uint8_t st = 0;
@@ -211,40 +205,39 @@ static void blk_run(vdev_t *d, int qi) {
         uint32_t type = le32(hdr);
         uint64_t off = le64(hdr + 8) * 512;
         uint32_t done = 0;
-        if (type == 0 || type == 1) {                       /* IN, OUT */
+        if (type == 0 || type == 1) {
             if (type == 1 && d->ro) st = 1;
             for (int i = 1; i < c.n && !st; i++) {
                 seg_t *s = &c.s[i];
                 uint32_t len = s->len;
-                if (i == c.n - 1) { if (len <= 1) break; len -= 1; }  /* the status byte */
+                if (i == c.n - 1) { if (len <= 1) break; len -= 1; }
                 if (blk_io(d, type == 1, off, s->p, len)) st = 1;
                 off += len; if (type == 0) done += len;
             }
-        } else if (type == 4) st = 0;                       /* FLUSH: the card already has it */
-        else if (type == 8) {                               /* GET_ID */
+        } else if (type == 4) st = 0;
+        else if (type == 8) {
             char id[20] = { 0 };
             snprintf(id, sizeof id, "boltos-%s", d->ro ? "root" : "home");
             if (c.n >= 3 && c.s[1].wr) { memcpy(c.s[1].p, id, c.s[1].len < 20 ? c.s[1].len : 20); done = 20; }
-        } else st = 2;                                      /* UNSUPP */
+        } else st = 2;
         seg_t *ss = &c.s[c.n - 1];
         ss->p[ss->len - 1] = st;
         vq_push(d, qi, c.head, done + 1);
         vd_irq(d);
     }
     if (vq_pop(d, qi, &c) == 0) return;
-    d->q[qi].last--;                                         /* left for next time */
+    d->q[qi].last--;
     d->q[qi].kicked = 1; d->kicked = 1;
 }
 
 static void blk_init(vdev_t *d, const store_entry_t *e, int ro) {
     d->type = 2; d->disk = e; d->ro = ro;
-    d->features = VERSION_1 | (ro ? (1ull << 5) : (1ull << 9));    /* RO, or FLUSH */
-    put_le(d->cfg, e->sectors, 8);                                  /* capacity      */
+    d->features = VERSION_1 | (ro ? (1ull << 5) : (1ull << 9));
+    put_le(d->cfg, e->sectors, 8);
     d->cfg_len = 24;
     d->run = blk_run;
 }
 
-/* ---- random ----------------------------------------------------------------------------- */
 static uint64_t rs[2];
 static uint64_t rnd(void) {
     uint64_t s1 = rs[0], s0 = rs[1];
@@ -265,14 +258,13 @@ static void rng_run(vdev_t *d, int qi) {
     vd_irq(d);
 }
 
-/* ---- input --------------------------------------------------------------------------------- */
 #define EV_SYN 0
 #define EV_KEY 1
 #define EV_REL 2
 #define EV_ABS 3
 static struct { uint16_t t, c; int32_t v; } evq[2][256];
 static int evn[2];
-static int pw = 1024, ph = 576;                 /* the screen, for the tablet's scale */
+static int pw = 1024, ph = 576;
 static int last_btn;
 
 static void ev(int dv, int t, int c, int v) {
@@ -281,10 +273,6 @@ static void ev(int dv, int t, int c, int v) {
     evn[dv]++;
 }
 
-/* Linux's evdev keeps 64 events for each reader, and when a burst overflows
- * that it drops the oldest: typed-in text (a paste, /keys) lost its start.
- * So the keyboard's events go in at a fast typist's pace, four (a key down
- * and up) every 6 ms, which the guest takes in even while it is busy. */
 static uint64_t kbd_at;
 
 static void input_flush(int dv) {
@@ -309,7 +297,7 @@ static void input_flush(int dv) {
 }
 
 static void input_run(vdev_t *d, int qi) {
-    if (qi == 1) {                                  /* LEDs and the like: noted, ignored */
+    if (qi == 1) {
         chain_t c;
         int any = 0;
         while (vq_pop(d, 1, &c) > 0) { vq_push(d, 1, c.head, 0); any = 1; }
@@ -319,7 +307,6 @@ static void input_run(vdev_t *d, int qi) {
     input_flush(d == &dev[D_KBD] ? 0 : 1);
 }
 
-/* The config space answers whatever select/subsel the driver last wrote. */
 static void set_bit(uint8_t *b, int n) { b[n / 8] |= (uint8_t)(1u << (n % 8)); }
 static void input_cfg(vdev_t *d, uint32_t off, uint32_t v) {
     if (off > 1) return;
@@ -332,7 +319,7 @@ static void input_cfg(vdev_t *d, uint32_t off, uint32_t v) {
     case 0x03: put_le(u, 0x06, 2); put_le(u + 2, 0x0627, 2); put_le(u + 4, kbd ? 1 : 2, 2); put_le(u + 6, 1, 2); size = 8; break;
     case 0x11:
         if (kbd && sub == EV_KEY) { for (int k = 1; k < 249; k++) set_bit(u, k); size = 32; }
-        else if (kbd && sub == 0x14) size = 0;                         /* EV_REP */
+        else if (kbd && sub == 0x14) size = 0;
         else if (!kbd && sub == EV_KEY) { set_bit(u, 0x110); set_bit(u, 0x111); set_bit(u, 0x112); size = 35; }
         else if (!kbd && sub == EV_REL) { set_bit(u, 6); set_bit(u, 8); size = 2; }
         else if (!kbd && sub == EV_ABS) { set_bit(u, 0); set_bit(u, 1); size = 1; }
@@ -344,7 +331,6 @@ static void input_cfg(vdev_t *d, uint32_t off, uint32_t v) {
     d->cfg[2] = size;
 }
 
-/* Mini's keys to Linux's, US layout; shifted characters say so. */
 static int keycode(int key, int ch, int *shift) {
     static const char row[] = "1234567890-=";
     static const char sh_row[] = "!@#$%^&*()_+";
@@ -411,18 +397,17 @@ static void input_init(vdev_t *d) {
     d->cfg_len = 136;
 }
 
-/* ---- the screen ------------------------------------------------------------------------------ */
 #define GPU_RES 16
 typedef struct {
     uint32_t id, fmt, w, h;
-    uint32_t *px;                                   /* the host's copy: cursors only */
+    uint32_t *px;
     uint32_t nent; uint64_t *addr; uint32_t *len; uint64_t *cum;
 } gres_t;
 static gres_t res[GPU_RES];
-static uint32_t scanout;                            /* resource shown, 0 none     */
+static uint32_t scanout;
 static int dmg_x0 = 1 << 30, dmg_y0 = 1 << 30, dmg_x1, dmg_y1;
 static uint32_t cur_px[64 * 64]; static int cur_w, cur_h, cur_hx, cur_hy; static uint32_t cur_gen;
-static uint8_t *greq;                               /* a command, gathered        */
+static uint8_t *greq;
 static uint64_t gpu_flushes, gpu_xfer;
 
 static gres_t *res_find(uint32_t id) { for (int i = 0; i < GPU_RES; i++) if (res[i].id && res[i].id == id) return &res[i]; return 0; }
@@ -432,7 +417,6 @@ static void res_detach(gres_t *r) {
 }
 static void res_free(gres_t *r) { res_detach(r); if (r->px) kfree(r->px); memset(r, 0, sizeof *r); }
 
-/* A run of bytes of a resource's backing, from wherever in the guest they are. */
 static void backing_read(gres_t *r, uint64_t off, uint8_t *dst, uint32_t n) {
     uint32_t lo = 0, hi = r->nent;
     while (n && r->nent) {
@@ -453,37 +437,35 @@ static void gpu_cmd(vdev_t *d, int qi, const chain_t *c) {
     uint32_t n = chain_read(c, greq, 65536);
     uint8_t resp[408];
     memset(resp, 0, sizeof resp);
-    uint32_t rlen = 24, type = n >= 24 ? le32(greq) : 0, rtype = 0x1100;     /* OK_NODATA */
+    uint32_t rlen = 24, type = n >= 24 ? le32(greq) : 0, rtype = 0x1100;
     const uint8_t *b = greq + 24;
     switch (type) {
-    case 0x0100: {                                                           /* GET_DISPLAY_INFO */
+    case 0x0100: {
         rtype = 0x1101; rlen = 408;
         put_le(resp + 24 + 8, (uint32_t)pw, 4); put_le(resp + 24 + 12, (uint32_t)ph, 4); put_le(resp + 24 + 16, 1, 4);
         break;
     }
-    case 0x0101: {                                                           /* RESOURCE_CREATE_2D */
+    case 0x0101: {
         uint32_t id = le32(b), fmt = le32(b + 4), w = le32(b + 8), h = le32(b + 12);
         gres_t *r = 0;
         for (int i = 0; i < GPU_RES && !r; i++) if (!res[i].id) r = &res[i];
         if (!r || !id || w > 4096 || h > 4096 || res_find(id)) { rtype = 0x1200; break; }
-        /* Only a cursor needs a copy here; a picture is read where the guest
-         * keeps it, when it is shown (vgpu_copy). */
         if (w * h <= 64 * 64) {
             r->px = kmalloc((uint64_t)w * h * 4 + 4);
-            if (!r->px) { rtype = 0x1201; break; }                            /* OUT_OF_MEMORY */
+            if (!r->px) { rtype = 0x1201; break; }
             memset(r->px, 0, (size_t)w * h * 4);
         }
         r->id = id; r->fmt = fmt; r->w = w; r->h = h;
         break;
     }
     case 0x0102: { gres_t *r = res_find(le32(b)); if (r) { if (scanout == r->id) scanout = 0; res_free(r); } break; }
-    case 0x0103: {                                                           /* SET_SCANOUT */
+    case 0x0103: {
         uint32_t id = le32(b + 20);
         scanout = res_find(id) ? id : 0;
         dmg_x0 = 0; dmg_y0 = 0; dmg_x1 = pw; dmg_y1 = ph;
         break;
     }
-    case 0x0104: {                                                           /* RESOURCE_FLUSH */
+    case 0x0104: {
         uint32_t x = le32(b), y = le32(b + 4), w = le32(b + 8), h = le32(b + 12), id = le32(b + 16);
         gpu_flushes++;
         if (id == scanout) {
@@ -494,7 +476,7 @@ static void gpu_cmd(vdev_t *d, int qi, const chain_t *c) {
         }
         break;
     }
-    case 0x0105: {                                                           /* TRANSFER_TO_HOST_2D */
+    case 0x0105: {
         uint32_t x = le32(b), y = le32(b + 4), w = le32(b + 8), h = le32(b + 12);
         uint64_t off = le64(b + 16);
         gres_t *r = res_find(le32(b + 24));
@@ -503,11 +485,11 @@ static void gpu_cmd(vdev_t *d, int qi, const chain_t *c) {
         for (uint32_t j = 0; j < h; j++) {
             uint32_t *row = r->px + (y + j) * r->w + x;
             backing_read(r, off + (uint64_t)j * r->w * 4, (uint8_t *)row, w * 4);
-            if (r->fmt == 2 || r->fmt == 4) for (uint32_t i = 0; i < w; i++) row[i] |= 0xFF000000u;   /* X means opaque */
+            if (r->fmt == 2 || r->fmt == 4) for (uint32_t i = 0; i < w; i++) row[i] |= 0xFF000000u;
         }
         break;
     }
-    case 0x0106: {                                                           /* ATTACH_BACKING */
+    case 0x0106: {
         gres_t *r = res_find(le32(b));
         uint32_t ne = le32(b + 4);
         if (!r || ne > 65536 || 32 + 16 * ne > n) { rtype = 0x1200; break; }
@@ -523,8 +505,8 @@ static void gpu_cmd(vdev_t *d, int qi, const chain_t *c) {
         r->nent = ne;
         break;
     }
-    case 0x0107: { gres_t *r = res_find(le32(b)); if (r) res_detach(r); break; }   /* DETACH_BACKING */
-    case 0x0300: case 0x0301: {                                              /* UPDATE_ / MOVE_CURSOR */
+    case 0x0107: { gres_t *r = res_find(le32(b)); if (r) res_detach(r); break; }
+    case 0x0300: case 0x0301: {
         if (type == 0x0300) {
             gres_t *r = res_find(le32(b + 16));
             if (r && r->w <= 64 && r->h <= 64) {
@@ -535,19 +517,14 @@ static void gpu_cmd(vdev_t *d, int qi, const chain_t *c) {
         }
         break;
     }
-    default: rtype = 0x1200; break;                                          /* ERR_UNSPEC */
+    default: rtype = 0x1200; break;
     }
     put_le(resp, rtype, 4);
-    if (n >= 24 && (le32(greq + 4) & 1)) { put_le(resp + 4, 1, 4); memcpy(resp + 8, greq + 8, 16); }   /* the fence */
+    if (n >= 24 && (le32(greq + 4) & 1)) { put_le(resp + 4, 1, 4); memcpy(resp + 8, greq + 8, 16); }
     uint32_t w = chain_write(c, resp, rlen);
     vq_push(d, qi, c->head, w);
 }
 
-/* A real screen takes a picture per refresh, and the guest waits for each
- * flush before it draws the next: answered at once, Firefox drew 200 a
- * second. 60 a second, as a real one does: with only the damage read (the
- * guest's kernel keeps it across page flips, mini/firefox/build.sh), a frame
- * costs core 0 what changed in it. */
 #define FRAME_US 16667
 static uint64_t flush_at;
 
@@ -556,7 +533,7 @@ static void gpu_run(vdev_t *d, int qi) {
     int any = 0;
     while (vq_pop(d, qi, &c) > 0) {
         uint8_t h[4];
-        if (qi == 0 && chain_read(&c, h, 4) == 4 && le32(h) == 0x0104) {          /* RESOURCE_FLUSH */
+        if (qi == 0 && chain_read(&c, h, 4) == 4 && le32(h) == 0x0104) {
             uint64_t t = now_us();
             if (t - flush_at < FRAME_US) { d->q[qi].last--; d->q[qi].kicked = 1; d->kicked = 1; break; }
             flush_at = t;
@@ -568,7 +545,7 @@ static void gpu_run(vdev_t *d, int qi) {
 
 static void gpu_init(vdev_t *d) {
     d->type = 16; d->features = VERSION_1; d->run = gpu_run;
-    put_le(d->cfg + 8, 1, 4);                                    /* num_scanouts */
+    put_le(d->cfg + 8, 1, 4);
     d->cfg_len = 16;
 }
 
@@ -585,9 +562,6 @@ int vgpu_size(int *w, int *h) {
     return 1;
 }
 
-/* A row at a time out of the guest's memory, compared with what dst has:
- * only the pixels between a row's first and last difference are written,
- * and the rectangle shrinks to the rows and columns that changed. */
 int vgpu_copy(uint32_t *dst, int stride, int *x, int *y, int *w, int *h) {
     static uint32_t row[4096];
     gres_t *r = shown();
@@ -600,7 +574,7 @@ int vgpu_copy(uint32_t *dst, int stride, int *x, int *y, int *w, int *h) {
     if (n <= 0 || y1 <= y0) return 0;
     for (int j = y0; j < y1; j++) {
         backing_read(r, ((uint64_t)j * r->w + (uint64_t)x0) * 4, (uint8_t *)row, (uint32_t)n * 4);
-        for (int i = 0; i < n; i++) row[i] |= 0xFF000000u;                  /* X: opaque */
+        for (int i = 0; i < n; i++) row[i] |= 0xFF000000u;
         uint32_t *d = dst + (size_t)j * stride + x0;
         if (!memcmp(d, row, (size_t)n * 4)) continue;
         int a = 0, b = n;
@@ -630,10 +604,6 @@ const uint32_t *vgpu_cursor(int *w, int *h, int *hx, int *hy, uint32_t *gen) {
     return cur_w ? cur_px : 0;
 }
 
-/* ---- the network --------------------------------------------------------------------------------- *
- *  The guest is 10.0.3.2 behind a router at 10.0.3.1 that is this file. Its
- *  TCP, UDP and pings leave as the Pi, from a port of 40000-47999; replies
- *  to those ports come back in through net_nat_in.                          */
 #define GW_IP     0x0A000301u
 #define GUEST_IP  0x0A000302u
 #define NAT_LO    40000
@@ -641,7 +611,7 @@ const uint32_t *vgpu_cursor(int *w, int *h, int *hx, int *hy, uint32_t *gen) {
 static const uint8_t gw_mac[6] = { 0x02, 0xB0, 0x17, 0x00, 0x03, 0x01 };
 static const uint8_t guest_mac[6] = { 0x02, 0xB0, 0x17, 0x00, 0x03, 0x02 };
 typedef struct { uint8_t proto, fin; uint16_t gport, rport; uint32_t rip; uint64_t last; } nat_t;
-static nat_t nat[NAT_N];                          /* nat[i] owns port NAT_LO + i      */
+static nat_t nat[NAT_N];
 static struct { uint8_t f[1600]; int len; } rxq[64];
 static int rxn;
 static uint64_t net_out, net_in, net_drop;
@@ -657,14 +627,13 @@ static uint32_t csum_add(uint32_t s, const uint8_t *p, int n) {
 }
 static uint16_t csum_fold(uint32_t s) { while (s >> 16) s = (s & 0xFFFF) + (s >> 16); return (uint16_t)~s; }
 
-/* IP header and TCP/UDP/ICMP checksums, after addresses or ports changed. */
 static void ip_fix(uint8_t *ip) {
     int ihl = (ip[0] & 15) * 4, tot = g16(ip + 2), pl = tot - ihl;
     uint8_t *p = ip + ihl;
     s16(ip + 10, 0); s16(ip + 10, csum_fold(csum_add(0, ip, ihl)));
     int at = ip[9] == 6 ? 16 : ip[9] == 17 ? 6 : ip[9] == 1 ? 2 : -1;
     if (at < 0 || pl < at + 2) return;
-    if (ip[9] == 17 && !g16(p + 6)) return;                      /* UDP with no checksum */
+    if (ip[9] == 17 && !g16(p + 6)) return;
     s16(p + at, 0);
     uint32_t s = ip[9] == 1 ? 0 : csum_add(csum_add(0, ip + 12, 8), (const uint8_t[]){ 0, ip[9] }, 2) + (uint32_t)pl;
     uint16_t v = csum_fold(csum_add(s, p, pl));
@@ -687,7 +656,7 @@ static void net_flush(void) {
     int k = 0;
     while (k < rxn && vq_pop(d, 0, &c) > 0) {
         uint8_t h[12] = { 0 };
-        h[10] = 1;                                                 /* num_buffers */
+        h[10] = 1;
         uint8_t tmp[1612];
         memcpy(tmp, h, 12); memcpy(tmp + 12, rxq[k].f, (size_t)rxq[k].len);
         uint32_t w = chain_write(&c, tmp, (uint32_t)(12 + rxq[k].len));
@@ -697,7 +666,6 @@ static void net_flush(void) {
     if (k) { memmove(rxq, rxq + k, (size_t)(rxn - k) * sizeof rxq[0]); rxn -= k; vd_irq(d); }
 }
 
-/* A reply to one of the guest's ports. */
 static int nat_in(netif_t *nif, const uint8_t *ip, int len) {
     (void)nif;
     if (!on) return 0;
@@ -705,7 +673,7 @@ static int nat_in(netif_t *nif, const uint8_t *ip, int len) {
     const uint8_t *p = ip + ihl;
     int port;
     if (proto == 6 || proto == 17) { if (len < ihl + 8) return 0; port = g16(p + 2); }
-    else if (proto == 1) { if (len < ihl + 8 || p[0] != 0) return 0; port = g16(p + 4); }      /* echo reply */
+    else if (proto == 1) { if (len < ihl + 8 || p[0] != 0) return 0; port = g16(p + 4); }
     else return 0;
     if (port < NAT_LO || port >= NAT_LO + NAT_N) return 0;
     nat_t *e = &nat[port - NAT_LO];
@@ -716,7 +684,7 @@ static int nat_in(netif_t *nif, const uint8_t *ip, int len) {
     memcpy(buf, ip, (size_t)len);
     s32(buf + 16, GUEST_IP);
     if (proto == 1) s16(buf + ihl + 4, e->gport); else s16(buf + ihl + 2, e->gport);
-    if (proto == 6 && (p[13] & 0x05)) e->fin = 1;                     /* FIN or RST */
+    if (proto == 6 && (p[13] & 0x05)) e->fin = 1;
     e->last = now_ms();
     ip_fix(buf);
     to_guest(buf, len);
@@ -740,11 +708,10 @@ static int nat_slot(int proto, uint16_t gport, uint32_t rip, uint16_t rport) {
     return i;
 }
 
-/* A frame the guest sent. */
 static void from_guest(uint8_t *f, int len) {
     if (len < 14) return;
     uint16_t type = g16(f + 12);
-    if (type == 0x0806 && len >= 42) {                             /* ARP: who is 10.0.3.1 */
+    if (type == 0x0806 && len >= 42) {
         uint8_t *a = f + 14;
         if (g16(a + 6) != 1 || g32(a + 24) != GW_IP) return;
         uint8_t r[42];
@@ -769,7 +736,7 @@ static void from_guest(uint8_t *f, int len) {
         i = nat_slot(proto, g16(p), dst, g16(p + 2));
         s16(p, (uint16_t)(NAT_LO + i));
         if (proto == 6 && (p[13] & 0x05)) nat[i].fin = 1;
-    } else if (proto == 1 && p[0] == 8) {                          /* ping */
+    } else if (proto == 1 && p[0] == 8) {
         i = nat_slot(1, g16(p + 4), dst, 0);
         s16(p + 4, (uint16_t)(NAT_LO + i));
     } else return;
@@ -786,7 +753,7 @@ static void net_run(vdev_t *d, int qi) {
     int any = 0;
     while (vq_pop(d, 1, &c) > 0) {
         uint32_t n = chain_read(&c, buf, sizeof buf);
-        if (n > 12) from_guest(buf + 12, (int)(n - 12));   /* the frame; its header is room to send it */
+        if (n > 12) from_guest(buf + 12, (int)(n - 12));
         vq_push(d, 1, c.head, 0);
         any = 1;
     }
@@ -794,13 +761,12 @@ static void net_run(vdev_t *d, int qi) {
 }
 
 static void net_dev_init(vdev_t *d) {
-    d->type = 1; d->features = VERSION_1 | (1ull << 5);           /* MAC */
+    d->type = 1; d->features = VERSION_1 | (1ull << 5);
     memcpy(d->cfg, guest_mac, 6);
     d->cfg_len = 8;
     d->run = net_run;
 }
 
-/* ---- setting up, and each turn ------------------------------------------------------------------ */
 int vdev_setup(const vm_config *c) {
     if (store_open(1) != 0) return -1;
     const store_entry_t *root = store_find(c->root), *home = store_find(c->home);
@@ -841,7 +807,7 @@ void vdev_stop(void) {
     scanout = 0;
 }
 
-static uint64_t dev_us[ND], dbg_t0;                 /* time each device took, for /vm */
+static uint64_t dev_us[ND], dbg_t0;
 
 void vdev_poll(void) {
     if (!on) return;

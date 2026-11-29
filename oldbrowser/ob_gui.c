@@ -1,4 +1,3 @@
-/* The classic NetSurf chrome: toolbar, address bar, throbber, status bar. */
 #include "oldbrowser.h"
 #include "string.h"
 #include "gui.h"
@@ -15,13 +14,13 @@ enum { ACT_BACK = 1, ACT_FWD, ACT_RELOAD, ACT_STOP, ACT_HOME, ACT_URL, ACT_STAR,
 
 static browser_window *g_bw;
 static fbtk_widget *w_back, *w_fwd, *w_reload, *w_stop, *w_home, *w_url, *w_star, *w_throb;
-static int  g_cx, g_cy, g_cw, g_ch;     /* last client rect (screen coords)  */
+static int  g_cx, g_cy, g_cw, g_ch;
 static int  url_editing;
 static char urlbuf[1024];
 static int  throb_frame;
 static int  blink;
 
-window_t *ob_active_window;             /* set by the app; title is synced    */
+window_t *ob_active_window;
 
 static void scopy(char *d, const char *s, uint32_t cap) {
     if (!cap) return; uint32_t i = 0;
@@ -64,7 +63,6 @@ void ob_gui_draw(int cx, int cy, int cw, int ch) {
     g_cx = cx; g_cy = cy; g_cw = cw; g_ch = ch;
     layout_widgets(cw);
 
-    /* ---- toolbar chrome ---- */
     g_fill(cx, cy, cw, TOOLBAR_H, 0xE9EAEE);
     g_hline(cx, cy + TOOLBAR_H - 1, cw, 0xB8BAC2);
 
@@ -87,7 +85,6 @@ void ob_gui_draw(int cx, int cy, int cw, int ch) {
     fbtk_redraw(w_star,   cx, cy, throb_frame);
     if (browser_window_is_loading(g_bw)) fbtk_redraw(w_throb, cx, cy, throb_frame);
 
-    /* caret in the address bar */
     if (url_editing && (blink & 1)) {
         int tw = g_text_width(urlbuf, 1);
         int fx = cx + w_url->x, fw = w_url->w;
@@ -96,12 +93,11 @@ void ob_gui_draw(int cx, int cy, int cw, int ch) {
         g_fill(caretx, cy + w_url->y + 5, 1, BTN_H - 10, 0x303338);
     }
 
-    /* ---- content viewport ---- */
     int vy0 = cy + TOOLBAR_H;
     int vh  = ch - TOOLBAR_H - STATUS_H; if (vh < 16) vh = 16;
     int W   = cw - 2 * CONTENT_PAD - SBW; if (W < 90) W = 90;
     browser_window_reformat(g_bw, W);
-    browser_window_scroll(g_bw, 0, vh);          /* set view_h + clamp scroll  */
+    browser_window_scroll(g_bw, 0, vh);
     int scroll = browser_window_get_scroll(g_bw);
 
     g_fill(cx, vy0, cw, vh, 0xFFFFFF);
@@ -111,7 +107,6 @@ void ob_gui_draw(int cx, int cy, int cw, int ch) {
     browser_window_redraw(g_bw, ox, oy, cx + CONTENT_PAD, cx + CONTENT_PAD + W, vy0, vy0 + vh);
     g_clear_clip();
 
-    /* ---- scrollbar ---- */
     int content_h = browser_window_content_height(g_bw);
     if (content_h > vh) {
         int track_x = cx + cw - SBW;
@@ -122,7 +117,6 @@ void ob_gui_draw(int cx, int cy, int cw, int ch) {
         g_round(track_x + 1, ty, SBW - 2, th, 3, 0xA8AAB4, 255);
     }
 
-    /* ---- status bar ---- */
     int sy = cy + ch - STATUS_H;
     g_fill(cx, sy, cw, STATUS_H, 0xE9EAEE);
     g_hline(cx, sy, cw, 0xB8BAC2);
@@ -130,7 +124,6 @@ void ob_gui_draw(int cx, int cy, int cw, int ch) {
     g_set_clip(cx, sy, cw - 120, STATUS_H);
     g_text(cx + 8, sy + 7, status, 0x4A4D55, 1);
     g_clear_clip();
-    /* loading marker on the right */
     if (browser_window_is_loading(g_bw))
         g_text(cx + cw - 70, sy + 7, "loading", COL_ACCENT, 1);
     else {
@@ -142,7 +135,6 @@ void ob_gui_draw(int cx, int cy, int cw, int ch) {
     }
 }
 
-/* ----------------------------- input ------------------------------------ */
 static int hit(fbtk_widget *wd, int lx, int ly) {
     return wd && lx >= wd->x && lx < wd->x + wd->w && ly >= wd->y && ly < wd->y + wd->h;
 }
@@ -168,9 +160,8 @@ void ob_gui_click(int lx, int ly) {
         return;
     }
     int sy = g_ch - STATUS_H;
-    if (ly >= sy) return;                /* status bar: ignore               */
+    if (ly >= sy) return;
 
-    /* content click -> hyperlink hit test (content-space coords) */
     url_editing = 0;
     int scroll = browser_window_get_scroll(g_bw);
     int cxp = lx - CONTENT_PAD;
