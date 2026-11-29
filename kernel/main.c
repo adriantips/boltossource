@@ -1,9 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/main.c   (kmain)
- *  Brings up the framebuffer console first so the whole boot log renders on
- *  screen, then the core kernel subsystems, then the idle loop.
- *  All output also mirrors to COM1 serial.
- * ===========================================================================*/
+/* kmain. Console first so you can watch the boot, then everything else. */
 #include <stdint.h>
 #include "boot.h"
 #include "io.h"
@@ -91,7 +86,7 @@ static void cpu_harden(void) {
  * kernel's context-switch total, so the evidence is on demand rather than
  * streamed. (They used to write 'A' and 'B' straight to the serial console once
  * a second, which interleaved with anything the user was typing at the text
- * shell -- a prompt would come back reading "wriAte foo".) hlt parks the CPU
+ * shell: a prompt would come back reading "wriAte foo".) hlt parks the CPU
  * until the next timer tick, which is also when the scheduler runs. */
 static uint64_t demo_beats[2];
 
@@ -109,22 +104,8 @@ static void demo_beat(int which) {
 static void demo_thread_a(void) { demo_beat(0); }
 static void demo_thread_b(void) { demo_beat(1); }
 
-/* ---------------------------------------------------------------------------
- *  Watchdog. Wakes once a second and looks for a runnable thread that has not
- *  been given the CPU for several seconds. Round-robin over a handful of
- *  threads should never starve anyone, so a hit means a thread is wedged inside
- *  an interrupt-disabled region -- a driver spinning on a register that will
- *  never change, say. The kernel cannot preempt its way out of that, but saying
- *  so out loud turns "the machine froze" into a diagnosable event, and the
- *  report lands in the crash log with everything else.
- *
- *  It also watches the heap. Crossing 90% used is the last chance to say
- *  something before allocations start failing in places that cannot report it
- *  -- but how full the heap is was never the whole story. A heap with plenty
- *  free and none of it in one piece fails the same allocations while reporting
- *  40% used, so the largest block that can still be handed out is watched too,
- *  and so is the running count of allocations that have already failed.
- * ------------------------------------------------------------------------- */
+/* Watchdog: once a second, look for a runnable thread that hasn't run in 5 s (someone's
+ * stuck with interrupts off) and for a heap that's full or badly fragmented. */
 #define WATCHDOG_STARVE_TICKS  5000     /* ~5 s at 1000 Hz */
 #define WATCHDOG_FRAG_LARGEST  (1u << 20)    /* a megabyte, in one piece */
 #define WATCHDOG_FRAG_FREE     (8u << 20)    /* while this much is free */
@@ -238,7 +219,7 @@ static void seed_mkparents(const char *path) {
     }
 }
 
-/* Write an embedded blob into the filesystem at `path` -- a ring-3 ELF for
+/* Write an embedded blob into the filesystem at `path`: a ring-3 ELF for
  * proc_exec to load, or a system asset. Returns 0 on success. */
 static int seed_blob(const char *path, const uint8_t *start, const uint8_t *end) {
     uint64_t len = (uint64_t)(end - start);
@@ -266,7 +247,7 @@ static void seed_system_sounds(void) {
 /* One render per entry in the resolution table (kernel/settings.c), because
  * the compositor's stretch is nearest-neighbour and a photograph will not
  * survive it. Three sets: aurora (the default, painted by mkaurora.py, and
- * colourful on purpose -- glass over a grey picture is grey), its light
+ * colourful on purpose: glass over a grey picture is grey), its light
  * twin, and the Blender mountain that was the desktop until the glass. gui.c reads the "<stem>-<W>x<H>.jpg" naming: on a mode change it
  * looks for the sibling that matches the new panel and swaps to it, so the
  * stretch loop stays a 1:1 copy at every setting the Settings app offers. */
@@ -308,13 +289,13 @@ static void launch_user_demo(void) {
 
     /* Ring-3 programs: the demo, the JavaScript interpreter, and the web browser
      * (DOM + layout + JS). The latter two are seeded for `js`/`webx` to exec on
-     * demand -- all three run in ring 3 through the ELF loader + syscalls. */
+     * demand: all three run in ring 3 through the ELF loader + syscalls. */
     seed_blob("/bin/js",      _binary_js_elf_start,      _binary_js_elf_end);
     seed_blob("/bin/browser", _binary_browser_elf_start, _binary_browser_elf_end);
     seed_blob("/bin/crashme", _binary_crashme_elf_start, _binary_crashme_elf_end);
     seed_blob("/bin/netget",  _binary_netget_elf_start,  _binary_netget_elf_end);
     /* boltcraft. Nothing in the kernel calls into it and nothing in it calls
-     * into the kernel except through the syscall table -- it is here so that
+     * into the kernel except through the syscall table: it is here so that
      * `run boltcraft`, and the launcher on the desktop, find something. */
     seed_blob("/bin/boltcraft", _binary_boltcraft_elf_start, _binary_boltcraft_elf_end);
     if (seed_blob("/bin/hello", _binary_hello_elf_start, _binary_hello_elf_end) != 0)
@@ -470,7 +451,7 @@ void kmain(struct bootinfo *bi) {
         if (!sd && !usb) continue;
         if (fat32_mount(d) != 0) {
             /* A USB stick that will not mount is somebody's disk with
-             * something on it we do not read -- exFAT, NTFS, an APFS
+             * something on it we do not read: exFAT, NTFS, an APFS
              * container, a partition table we skipped. Formatting it because
              * we could not read it is the worst thing an operating system can
              * do to a person, and `blk_is_blank_scratch` reading it as empty
@@ -544,7 +525,7 @@ void kmain(struct bootinfo *bi) {
         nd6_autoconfigure(netif_default(), 2000);
 
         /* The RTC is usually wrong on a VM, and a wrong clock fails TLS
-         * certificate validity checks -- which looks like "HTTPS is broken"
+         * certificate validity checks, which looks like "HTTPS is broken"
          * rather than "the year is wrong". One UDP round trip, best effort. */
         if (g_netcfg.ntp_enabled && ntp_sync(g_netcfg.ntp_server, 3000) == 0) {
             struct rtc_time nt; ntp_now(&nt);

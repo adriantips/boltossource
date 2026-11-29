@@ -1,19 +1,5 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/cc_eval.c
- *
- *  Running the typed tree cc.c made (cc.h). The program's memory is one
- *  byte array: nothing below 4 KiB (a null pointer's neighbourhood), then
- *  the string literals and globals, then the heap malloc() and new use,
- *  and the stack at the top. A frame is the function's locals with two
- *  words in front of it: `this`, and for a lambda the frame it was made
- *  in, which is how it reaches the variables around it.
- *
- *  Objects -- structs, classes, strings, containers -- are handled by
- *  address: an expression of such a type evaluates to where the object is,
- *  a temporary if it's a fresh value. Temporaries live until the end of
- *  the statement that made them, as C++ says, and locals that own memory
- *  are destroyed when their block ends.
- * ===========================================================================*/
+/* Runs the typed tree from cc.c. Program memory is one byte array, and the first 4 KiB
+ * stays unmapped so null pointers blow up properly. */
 #include <stdint.h>
 #include "cc.h"
 #include "string.h"

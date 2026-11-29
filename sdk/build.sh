@@ -1,15 +1,9 @@
 #!/usr/bin/env bash
-# ===========================================================================
-#  sdk/build.sh  -  link a third-party program for BoltOS.
+# Link a third-party program for BoltOS, with the same flags the OS uses. See SDK.md.
 #
-#  Same compiler, same flags, same linker script the OS builds its own userland
-#  with, so a program built here is a program the kernel can load. See SDK.md.
+#     sdk/build.sh -o build/myapp myapp.c [more.c ...]
 #
-#      sdk/build.sh -o build/myapp myapp.c [more.c ...]
-#
-#  Set BOLTOS_MSYS, or CLANG / LLD / NASM, if the toolchain lives somewhere
-#  this cannot guess.
-# ===========================================================================
+# Set BOLTOS_MSYS, or CLANG / LLD / NASM, if it can't find your toolchain.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -56,7 +50,7 @@ mkdir -p "$WORK" "$(dirname "$OUT")"
 #
 # kernel/font8x8.c is in the list because sdk/bolt.ps1 has it and this did not,
 # which meant the bash half of the SDK could not link any program that drew a
-# character -- boltcraft, for one, exactly as its own README told you to build
+# character: boltcraft, for one, exactly as its own README told you to build
 # it. A graphical program needs text and there is no other way to get a glyph
 # in ring 3; 3 KiB of rodata in a console program that never asks for one is
 # cheaper than a build flag people have to learn about.

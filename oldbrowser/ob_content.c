@@ -1,18 +1,4 @@
-/* ===========================================================================
- *  ob_content.c  --  NetSurf content/content.c + content/handlers/{html,
- *                    textplain,image}.c
- *
- *  The content abstraction and its three core handlers. content_create sniffs
- *  the source (MIME-by-magic, like NetSurf's content_factory), then dispatches:
- *
- *    text/html   -> dom_parse + CSS gather + layout_build (libdom + libcss role)
- *    text/plain  -> monospace reflow
- *    image       -> image_decode (libnsgif / libnspng role)
- *
- *  content_reformat re-runs layout for a new viewport width; content_redraw
- *  walks the resulting box tree and paints it through the BoltOS compositor,
- *  mirroring NetSurf's html_redraw / textplain_redraw / image_redraw.
- * ===========================================================================*/
+/* NetSurf-style contents and the html, text and image handlers. */
 #include "oldbrowser.h"
 #include "ns_html.h"     /* REAL libdom + libcss render path */
 #include "string.h"

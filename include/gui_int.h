@@ -5,17 +5,10 @@
 #include "font.h"
 #include "icons.h"
 
-/* ===========================================================================
- *  BoltOS  -  include/gui_int.h
- *
- *  The desktop's insides, shared by the three files it is split across and
- *  by nothing else -- apps talk to include/gui.h.
- *
- *    kernel/gui.c        compositor, windows, input, the main loop
- *    kernel/gui_shell.c  everything drawn around the windows: dock, tray,
- *                        Start, flyouts, menus, toasts, desktop icons
- *    kernel/gui_login.c  sign-in, lock screen, the splash before them
- * ===========================================================================*/
+/* The desktop's insides, shared by its three files and nothing else (apps use gui.h):
+ *   kernel/gui.c        compositor, windows, input, the main loop
+ *   kernel/gui_shell.c  dock, tray, Start, flyouts, menus, toasts, desktop icons
+ *   kernel/gui_login.c  sign-in, lock screen, and the splash before them */
 
 #define TITLE_H     32
 #define WIN_R       10            /* window corner radius                       */
@@ -94,7 +87,7 @@ static inline float clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f 
 /* Reduce motion. With it on, every animation is over the moment it starts:
  * a window appears where it is going, a panel opens already opaque. Auto
  * turns it on for a machine that copies a frame too slowly for a fade to be
- * anything but a slideshow -- QEMU without acceleration, mostly. */
+ * anything but a slideshow: QEMU without acceleration, mostly. */
 extern int gui_motion_off;
 static inline int motion_ms(int ms) { return gui_motion_off ? 0 : ms; }
 

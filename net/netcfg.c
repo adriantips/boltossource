@@ -1,9 +1,4 @@
-/* Persistent network configuration -- see include/netcfg.h for the model.
- *
- * Plain text on the filesystem, deliberately. A machine whose network is
- * broken is exactly the machine where you want to fix the settings with cat
- * and a text editor, not a binary blob and a tool that needs the network to
- * go fetch. */
+/* Network settings in /etc/network.conf. Plain text, so you can fix them with cat and edit. */
 #include <stdint.h>
 #include "netcfg.h"
 #include "net.h"
@@ -140,7 +135,7 @@ int netcfg_save(void) {
     }
     EMIT_KEY("ntp"); *o++ = g_netcfg.ntp_enabled ? '1' : '0'; *o++ = '\n';
     /* The built-in radio is off unless somebody turned it on, and stays on
-     * once they have -- a remembered network is no use if the thing that
+     * once they have: a remembered network is no use if the thing that
      * receives its beacons has to be started by hand every boot. */
     if (g_netcfg.sim_radio) { EMIT_KEY("simradio"); *o++ = '1'; *o++ = '\n'; }
     if (g_netcfg.ntp_server) {

@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  ob_nsurl.c  --  NetSurf utils/nsurl.c + utils/url.c
- *
- *  The nsurl object: a parsed, normalised URL with cheap component access and
- *  an RFC 3986 §5 relative-reference resolver (nsurl_join). NetSurf threads a
- *  refcounted nsurl through every fetch, history entry and hyperlink; we keep
- *  the same contract (ref/unref) so ownership matches the upstream core.
- * ===========================================================================*/
+/* URLs: parse, normalise, and resolve relative links (RFC 3986). */
 #include "oldbrowser.h"
 #include "string.h"
 #include "kheap.h"

@@ -1,5 +1,5 @@
 /* ===========================================================================
- *  BoltLayout -- CSS cascade + box-model block/inline layout (see layout.h).
+ *  BoltLayout: CSS cascade + box-model block/inline layout (see layout.h).
  * ===========================================================================*/
 #include <stdint.h>
 #include "layout.h"
@@ -40,7 +40,7 @@ static void hsl2rgb(int h, int s, int l, int *R, int *G, int *B) {
 }
 /* A run of decimal digits, saturating instead of wrapping. Every one of these
  * started out as `n = n*10 + (*p - '0')` with nothing to stop it, and
- * `width: 99999999999px` in a stylesheet is then signed overflow -- undefined,
+ * `width: 99999999999px` in a stylesheet is then signed overflow: undefined,
  * not merely a silly number. The ceiling is far enough under INT_MAX that what
  * happens next (n*16 for an em, v*255/100 for a percentage, -num for an fr)
  * cannot overflow either. -1 means there were no digits at all. */
@@ -99,7 +99,7 @@ uint32_t css_color(const char *v) {
  * a sentinel); "auto" -> -1. Returns px or -1. */
 /* A length in px. em and rem are 16 px (with their fraction: 1.5rem is 24),
  * and a percentage, which needs the containing block's width to mean
- * anything, is 0 here -- not the bare number taken for pixels, which made
+ * anything, is 0 here, not the bare number taken for pixels, which made
  * `width: 100%` a 100-pixel column. Widths keep percentages: css_w. */
 static int css_px(const char *v) {
     while(*v==' ')v++;
@@ -535,7 +535,7 @@ static void measure_item(layout_box *it, int avail) {
     if (it->is_text) { uint8_t fs = it->st.fscale?it->st.fscale:1; it->x=it->y=0; it->h=line_h_of(fs); it->w=text_w(it->text,(int)strlen(it->text),fs); }
     else layout_block(it, 0, 0, avail);
 }
-/* max-content (single-line) border-box width of a subtree -- a flex-basis
+/* max-content (single-line) border-box width of a subtree: a flex-basis
  * estimate so an auto-width flex item doesn't greedily fill the container. */
 static int maxc_w(layout_box *b) {
     if (b->is_text) { uint8_t fs = b->st.fscale?b->st.fscale:1; return text_w(b->text,(int)strlen(b->text),fs); }

@@ -1,15 +1,4 @@
-/* BoltCC's front end and its native backend, on the host, printing assembly.
- *
- * This is deliberately only half of the chain: BoltCC and BoltAS cannot live in
- * one translation unit -- both have a static `emit`, among other things -- so
- * this prints what the compiler produced and test/host/link.c assembles it.
- * Two programs, piped together, which is how a compiler driver works anyway.
- *
- *   ccobj module < FILE.c     one translation unit of a larger program
- *   ccobj program < FILE.c    a whole program, the way `cc -N` does it
- *
- * Prints the assembly on success, or `ERR` and whatever BoltCC said.
- */
+/* BoltCC's front end and native backend on the host, printing the assembly it emits. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

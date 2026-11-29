@@ -1,11 +1,4 @@
-/* Terrain. A heightmap from four octaves of periodic value noise, worm caves
- * cut through it afterwards, then trees scattered on whatever grass survived.
- *
- * "Periodic" is the load-bearing word. The noise lattice wraps at 256, the
- * block index wraps at 256, so walking east far enough brings you back where
- * you started and no ray ever finds an edge. That is the entire chunk system:
- * there isn't one.
- */
+/* Terrain: value-noise hills, worm caves, and trees wherever the grass survived. */
 #include "craft.h"
 
 uint8_t  *g_world;
@@ -20,7 +13,7 @@ void world_alloc(void) {
 /* ----------------------------------------------------------------- noise -- */
 
 /* One lattice point. `step` is the spacing, so the lattice is WX/step wide and
- * the wrap is an AND -- which is why step has to stay a power of two. */
+ * the wrap is an AND, which is why step has to stay a power of two. */
 static float lattice(int xi, int zi, int step, uint32_t salt) {
     int m = (WX / step) - 1;
     uint32_t h = hash3(xi & m, 0, zi & m, salt);

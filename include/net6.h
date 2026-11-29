@@ -2,25 +2,8 @@
 #include <stdint.h>
 #include "netif.h"
 
-/* ===========================================================================
- *  IPv6: addressing, Neighbour Discovery and ICMPv6.
- *
- *  The IPv4 side of this stack carries addresses as a uint32_t in host order.
- *  That does not generalise, so IPv6 addresses are kept the way they travel --
- *  sixteen bytes, most significant first -- and never byte-swapped. Everything
- *  here takes and returns `ip6_addr` by pointer.
- *
- *  What is here: link-local addressing from the MAC, Neighbour Discovery
- *  (solicitation, advertisement and a neighbour cache, which is ARP's job on
- *  this side), Router Discovery and SLAAC, duplicate address detection, and
- *  ICMPv6 echo.
- *
- *  TCP and UDP over IPv6 live in net/tcp.c and net/udp.c with their v4
- *  selves, because a connection is a connection: what differs is which
- *  pseudo-header the checksum covers and which output path the segment
- *  leaves by, and both of those are three lines. See include/netaddr.h for
- *  the address type that let those two files stop caring.
- * ===========================================================================*/
+/* IPv6: link-local addresses, Neighbour Discovery, router discovery, SLAAC and DAD.
+ * Addresses stay in wire order (16 bytes, big end first) and never get byte-swapped. */
 
 #define ETHERTYPE_IPV6  0x86DD
 #define IPPROTO_ICMPV6  58
@@ -84,7 +67,7 @@ void ip6_format(const ip6_addr *a, char *out);
 /* The Ethernet address a multicast IPv6 address maps onto: 33:33 then the
  * last four bytes of the address. */
 void ip6_multicast_mac(const ip6_addr *a, uint8_t mac_out[6]);
-/* ff02::1:ffXX:XXXX -- the group a node listens on for solicitations of a. */
+/* ff02::1:ffXX:XXXX: the group a node listens on for solicitations of a. */
 void ip6_solicited_node(const ip6_addr *a, ip6_addr *out);
 
 /* ---- the layer ---------------------------------------------------------- */
@@ -96,10 +79,10 @@ int  ip6_output(struct netif *nif, const ip6_addr *dst, uint8_t next_hdr,
  * before ip6_output does, because the checksum covers the source address. */
 const ip6_addr *ip6_source_for(const ip6_addr *dst);
 /* Where a datagram to `dst` is actually handed to the link: `dst` itself when
- * it is on-link or multicast, otherwise the router. 0 when there is no route
- * -- off-link with no router advertised is nowhere. */
+ * it is on-link or multicast, otherwise the router. 0 when there is no route:
+ * off-link with no router advertised is nowhere. */
 int  ip6_nexthop(const ip6_addr *dst, ip6_addr *out);
-/* Same, but with the source address chosen explicitly -- Neighbour Discovery
+/* Same, but with the source address chosen explicitly: Neighbour Discovery
  * has to send from :: before it owns an address, and from the link-local when
  * a global one exists. */
 int  ip6_output_from(struct netif *nif, const ip6_addr *src, const ip6_addr *dst,

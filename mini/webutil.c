@@ -1,8 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/webutil.c
- *
- *  Text, URLs and JSON for the browser and the player (see web.h).
- * ===========================================================================*/
+/* Text, URL and JSON helpers for the browser and the player. */
 #include <stdint.h>
 #include "web.h"
 #include "kheap.h"

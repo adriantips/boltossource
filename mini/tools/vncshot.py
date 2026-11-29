@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
-"""Log in to BoltOS Mini's VNC server and save what it shows, as a PNG.
+"""Log in to Mini's VNC server and save what it shows as a PNG.
 
     vncshot.py HOST[:PORT] out.png [--password boltos] [--keys "text"] [--wait 0.5]
 
-It speaks the same RFB 3.8 + VNC-password handshake macOS Screen Sharing
-does, asks for Hextile, and decodes the first full update. --keys types text
-(\\n for Return) before taking the picture, so a test can drive the shell.
-Uses Pillow if it is there to write the PNG, and a PPM otherwise.
+--keys types text first (\\n for Return). Writes a PPM if Pillow isn't around.
 """
 import socket, struct, sys, time
 

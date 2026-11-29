@@ -1,5 +1,5 @@
 #pragma once
-/* boltcraft -- shared definitions.
+/* boltcraft: shared definitions.
  *
  * The world is a flat byte array, 256x256x64, wrapped horizontally so there is
  * no edge to walk off and no chunk loader to write. 4 MiB, allocated once and
@@ -30,7 +30,7 @@ enum {
     B_SNOW, B_WATER, B_BEDROCK, B_COUNT
 };
 
-/* face kinds -- a block has three textures, not six. Nothing here needs to
+/* face kinds: a block has three textures, not six. Nothing here needs to
  * tell north from south. */
 #define F_TOP  0
 #define F_SIDE 1
@@ -80,7 +80,7 @@ static inline int clampi(int v, int lo, int hi) {
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
-/* The mixer everything shades with. `t` is 0..256 in eighths of a percent --
+/* The mixer everything shades with. `t` is 0..256 in eighths of a percent:
  * integer blending all the way down, since the colours never leave 8 bits. */
 static inline uint32_t mix32(uint32_t a, uint32_t b, int t) {
     int it = 256 - t;
@@ -158,7 +158,7 @@ void     render_world(const struct camera *cam, float daylight, float phase,
 void     render_blit(uint32_t *fb, int fbw, int fbh);
 int      ray_pick(const struct camera *cam, float reach, struct hit *out);
 
-/* hud.c -- drawn at panel resolution, after the upscale, so the text stays
+/* hud.c: drawn at panel resolution, after the upscale, so the text stays
  * crisp no matter how coarse the 3D is */
 void  hud_rect(uint32_t *fb, int fbw, int fbh, int x, int y, int w, int h, uint32_t c);
 void  hud_text(uint32_t *fb, int fbw, int fbh, int x, int y, const char *s,

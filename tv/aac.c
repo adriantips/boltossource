@@ -1,23 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/aac.c
- *
- *  AAC-LC, from the standard (ISO/IEC 14496-3, subpart 4): the sound of a
- *  YouTube stream. See tv/aac.h for what it does and doesn't do.
- *
- *  An access unit is a run of syntax elements -- a single channel (SCE), a
- *  channel pair (CPE), fill and data elements to skip -- each holding one
- *  or two individual channel streams. A channel stream says how its 1024
- *  spectral lines are cut into scalefactor bands and which Huffman codebook
- *  each band uses, then gives a scalefactor per band and the quantised
- *  lines. Back to sound: |q|^(4/3) times 2^((sf - 100) / 4), the stereo
- *  tools (mid/side, intensity), noise where a band says "noise like this",
- *  TNS's filter along the spectrum, then the inverse MDCT -- one long
- *  transform or eight short ones -- windowed and overlapped with the frame
- *  before.
- *
- *  Floating point throughout (SSE in the kernel, so no x87). The inverse
- *  MDCT is the usual one through an N/4-point complex FFT.
- * ===========================================================================*/
+/* AAC-LC decoder (ISO/IEC 14496-3), for YouTube's audio. See aac.h for what's missing. */
 #include <stdint.h>
 #include "aac.h"
 #include "kheap.h"

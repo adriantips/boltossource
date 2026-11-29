@@ -1,27 +1,5 @@
-/* The bits every fuzz harness needs, and nothing that belongs to one of them.
- *
- * There is no libFuzzer here and no AddressSanitizer either -- the clang that
- * builds this project is a mingw-w64 one, and it ships neither
- * (`-fsanitize=fuzzer` is "unsupported option for target x86_64-w64-windows-gnu"
- * and the asan runtime library is simply not in the package). So the two halves
- * of a fuzzer that actually finds things have to be written out:
- *
- *   the mutator   fz_mutate(), below: a corpus, a splice, and the byte values
- *                 that break parsers more often than random ones do
- *   the detector  the guarded heap, below: every kmalloc gets redzones and a
- *                 serial, every kfree checks them, freed memory is poisoned
- *                 and quarantined, and a leak is counted
- *
- * The third thing a sanitizer gives you -- traps on undefined behaviour -- does
- * come from clang: -fsanitize=undefined,bounds -fsanitize-trap=all needs no
- * runtime library, and turns a signed overflow or a fixed-array overrun into a
- * SIGILL we catch. That covers the `char buf[64]` cases, which the guarded heap
- * cannot see because they are on the stack.
- *
- * Everything is derived from one 64-bit seed, so a crash is reproducible by
- * printing three numbers, and the harness saves the exact bytes to
- * test/out/ as well, because a corpus entry beats a seed that stops being
- * valid the moment the mutator changes. */
+/* Shared fuzzing bits: a mutator, and a kmalloc with redzones, poison and a quarantine.
+ * (This clang has no libFuzzer or ASan, so we brought our own.) */
 #ifndef BOLTOS_FUZZ_H
 #define BOLTOS_FUZZ_H
 
@@ -337,8 +315,8 @@ static uint32_t fz_mutate(uint8_t *out, uint32_t cap,
 typedef void (*fz_target_fn)(const uint8_t *data, uint32_t len);
 
 /* Each harness defines this. A fuzzer whose plumbing is broken reports a clean
- * run at enormous speed, which looks exactly like a fuzzer that found nothing
- * -- net/dns.c returns non-zero for success and the stub here returned zero,
+ * run at enormous speed, which looks exactly like a fuzzer that found nothing:
+ * net/dns.c returns non-zero for success and the stub here returned zero,
  * so every HTTP target answered "DNS failed" in a microsecond and passed. So
  * before any fuzzing, each harness proves its targets actually reach the code
  * they claim to: a known input in, a known answer out. Returns 0 if so. */
@@ -358,18 +336,8 @@ static const char   *fz_cur_name = "?";
 static uint64_t      fz_cur_seed, fz_cur_iter;
 static volatile int  fz_in_target;
 
-/* Where it faulted, not just that it did.
- *
- * A crash arrives here as SIGSEGV or SIGILL and a signal handler cannot ask
- * where: the address is in the CONTEXT record, which the CRT has already
- * thrown away by the time it raises the signal. A vectored exception handler
- * runs first and has it. It records the address and declines to handle
- * anything, so the CRT still turns the fault into the signal we catch, and the
- * report gets a line addr2line can resolve to a function and a line number.
- *
- * The arithmetic is the awkward part: the process is loaded at whatever base
- * ASLR picked, and addr2line wants the address the linker used, which is in
- * the PE header at the actual base. */
+/* Record where a crash happened. The CRT drops the fault address before raising the signal,
+ * so a vectored exception handler grabs it first. */
 #ifdef _WIN32
 /* Declared by hand rather than by including <windows.h>: that header defines
  * S_TOP and friends out from under include/layout.h, and three structure
@@ -412,7 +380,7 @@ static void fz_where_init(const char *exe) {
     /* The link-time base has to come off the disk. The copy in the mapped
      * header is no use: the loader rewrites ImageBase to wherever it actually
      * put us, so reading it in memory gives the running base back and a delta
-     * of zero -- which is exactly the bug that made the first addresses
+     * of zero, which is exactly the bug that made the first addresses
      * printed here resolve to "??". The offsets are the ones kernel/pe.c
      * already knows: e_lfanew at 0x3C, and a PE32+ optional header's ImageBase
      * 0x18 into it, so 0x30 past the signature. */
@@ -542,7 +510,7 @@ static int fz_check_failures;
 static int fz_run_case(const fz_target *t, const char *path) {
     /* A replay reproduces the recorded condition and nothing else. Left to the
      * usual rule, one input in eight would be run with the heap refusing
-     * partway through -- so a saved regression case could pass because the
+     * partway through, so a saved regression case could pass because the
      * allocator gave up before the bug's code was reached. --oom still says
      * so explicitly, and several of the saved cases need it. */
     if (fz_oom_force == -2) fz_oom_force = -1;
@@ -557,7 +525,7 @@ static int fz_run_case(const fz_target *t, const char *path) {
     return 0;
 }
 
-/* The corpus first, unmutated -- this is the regression half, and it is what
+/* The corpus first, unmutated: this is the regression half, and it is what
  * makes a fuzzer worth keeping in CI rather than running once. Then the
  * mutations. */
 static int fz_run_target(const fz_target *t, uint64_t seed, uint64_t iters, int quiet) {

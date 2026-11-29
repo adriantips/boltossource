@@ -1,18 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  SNTP client (RFC 4330). See net/ntp.c.
- *
- *  The RTC is the only time source this machine has, and on a VM it is often
- *  wrong from the moment it boots. That quietly breaks the things that matter
- *  most -- TLS certificate validity windows, file timestamps, and any reasoning
- *  about when something happened in the logs. One UDP round trip fixes it.
- *
- *  The RTC hardware is never written. Writing it means CMOS bank juggling that
- *  differs between chipsets, and a correction applied on read is both simpler
- *  and reversible, so the sync is an offset every clock read goes through.
- * ===========================================================================*/
+/* SNTP client (RFC 4330). The RTC is never written; the correction is an offset
+ * applied on every read. */
 
 struct rtc_time;
 

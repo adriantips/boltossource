@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/h264.c
- *
- *  The decoder's outer layer (see h264.h): NAL units out of an MP4 sample,
- *  the parameter sets, slice headers, picture order counts, which decoded
- *  pictures stay as references and which come out next for display.
- *  Macroblocks are h264mb.c's, prediction h264pred.c's, the loop filter
- *  h264dbk.c's.
- * ===========================================================================*/
+/* H.264, the outer layer: NAL units, parameter sets, slice headers, picture order. */
 #include <stdint.h>
 #include "h264int.h"
 #include "kheap.h"

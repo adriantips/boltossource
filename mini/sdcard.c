@@ -1,21 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/sdcard.c
- *
- *  The microSD card, on the H618's first SD/MMC controller (MMC0): the card
- *  Mini boots from, read and written a 512-byte sector at a time. U-Boot
- *  has used the card before us and may have left it in any state, so it is
- *  set up from the start, the way the SD spec says: CMD0, CMD8, ACMD41 until
- *  it's ready, CMD2/CMD3 for its address, CMD9 for its size, CMD7, a 4-bit
- *  bus, then high speed (50 MHz) if it can, else 25.
- *
- *  The controller is the same kind as MMC1 (sdio.c), and like there every
- *  transfer goes through its FIFO by the CPU. Multi-sector transfers end
- *  with the controller's automatic CMD12.
- *
- *  Two things write the card: mini/fs.c, files and folders in the FAT
- *  partition (never BOLTOS.BIN), and mini/store.c, packages past the
- *  partitions. U-Boot, in front of them, is never touched.
- * ===========================================================================*/
+/* The microSD card on MMC0, a 512-byte sector at a time. */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"

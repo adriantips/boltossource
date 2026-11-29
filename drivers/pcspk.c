@@ -1,10 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  drivers/pcspk.c
- *  PC speaker driver. The speaker is driven by PIT channel 2 configured as a
- *  square-wave generator (mode 3); its output is AND-gated onto the speaker
- *  line by the low two bits of port 0x61. To make a tone we program channel 2's
- *  reload value to 1193182 / freq and raise those gate bits.
- * ===========================================================================*/
+/* PC speaker: PIT channel 2 as a square wave. Beep. */
 #include <stdint.h>
 #include "io.h"
 #include "pcspk.h"

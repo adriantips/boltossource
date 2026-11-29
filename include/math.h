@@ -1,10 +1,5 @@
 #pragma once
-/* ===========================================================================
- *  <math.h> -- BoltOS freestanding C library (libc/math.c)
- *  double math runs on SSE2 (the kernel builds -msse -msse2; only x87/-m80387
- *  is disabled). sqrt uses the hardware sqrtsd; transcendentals are portable
- *  series/range-reduction implementations -- no x87, no long double.
- * ===========================================================================*/
+/* <math.h> for the freestanding libc. Doubles run on SSE2; only x87 is off. */
 
 #define M_PI     3.14159265358979323846
 #define M_PI_2   1.57079632679489661923

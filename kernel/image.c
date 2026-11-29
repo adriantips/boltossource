@@ -1,23 +1,12 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/image.c
- *  Self-contained, integer-only image decoders for the browser:
- *      - PNG   (1/2/4/8/16-bit grey and palette, 8/16-bit colour;
- *               types 0/2/3/4/6, non-interlaced) + DEFLATE
- *      - JPEG  (baseline sequential, Huffman, 4:4:4 / 4:2:2 / 4:2:0)
- *      - GIF   (87a/89a, first frame, LZW, transparency)
- *      - BMP   (24/32-bit uncompressed)
- *      - TGA   (truecolor 24/32 + grayscale 8, uncompressed or RLE)
- *  Output is a 0xAARRGGBB buffer. Large images are box-downscaled on the way
- *  out so the resident cost stays small on the kernel heap.
- * ===========================================================================*/
+/* Image decoders for PNG, JPEG, GIF, BMP and TGA. Integer-only. */
 #include <stdint.h>
 #include "image.h"
 #include "kheap.h"
 #include "string.h"
 
-/* Ceilings on a single decode. The browser's pair is deliberately mean -- a
+/* Ceilings on a single decode. The browser's pair is deliberately mean: a
  * page can point at a hundred-megapixel JPEG and the heap still has to be
- * there afterwards -- so anything it loads is rejected above a megapixel and
+ * there afterwards, so anything it loads is rejected above a megapixel and
  * box-averaged down to 640 px on the long edge. The desktop wallpaper asks for
  * its own pair through image_decode_upto(): a render made for this exact panel
  * must not come back at 640 px and get stretched over 4K. */
@@ -253,7 +242,7 @@ static image_t *decode_png(const uint8_t *d, uint32_t len) {
         uint32_t clen = rd_be32(d + p);
         const uint8_t *type = d + p + 4;
         /* In 64 bits: clen is whatever the file says, and p + 12 + clen in 32
-         * wraps for a chunk claiming most of the address space -- which passes
+         * wraps for a chunk claiming most of the address space, which passes
          * the check and then moves p backwards. */
         if ((uint64_t)p + 12 + clen > len) break;
         if (type[0]=='I'&&type[1]=='D'&&type[2]=='A'&&type[3]=='T') {
@@ -295,7 +284,7 @@ static image_t *decode_png(const uint8_t *d, uint32_t len) {
      * is not "8 or 16": grey and palette may pack two, four or eight pixels
      * into a byte, colour and alpha may not, and a palette index is never 16
      * bits wide. Refusing the packed depths meant refusing most icons and line
-     * art on the web -- a 16-colour PNG is written at 4 bits by every encoder
+     * art on the web: a 16-colour PNG is written at 4 bits by every encoder
      * there is, which is how a plain palette image made by Pillow came back as
      * "not an image at all". */
     if (bitdepth != 1 && bitdepth != 2 && bitdepth != 4 &&
@@ -304,7 +293,7 @@ static image_t *decode_png(const uint8_t *d, uint32_t len) {
     if (bitdepth == 16 && colortype == 3)                 { kfree(zbuf); return 0; }
 
     int sample = bitdepth == 16 ? 2 : 1;
-    /* The filter distance is in whole bytes and is one for anything packed --
+    /* The filter distance is in whole bytes and is one for anything packed:
      * it is the pixel *stride*, rounded up, not the pixel size. */
     uint32_t bpp = bitdepth < 8 ? 1u : (uint32_t)channels * (uint32_t)sample;
     uint64_t stride64 = ((uint64_t)w * (uint32_t)channels * (uint32_t)bitdepth + 7) / 8;
@@ -417,11 +406,8 @@ static image_t *decode_bmp(const uint8_t *d, uint32_t len) {
     return finalize(px, w, h);
 }
 
-/* ===========================================================================
- *  TGA / Targa (uncompressed + RLE; truecolor 24/32 and grayscale 8)
- *  No magic number: only reached as the dispatch fallback, and every header
- *  field is range-checked so a non-TGA blob fails cleanly to NULL.
- * ===========================================================================*/
+/* TGA (uncompressed and RLE). No magic number, so it's the last thing we try, and every
+ * header field is range-checked. */
 static image_t *decode_tga(const uint8_t *d, uint32_t len) {
     if (len < 18) return 0;
     uint8_t idlen   = d[0];
@@ -533,8 +519,8 @@ static image_t *decode_gif(const uint8_t *d, uint32_t len) {
                 bitbuf >>= codesize; bits -= codesize;
                 if (code == clear) { codesize = mincode + 1; next = end + 1; oldcode = -1; continue; }
                 if (code == end) break;
-                /* The first code after a clear can only be a literal --
-                 * nothing else has been defined yet -- and taking one on
+                /* The first code after a clear can only be a literal:
+                 * nothing else has been defined yet, and taking one on
                  * trust is what let the walk below start on an entry that was
                  * never written. */
                 if (oldcode == -1) { if (code >= clear) goto lzw_done;
@@ -543,7 +529,7 @@ static image_t *decode_gif(const uint8_t *d, uint32_t len) {
                 int in = code;
                 if (code >= next) { stack[sp++] = (uint8_t)firstbyte; code = oldcode; }
                 /* Two bounds, and both of them were missing. `code >= next`
-                 * is an entry nothing ever wrote -- the tables are stack arrays
+                 * is an entry nothing ever wrote: the tables are stack arrays
                  * and an undefined uint16_t prefix is up to 65535, which then
                  * indexes 4096 entries. And the stack guard stops one short of
                  * the end rather than at it, because the byte below is pushed
@@ -570,7 +556,7 @@ static image_t *decode_gif(const uint8_t *d, uint32_t len) {
                 rowmap = (int *)kmalloc((uint32_t)ih * sizeof(int));
                 if (rowmap) {
                     /* The four interlace passes are not four passes of eight.
-                     * The third steps by four and the fourth by two -- 87a,
+                     * The third steps by four and the fourth by two: 87a,
                      * section 20, and it is the one thing about interlaced GIF
                      * that everyone gets wrong once. Written as 8,8,8,8 this
                      * filled half the map and left the rest as whatever the
@@ -578,7 +564,7 @@ static image_t *decode_gif(const uint8_t *d, uint32_t len) {
                      * of it: px[dy*iw+x] then writes wherever that garbage
                      * points. Reachable from any page with a progressive GIF on
                      * it, which is most of them. The identity fill first is
-                     * belt and braces -- a map that is somehow short now paints
+                     * belt and braces: a map that is somehow short now paints
                      * the wrong rows instead of the wrong memory. */
                     static const int first[4] = { 0, 4, 2, 1 };
                     static const int step[4]  = { 8, 8, 4, 2 };
@@ -639,7 +625,7 @@ typedef struct {
 
 static int jbuild_huff(jhuff_t *h, const uint8_t *count) {
     int i, j, k = 0, code;
-    /* A Huffman table holds at most 256 codes -- the values are bytes, so
+    /* A Huffman table holds at most 256 codes: the values are bytes, so
      * there is nothing else for a 257th to mean. The sixteen counts come
      * straight out of the file and sum to as much as 4080, which used to be
      * written into size[257] and values[256] regardless: 3.8 KB off the end of
@@ -764,8 +750,8 @@ static int jdecode_block(jpg_t *j, short data[64], jhuff_t *hdc, jhuff_t *hac, u
 
 /* The row pass below multiplies each of these by up to 3.07 << 12 and sums
  * four, so anything past about 42000 overflows the int it is accumulated in.
- * A real picture stays four orders of magnitude inside that -- a column result
- * is eight times a pixel -- but the file picks both the coefficients and the
+ * A real picture stays four orders of magnitude inside that: a column result
+ * is eight times a pixel, but the file picks both the coefficients and the
  * quantisation table they are multiplied by, so the bound gets enforced rather
  * than assumed. Clamping here rather than widening the arithmetic keeps the
  * IDCT to 32-bit integers, which is the whole reason it is written this way. */
@@ -902,7 +888,7 @@ static image_t *decode_jpeg(const uint8_t *d, uint32_t len) {
                          * int on a file built to do it, and it is then
                          * multiplied by a quantiser the same file chose.
                          * Clamped, the product is at most 32767 * 65535, which
-                         * is 98 thousand short of INT_MAX -- so the line below
+                         * is 98 thousand short of INT_MAX, so the line below
                          * needs nothing else to be safe. */
                         j->comp[c].dcpred = jclamp16(j->comp[c].dcpred + diff);
                         data[0] = (short)(j->comp[c].dcpred * j->dequant[j->comp[c].qt][0]);

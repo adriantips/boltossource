@@ -1,18 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/shell.c
- *
- *  The loop the television runs from power-on to power-off: read the remote,
- *  advance the film, let the screen on top of the stack draw over it, put the
- *  overlays (volume, toasts, the pointer) on top, and copy the canvas to the
- *  panel. A frame is only composed when something changed -- a new film
- *  frame (24 a second), input, an animation that has not settled -- and the
- *  rest of the time the CPU sleeps in `hlt`, which on a machine that is
- *  decoding 1080p in software is time the decoder gets instead.
- *
- *  The films are owned here, not by any screen. Two players: the one on
- *  screen, and the one being faded in. Home rotates through the set; Live TV
- *  locks it to a channel; either way the change is a cross-fade.
- * ===========================================================================*/
+/* The TV's main loop: read the remote, advance the film, draw the top screen. */
 #include <stdint.h>
 #include "tv.h"
 #include "sysupdate.h"

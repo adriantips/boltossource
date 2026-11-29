@@ -7,15 +7,7 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_build.c
- *  `build` -- build a project, rather than a file list.
- *
- *  `cc a.c b.c util.c` is a multi-file build whose file list lives in the head
- *  of whoever types it. Writing that list down beside the sources is the whole
- *  difference between a directory of files and a project: the build is the
- *  same one every time, and the same one the Code app runs.
- * ===========================================================================*/
+/* build: build a project (a folder with a build.txt) instead of a list of files. */
 
 static void usage(void) {
     kprintf("usage: build [options] [DIR]\n"

@@ -1,36 +1,5 @@
 #!/usr/bin/env python3
-"""The volume mixer: named channels, a mute that remembers, and levels that persist.
-
-The regression this exists for is small and irritating and was written out four
-separate times in the desktop: mute spelled `set_volume(vol > 0 ? 0 : 80)`. Turn
-a track down to 15, mute it, unmute it, and you are at 80 -- which on a laptop at
-one in the morning is not a rounding error. So the first thing asserted here is
-that a mute is a mute: the level goes to nothing and comes back exactly where it
-was, and it does that at 15 rather than only at the default.
-
-The second is that the channels actually compose. `media` at 40 under a `master`
-at 50 has to reach the codec at 20, because that product is the entire mix on a
-machine with one gain register.
-
-The third is that the levels outlive the boot, since /etc/mixer.conf is the whole
-reason the mixer is not just four variables.
-
-And the fourth is the one that cannot be faked from inside the guest: a mute in
-the mixer reaches the codec's amplifier. QEMU's audio backend writes what the
-guest sends to its sound card into a file, so a muted tone and an unmuted one
-can be told apart from out here by amplitude.
-
-It is mute rather than level for a reason worth writing down, because the
-obvious test does not work. QEMU applies a codec's *mute* to what it records
-unconditionally, but its gain scaling sits behind CONFIG_MIXEMU, which is off in
-every build you will meet -- measured here: master 100 and master 25 both come
-out at peak 8000, and master 0 comes out silent. So an amplitude comparison
-between two non-zero levels asserts nothing about the guest and everything about
-how QEMU was compiled. Mute is the part of this path that an emulator will
-actually show you, and it is also the part that was broken before: what used to
-pass for a mute was `set_volume(0)`, which reaches the same amplifier by a route
-that forgets your level on the way back.
-"""
+"""The mixer: named channels, a mute that remembers, levels that persist."""
 import os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -64,8 +33,8 @@ def level(vm, chan):
 
 def model():
     """Everything that can be checked by reading the numbers back."""
-    # snapshot=True (the default) still survives a warm reset -- the overlay
-    # belongs to the QEMU process, not to the boot -- so the persistence half
+    # snapshot=True (the default) still survives a warm reset: the overlay
+    # belongs to the QEMU process, not to the boot, so the persistence half
     # of this runs without writing /etc/mixer.conf into the shared os.img and
     # leaving it for whatever test runs next.
     with BoltVM(name="mixer", net=False) as vm:
@@ -78,7 +47,7 @@ def model():
         print("  ok: five channels, listed with their levels and meters")
 
         # A mute is a mute. Set an unusual level so a default cannot pass by
-        # accident -- 80 would have passed against the old code.
+        # accident: 80 would have passed against the old code.
         run(vm, "mixer media 15", "media = 15%")
         run(vm, "mixer media mute", "muted")
         pct, muted = level(vm, "media")

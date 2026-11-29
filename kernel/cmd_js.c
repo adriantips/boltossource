@@ -1,11 +1,6 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_js.c
- *  The `js` shell command: run JavaScript through the BoltJS engine.
- *    js -c "code..."   run inline code
- *    js FILE.js        run a script from the ramfs
- *  console.log() and friends print to the terminal; there is no DOM here, so
- *  document.* calls are inert (the browser supplies a real DOM host).
- * ===========================================================================*/
+/* The js command.
+ *   js -c "code"   run inline
+ *   js FILE.js     run a script */
 #include <stdint.h>
 #include "commands.h"
 #include "js.h"
@@ -64,7 +59,7 @@ int cmd_js(int argc, char **argv) {
     }
     /* A script file runs in RING 3: exec /bin/js (the same BoltJS engine built
      * as a userland ELF) with the path as argv[1]. The interpreter executes in
-     * ring 3, reading the file and printing output through syscalls -- no part
+     * ring 3, reading the file and printing output through syscalls: no part
      * of the language runtime touches kernel mode. Output goes to the console. */
     fs_node *f = fs_lookup(argv[1]);
     if (!f)        { kprintf("js: can't open '%s'\n", argv[1]); return 1; }
@@ -76,7 +71,7 @@ int cmd_js(int argc, char **argv) {
     return 0;
 }
 
-/* `webx [url-or-path]` -- launch the RING-3 web browser (/bin/browser). The
+/* `webx [url-or-path]`: launch the RING-3 web browser (/bin/browser). The
  * whole rendering pipeline (HTML->DOM, CSS cascade + box/flex/grid layout, and
  * JavaScript) executes in ring 3; it grabs the framebuffer via SYS_FBINFO,
  * reads keys via SYS_GETKEY and fetches over the net via SYS_HTTPGET. Press q

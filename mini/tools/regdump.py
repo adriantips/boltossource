@@ -1,19 +1,12 @@
 #!/usr/bin/env python3
-"""Save the H618's register state from a running (development) BoltOS Mini.
+"""Dump the H618's registers from a running dev Mini, to compare firmwares.
 
     regdump.py [OUT]       (default build/mini-fw/regs-<date>.txt)
-
-Reads, through the kernel's /regs endpoint, the blocks the firmware sets up
-before the kernel runs -- the clocks, the DRAM controller and its PHY, the
-security switches, the GIC, the CPU configuration -- so one firmware's
-leftovers (U-Boot + TF-A) can be compared with another's (BoltBoot):
 
     regdump.py build/mini-fw/uboot-state.txt     # with U-Boot on the card
     regdump.py build/mini-fw/boltboot-state.txt  # with BoltBoot
     diff build/mini-fw/uboot-state.txt build/mini-fw/boltboot-state.txt
 
-Some of these the kernel changes on its own (HDMI's clocks, USB, Ethernet);
-the DRAM controller, the CPU PLL and the security switches it never does.
 BOLTOS_PI=192.168.86.44 reaches the Pi over Ethernet.
 """
 import os, sys, time, urllib.request

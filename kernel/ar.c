@@ -66,7 +66,7 @@ int ar_next(const uint8_t *ar, uint32_t arlen, uint32_t *pos,
     /* A member with an odd length is followed by one padding byte, which is
      * not part of it and is not counted in the size. Forgetting that shifts
      * every later header by one and the archive reads as garbage from there
-     * down -- a fun half hour. */
+     * down: a fun half hour. */
     *pos = body + size + (size & 1);
     return 1;
 }

@@ -22,8 +22,8 @@ void        sh_history_reset(void);     /* discard the departing user's state */
 int         sh_complete(char *line, int cap, int len, int *printed);
 
 /* ---------------------------------------------------------------------------
- *  Scripting (kernel/shscript.c). Everything the shell runs -- a line typed at
- *  the prompt, a line from the GUI terminal, a file given to `sh` -- goes
+ *  Scripting (kernel/shscript.c). Everything the shell runs: a line typed at
+ *  the prompt, a line from the GUI terminal, a file given to `sh`: goes
  *  through sh_run_script(), so there is one language rather than an
  *  interactive dialect and a scripting one. It calls back into
  *  sh_exec_simple() for anything that is just a command.

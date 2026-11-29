@@ -6,20 +6,7 @@
 #include "string.h"
 #include <stdio.h>
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_run.c
- *  `run` -- start a ring-3 program and wait for it.
- *
- *  Every ring-3 program on the machine used to have a command of its own:
- *  `js` started /bin/js, `webx` started /bin/browser, `crash ring3` started
- *  /bin/crashme. There was no way to run a program the kernel had never heard
- *  of -- which is exactly what a third-party program is. An OS whose userland
- *  is a fixed list is not one you can write software for.
- *
- *  So: `run PATH [args]`, with the arguments passed through, and the exit
- *  status reported, because a shell that starts a program and cannot tell you
- *  what it did is only half a shell.
- * ===========================================================================*/
+/* run: start a ring-3 program with arguments and wait for its exit status. */
 
 #define RUN_TIMEOUT_MS 60000
 

@@ -8,34 +8,8 @@
 #include "kprintf.h"
 #include "pit.h"
 
-/* A radio, and the access point on the other side of it.
- *
- * Why this exists, plainly: QEMU emulates no 802.11 device of any kind, and
- * there is no Wi-Fi card in the machine this is developed on. A driver for a
- * real chipset could be written from the datasheets and would never once be
- * executed -- and several thousand lines of register programming that has
- * never run, marked done, is worse than no Wi-Fi and an honest note saying so.
- *
- * So the radio is the part that gets replaced, and everything above it gets
- * run. This file implements struct wifi_ops the same way an ath9k driver would
- * -- tune, transmit, hand frames up -- and behind it an access point that
- * beacons, authenticates, associates, runs the authenticator half of the WPA2
- * four-way handshake and encrypts with CCMP. The station in net/wifi_sta.c
- * cannot tell the difference, because there is nothing for it to tell: the
- * frames are real 802.11 frames built by the same net/wifi.c the station uses,
- * and the keys are real keys from the same net/wpa.c the vectors check. This
- * is what mac80211_hwsim is to Linux and what wpa_supplicant's whole test
- * suite runs against.
- *
- * Frames the station sends to the AP for somewhere else are relayed out the
- * wired interface, and frames arriving there for the station come back through
- * the air -- so a DHCP lease, a DNS lookup and an HTTPS page fetch all travel
- * the 802.11 path end to end, encrypted, and the browser cannot tell either.
- *
- * The two things this is NOT: it is not a radio (no PHY, no channel loss, no
- * hidden nodes, no rate control), and it is not a second Wi-Fi stack -- the AP
- * side here is ~250 lines because the frame formats and the crypto are shared
- * with the station rather than reimplemented to agree with it. */
+/* A simulated radio plus the access point on the other end, for testing the 802.11 stack.
+ * QEMU has no Wi-Fi device and neither does my machine, so this is what we test against. */
 
 #define SIM_CHANNEL   6
 #define SIM_QUEUE     24
@@ -197,7 +171,7 @@ static void ap_eapol_input(const uint8_t *body, uint16_t len) {
         wpa_ptk(AP.pmk, AP.bssid, AP.sta, AP.anonce, AP.snonce, AP.ptk);
         if (!wpa_eapol_mic_ok(AP.ptk, ki & KI_DESC_VER, body, len)) {
             /* The station proved it does not have the passphrase. Saying
-             * nothing is the correct answer -- there is no "wrong password"
+             * nothing is the correct answer: there is no "wrong password"
              * frame in 802.11, which is why a wrong key looks like a timeout
              * from the other end. */
             kprintf("[wifi-ap] message 2 MIC failed: wrong passphrase\n");
@@ -244,7 +218,7 @@ static void ap_data(const uint8_t *frame, uint16_t len) {
     if (!AP.assoced || !AP.uplink) return;
 
     /* Out the wire, unchanged. The station's MAC is the wire's MAC, so what
-     * leaves here is byte for byte what would have left without any of this --
+     * leaves here is byte for byte what would have left without any of this,
      * which is the point: slirp, the DHCP server and every host on the other
      * side see an ordinary Ethernet machine. */
     uint8_t eth[ETH_FRAME_MAX];

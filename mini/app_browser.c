@@ -1,39 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/app_browser.c
- *
- *  The web, on the Pi's own connection. One address bar: an address opens
- *  the page, anything else is a search. A search has three tabs --
- *
- *    All      DuckDuckGo's results (its HTML endpoint, which needs no JS)
- *    Images   DuckDuckGo's image search, as a grid of thumbnails
- *    Videos   YouTube's, as a grid; a video opens on a watch page and plays
- *             (mini/player.c)
- *
- *  -- and a page is the desktop's engine: the DOM (kernel/dom.c), the CSS
- *  cascade and box layout (kernel/layout.c) and the image decoders
- *  (kernel/image.c), painted here in Mini's own type. Text appears first;
- *  images arrive one per frame after it, nearest the view first.
- *
- *  Loading blocks: a navigation is queued, the next frame says "Loading",
- *  and the frame after that does the work, while mini_pump keeps the links
- *  and VNC alive underneath.
- *
- *  Firefox: when the Firefox machine is on the card (mini/vm.c runs it; it
- *  comes from mini/firefox/) the Browser is Firefox -- its whole window, its
- *  own tabs and address bar, pages exactly as Firefox on Windows draws them,
- *  video included -- and this file only copies its screen into place and
- *  passes the keys and pointer on. The first Esc goes to the page (menus,
- *  full-screen video), a second one straight after goes Home. Without the
- *  machine (no card files, or a CPU started without EL2), or with Firefox on
- *  another computer switched on (mini/engine.c), the same view shows that one,
- *  and failing both, the pages below.
- *
- *  Keys: type to search or enter an address (Ctrl+L too). Tab and arrows
- *  move between results; Return opens; Backspace goes back; Space and the
- *  page keys scroll; Shift+Left/Right change the search tab; Esc leaves an
- *  address being typed, a picture, or the browser. On Images, the switch at
- *  the right of the tabs (or Ctrl+S) turns SafeSearch on and off; it's kept.
- * ===========================================================================*/
+/* The web on the Pi: type an address to open it, anything else searches. */
 #include <stdint.h>
 #include "ui.h"
 #include "web.h"
@@ -707,7 +672,7 @@ static void open_watch(const char *id) {
     B.status[0] = 0;                               /* the watch page says its own state */
 }
 
-/* Space on the watch page: play and pause -- or start the video again if
+/* Space on the watch page: play and pause, or start the video again if
  * it stopped (it failed, or Local AI needed its memory). */
 static void watch_space(void) {
     char m[8];
@@ -1753,7 +1718,7 @@ static void b_pointer(const input_ev_t *e, int x, int y, int w, int h) {
         }
 }
 
-/* Esc: leave the address being typed, a text field, a picture -- else the shell
+/* Esc: leave the address being typed, a text field, a picture: else the shell
  * takes the browser home (shell.c asks this first, as it does the Terminal). */
 int browser_esc(void) {
     if (B.view == V_FIREFOX) {

@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/power.c
- *  What the machine can say about where its power is coming from.
- *
- *  Very little, and deliberately so. See include/power.h: reading a battery on
- *  a PC means executing the firmware's AML, and there is no AML interpreter
- *  here. This is the seam plus the one fact that is readable without one.
- * ========================================================================= */
+/* Where the power comes from. Without an AML interpreter that's mostly a shrug. */
 #include <stdio.h>
 #include "power.h"
 #include "acpi.h"
@@ -21,7 +14,7 @@ int power_battery(battery_t *b) {
 
 /* ACPI 6.x table 5-34: 0 unspecified, 1 desktop, 2 mobile, 3 workstation,
  * 4 enterprise server, ... 8 tablet. Only 2 and 8 mean "it has a battery" with
- * any confidence; a workstation profile is a machine that plainly does not. */
+ * any confidence; a workstation profile is a machine that clearly does not. */
 int power_is_mobile(void) {
     int p = acpi_pm_profile();
     return p == 2 || p == 8;

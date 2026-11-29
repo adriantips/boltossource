@@ -1,16 +1,4 @@
-/* ===========================================================================
- *  Four channels: two squares, a wavetable and a noise generator.
- *
- *  All of it runs off the same T-state count as everything else, which is the
- *  only way the music stays in time with the game. The frame sequencer ticks
- *  at 512 Hz and drives length, sweep and envelope on the schedule the
- *  hardware uses (length on the even steps, sweep on 2 and 6, envelope on 7).
- *
- *  Output is resampled to 48 kHz by counting T-states rather than by any
- *  filtering, so this is nearest-neighbour and it aliases. On square waves and
- *  an LFSR that is almost inaudible, and a proper band-limited resampler is a
- *  lot of arithmetic to add to an emulator running inside a compositor loop.
- * ===========================================================================*/
+/* Game Boy sound: two squares, a wave channel and noise, all clocked off the same T-states. */
 #include <stdint.h>
 #include "gb.h"
 
@@ -281,7 +269,7 @@ void gb_apu_step(gb_t *gb, int t) {
         int period = noise_div[gb->apu.ch4.div] << gb->apu.ch4.sh;
         gb->apu.ch4.timer += period > 0 ? period : 8;
         /* The LFSR feeds bit 0 xor bit 1 back into bit 14, and in narrow mode
-         * into bit 6 as well -- which is what makes short noise sound pitched
+         * into bit 6 as well, which is what makes short noise sound pitched
          * rather than like static. */
         int x = (gb->apu.ch4.lfsr ^ (gb->apu.ch4.lfsr >> 1)) & 1;
         gb->apu.ch4.lfsr = (gb->apu.ch4.lfsr >> 1) | (x << 14);

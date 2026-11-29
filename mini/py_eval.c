@@ -1,19 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/py_eval.c
- *
- *  Running the tree py_parse.c made. Statements return how they ended
- *  (normally, break, continue, return); expressions return a value. A
- *  raised exception is a longjmp to the innermost try (py.h's Handler),
- *  which puts the call stack back the way it was when the try began.
- *
- *  Calls bind arguments the way Python does -- positional, keyword,
- *  defaults, keyword-only, *args and **kwargs -- into a new frame whose
- *  slots the parser numbered. Attribute lookup follows the class's MRO,
- *  with properties, static and class methods, __getattr__, and super().
- *
- *  A small record per call (function, file, line) is what the traceback
- *  is made from, and the line an error leaves for the editor to show.
- * ===========================================================================*/
+/* Runs the tree py_parse.c made. */
 #include <stdint.h>
 #include "py.h"
 #include "string.h"

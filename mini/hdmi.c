@@ -1,40 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/hdmi.c
- *
- *  The Orange Pi's micro-HDMI port. A monitor on it shows the same screen
- *  the Mac sees over Screen Sharing, at a size the monitor asked for.
- *
- *  The picture's path through the H618:
- *
- *      front (RAM) -> DE 3.3 mixer 0, one UI layer -> TCON TOP -> TCON TV0
- *        (the timings) -> DesignWare HDMI TX -> its PHY -> the cable
- *
- *  Our U-Boot has no video, so every clock, reset and register is set here
- *  from nothing. The register maps and the order of things follow Linux's
- *  sun4i DRM driver (sun8i_mixer, sun4i_tcon, sun8i_tcon_top, dw-hdmi) and
- *  Orange Pi's 6.1 tree for what is H616/H618's own: DE33's three register
- *  windows, the UI channel map and the PHY tables.
- *
- *  The monitor says what it can show in its EDID, read over the cable's DDC
- *  wires by the controller's own I2C master. Its detailed timings, and the
- *  established, standard and CEA modes it lists that are in the table
- *  below, are what Settings offers. The first detailed timing is the one it
- *  prefers; Automatic picks that. The cable is looked at twice a second, so
- *  a monitor plugged in later gets the screen too.
- *
- *  Small HDMI LCDs (the 5" and 7" touchscreens sold for the Raspberry Pi)
- *  are monitors too, with a few habits of their own: a 1024 x 600 or
- *  800 x 480 panel whose timing only its EDID knows, a board that may not
- *  raise hot-plug detect (so the DDC wires are asked as well), and touch on
- *  a separate USB cable (usbhost.c). With no EDID at all, the LCD sizes are
- *  offered with the usual ones, at the CVT timings their makers give for
- *  the Pi.
- *
- *  The second half decides the screen's size: Automatic, or a size chosen in
- *  Settings (kept across restarts), on the monitor or, with none, for VNC.
- *  A 3.5" SPI screen on the header (lcd.c) makes Automatic its 480 x 320
- *  when no monitor is plugged in; with one, the SPI screen shows it scaled.
- * ===========================================================================*/
+/* The micro-HDMI port. Shows the same screen the Mac sees, at whatever size the monitor wants. */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"
@@ -293,7 +257,7 @@ static int ddc_probe(void) {
     return (st & 3) == 2 && hr(0x7E03) == 0x00;
 }
 
-/* PHY_STAT0's HPD bit, or -- for an LCD board that doesn't drive HPD -- an
+/* PHY_STAT0's HPD bit, or (for an LCD board that doesn't drive HPD) an
  * EDID that answers anyway. */
 int hdmi_connected(void) {
     if (!hw_up) return 0;

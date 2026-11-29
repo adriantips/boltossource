@@ -9,19 +9,8 @@
 #include "kprintf.h"
 #include "pit.h"
 
-/* The 802.11 station: scan, authenticate, associate, run the WPA2 four-way
- * handshake, then carry Ethernet frames over the air.
- *
- * All of it is management frames and arithmetic -- there is not one register
- * access in this file. The radio underneath is whatever registered itself with
- * wifi_radio_register(), and it only has to tune, transmit and hand frames up.
- * That split is the reason a new card is a driver rather than a rewrite, and
- * it is also the reason this code can be run at all today: drivers/wifi_sim.c
- * is a radio, so every line below executes on every boot that joins a network.
- *
- * Not implemented, deliberately and visibly: WEP (refused), SAE (WPA3 networks
- * are listed and refused rather than joined on a downgrade), QoS/802.11n rates,
- * fragmentation, and power save. `wifi` says so rather than failing quietly. */
+/* The 802.11 station: scan, authenticate, associate, WPA2 handshake, then Ethernet over
+ * the air. Not one register access in here; the radio is someone else's job. */
 
 #define ETHERTYPE_EAPOL 0x888E
 #define STA_HDR_LEN     24
@@ -66,7 +55,7 @@ static void poll_once(void) {
 }
 
 /* Poll until *flag is set either way, or the deadline passes. Returns 1 if an
- * answer arrived in time -- including a refusal, which the caller then reads
+ * answer arrived in time: including a refusal, which the caller then reads
  * off the flag's sign. Waiting only for a positive answer meant an AP that
  * said no was reported as a timeout, which sends somebody looking at their
  * aerial when the answer is on the screen. Everything that waits for a
@@ -95,7 +84,7 @@ static void link_down(void) {
 /* ------------------------------------------------------------ transmit ---- */
 
 /* One buffer for the frame being built. The station is single-threaded by
- * construction -- everything runs from a shell command or the netif poll --
+ * construction (everything runs from a shell command or the netif poll)
  * so this is not the reentrancy hazard it looks like. */
 static uint8_t txbuf[WIFI_FRAME_MAX];
 static uint8_t encbuf[WIFI_FRAME_MAX];
@@ -236,7 +225,7 @@ static void eapol_input(const uint8_t *body, uint16_t len) {
     }
 
     /* Message 4: same replay counter, no key data, MIC over the lot. The TK is
-     * installed after it is sent and not before -- install first and the reply
+     * installed after it is sent and not before: install first and the reply
      * goes out encrypted under a key the AP has not confirmed. */
     memset(S.snonce, 0, WPA_NONCE_LEN);                 /* message 4 carries none */
     eapol_reply((uint16_t)(KI_PAIRWISE | KI_MIC | KI_SECURE | ver), 0, 0);
@@ -437,7 +426,7 @@ int wifi_connect(const char *ssid, const char *psk, int timeout_ms) {
 
     /* 4096 iterations of HMAC-SHA1 before a single frame goes out. It is the
      * slowest thing in the join by a wide margin and there is nothing to be
-     * done about that -- it is the point of PBKDF2. */
+     * done about that: it is the point of PBKDF2. */
     if (need_key) wpa_pmk(psk, ssid, S.pmk);
 
     uint8_t mgmt[192];
@@ -478,7 +467,7 @@ int wifi_connect(const char *ssid, const char *psk, int timeout_ms) {
         int left = timeout_ms > 0 ? timeout_ms : 6000;
         /* The AP sends message 1 unprompted; all this side does is wait for it
          * and then answer. A wrong passphrase shows up as message 3 never
-         * arriving, because the AP cannot verify our MIC -- so the timeout is
+         * arriving, because the AP cannot verify our MIC, so the timeout is
          * the error message, which is why it is not a long one. */
         uint64_t deadline = pit_ticks() + (uint64_t)left;
         while (pit_ticks() < deadline && S.hs_msg < 4 && !S.hs_fail) {

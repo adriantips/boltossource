@@ -1,12 +1,4 @@
-/* libc/stdio_file.c -- FILE streams for BoltOS's freestanding libc.
- *
- * Three stream flavours behind one FILE:
- *   - FD     : a kernel vfs file* (fopen of a real path)
- *   - MEMR   : a fixed read-only byte buffer (fmemopen)
- *   - MEMW   : a growable heap buffer that publishes to *bufp/*sizep
- *              (open_memstream) -- libcss/libdom use these to assemble output
- *   - CONS   : stdout/stderr, writes funnel to the kernel console (kputc)
- */
+/* FILE streams over real files and memory buffers. */
 #include <stdint.h>
 #include <stddef.h>
 #include <stdarg.h>

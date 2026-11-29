@@ -1,16 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/py_parse.c
- *
- *  Python source to a tree (py.h): the tokenizer, with INDENT and DEDENT
- *  from the leading spaces and lines joined inside brackets; a recursive-
- *  descent parser for the grammar, precedence level by level; and a pass
- *  over the finished tree that decides where every name lives -- a slot in
- *  its function's frame, a slot some frames out, a class body's namespace,
- *  or the module's globals -- by Python's rule: a name assigned anywhere
- *  in a function is that function's, unless it says global or nonlocal.
- *
- *  A syntax error raises SyntaxError with the line, as Python does.
- * ===========================================================================*/
+/* Python source to a tree: tokenizer with INDENT/DEDENT, then the parser. */
 #include <stdint.h>
 #include "py.h"
 #include "string.h"
@@ -706,7 +694,7 @@ static Node *target(Ps *p) {
     if (accept(p, "*")) { Node *s = nn(p, N_STAR); s->a = or_expr(p); return s; }
     return or_expr(p);
 }
-/* a, b, *c -- a tuple when there's a comma */
+/* a, b, *c: a tuple when there's a comma */
 static Node *expr_list(Ps *p) {
     Node *first = star_expr(p);
     if (!is_op(p, ",")) return first;

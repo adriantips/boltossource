@@ -1,21 +1,5 @@
-/* ===========================================================================
- *  BoltBoot  -  mini/boot/start32.S          (ARM32: --target=armv7a-none-eabi)
- *
- *  The first 4 KiB of boot0, which the H618's boot ROM runs in AArch32 at
- *  0x20000. Assembled on its own into a flat 4 KiB blob that start0.S puts
- *  at the front of the AArch64 image, so these addresses are fixed.
- *
- *    0x000  the eGON header the ROM checks (mkboot.py fills in the sum and
- *           the length)
- *    0x060  start32: save what FEL mode needs to carry on later, point
- *           RVBAR at boot0's AArch64 entry and warm-reset the core into
- *           AArch64. The core comes back at EL3, MMU and caches off.
- *    0x400  back_in_32: where the ROM jumps after boot0 resets the core
- *           back into AArch32 (the "hotplug" mailbox): put FEL's registers
- *           back and return to it, as if boot0 were an ordinary function
- *           the ROM had called.
- *    0x800  the FEL stash those registers are kept in
- * ===========================================================================*/
+/* The first 4 KiB of boot0. The boot ROM runs it in AArch32; its one job is getting us
+ * into AArch64. */
 #include "boot.h"
 
     .syntax unified

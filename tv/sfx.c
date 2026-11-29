@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/sfx.c
- *
- *  The small sounds a remote makes on screen: a soft tick when focus moves,
- *  a rounder tone when something opens, a falling one for Back. Synthesised
- *  once at boot into 48 kHz stereo buffers -- a few hundred milliseconds of
- *  sine with an exponential tail is all any of them are -- and played on the
- *  system channel, so the mixer's master volume and mute apply to them.
- * ===========================================================================*/
+/* The little ticks and tones the UI makes. */
 #include <stdint.h>
 #include "tv.h"
 #include "audio.h"

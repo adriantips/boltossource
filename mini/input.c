@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/input.c
- *
- *  One queue for every keyboard and pointer, whichever wire it came in on:
- *  the USB keyboard on the Pi's hub, the Mac's keyboard and trackpad through
- *  the VNC viewer, QEMU's window. Each source translates its own codes --
- *  HID usages, X11 keysyms, Linux evdev codes -- into KEY_* plus a
- *  character, here, so the shell only ever sees one vocabulary.
- * ===========================================================================*/
+/* One queue for every keyboard and pointer, whatever wire it came in on. */
 #include <stdint.h>
 #include "mini.h"
 #include "ui.h"                                /* S(), for the touch distances */

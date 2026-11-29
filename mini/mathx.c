@@ -1,19 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/mathx.c
- *
- *  Elementary functions to within an ulp or so, for the programs the Code
- *  app runs. The shared libc's are quick approximations made for drawing
- *  (a curve doesn't mind the 15th digit); a program printing 25 ** 0.5
- *  has to get 5.0. These follow the classic fdlibm methods: reduce the
- *  argument exactly, with the constant split in a high and a low part,
- *  then a minimax polynomial on what's left.
- *
- *    exp:   x = k ln2 + r, |r| <= ln2/2;   exp(r) from a rational form
- *    log:   x = 2^k (1+f);  log(1+f) from s = f/(2+f)
- *    pow:   log2(x) in two doubles, times y in two, then 2^that
- *    sin, cos, tan: x = n pi/2 + r with pi/2 in three parts; kernels on r
- *    atan:  four breakpoints, then a polynomial; atan2, asin, acos from it
- * ===========================================================================*/
+/* Elementary math functions to within about an ulp, for Code app programs. */
 #include <stdint.h>
 #include "mathx.h"
 

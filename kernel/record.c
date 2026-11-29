@@ -1,18 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/record.c
- *  Recording the screen: sample, diff, encode, write an APNG.
- *
- *  The two buffers are the whole design. `cur` is what the panel looks like
- *  now, `prev` is what it looked like when the last frame was written, and the
- *  only thing that goes into the file is the rectangle where they differ. A
- *  desktop changes inside one window at a time, so that rectangle is usually a
- *  few per cent of the screen -- which is the difference between ten seconds
- *  of recording being 400 KB and being 30 MB.
- *
- *  A frame nobody can distinguish from the one before it is not written at
- *  all: the previous frame's duration is extended instead. Sitting still
- *  costs nothing, which is what makes recording a terminal session practical.
- * ========================================================================= */
+/* Screen recording to APNG. Only the rectangles that changed get written. */
 #include <stdint.h>
 #include <stdio.h>
 #include "record.h"
@@ -107,7 +93,7 @@ int rec_start(const char *path, int fps) {
 }
 
 /* The bounding box of everything that differs between cur and prev. Rows are
- * compared whole first -- memcmp on 4 KB is cheap and most rows match -- and
+ * compared whole first (memcmp on 4 KB is cheap and most rows match) and
  * only the rows that differ are walked column by column. Returns 0 when the
  * two images are identical. */
 static int diff_rect(int *ox, int *oy, int *ow, int *oh) {
@@ -164,7 +150,7 @@ void rec_pump(void) {
     t_frame = pit_ticks();
 
     /* Stop ourselves before the heap has an opinion. The file is written, not
-     * thrown away -- somebody recording a bug wants the part that fitted. */
+     * thrown away: somebody recording a bug wants the part that fitted. */
     if (png_anim_bytes(anim) >= REC_MAX_BYTES || png_anim_frames(anim) >= REC_MAX_FRAMES) {
         char saved[FS_PATH_MAX];
         int rc = rec_stop(saved, sizeof saved);

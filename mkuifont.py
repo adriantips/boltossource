@@ -1,26 +1,10 @@
 #!/usr/bin/env python3
-"""Turn a TrueType font into the outline format the kernel's text renderer eats.
+"""Turn a TrueType font into the .bfnt outline format the kernel's text renderer eats.
 
     mkuifont.py SRC.ttf OUT.bfnt [wght=600] [opsz=14]
 
-The desktop draws its text from outlines, not bitmaps: one .bfnt per weight,
-rasterised at whatever size the UI asks for and cached. The kernel could parse
-a .ttf itself (kernel/ttf.c always has), but that path has three gaps that all
-show up the moment the UI font is Inter:
-
-  * Inter ships as one *variable* font. Bold is not a second file, it is a set
-    of deltas in `gvar` applied to the regular outlines. Somebody has to apply
-    them, and doing it at build time means the kernel never sees a variation.
-  * Accented letters are *composite* glyphs -- e-acute is an `e` plus an acute,
-    placed by reference. They get flattened here into plain contours.
-  * Kerning lives in GPOS, in class-based pair tables. "To", "Ty" and "AV" look
-    like typos without it. The pairs between the 256 characters the kernel can
-    actually type (it speaks Windows-1252) are resolved here into a flat table.
-
-No fontTools: this machine does not have it, and the parts of the format that
-are needed fit in one file. What is implemented is exactly what Inter and
-DejaVu use -- fvar/avar/gvar (with IUP), HVAR, glyf (simple + composite),
-cmap 4/12, GPOS PairPos 1/2 with VariationIndex devices, Extension lookups.
+Applies Inter's variable-font deltas, flattens composite glyphs and resolves GPOS
+kerning at build time, so the kernel doesn't have to. No fontTools needed.
 
 Output layout (little-endian), version 1:
 

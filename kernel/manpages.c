@@ -3,23 +3,7 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/manpages.c
- *  `man` -- what each command actually takes, and what it actually does.
- *
- *  `help` lists every command with one line each, which is enough to remember
- *  a name and never enough to use one. A command whose arguments you have to
- *  discover by getting them wrong is a command you avoid, and a shell full of
- *  those is a shell nobody explores.
- *
- *  So every command in the table has a page here: a usage line and a few
- *  sentences of what it is for. Not a book -- the useful part of a manual is
- *  the synopsis and the sentence that says which of the four similar commands
- *  is the one you want.
- *
- *  `man -c` reports any command without a page, and test/t_man.py fails if
- *  there is one, which is what keeps this honest as commands are added.
- * ===========================================================================*/
+/* man: a usage line and a few sentences for every command. */
 
 typedef struct { const char *name, *usage, *body; } manpage_t;
 

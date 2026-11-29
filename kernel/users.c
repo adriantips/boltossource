@@ -1,9 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/users.c
- *  Multi-user account table, persisted to /etc/passwd as
- *  "name:salt:hash:uid:gid:home" lines. The FS autosaves, so accounts survive
- *  reboots. See include/users.h for the model.
- * ===========================================================================*/
+/* Accounts, kept in /etc/passwd as name:salt:hash:uid:gid:home. */
 #include <stdint.h>
 #include "users.h"
 #include "vault.h"
@@ -55,8 +50,8 @@ static int ct_equal(const uint8_t *a, const uint8_t *b, int n) {
 
 /* Salt material, from the DRBG the rest of the system already trusts for keys
  * and nonces. This used to hash the timestamp counter with the tick count and a
- * running counter, which does give distinct salts -- all a salt strictly needs
- * -- but out of a state an attacker can narrow down. The note saying there was
+ * running counter, which does give distinct salts: all a salt strictly needs,
+ * but out of a state an attacker can narrow down. The note saying there was
  * no hardware RNG here predates net/crypto.c having one. */
 static void make_salt(uint8_t out[USER_SALT_LEN]) {
     crypto_rand_bytes(out, USER_SALT_LEN);

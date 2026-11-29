@@ -2,14 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/* ===========================================================================
- *  BoltOS Virtual File System
- *
- *  A thin uniform layer so disks (ramfs), device hardware (/dev) and process
- *  information (/proc) are all reached through the same `struct file` + ops
- *  table, and therefore the same file descriptors. vfs_open() routes a path to
- *  a backend; the returned file* is what a process stores in its fd table.
- * ===========================================================================*/
+/* The VFS: disks, /dev and /proc all go through the same struct file and ops table. */
 
 /* open() flags (subset, values mirror Linux for libc convenience) */
 #define O_RDONLY 0x000

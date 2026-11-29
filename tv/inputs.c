@@ -1,18 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/inputs.c
- *
- *  The inputs: HDMI 1, and the Apple TV on HDMI 2. Choosing one is what a
- *  television does when you press Input -- the menus go, and you get either
- *  the picture from that socket or the card every set shows when nothing is
- *  coming in.
- *
- *  BoltOS TV runs on a computer plugged into the television, and a computer
- *  has HDMI *outputs*. Nothing in this kernel can receive a picture, so on
- *  this hardware these screens always show "No signal", and they say so
- *  honestly rather than pretending: the hint tells you to use the TV's own
- *  Input button for a box plugged into the TV. The card drifts slowly after a
- *  few seconds, as real sets do, so it never burns into an OLED.
- * ===========================================================================*/
+/* The HDMI 1 and Apple TV input screens. */
 #include <stdint.h>
 #include "tv.h"
 #include "string.h"

@@ -3,24 +3,13 @@
 
     mkboot.py OUT --boot0 boot0.bin [--boot1 boot1.bin --boot1-addr 0x40000000]
 
-The H618's boot ROM loads the first part, boot0, into SRAM if its eGON
-header checks out: the magic "eGON.BT0", the length (a multiple of 8 KiB
-here, as the ROM wants a multiple of 512), and a checksum -- the 32-bit sum of
-every word of boot0, counted with the checksum field holding the stamp
-0x5F0A6C39. boot0 is 48 KiB at most.
+boot0 gets the eGON header the boot ROM checks ("eGON.BT0", length, checksum) and
+must stay under 48 KiB. boot1 follows it with a header of our own:
 
-boot1 follows it on the card, right after boot0's last sector, behind a header
-of its own that boot0 reads before loading it into DRAM:
+    0x00  "BOLTBT1\\0"    0x08  length    0x0C  sum of words
+    0x10  load address    0x14..0x1F zero    0x20  boot1
 
-    0x00  "BOLTBT1\\0"
-    0x08  length of what follows the header, in bytes
-    0x0C  sum of its 32-bit words
-    0x10  load address (and entry)
-    0x14  .. 0x1F  zero
-    0x20  boot1
-
-The whole file goes 8 KiB into the card, in front of the first partition
-at 1 MiB (mkcard.py), so it must stay under 1016 KiB.
+The whole thing goes 8 KiB into the card and must fit before 1 MiB.
 """
 import argparse, struct, sys
 

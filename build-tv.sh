@@ -1,26 +1,10 @@
 #!/usr/bin/env bash
-# ===========================================================================
-#  BoltOS TV build: the same boot chain as the desktop, a kernel with none of
-#  the desktop in it, and the films the home screen plays.
+# BoltOS TV build: the desktop's boot chain, a kernel without the desktop, and the films.
 #
-#    bash build-tv.sh           -> iso/boltostv.img       raw disk, for QEMU
-#                                  iso/boltos-tv.iso      bootable CD image
-#                                  iso/boltostv-usb.img.gz  USB stick, BIOS + UEFI
+#   bash build-tv.sh   -> iso/boltostv.img, iso/boltos-tv.iso, iso/boltostv-usb.img.gz
 #
-#  Unlike build.sh this does not need Windows. It looks for a toolchain in, in
-#  order: $BOLTOS_TOOLS, build/.tools/env/bin (see TV.md for the one-line
-#  micromamba install), msys2 at /c/msys64, and finally PATH. It wants nasm,
-#  clang, ld.lld, lld-link, llvm-objcopy and a Python with pycdlib.
-#
-#  What is in the TV kernel is a list, below, and it is short on purpose: the
-#  scheduler, memory, ACPI, PCI, USB, PS/2, HDA/AC97, the e1000/virtio NICs,
-#  the IPv4/IPv6 + TLS stack, the glass drawing layer, the fonts, the HTML/CSS
-#  engine and the TV shell (with BoltOS Mini's H.264 decoder, for YouTube and
-#  the Firefox engine). No window manager, no shell, no compilers, no
-#  filesystem, no DOOM -- only the disk drivers and FAT32, so that an update
-#  from boltos.dev (kernel/sysupdate.c) can go onto the stick it started from. tv/stubs.c is where the few places the shared code
-#  reaches for the desktop are answered instead.
-# ===========================================================================
+# Doesn't need Windows. Looks for tools in $BOLTOS_TOOLS, build/.tools/env/bin (TV.md),
+# msys2, then PATH. tv/stubs.c covers the bits of shared code that want the desktop.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
@@ -136,7 +120,7 @@ SRCS=(
     tv/osk.c tv/youtube.c tv/stream.c tv/aac.c tv/aactab.c
 )
 # Shared with BoltOS Mini, and built with its headers: the H.264 decoder, the
-# MP4 index reader and the JSON/URL helpers -- and the two TV files that use
+# MP4 index reader and the JSON/URL helpers, and the two TV files that use
 # them (YouTube's player, the Firefox engine's link).
 MINI_SRCS=(
     mini/h264.c mini/h264mb.c mini/h264pred.c mini/h264dbk.c mini/h264tab.c mini/mp4.c mini/webutil.c

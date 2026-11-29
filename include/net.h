@@ -3,12 +3,8 @@
 #include "netif.h"
 #include "netaddr.h"
 
-/* ===========================================================================
- *  Ethernet / ARP / IPv4 / ICMP, and the transports that sit on both families.
- *  IPv4 addresses are carried as uint32_t in HOST order; conversion to network
- *  order happens at the wire boundary. x86 is little-endian. The v6 half of
- *  the stack is in net6.h; TCP and UDP straddle the two and take a `netaddr`.
- * ===========================================================================*/
+/* Ethernet, ARP, IPv4, ICMP, and the transports shared by both families.
+ * IPv4 addresses are uint32_t in host order until they hit the wire. */
 static inline uint16_t htons(uint16_t x) { return (uint16_t)((x << 8) | (x >> 8)); }
 static inline uint16_t ntohs(uint16_t x) { return htons(x); }
 static inline uint32_t htonl(uint32_t x) {
@@ -122,7 +118,7 @@ typedef void (*udp_listener_fn)(const netaddr *src, uint16_t sport,
 void udp_listen(uint16_t port, udp_listener_fn fn);
 void udp_unlisten(uint16_t port);
 
-/* TCP. Blocking, poll-driven -- same model as arp_resolve. Connections are
+/* TCP. Blocking, poll-driven: same model as arp_resolve. Connections are
  * opaque; one heap allocation per connection. */
 struct tcp_conn;
 void tcp_input(struct netif *nif, uint32_t src_ip, const uint8_t *pkt, uint16_t len);
@@ -149,7 +145,7 @@ int  udp_listener_dump(int i, uint16_t *port);
 void tcp_unlisten(uint16_t port);
 struct tcp_conn *tcp_accept(uint16_t port, uint32_t timeout_ms);
 
-/* 0 for a v6 peer, which has no uint32_t form -- use tcp_peer_addr. */
+/* 0 for a v6 peer, which has no uint32_t form: use tcp_peer_addr. */
 uint32_t tcp_peer_ip(struct tcp_conn *c);
 void     tcp_peer_addr(struct tcp_conn *c, netaddr *out);
 uint16_t tcp_peer_port(struct tcp_conn *c);
@@ -158,7 +154,7 @@ int      tcp_is_open(struct tcp_conn *c);   /* 1 while it can still carry data *
 /* DNS. 1 = ok, 0 = failed. Answers from /etc/hosts and a TTL-honouring cache
  * before going to the wire.
  *
- * dns_resolve is the IPv4 answer and nothing else -- a AAAA-only name fails
+ * dns_resolve is the IPv4 answer and nothing else: a AAAA-only name fails
  * rather than returning something that is not an IPv4 address. Callers that
  * can hold either family want dns_resolve_addr, which asks for the family
  * this machine can actually reach first. */

@@ -1,8 +1,4 @@
-; ============================================================================
-;  BoltOS  -  Stage 1 bootloader  (MBR, 512 bytes, loaded by BIOS at 0x7C00)
-;  Job: set up real-mode segments, load Stage 2 from disk, jump to it.
-;  No GRUB, no Multiboot. Pure from scratch.
-; ============================================================================
+; Stage 1: the 512-byte MBR. Loads stage 2 and gets out of the way.
 [BITS 16]
 [ORG 0x7C00]
 

@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini - mini/display.c
- *
- *  Resolution policy for the screen surfaces used by QEMU ramfb and VNC.
- *  The H618 HDMI scanout driver is not present yet; its future modeset path
- *  will feed the same screen dimensions and use the selected mode as its
- *  output timing.
- * ===========================================================================*/
+/* Picks the screen size for QEMU's ramfb and VNC. */
 #include "mini.h"
 #include "stdio.h"
 

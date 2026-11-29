@@ -1,16 +1,4 @@
-/* BoltStrike's map and rules, on the host, with no kernel underneath.
- *
- * Two things about a game like this cannot be checked by looking at it, and
- * both of them are the kind of bug you only meet after twenty minutes of
- * play: a round that never ends, and a bot that cannot get where it is going.
- * Neither needs a framebuffer to test, so neither is tested with one. The only
- * substitution is the heap.
- *
- * The real value here is the round loop at the bottom. It plays several
- * hundred rounds of six bots in a couple of seconds and asserts the things
- * that must be true of every one of them -- it ended, nobody finished inside
- * a wall, nobody went into debt -- which is a workload no human will sit
- * through and exactly the one that finds a stuck flow field. */
+/* BoltStrike's map and rules on the host, no kernel underneath. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -173,7 +161,7 @@ static void rounds_end_and_bots_move(void) {
     st_game_init(5, 2);
     /* Slot 0 is the human, and a human who is a T is handed the bomb. Leaving
      * it inert means every round of the second half is a guaranteed "Time
-     * expired" with the bomb still in a mannequin's hands -- which is a fact
+     * expired" with the bomb still in a mannequin's hands, which is a fact
      * about this harness and not about the game, and it was quietly costing
      * the Ts every round they were measured on. Let it play. */
     st_w.ent[0].bot = 1;
@@ -278,8 +266,8 @@ static void bomb_can_be_planted_and_defused(void) {
           st_w.phase);
 
     if (st_w.bomb_down) {
-        /* Now defuse it, through the path a player uses -- slot 0 holding the
-         * use key -- because that code runs in st_step() and nothing else in
+        /* Now defuse it, through the path a player uses: slot 0 holding the
+         * use key, because that code runs in st_step() and nothing else in
          * this file would ever reach it.
          *
          * The Ts go first. A bot standing on a live bomb with an enemy in

@@ -1,17 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/stackguard.c
- *  Stack-smashing protection for the kernel. The kernel is built with
- *  -fstack-protector-strong -mstack-protector-guard=global, so the compiler
- *  inserts a canary (read from the global __stack_chk_guard below) into the
- *  frame of any function with stack buffers and checks it on return. A mismatch
- *  means a buffer overran its bounds and clobbered the saved return address;
- *  __stack_chk_fail() is then called and we panic instead of returning into
- *  attacker-controlled memory.
- *
- *  The guard is a fixed non-zero value placed in .data so it is valid from the
- *  very first instruction (no init ordering hazard). It is re-seeded once early
- *  in boot from the timestamp counter to make the value unpredictable per boot.
- * ===========================================================================*/
+/* Stack canaries. Seeded from the TSC at boot; a mismatch panics. */
 #include <stdint.h>
 #include "kprintf.h"
 

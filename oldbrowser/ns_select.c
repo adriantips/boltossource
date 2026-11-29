@@ -1,14 +1,4 @@
-/* ===========================================================================
- *  oldbrowser/ns_select.c -- real libcss selection handler bound to libdom.
- *
- *  A faithful port of NetSurf's content/handlers/css/select.c selection vtable.
- *  Every callback answers a question libcss asks about a DOM node, implemented
- *  with genuine libdom calls. The handful of NetSurf-isms are localised:
- *    - corestrings ("a", "href", node-data key) are interned here in init;
- *    - the default font family is fixed to sans-serif (no nsoption table);
- *    - :visited / :hover / presentational HTML hints are stubbed (no urldb /
- *      no hints.c yet) -- pure CSS selection is unaffected.
- * ===========================================================================*/
+/* The libcss selection handler for libdom, ported from NetSurf's select.c. */
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -772,7 +762,7 @@ static css_error node_is_lang(void *pw, void *node, lwc_string *lang,
 }
 
 /* HTML presentational hints (bgcolor=, width=, align=, ...) come from hints.c,
- * not yet ported -- report none, so only real CSS applies. */
+ * not yet ported: report none, so only real CSS applies. */
 static css_error node_presentational_hint(void *pw, void *node,
 		uint32_t *nhints, css_hint **hints)
 {

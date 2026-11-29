@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
-"""The debugger: a bug in a BoltOS-built program can be found on BoltOS.
-
-"Build it and run it" is only half of writing software. The other half is
-finding out why it did the wrong thing, and until now a BoltCC program that
-misbehaved gave you nothing at all: a runtime error said what went wrong and
-never where, and there was no way to stop a program and look at it.
-
-Two things are checked here, because they are two different claims:
-
-  * a runtime error names the line it happened on and the call stack that got
-    there -- which is what you need when a program crashes on its own
-  * `cc -g` stops on a line, prints a local by name and shows a backtrace --
-    which is what you need when it does not crash but is still wrong
-"""
+"""The debugger: find an off-by-one with cc -g."""
 import os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM

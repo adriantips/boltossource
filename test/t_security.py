@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
-"""Accounts and permissions actually enforce.
-
-The account table used to be decoration: passwords were an unsalted FNV-1a
-checksum, every shell acted with unlimited authority, and files had no owner at
-all. This checks the replacement really refuses things:
-
-  * passwords are salted and stretched, and /etc/passwd holds no plaintext
-  * a standard user cannot read another user's private file
-  * a standard user cannot write into a directory they do not own
-  * a standard user cannot add accounts; sudo lets an admin do it
-  * ownership and modes survive a reboot
-  * wrong passwords are throttled
-"""
+"""Accounts and permissions actually get enforced."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -52,7 +40,7 @@ def main():
         reach_shell(vm)
 
         # The shell starts with nobody signed in, which is the bootstrap
-        # identity (uid -1) -- sign in as the default admin first.
+        # identity (uid -1): sign in as the default admin first.
         shell(vm, "users su user bolt", "now acting as 'user'")
         shell(vm, "id", "uid=1000(user)")
         print("  ok: signed in as a normal account")

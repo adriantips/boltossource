@@ -7,16 +7,8 @@
 #include "pit.h"
 #include "kprintf.h"
 
-/* ===========================================================================
- *  Audio dispatch. Picks a codec driver once at boot and forwards to it.
- *
- *  The order is deliberate: Intel HDA first, because a machine that has both
- *  (QEMU will happily give you one of each) is a machine whose HDA codec is
- *  wired to the speakers. With neither, every call still has to do something
- *  reasonable -- audio_tone() drops to the PC speaker, and the streaming calls
- *  become no-ops that report "not busy" so a caller's push/poll loop finishes
- *  instead of spinning forever.
- * ===========================================================================*/
+/* Audio dispatch: pick a codec driver at boot (HDA, then AC'97, then the PC speaker)
+ * and forward everything to it. */
 
 static const audio_dev_t *dev;
 static void (*preempt)(void);          /* stop whatever is streaming */
@@ -30,7 +22,7 @@ int         audio_volume(void)  { return dev ? mixer_volume(MIX_MASTER) : 100; }
 
 /* Hand the codec master*channel for whoever is playing. One gain register is
  * all the hardware has, and only one stream reaches it at a time, so the
- * product is the whole mix -- see the note at the top of include/mixer.h. */
+ * product is the whole mix: see the note at the top of include/mixer.h. */
 static void apply_gain(int mix_ch) {
     if (!dev) return;
     mixer_set_active(mix_ch);
@@ -71,8 +63,8 @@ void audio_play_pcm_ch(int mix_ch, const int16_t *interleaved, uint32_t frames) 
 
     /* Wait on the clock, not on a spin count. The buffer is `frames`/48000 of a
      * second long, so a codec that is working reports itself drained inside
-     * that plus a little slack; one that has wedged -- a stream engine that
-     * never starts reads as permanently busy -- gives the caller its thread
+     * that plus a little slack; one that has wedged: a stream engine that
+     * never starts reads as permanently busy: gives the caller its thread
      * back at the same moment instead of holding it for as long as an
      * iteration count happens to take on that machine. */
     uint64_t deadline = pit_ticks() + frames / (AUDIO_RATE / 1000u) + 500u;
@@ -124,7 +116,7 @@ void audio_tone(uint32_t freq, uint32_t ms) { audio_tone_ch(MIX_APP, freq, ms); 
  *  Positions are bytes into the device's buffer. `queued` is what has been
  *  written and not yet read; it is brought up to date from how far the read
  *  position moved since the last call, which only works if calls come more
- *  often than the buffer's length (1.3 s on HDA) -- a player calls every frame.
+ *  often than the buffer's length (1.3 s on HDA): a player calls every frame.
  * ------------------------------------------------------------------------*/
 static uint8_t *ring_mem;
 static uint32_t ring_bytes, ring_wr, ring_rd, ring_q;
@@ -209,7 +201,7 @@ void audio_ring_close(void) {
 
 /* --- capture --------------------------------------------------------------
  *  Opened on demand and closed again, unlike the output route. Holding it open
- *  costs a running DMA engine, a stream descriptor and -- on real hardware --
+ *  costs a running DMA engine, a stream descriptor and (on real hardware)
  *  a bias supply on the microphone ring, none of which a machine that is not
  *  recording should be paying for.
  * ------------------------------------------------------------------------*/

@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Filesystem and shell basics, plus the fsck / FAT32 surfaces.
-
-Runs everything on copy-on-write disks, so it is safe to repeat and cannot
-disturb the developer's persistent images. Drives the text shell in safe mode.
-"""
+"""Filesystem and shell basics, plus fsck and FAT32."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM

@@ -5,10 +5,7 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_keys.c
- *  `keys` -- look at the global shortcuts, and change them.
- * ===========================================================================*/
+/* keys: list and rebind the global shortcuts. */
 
 static void usage(void) {
     kprintf("usage: keys                       list every shortcut\n"

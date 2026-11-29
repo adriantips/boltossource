@@ -1,19 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltOS  -  include/font.h
- *
- *  Anti-aliased text from outline fonts. The UI face is Inter (four weights
- *  and a light display cut for big numerals), the monospace one is DejaVu Sans
- *  Mono. mkuifont.py turns them into .bfnt blobs at build time; this side
- *  rasterises each glyph once per size and keeps it.
- *
- *  Strings are Windows-1252, which is what the keyboard already produces --
- *  0x80 is the euro, 0x85 an ellipsis, 0x95 a bullet, 0x96/0x97 the dashes.
- *  Five bytes cp1252 leaves undefined are borrowed for arrows and a check:
- *  0x81 right, 0x8D left, 0x8F up, 0x90 down, 0x9D check mark.
- * ===========================================================================*/
+/* Anti-aliased text from Inter and DejaVu Sans Mono. Strings are Windows-1252, and a few
+ * undefined cp1252 slots are borrowed for arrows and a check mark. */
 
 enum {
     FONT_REGULAR = 0,       /* Inter 400                                   */

@@ -1,33 +1,14 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltOS  -  include/usb.h
- *  The seam between a USB host controller and a class driver.
- *
- *  drivers/xhci.c knows about rings, doorbells, slots and transfer descriptors.
- *  drivers/usbstor.c knows about command blocks, SCSI and logical blocks.
- *  Neither has any business knowing the other, and this is the whole of what
- *  passes between them: a pair of bulk endpoints that have already been
- *  configured, a way to push bytes through either of them, and a control pipe
- *  for the two class requests mass storage needs.
- *
- *  The seam is shaped this way for the same reason include/wifi.h's radio is:
- *  one day somebody writes an EHCI driver for a machine too old to have xHCI,
- *  and when they do, nothing above this line should have to change. It is also
- *  the reason usbstor.c can be read on its own -- bulk-only transport is
- *  fiddly enough without a TRB in the middle of it.
- *
- *  No interrupts, no queueing, no overlap: one transfer at a time, and
- *  usb_bulk_xfer() returns when it is done or has given up. A disk read is
- *  already a blocking operation everywhere above the block layer.
- * ========================================================================= */
+/* The seam between a USB host controller and a class driver: configured bulk endpoints,
+ * a way to push bytes through them, and a control pipe. xhci.c and usbstor.c never meet. */
 
 typedef struct usb_bulk {
     void    *hc;               /* host-controller private handle            */
     uint16_t vendor, product;
     uint8_t  iface;            /* bInterfaceNumber, for the class requests  */
-    char     port[8];          /* "usb1" -- where it is plugged in          */
+    char     port[8];          /* "usb1", where it is plugged in          */
 } usb_bulk_t;
 
 /* Move up to `len` bytes through the pipe. dir_in = 1 for device->host.

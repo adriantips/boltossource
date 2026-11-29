@@ -1,21 +1,4 @@
-/* Drive BoltAS, BoltAR and BoltLD on the host so something else can check
- * what they produce.
- *
- * An assembler can be checked against another assembler one instruction at a
- * time (test/host/asm.c does exactly that). An object format cannot: it is
- * only right if a reader that was not written alongside it agrees, and the
- * readers worth asking -- nm, readelf, ld.lld -- all live on the host. So this
- * exposes the three tools as subcommands and test/t_toolchain.py points real
- * binutils at the files that come out.
- *
- * The sources here are the ones that ship. Only the heap and the two BSD
- * string routines are substituted.
- *
- *   asmobj IN.asm OUT.o          assemble to a relocatable
- *   asmexe IN.asm OUT            assemble straight to a program
- *   ar     OUT.a IN.o...         build an archive
- *   ld     OUT IN.o|IN.a...      link
- */
+/* Run BoltAS, BoltAR and BoltLD on the host so binutils can check their output. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

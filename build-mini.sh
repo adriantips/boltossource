@@ -1,26 +1,12 @@
 #!/usr/bin/env bash
-# ===========================================================================
-#  BoltOS Mini build: an AArch64 kernel for the Orange Pi Zero3 (and QEMU).
+# BoltOS Mini build: an AArch64 kernel for the Orange Pi Zero3 (and QEMU).
 #
-#    bash build-mini.sh          -> build/mini/boltos.bin     the kernel (arm64 Image)
-#                                   build/mini/sdcard.img     a whole microSD card
-#    bash build-mini.sh run      -> build, then boot it in QEMU on this Mac
-#    bash build-mini.sh pi       -> build, then send it to the Pi over USB-C
-#                                   (RAM only; `pi.py install` makes it stick)
-#    bash build-mini.sh release  -> build/mini-release/: the standalone Pi, with
-#                                   nothing for a Mac -- no USB-C network link,
-#                                   no screen sharing, no web page or dev
-#                                   endpoints. The development build keeps them.
+#   bash build-mini.sh          -> build/mini/boltos.bin and build/mini/sdcard.img
+#   bash build-mini.sh run      -> build, then boot it in QEMU
+#   bash build-mini.sh pi       -> build, then send it to the Pi over USB-C (RAM only)
+#   bash build-mini.sh release  -> build/mini-release/, without the Mac dev stuff
 #
-#  The toolchain is the one build-tv.sh uses -- clang and ld.lld from
-#  build/.tools/env (see TV.md) -- because clang targets AArch64 out of the
-#  box. U-Boot is prebuilt in mini/firmware (mini/firmware/build-uboot.sh
-#  makes it again).
-#
-#  What is in the kernel is the list below: Mini's own machine layer and
-#  drivers, and from the shared tree only the portable parts -- libc, the
-#  heap, the glass drawing layer and the fonts.
-# ===========================================================================
+# Uses the clang/ld.lld from build/.tools/env (see TV.md).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"

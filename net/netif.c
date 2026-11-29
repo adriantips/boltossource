@@ -62,7 +62,7 @@ void netif_poll_all(void) {
     /* A handler that polls is a handler that can be re-entered by the frame
      * its own poll delivers, and there is no bound on how deep that goes:
      * every level is another packet's worth of kernel stack. Neighbour
-     * Discovery found this the moment the NIC started accepting multicast --
+     * Discovery found this the moment the NIC started accepting multicast:
      * a router advertisement ran duplicate detection, which polled, which
      * delivered the next advertisement, which ran duplicate detection. It cost
      * a page fault two seconds into the boot, and it would be a remotely

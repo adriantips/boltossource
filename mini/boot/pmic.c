@@ -1,20 +1,4 @@
-/* ===========================================================================
- *  BoltBoot  -  mini/boot/pmic.c
- *
- *  The Zero3's power chip, an X-Powers AXP313A at I2C address 0x36 on the
- *  R_I2C pins PL0 (SCL) and PL1 (SDA). Bit-banged, as mini/hdmi.c does it:
- *  a line is "high" by letting it float (input, the board pulls it up) and
- *  "low" by driving 0. Slow -- a few hundred kHz at best -- and that's fine
- *  for a handful of bytes.
- *
- *  What boot0 needs from it: VDD-CPU (DCDC2) at 1.0 V before the CPU goes to
- *  1008 MHz, and VDD-DRAM (DCDC3) at 1.1 V for the LPDDR4. Its registers:
- *    0x03  chip ID (& 0xC8 = 0x48 on an AXP313A)
- *    0x10  output enables: bit 0..2 DCDC1..3
- *    0x13..0x15  DCDC1..3 voltage: 0.50 V + 10 mV steps up to 1.20 V
- *                (codes 0..70), then 20 mV steps (71..)
- *    0x1A  bit 7: power off
- * ===========================================================================*/
+/* The AXP313A power chip at I2C 0x36, bit-banged. */
 #include "hw.h"
 #include "boot0.h"
 

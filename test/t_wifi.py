@@ -1,39 +1,5 @@
 #!/usr/bin/env python3
-"""Wi-Fi: the key schedule against its own specifications, then a real join.
-
-Two halves, because 802.11 splits cleanly into two kinds of code and they need
-two kinds of checking.
-
-The host half runs test/host/wpa.c, which holds net/wpa.c up against the
-vectors published by FIPS 180-4, RFC 2202, 6070, 3394, 4493 and 3610 and the
-802.11i annexes, and then cross-checks the PRF, the PMK, the PTK and the EAPOL
-MIC against Python's own hashlib and hmac. Two independent implementations of
-SHA-1 agreeing on a 384-bit derivation is a better oracle than a vector copied
-out of a document by hand, and it is the same trick t_asm.py plays with NASM.
-No QEMU, about a second:
-
-    python test/t_wifi.py --host-only
-
-The machine half joins a network. QEMU emulates no 802.11 device, so the radio
-is drivers/wifi_sim.c: an access point inside the kernel, bridged to the wired
-interface, built out of the same frame builders and the same crypto as the
-station. Everything above the radio -- the scan, open authentication, the
-association, the four-way handshake, CCMP on every frame after it -- is the
-code a real card would use, and it runs here. What that proves is the stack;
-what it cannot prove is a driver for hardware nobody has.
-
-So this asserts on the things that would break silently:
-
-  * a wrong passphrase fails, and fails as "wrong passphrase" rather than as a
-    timeout or, worse, a join
-  * a network that is not there is not found
-  * the right passphrase joins, and DHCP leases an address over the air
-  * traffic actually crosses the encrypted path (a real HTTPS fetch)
-  * the credentials survive a reboot and the machine rejoins by itself
-
-Normal boot hands the screen to the desktop and leaves no serial shell; safe
-mode has a shell but skips network bring-up. `-vga none` gives both.
-"""
+"""Wi-Fi: the key schedule against Python's hashlib, then a real WPA2 join."""
 import hashlib, hmac, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
@@ -177,8 +143,8 @@ def test_join():
             "the scan row is missing a BSSID or the channel\n%s" % log[-900:]
 
         # A wrong passphrase must fail, and must say which failure it was. The
-        # AP has no way to say "wrong password" in 802.11 -- it simply stops
-        # answering -- so this is the whole of the user-facing error handling.
+        # AP has no way to say "wrong password" in 802.11: it simply stops
+        # answering, so this is the whole of the user-facing error handling.
         log = shell(vm, "wifi connect %s definitely-not-the-key" % SSID, "wifi:", 30)
         assert "wrong passphrase" in log, \
             "a wrong passphrase did not report itself as one\n%s" % log[-900:]

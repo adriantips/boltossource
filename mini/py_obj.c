@@ -1,18 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/py_obj.c
- *
- *  Python's objects (py.h): strings, lists, tuples, dicts and sets, integers
- *  of any size, equality, ordering and hashing, repr() and str(), format
- *  specs and the % operator, and making and raising exceptions.
- *
- *  Dicts keep their order as Python's do: the entries in an array in the
- *  order they came, and a separate table of indices into it, probed with
- *  the same perturbation CPython uses. A set is a dict without values.
- *
- *  Big integers are a sign and 32-bit digits; any result that fits 64 bits
- *  goes back to being a plain value, so programs that never leave 64 bits
- *  never meet one. Division is Knuth's algorithm D.
- * ===========================================================================*/
+/* Python objects: strings, lists, tuples, dicts, sets, big integers, repr and hashing. */
 #include <stdint.h>
 #include <stdarg.h>
 #include "py.h"

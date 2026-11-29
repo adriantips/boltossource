@@ -1,18 +1,5 @@
-; ===========================================================================
-;  AP (application processor) trampoline.
-;
-;  Copied verbatim to physical 0x8000 by smp.c. A SIPI starts each AP in
-;  16-bit real mode at CS=0x0800,IP=0 (== phys 0x8000). We climb real ->
-;  protected -> long mode using a self-contained GDT, switch to the kernel's
-;  page tables (CR3 passed in the parameter block), then jump to the 64-bit C
-;  entry the BSP planted. Built with `nasm -f bin` and embedded as a blob.
-;
-;  Parameter block lives at phys 0x8F00 (filled by the BSP before each SIPI):
-;     +0x00 cr3        (kernel PML4 physical)
-;     +0x08 stack_top  (per-AP stack, virtual)
-;     +0x10 entry      (ap_entry64, 64-bit virtual address)
-;     +0x18 arg        (per-CPU index, passed in RDI)
-; ===========================================================================
+; AP trampoline. smp.c copies it to 0x8000, and each AP climbs from real mode
+; to long mode here before jumping into C.
 [BITS 16]
 ORG 0x8000
 

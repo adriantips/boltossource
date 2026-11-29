@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/osk.c
- *
- *  An on-screen keyboard for the apps that want a line of text: YouTube's
- *  search and Settings' engine address. A remote moves over the keys and OK
- *  types the one lit; a real keyboard just types, and its Enter is Done. The
- *  line being written sits in a glass field above the keys.
- * ===========================================================================*/
+/* An on-screen keyboard you drive with the remote. */
 #include <stdint.h>
 #include "tv.h"
 #include "string.h"

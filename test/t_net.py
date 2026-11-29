@@ -1,23 +1,5 @@
 #!/usr/bin/env python3
-"""Networking for daily use: two NIC drivers, saved configuration, names, clock.
-
-Four things have to hold before a machine is usable on a network every day:
-
-  * it has a driver for the adapter it is actually given -- so this boots the
-    same system on e1000 and on virtio-net and expects a lease on both,
-  * a configuration set once survives the reboot,
-  * names resolve, from /etc/hosts without touching the wire and from DNS with
-    a cache in front of it,
-  * the clock is right, because a wrong clock fails TLS certificate validity
-    checks and that looks like "HTTPS is broken" rather than "the year is wrong".
-
-Normal boot hands the screen to the desktop and there is no serial shell, while
-safe mode has a shell but skips network bring-up. `-vga none` gives both: no
-framebuffer, so the kernel falls back to the serial shell, with the network up.
-
-Anything needing the outside world (NTP, a real DNS lookup) is best-effort: a
-sandbox with no outbound UDP should not fail the suite, so those report SKIP.
-"""
+"""Networking: both NIC drivers, saved config, DNS, the clock."""
 import os, re, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM, ROOT
@@ -117,7 +99,7 @@ def main():
         else:
             print("  SKIP: no outbound DNS in this environment")
 
-        # The clock. Also best effort -- UDP/123 may not leave the sandbox.
+        # The clock. Also best effort: UDP/123 may not leave the sandbox.
         out = shell(vm, "ntp sync", settle=6.0)
         if "clock set:" in out:
             status = shell(vm, "ntp")

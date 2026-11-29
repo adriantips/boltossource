@@ -9,7 +9,7 @@
 
 /* True if a header value names gzip (case-insensitive substring match).
  * This and hv_has_deflate() below were each a hand-rolled search that loaded
- * p[1] onwards before checking p[0] was not the terminator -- so
+ * p[1] onwards before checking p[0] was not the terminator, so
  * "Content-Encoding: d" read six bytes past the end of a 32-byte array on the
  * stack. strcasestr is in libc/string_ext.c and is exactly what they meant. */
 static int hv_has_gzip(const char *v) { return strcasestr(v, "gzip") != 0; }
@@ -48,13 +48,7 @@ static uint32_t body_inflate(char *out, uint32_t blen, uint32_t cap) {
     return blen;
 }
 
-/* ===========================================================================
- *  Cookie jar. A flat, in-RAM table keyed by host. Real sites use cookies for
- *  sessions / consent / CSRF; without echoing them back many pages redirect-loop
- *  or refuse to render. We parse Set-Cookie name=value (attributes ignored
- *  except a coarse host match) and replay matching cookies as a Cookie: header.
- *  Domain scoping is simplified to exact-host or registrable-suffix match.
- * ===========================================================================*/
+/* Cookie jar: a flat table by host. Without it lots of sites redirect forever. */
 #define COOKIE_MAX 64
 struct cookie { char host[80]; char name[56]; char val[200]; int used; };
 static struct cookie g_cookies[COOKIE_MAX];
@@ -176,7 +170,7 @@ static int parse_url(const char *url, char *host, uint32_t hcap, uint16_t *port,
     if (*s == ':') {
         /* Stops climbing once the number is already too big for a port, so a
          * URL saying :80000000000000000000 is an ignored port rather than
-         * signed overflow. The URL is not ours -- it comes off a page, out of
+         * signed overflow. The URL is not ours: it comes off a page, out of
          * a redirect's Location header, or from a script. */
         s++; int p = 0;
         while (*s >= '0' && *s <= '9') { if (p < 65536) p = p * 10 + (*s - '0'); s++; }
@@ -258,7 +252,7 @@ static int dechunk(char *buf, uint32_t len) {
             if (dv < 0) break;
             /* Saturating, and it matters: the clamp below used to be
              * `r + sz > len`, which wraps when sz is near 2^32 and then does
-             * not clamp at all -- a chunk header of FFFFFFF0 handed memmove a
+             * not clamp at all: a chunk header of FFFFFFF0 handed memmove a
              * four-gigabyte count off a 64 KB buffer. Any server could send
              * that. The comparison is written against the space left instead,
              * which cannot wrap. */
@@ -277,14 +271,8 @@ static int dechunk(char *buf, uint32_t len) {
     return (int)w;
 }
 
-/* ===========================================================================
- *  Keep-alive HTTP/1.1 session. http_get() opens one connection per call and
- *  reads to EOF; that costs a fresh TLS handshake every time, which is painful
- *  when a page pulls dozens of images. A session keeps a single TCP/TLS
- *  connection open and reads one length-delimited response per http_fetch(),
- *  so a batch of same-host fetches (e.g. all of a page's images) pays for just
- *  one handshake. Falls back to closing the connection when the server does.
- * ===========================================================================*/
+/* Keep-alive HTTP/1.1 sessions, so a page with lots of images doesn't pay for a new
+ * TLS handshake every time. */
 struct http_conn {
     int      secure;
     struct tcp_conn *tc;

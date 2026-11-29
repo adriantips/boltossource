@@ -6,18 +6,8 @@
 #include "kheap.h"
 #include "string.h"
 
-/* ===========================================================================
- *  RIFF/WAVE decoder + resampler. See wav.h for the contract.
- *
- *  The resampler is linear interpolation driven by a 16.16 fixed-point cursor:
- *  no floating point (this runs in the kernel, on the same thread that feeds
- *  the codec), and the error it leaves is far below what an 8-bit source
- *  carries anyway. Upsampling -- the common case, since most files are 22 or
- *  44.1 kHz and the codec wants 48 -- is what it is good at. Downsampling a
- *  96 kHz file decimates without a low-pass first, so anything above 24 kHz in
- *  the source will alias; that is a real limitation and not one worth a filter
- *  bank until something actually ships 96 kHz audio.
- * ===========================================================================*/
+/* WAV decoder and resampler (see wav.h): linear interpolation on a 16.16 cursor.
+ * Great at upsampling; downsampling has no low-pass, so expect a little aliasing. */
 
 #define MAX_FILE  (64u * 1024 * 1024)   /* refuse to swallow the whole heap */
 
@@ -33,7 +23,7 @@ static int32_t sample(const wav_t *w, uint32_t frame, int ch) {
     uint64_t off = (uint64_t)frame * w->channels * bps + (uint64_t)ch * bps;
     if (off + bps > w->bytes) return 0;
     const uint8_t *p = w->data + off;
-    /* 8-bit WAV samples are *unsigned*, centred on 128 -- read one as signed
+    /* 8-bit WAV samples are *unsigned*, centred on 128: read one as signed
      * and quiet passages come out as full-scale noise. Multiply rather than
      * shift: everything below the centre is negative here, and shifting a
      * negative left is undefined. It does what you want on every compiler
@@ -163,14 +153,7 @@ int wav_load(const char *path, wav_t *w, uint8_t **buf, const char **err) {
     return 0;
 }
 
-/* ===========================================================================
- *  Writing one out.
- *
- *  A canonical 44-byte header and then the samples. No conversion: a capture
- *  arrives at 48 kHz signed 16-bit stereo, which is the one format every
- *  decoder on earth reads, and resampling it on the way to the disk would be
- *  throwing away the only copy that exists.
- * ===========================================================================*/
+/* Writing a WAV: a 44-byte header and the samples, as captured. No conversion. */
 
 static void put32(uint8_t *p, uint32_t v) {
     p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8);

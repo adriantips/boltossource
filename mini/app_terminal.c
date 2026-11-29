@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/app_terminal.c
- *
- *  A terminal with a small shell in it: the commands a little board needs
- *  -- what it is, what it is doing, what is plugged in, its log, its LEDs,
- *  its clock -- and the files on the SD card (ls, cd, cat, mkdir, rm, mv,
- *  cp, df), with `edit` and `run` handing a file to the Code app. `help`
- *  lists them; Tab completes a file's name.
- * ===========================================================================*/
+/* A terminal with a small shell. Enough for a little board. */
 #include <stdint.h>
 #include "ui.h"
 #include "fs.h"

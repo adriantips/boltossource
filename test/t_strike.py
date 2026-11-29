@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
-"""BoltStrike: the rules on the host, then the app on a real desktop.
-
-The host half compiles strike/st_map.c and strike/st_game.c with nothing under
-them but malloc and plays several hundred rounds of bots against each other in
-about a second. That is where the real assertions are -- every round ends by
-itself, no bot ever finishes a tick inside a wall, both teams win sometimes,
-line of sight is symmetric, the bomb can be planted and defused and explodes
-when it is not. None of it needs a framebuffer, so none of it waits for one.
-
-The QEMU half only checks the thing the host cannot: that the app opens on the
-desktop, allocates its textures, and paints a frame without taking the machine
-down with it.
-
-    python test/t_strike.py --host-only     # no QEMU, ~2 seconds
-"""
+"""BoltStrike: the rules on the host, then the game on the desktop."""
 import os
 import shutil
 import time

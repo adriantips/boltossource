@@ -1,15 +1,8 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/tools/pyhost.c
+/* The Code app's Python and C/C++ on a Mac, for testing. Apple Silicon only.
  *
- *  The Code app's Python and C/C++ on the Mac, for testing them against the
- *  real thing: the same interpreter files and collector the Pi runs, with
- *  rt.h's program side done here on top of stdio. Apple Silicon only (the
- *  collector's stack walk and the context switch are AArch64).
- *
- *    cc -O2 -Imini -o build/pyhost mini/tools/pyhost.c mini/gc.c mini/numfmt.c \
- *       mini/py_obj.c mini/py_parse.c mini/py_eval.c mini/py_lib.c mini/cc*.c
- *    build/pyhost prog.py [input lines...]     (or prog.c, prog.cpp)
- * ===========================================================================*/
+ *   cc -O2 -Imini -o build/pyhost mini/tools/pyhost.c mini/gc.c mini/numfmt.c \
+ *      mini/py_obj.c mini/py_parse.c mini/py_eval.c mini/py_lib.c mini/cc*.c
+ *   build/pyhost prog.py [input lines...]     (or prog.c, prog.cpp) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

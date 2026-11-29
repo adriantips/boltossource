@@ -1,40 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/lcd.c
- *
- *  A small SPI screen on the Zero3's 26-pin header: the 3.5" 480 x 320
- *  modules with a Sitronix ST7796S sold for Arduino and STM32 boards, and
- *  the XPT2046 resistive touch some of them carry on the same SPI bus.
- *
- *      module    Zero3 header             module    Zero3 header
- *      3V3   ->  17  3.3 V                GND   ->  20  ground
- *      SCK   ->  23  PH6  SPI1 clock      MOSI  ->  19  PH7  SPI1 out
- *      MISO  ->  21  PH8  SPI1 in         CS    ->  24  PH9
- *      RS    ->  22  PC7  data/command    RST   ->  18  PC14 (optional)
- *      BL    ->  16  PC15 backlight       T_CS  ->  26  PC10 (touch only)
- *
- *  The picture: what changed in front (screen.c) since the last look, by
- *  g_tile_gen as a VNC viewer does it, goes across as rectangles: a window
- *  (CASET, RASET), RAMWR, then the pixels as big-endian RGB565. The pixels
- *  are converted into a buffer and the H618's DMA controller feeds them to
- *  SPI1's FIFO, so a turn of the main loop only starts a rectangle and a
- *  later one notices it ended. A screen of another size (a monitor's, or one
- *  chosen for Screen Sharing) is shown scaled to fit, with black bars.
- *
- *  Is one there? After a reset the controller says it is asleep (RDDPM bit
- *  4 clear) and after SLPOUT that it is awake. MISO has a pull-up, so with
- *  nothing on the header both reads are 0xFF. Settings can force it on (a
- *  module wired without MISO) or off (leave the header's pins alone).
- *
- *  Touch: an XPT2046 answers every conversion as 0, twelve bits, then three
- *  0s; nothing on T_CS reads all ones. It is polled every 15 ms between
- *  rectangles, at 2 MHz, and its finger goes to input_touch() like a USB
- *  touchscreen's. Settings has a three-cross calibration.
- *
- *  /lcd (developer) shows the state and the touch's raw readings, and sets
- *  what a particular module may need: ?inv=0 (a panel that shows a negative
- *  with inversion on, which is the default), ?rgb=1 (red and blue swapped),
- *  ?madctl=HEX (mirrored), ?mhz=N.
- * ===========================================================================*/
+/* The 3.5" ST7796S SPI screen on the 26-pin header (the cheap Arduino kind). */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"

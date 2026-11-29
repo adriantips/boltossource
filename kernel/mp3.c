@@ -1,32 +1,6 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/mp3.c
- *  MPEG-1/2/2.5 Layer III decoder. See mp3.h for the contract.
- *
- *  Layer III is six passes over 576 spectral lines, and every one of them has
- *  to be right before you hear anything but noise: Huffman decode, requantise,
- *  undo the stereo coding, put short blocks back in time order, undo the
- *  aliasing the encoder's filterbank left behind, an IMDCT per subband, and
- *  then the polyphase synthesis that turns 32 subbands back into 32 samples.
- *  It is the largest single piece of arithmetic in this kernel.
- *
- *  The constants below are the standard's, not this project's invention:
- *  Table B.7 is the Huffman codebook, B.8 the scalefactor band boundaries and
- *  B.3 the synthesis window. Everything else -- the IMDCT bases, the window
- *  shapes, the alias coefficients, the requantisation powers -- is generated
- *  at first use from sin/cos/pow, because a formula that fits on a line is
- *  worth more in a source file than 2000 printed decimals.
- *
- *  Floating point in the kernel is fine here: the build is -msse -msse2 and
- *  sched.c fxsaves the SSE state on every switch. Doubles are only used where
- *  libm hands one back.
- *
- *  Two things this decoder does not do, said out loud rather than discovered:
- *  free-format streams (no encoder has emitted one in twenty years) and MPEG-2
- *  intensity stereo. MPEG-1 intensity stereo is here; the LSF variant reads its
- *  positions out of a differently-shaped scalefactor block and no encoder on
- *  this machine can produce a file to test it against, so those bands decode as
- *  ordinary stereo rather than as code nobody has ever run.
- * ===========================================================================*/
+/* MP3 (MPEG-1/2/2.5 Layer III) decoder. See mp3.h.
+ * Huffman, requantise, stereo, reorder, alias reduction, IMDCT, synthesis.
+ * Get any one of them wrong and you just hear noise. */
 #include <stdint.h>
 #include <stddef.h>
 #include "mp3.h"
@@ -36,7 +10,7 @@
 #include "math.h"
 
 /* Huffman code tables, ISO 11172-3 Table B.7. Each is a complete
- * prefix code over (x,y) pairs -- or over the four-value quadruples,
+ * prefix code over (x,y) pairs, or over the four-value quadruples,
  * for the two count1 tables at the end. Lengths and codes are held
  * apart so the tree builder can walk them without unpacking. */
 static const uint8_t  hl1[] = {
@@ -456,20 +430,8 @@ static void build_trees(void) {
     }
 }
 
-/* The synthesis window, unfolded from the 257 values of the prototype.
- *
- * D is a 512-tap filter, symmetric about its centre, and every value in Table
- * B.3 is an exact multiple of 1/65536 -- which is why the prototype is kept as
- * integers and divided once. All the table adds to the prototype is a sign that
- * flips every 32 taps in a period of four: D[d] = +/- P[d], negative when
- * (d / 32) mod 4 is 2 or 3, with P mirrored about 512.
- *
- * Table B.3 is *printed* as 32 rows of 16, and printed entry (r, c) is D[32c+r]
- * -- down the columns, not along the rows. Reading it the other way builds a
- * window whose peak lands on every sixteenth tap instead of in the middle, so
- * one output sample in sixteen comes out enormous and the rest come out as
- * nothing. It sounds like a loud buzz and it looks, in a dump, exactly like the
- * window shape, which is the clue: out[j] had been reduced to one term. */
+/* The synthesis window, unfolded from Table B.3's 257 values. Watch out: the printed table
+ * reads down its columns (D[32c + r]), not along the rows. */
 static void build_window(void) {
     for (int d = 0; d < 512; d++) {
         int32_t v = winbase[d <= 256 ? d : 512 - d];
@@ -540,7 +502,7 @@ static void build_tables(void) {
 }
 
 /* 2^(e/4), with e in quarter-steps of the exponent. Everything the standard
- * asks for -- global_gain, subblock_gain, the scalefactors -- lands in these
+ * asks for (global_gain, subblock_gain, the scalefactors) lands in these
  * units, so the whole requantisation exponent is one integer. */
 static float exp4(int e) {
     static const float frac[4] = { 1.0f, 1.18920712f, 1.41421356f, 1.68179283f };
@@ -853,7 +815,7 @@ static void read_scalefac_lsf(mp3_t *m, br_t *b, int ch, const gr_t *g, int is_r
     memset(m->scalefac_s[ch], 0, sizeof m->scalefac_s[ch]);
 
     if (g->block_type == 2) {
-        /* The partition sizes count scalefactors, not bands -- a short granule
+        /* The partition sizes count scalefactors, not bands: a short granule
          * has twelve bands times three windows and the four partitions of
          * {9,9,9,9} add up to those 36, not to 36 bands. Reading them as bands
          * takes three times too many bits, which the count1 region then hides
@@ -905,7 +867,7 @@ static int huff_decode(mp3_t *m, br_t *b, const gr_t *g, uint32_t end_bit, int *
         /* A short granule's regions are not in the stream: region 0 is the
          * first three scalefactor bands of all three windows, and there is no
          * region 2. That is 36 lines at every rate anyone encodes at, which is
-         * why it is so often written as a constant -- but not at 8 kHz, where
+         * why it is so often written as a constant, but not at 8 kHz, where
          * the bands are twice as wide. */
         r1 = (uint32_t)sfb_short[m->cur.rate_idx][3] * 3;
         r2 = 576;
@@ -1184,8 +1146,8 @@ static void synth(mp3_t *m, int ch, const float *sb, int16_t *out, int stride) {
             sum += dwin[u] * V[(off + v) & 1023];
         }
         /* Clamp before the conversion, not after. A float that does not fit in
-         * an int converts to whatever the hardware feels like -- on SSE2 that
-         * is INT_MIN -- so the old clamp turned the loudest possible positive
+         * an int converts to whatever the hardware feels like: on SSE2 that
+         * is INT_MIN, so the old clamp turned the loudest possible positive
          * sample into the loudest possible negative one. That is a click, not
          * a clip, and it is exactly what you hear on a file with a damaged
          * frame. A corrupt frame can also drive the filterbank to infinity and
@@ -1242,7 +1204,7 @@ static uint32_t decode_frame(mp3_t *m) {
          * then decode from main_data_begin bytes before the join. A granule
          * routinely starts in the frame before the one carrying its header. */
         if (si.main_data_begin > m->res_len) {
-            /* Not enough history -- the first frames after opening or seeking.
+            /* Not enough history: the first frames after opening or seeking.
              * Keep the data, produce nothing, and try the next frame. */
             if (m->res_len + mainlen > sizeof m->res) m->res_len = 0;
             memcpy(m->res + m->res_len, frame + hlen + h.side, mainlen);
@@ -1358,7 +1320,7 @@ static void read_vbr_header(mp3_t *m, const hdr_t *h) {
 
     /* After the CRC, not before it. A protected stream carries two bytes
      * between the header and the side information, and looking for "Xing" two
-     * bytes early finds nothing at all -- so a CRC-protected VBR file silently
+     * bytes early finds nothing at all, so a CRC-protected VBR file silently
      * fell back to the constant-bitrate estimate: wrong duration, and a seek
      * that guesses by byte offset instead of using the table of contents that
      * was sitting right there. Rare, because almost nothing sets the
@@ -1404,8 +1366,8 @@ int mp3_sniff(const void *file, uint32_t len) {
     const uint8_t *p = (const uint8_t *)file;
     if (!p || len < 4) return 0;
 
-    /* Containers that announce themselves. Layer III has no magic of its own --
-     * only an eleven-bit run of set bits somewhere in the file -- and eleven
+    /* Containers that announce themselves. Layer III has no magic of its own:
+     * only an eleven-bit run of set bits somewhere in the file, and eleven
      * set bits turn up in ordinary PCM often enough that two of five real WAVs
      * on this machine scanned as MP3s and would have played as static. A
      * format that says what it is gets to say it first. */
@@ -1471,7 +1433,7 @@ mp3_t *mp3_open(const void *file, uint32_t len, const char **err) {
 
     uint32_t end = len;
     /* An ID3v1 tag at the tail is 128 bytes that are not audio. Harmless to
-     * decode -- it never syncs -- but it throws the frame count off. */
+     * decode (it never syncs) but it throws the frame count off. */
     if (end > 128 && memcmp(p + end - 128, "TAG", 3) == 0) end -= 128;
 
     uint32_t at = id3v2_len(p, len);

@@ -1,36 +1,5 @@
 #!/usr/bin/env python3
-"""Keyboard layouts: what the key you press actually produces.
-
-Two halves, for two different kinds of bug.
-
-**The tables, on the host.** A layout is data, and data with one entry in the
-wrong place is the most quietly annoying thing an OS can ship: everything
-works, and then one key on one layout does the wrong thing, and the person it
-happens to assumes they are holding it wrong. test/host/kbdlayout.c compiles
-kernel/kbdlayout.c with stubs and checks every letter of every layout against
-what is printed on a real key cap, in a millisecond, with no VM. That is the
-only way this gets checked properly -- typing at a QEMU window can cover a
-handful of keys on one layout in about a minute.
-
-That half has already earned itself. The digit row starts at scancode 0x02, so
-the key marked '3' is 0x04, and half the layouts had their digit-row overrides
-one place out: a keyboard wrong in exactly one spot each.
-
-**The driver, in QEMU.** The table being right does not mean the right entry is
-reached. Three things only the real path can show:
-
-  * AltGr is not Alt. The right Alt key used to be folded into Alt, so AltGr+Q
-    fired whatever Alt+Q was bound to and typed nothing -- which on a German
-    keyboard means there is no way at all to type an at-sign. QEMU can send a
-    real `altgr` keypress, so this types one.
-  * A dead key types nothing, and then changes the next letter. Pressing the
-    acute on a German layout has to produce no character at all, and then the
-    'e' after it has to arrive as one byte, not two.
-  * The layout survives a reboot, because /etc/keyboard.conf is the only
-    reason this is not a variable.
-
-Everything is Latin-1. The test says so rather than quietly limiting itself.
-"""
+"""Keyboard layouts: the tables on the host, then real AltGr presses in QEMU."""
 import os, re, shutil, subprocess, sys, time
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -195,11 +164,11 @@ def guest_tests():
             "a dead acute then space should be the bare accent 0xB4; got %r" % got
         print("  ok: a dead key then space gives the accent itself")
 
-        # A pair with no accented form. Both characters, in order -- which is
+        # A pair with no accented form. Both characters, in order, which is
         # what every other system does, and needs the compose to say "no"
         # rather than guess.
         # 's', not 'y'. The first version of this used the key marked Z, which
-        # types 'y' on QWERTZ -- and Latin-1 *has* a y-acute, so the assertion
+        # types 'y' on QWERTZ, and Latin-1 *has* a y-acute, so the assertion
         # was the opposite of what it meant to say and the code was right.
         got = typed(vm, [("equal", {}), ("s", {})])
         assert got == b"\xb4s", \

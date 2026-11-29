@@ -25,7 +25,7 @@
 #define SYS_EXIT    60  /* (code)                    -> (no return)          */
 
 /* Sockets. A socket is an ordinary fd (kernel/socket.c), so read/write/close
- * above operate on one -- these calls only cover what a plain file cannot say.
+ * above operate on one: these calls only cover what a plain file cannot say.
  * Addresses here are IPv4 in HOST order; the IPv6 forms are at 107-109 and
  * pass sixteen bytes by pointer, because an address that size does not fit in
  * a register argument. */
@@ -35,7 +35,7 @@
 #define SYS_LISTEN  50  /* (fd, port)                -> 0 / -1                */
 
 /* ---- BoltOS device syscalls (private; let a ring-3 program own the screen,
- *      read the keyboard, and fetch over the network -- the substrate the
+ *      read the keyboard, and fetch over the network: the substrate the
  *      ring-3 web browser /bin/browser runs on). The drivers stay in ring 0;
  *      ring 3 reaches them only through these calls. -------------------------*/
 #define SYS_FBINFO  100 /* (struct user_fbinfo*)     -> 0/-1; claim panel+dims */
@@ -47,7 +47,7 @@
 #define SYS_ABI     106 /* ()                        -> the ABI version below  */
 
 /* IPv6. Added rather than folded into 42/43/105, so a program built against
- * ABI 1 keeps working unchanged -- the addresses are sixteen bytes and would
+ * ABI 1 keeps working unchanged: the addresses are sixteen bytes and would
  * have had to change those calls' arguments. An address is `const uint8_t[16]`
  * in wire order, most significant byte first, which is how it is written and
  * how it travels. */
@@ -58,7 +58,7 @@
 
 /* ---------------------------------------------------------------------------
  *  The ABI version. Bumped when a syscall's number, arguments or meaning
- *  changes -- never when one is added, because a program that does not call a
+ *  changes: never when one is added, because a program that does not call a
  *  new syscall cannot be broken by it. A third-party binary can read it with
  *  SYS_ABI (see SDK.md) and refuse to run on something it was not built for,
  *  which is the whole point of publishing a number at all.

@@ -1,16 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/hid.c
- *
- *  A HID report descriptor read into a list of fields, and reports read
- *  with it: what a Bluetooth keyboard, mouse or game controller sends when
- *  it isn't in the simple "boot" format (bt.c gets the descriptor from SDP
- *  for classic devices and from the Report Map for LE ones).
- *
- *    keyboard   page 7: the keys held (an array) and the modifiers
- *    mouse      X, Y and the wheel when they're relative, page 9 buttons
- *    gamepad    the hat switch, or X and Y when they're absolute, as the
- *               arrow keys; button 1 is Return, 2 is Esc, 3 Backspace, 4 Tab
- * ===========================================================================*/
+/* HID report descriptors, parsed, so Bluetooth keyboards, mice and pads can be read. */
 #include <stdint.h>
 #include "mini.h"
 #include "hid.h"

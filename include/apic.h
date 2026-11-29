@@ -1,15 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  Local APIC + IO-APIC + APIC timer + MSI.
- *
- *  apic_init() masks the legacy 8259 PICs, enables the local APIC, routes the
- *  legacy ISA IRQs we care about (keyboard, mouse, COM, ATA) through the
- *  IO-APIC, and calibrates the local-APIC timer against the PIT so the
- *  preemptive scheduler ticks on APIC vector 32 (same vector the PIT used, so
- *  the existing irq0 handler + scheduler hook keep working).
- * ===========================================================================*/
+/* Local APIC, IO-APIC, the APIC timer and MSI. apic_init() masks the old 8259s and routes
+ * the ISA IRQs we use through the IO-APIC. */
 
 int  apic_init(void);            /* 0 on success, <0 if no APIC */
 int  apic_active(void);          /* 1 once the APIC owns interrupt delivery */

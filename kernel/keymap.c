@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/keymap.c
- *  The global shortcut table: names, defaults, text form, and the file.
- *
- *  The defaults are exactly what was hard-coded before, so nothing changes for
- *  anyone who does not go looking. What changes is that they can now be looked
- *  at, and changed, and that the change survives a reboot.
- * ========================================================================= */
+/* The global shortcut table and /etc/keys.conf. */
 #include <stdint.h>
 #include <stdio.h>
 #include "keymap.h"
@@ -193,7 +186,7 @@ int keymap_parse(const char *text, keybind_t *out) {
     }
 
     /* A bare key with no modifier would take that character away from every
-     * program on the machine. Function keys are the exception -- nothing types
+     * program on the machine. Function keys are the exception: nothing types
      * an F key. */
     if (b.key && !b.mods && !(b.key >= KEYK_F1 && b.key <= KEYK_F12)) return -2;
     *out = b;

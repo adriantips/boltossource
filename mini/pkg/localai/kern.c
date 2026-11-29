@@ -1,17 +1,4 @@
-/* ===========================================================================
- *  BoltOS Local AI  -  kern.c
- *
- *  The arithmetic that takes the time: a row of quantized weights times a
- *  vector, in each format GGUF files use for the models here. The vector
- *  is quantized too, to blocks of 32 signed bytes and a scale (aq_t), so
- *  the inner loops are 8-bit multiplies into 16 and 32 bits -- what a
- *  Cortex-A53's NEON unit does best without the dot-product instructions
- *  later cores have. dot4_* take four vectors at once (the prompt goes in
- *  that way), so each block of weights is unpacked once for four tokens.
- *
- *  The *_ref functions are the plain definitions; the tests check the NEON
- *  ones against them.
- * ===========================================================================*/
+/* The hot loops: quantized weight rows times a vector, one per GGUF format. */
 #include <stdint.h>
 #include <string.h>
 #include "kern.h"

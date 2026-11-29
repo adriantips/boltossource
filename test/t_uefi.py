@@ -1,30 +1,5 @@
 #!/usr/bin/env python3
-"""UEFI boot: BOOTX64.EFI finds the kernel on the ESP and reaches the desktop.
-
-Skips itself (exit 0) when no OVMF firmware is installed, so the suite still
-runs usefully on a machine with only a legacy-BIOS QEMU.
-
-The memory check at the end is not decoration. Reaching the desktop says very
-little about the memory map the loader handed over: with the E820 entries
-misaligned the kernel booted anyway and ran on 62 free frames, and every
-assertion above passed while it did.
-
-The device check is not decoration either, and it is the one this file was
-missing. UEFI assigns 64-bit BARs out of a window far above 4 GiB -- OVMF uses
-768 GiB -- and the kernel direct-maps only the low 4 GiB, so pci_map_bar() used
-to refuse every one of them and return. Nothing reported that: the machine
-booted, reached the desktop, passed every assertion in this file, and had no
-USB controller, no NVMe and no keyboard. A boot test that only asks whether the
-desktop appeared cannot see a machine with no devices in it.
-
-The timeouts are large because this path is genuinely slow, not because it is
-flaky. Measured 2026-09-14 on the same image and the same device set: 13s to
-the desktop over legacy BIOS, 162s over OVMF, with 148 of those 148-odd extra
-seconds spent writing five binaries into ramfs. Nothing in this tree programs
-MTRRs or PAT, so the kernel runs on whatever memory type the firmware left
-behind -- SeaBIOS leaves it write-back and OVMF does not. Worth fixing; until
-it is, a 90s ceiling here just reports the clock.
-"""
+"""UEFI boot reaches the desktop. Skips if there's no OVMF."""
 import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM, find_ovmf

@@ -1,14 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/app_settings.c
- *
- *  Nine pages: Network (the Ethernet socket), Bluetooth, Appearance, Display,
- *  Screen Sharing, Date & Time, Updates, About, Power (eight in a release
- *  build, which has no Screen Sharing). Mini is online by Ethernet only: the
- *  Zero3's Wi-Fi antenna is gone, so Wi-Fi has no page and never starts. Up and down move through the list on the left; Right or
- *  Return goes into a page, where Left and Right change a value and Return
- *  does a thing. What takes a moment (starting Bluetooth, pairing) waits for
- *  the next frame, so the page says what it's doing first.
- * ===========================================================================*/
+/* Settings, all nine pages of it. */
 #include <stdint.h>
 #include "ui.h"
 #include "kheap.h"
@@ -95,7 +85,7 @@ static void bt_activate(void) {
     else if (d->state != BTD_CONNECTED) { todo = DO_BT_PAIR; todo_arg = item - 1; }
 }
 
-/* Updates: the switch, then one row that does what fits -- check, install,
+/* Updates: the switch, then one row that does what fits: check, install,
  * or restart into what's installed. */
 static void update_activate(void) {
     const update_t *u = update_state();

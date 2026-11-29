@@ -1,4 +1,4 @@
-/* BoltOS Local AI - llm_int.h: what llm.c and tok.c share inside a model. */
+/* What llm.c and tok.c share inside a model. */
 #pragma once
 #include "llm.h"
 #include "kern.h"

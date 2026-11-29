@@ -1,25 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_ide.c
- *  Code: the IDE.
- *
- *  It used to be four buffers -- one per language -- and a Run button. That is
- *  enough to demonstrate a compiler and not enough to write anything with: a
- *  program worth writing lives in several files, and there was no way to see
- *  them, to have two of them open, or to build them together.
- *
- *  So the app is now built around a *project*: a directory shown as a tree on
- *  the left, files opened into tabs, and a Run button that builds the project's
- *  current *target* -- the file list written down in `build.txt` beside the
- *  sources (include/ccbuild.h). The shell's `build` command resolves the same
- *  target through the same code, so a project built from the desktop and the
- *  same project built over SSH are the same build.
- *
- *  What was there before is kept: the editor (caret, arrow/Home/End/Del,
- *  click-to-place, scroll, syntax highlighting, line numbers, auto-indent,
- *  bracket pairing, clipboard), the output console fed through
- *  console_set_sink(), and the four language samples -- which are now four
- *  unsaved scratch tabs, so switching language is switching tab.
- * ===========================================================================*/
+/* Code, the IDE: project tree, tabs, and a Run button that builds the current target. */
 #include <stdint.h>
 #include "gui.h"
 #include "console.h"
@@ -133,7 +112,7 @@ static const char *base_of(const char *path) {
     return b;
 }
 
-/* The project a file belongs to is the directory it is in -- that is where its
+/* The project a file belongs to is the directory it is in, that is where its
  * build.txt sits, and it is the answer that stays right when the tree is rooted
  * at a workspace holding several projects. With no file open, the tree root is
  * the best guess there is. */
@@ -341,7 +320,7 @@ static int bcc_of(int lang) {
 
 /* Resolve what Run should build. Returns a kmalloc'd unit, or 0 (with a reason
  * already printed to the console). `lang_out` is the dialect to compile it in.
- * A tab with no file behind it compiles alone -- that is what a scratch buffer
+ * A tab with no file behind it compiles alone, that is what a scratch buffer
  * is for; a saved file builds its project's target. */
 static char *resolve_unit(int *lang_out, char *label, int labcap) {
     tab_t *t = TAB();

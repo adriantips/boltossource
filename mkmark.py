@@ -1,24 +1,10 @@
 #!/usr/bin/env python3
-"""Put the BoltOS mark -- the logo on boltos.dev -- into the icon atlases.
+"""Put the BoltOS mark (the boltos.dev logo) into the icon atlases.
 
     mkmark.py
 
-The mark is a bolt through a broken ring, from the website's own path data
-(website/src/components/site/Logo.tsx). The kernels draw it themselves with
-kernel/boltmark.c; this script draws the two places it lives as a picture:
-
-  * the desktop's ICON_START, in every assets/icons/apps-*.png: the Start
-    button, Settings > About, System Info. It is the website's favicon as a
-    BoltOS tile -- the black squircle with the white mark -- in the house
-    style of mkicons.py (its drop shadow, sheen and rim).
-  * BoltOS TV's GL_BOLT glyph, cell 0 of tv/art/glyphs-32.png and -64.png.
-
-Only those cells are replaced; every other icon stays byte for byte what
-mkicons.py and tv/mkart.py drew. Both of those draw the same mark now too,
-so a full re-run of either agrees with this.
-
-The shape is rasterised the way kernel/boltmark.c does it -- signed
-distances -- at four times the size and box-filtered down.
+Replaces ICON_START in assets/icons/apps-*.png and GL_BOLT in tv/art/glyphs-*.png,
+and nothing else.
 """
 import math
 import os

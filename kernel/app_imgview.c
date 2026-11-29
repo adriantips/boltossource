@@ -1,10 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_imgview.c
- *  Photos: a simple image viewer. Decodes PNG / JPEG / GIF / BMP / TGA from the
- *  filesystem (via image_decode) and paints it scaled to fit the window, on a
- *  checkerboard backdrop so transparency reads. Opened from the file manager by
- *  double-clicking an image, or from its desktop icon (shows a hint).
- * ===========================================================================*/
+/* Photos: open an image, fit it to the window. */
 #include <stdint.h>
 #include "gui.h"
 #include "fs.h"
@@ -60,7 +54,7 @@ static void imgview_draw(window_t *w, int cx, int cy, int cw, int ch) {
         wp_bx = bx - cx; wp_by = by - cy; wp_bw = bw; wp_bh = bh;   /* client-local */
     }
     if (iv_img) {
-        /* hand-rolled itoa x2 -- didn't feel like pulling sh_utoa in just to
+        /* hand-rolled itoa x2: didn't feel like pulling sh_utoa in just to
          * print "WxH" in one corner of the toolbar */
         char dim[40]; int p = 0;
         char tmp[12]; int t;

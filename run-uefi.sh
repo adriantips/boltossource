@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# Boot BoltOS through UEFI (OVMF) instead of the legacy BIOS chain.
-# The firmware auto-runs EFI/BOOT/BOOTX64.EFI from the ESP, which build.sh
-# stages in esp/ -- QEMU serves that directory straight as a FAT volume, so
-# there is no ESP disk image to keep in sync.
-# Extra args are passed through (e.g. -display sdl for a real window).
+# Boot BoltOS in QEMU through UEFI (OVMF). QEMU serves esp/ as the ESP directly.
+# Extra args are passed to QEMU.
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 
 # QEMU + OVMF discovery is shared with run.sh and the test suite.

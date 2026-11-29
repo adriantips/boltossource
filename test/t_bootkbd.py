@@ -1,20 +1,5 @@
 #!/usr/bin/env python3
-"""A key pressed while the machine is starting must not cost you the keyboard.
-
-This is a real bug that shipped: type anything between the boot menu and
-keyboard_init() and the PS/2 controller was wedged for the rest of the session.
-Not a lost keystroke -- a machine with no keyboard until the next reboot, on
-hardware where the only way to reboot it is a keyboard.
-
-The cause was the drain. A byte left in the 8042 by the firmware or the boot
-menu raised its interrupt at a moment when no handler was installed, and the
-controller will not raise another until that byte is read. keyboard_init() read
-exactly one byte, after installing the handler -- enough for the single byte the
-boot menu leaves behind, and not enough for somebody impatient.
-
-Every other test now types during boot (BoltVM.reach_shell probes as soon as the
-kernel names its boot mode), so they all depend on this. This one says so.
-"""
+"""Mashing keys during boot must not cost you the keyboard. (It used to.)"""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -23,7 +8,7 @@ from boltvm import BoltVM
 def main():
     with BoltVM(name="bootkbd", net=False, extra=["-vga", "none"]) as vm:
         # Get through the menu, then hammer the keyboard while the kernel is
-        # still bringing itself up -- well before keyboard_init().
+        # still bringing itself up: well before keyboard_init().
         while "boot mode" not in vm.serial():
             vm.key("2")
             time.sleep(0.3)

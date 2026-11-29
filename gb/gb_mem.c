@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  Game Boy: the bus, the cartridge, the timer and the joypad.
- *
- *  Everything the CPU reads or writes comes through gb_rd/gb_wr, including the
- *  registers -- there is no fast path that bypasses them, because on this
- *  machine almost every address has a side effect and the ones that do not are
- *  not worth a special case.
- * ===========================================================================*/
+/* Game Boy bus, cartridge, timer and joypad. Everything goes through gb_rd/gb_wr. */
 #include <stdint.h>
 #include "gb.h"
 #include "string.h"
@@ -65,7 +58,7 @@ int gb_load(gb_t *gb, uint8_t *rom, uint32_t len) {
 
 void gb_reset(gb_t *gb) {
     /* Post-boot-ROM state. There is no boot ROM here, so these are the values
-     * it would have left behind -- including the ones nothing documents as
+     * it would have left behind: including the ones nothing documents as
      * mattering and several games read anyway. */
     gb->a = 0x01; gb->f = 0xB0;
     gb->b = 0x00; gb->c = 0x13;

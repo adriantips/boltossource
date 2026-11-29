@@ -1,19 +1,4 @@
-/* ===========================================================================
- *  BoltStrike -- the renderer.
- *
- *  One DDA per screen column, not per pixel. Every wall in this game is the
- *  same height, so a column is a single texture strip and the whole scene
- *  costs 320 rays instead of 64,000 -- which is the difference between a game
- *  and a slideshow on a machine with no acceleration. Floors are cast
- *  afterwards, per row, by the standard trick of walking a horizontal line at
- *  a constant world distance, so the bombsite markings are really on the
- *  ground and not painted on afterwards.
- *
- *  Drawn in this order: sky, floor, walls, sprites (back to front, z-tested
- *  against the wall pass), then the thing in your hands. The frame is 320x200
- *  and the window scales it; text and the HUD are drawn at full window
- *  resolution by app_strike.c afterwards, so they stay sharp.
- * ===========================================================================*/
+/* BoltStrike's renderer: one DDA per screen column. All the walls are the same height. */
 #include <stdint.h>
 #include "strike.h"
 #include "math.h"
@@ -41,7 +26,7 @@ static uint32_t shade(uint32_t c, int num, int den) {
 }
 
 /* Distance fog, in 1/256ths. Everything past about 22 cells is night-dark,
- * which is not realism -- it is how you stop the far end of long being a
+ * which is not realism: it is how you stop the far end of long being a
  * pixel-hunt and how the draw stays cheap. */
 static int fog_num(float dist) {
     int n = 256 - (int)(dist * 9.0f);
@@ -53,8 +38,8 @@ static const uint32_t floor_col[F_COUNT] = {
     0x8A7A5C,   /* dirt      */
     0xB39B6A,   /* sand      */
     0x6E6E70,   /* concrete  */
-    0x9A7A4A,   /* bombsite A -- warmer, and you can tell at a glance */
-    0x4E7A78,   /* bombsite B -- colder */
+    0x9A7A4A,   /* bombsite A: warmer, and you can tell at a glance */
+    0x4E7A78,   /* bombsite B: colder */
     0x7A6A54,   /* T spawn   */
     0x5A6474,   /* CT spawn  */
 };
@@ -80,7 +65,7 @@ static void draw_floor(float px, float py, float dxl, float dyl, float dxr, floa
     for (int y = horizon + 1; y < RH; y++) {
         /* Measured from the horizon, not from the middle of the frame. Getting
          * that wrong is invisible until you look up or down, and then the floor
-         * slides out from under the walls -- the wall pass puts its bottom edge
+         * slides out from under the walls: the wall pass puts its bottom edge
          * at the horizon and this used to put the matching floor row somewhere
          * else entirely. */
         int p = y - horizon;
@@ -194,7 +179,7 @@ static void draw_walls(float px, float py, float dirx, float diry,
  *  A billboard. `img` is the pixels; when it is null the entry is an effect
  *  and `col`/`radius` describe a disc instead, which is all an effect has ever
  *  been. Both the mirror and the disc used to be built into one shared scratch
- *  buffer at gather time -- and the whole list is gathered before any of it is
+ *  buffer at gather time, and the whole list is gathered before any of it is
  *  drawn, so every mirrored soldier in the frame ended up wearing the last
  *  one's pose and every puff of blood came out the colour of whatever the last
  *  effect was. Nothing is baked now; the flag and the two numbers travel with
@@ -388,7 +373,7 @@ void st_render(const st_ent *eye, float pitch, int zoomed) {
         if (!e->used || e == eye) continue;
         /* A body lies there for CORPSE_MS and then is not there. Leaving them
          * for the whole round was not a decision, it was an `if` with an empty
-         * body -- and by the time the bomb went down there were nine of them in
+         * body, and by the time the bomb went down there were nine of them in
          * the draw list, all of them facing the wrong way because the mirror
          * was skipped for the dead. */
         if (!e->alive && e->corpse_ms <= 0) continue;
@@ -454,8 +439,8 @@ void st_render(const st_ent *eye, float pitch, int zoomed) {
     /* Taking a hit washes the frame red, briefly and not subtly.
      *
      * "Briefly" is the fix: this keyed off hp alone, so one graze at the start
-     * of a round left the screen tinted and re-tinted -- 64,000 read-modify-
-     * writes a frame -- until you died. It is a flash now, driven by the timer
+     * of a round left the screen tinted and re-tinted: 64,000 read-modify-
+     * writes a frame, until you died. It is a flash now, driven by the timer
      * st_hurt sets, and the tint is worth something again because it means you
      * are being shot at right now. */
     if (eye->hurt_ms > 0 && eye->hp > 0) {

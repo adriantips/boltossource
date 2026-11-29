@@ -1,22 +1,5 @@
 #!/usr/bin/env python3
-"""`build`: a project, not a file list.
-
-`cc a.c b.c util.c` was already a multi-file build, but the file list lived on
-the command line -- which means it lived in the head of whoever typed it. This
-checks the thing that makes a directory of files a project: the list written
-down beside the sources, in a `build.txt` naming one or more targets, with its
-own include path and macros.
-
-The same resolver (include/ccbuild.h) is what the Code app's Run button uses,
-so what passes here is what the IDE builds. Checked:
-
-  * two targets in one project, each with its own sources
-  * a target's `define` reaching the preprocessor
-  * `-l` listing what would be built, without building it
-  * the working directory as the default project
-  * a directory with no build file at all -- still a project
-  * asking for a target that does not exist fails, and says so
-"""
+"""build: projects with a build.txt and more than one target."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM

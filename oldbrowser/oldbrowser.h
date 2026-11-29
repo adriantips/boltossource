@@ -4,28 +4,8 @@
 #include "layout.h"
 #include "image.h"
 
-/* ===========================================================================
- *  OldBrowser -- a NetSurf port for BoltOS.
- *
- *  NetSurf is a small, fast, multi-platform web browser written in C, designed
- *  around a clean separation between a portable *core* (content cache + handler
- *  pipeline + browser_window state machine) and per-platform *frontends*. This
- *  is a faithful port of that architecture to BoltOS: the module layout below
- *  mirrors NetSurf's real source tree, and each ob_*.c file corresponds to a
- *  NetSurf subsystem (named in its banner). The heavy lifting that NetSurf gives
- *  to libdom / libcss is provided here by BoltOS's own DOM tree (kernel/dom.c)
- *  and CSS-cascade + box-model layout engine (kernel/layout.c); fetching rides
- *  the kernel's IPv4/TCP/TLS stack (net/http.c).
- *
- *      ob_nsurl.c    <- utils/nsurl.c, utils/url.c   (URL object + RFC3986 join)
- *      ob_llcache.c  <- content/llcache.c            (low-level fetch + redirect)
- *      ob_content.c  <- content/content.c + handlers (html / textplain / image)
- *      ob_window.c   <- desktop/browser_window.c,
- *                       desktop/browser_history.c     (navigation + back/forward)
- *      ob_hotlist.c  <- desktop/hotlist.c            (bookmarks, persisted to FS)
- *      ob_fbtk.c     <- frontends/framebuffer/fbtk   (widget toolkit)
- *      ob_gui.c      <- frontends/framebuffer/gui.c  (toolbar/throbber/viewport)
- * ===========================================================================*/
+/* OldBrowser: a port of NetSurf's architecture (core plus framebuffer frontend). Each ob_*.c
+ * file maps to a NetSurf module; rendering goes through BoltOS's own DOM and layout. */
 
 struct browser_window;
 
@@ -80,7 +60,7 @@ typedef struct content {
     layout_tree  *box;
     char   *css; uint32_t css_len;
     int     laid_w;
-    void   *nspage;          /* ns_page* -- REAL libdom+libcss render (ns_html.c) */
+    void   *nspage;          /* ns_page*: REAL libdom+libcss render (ns_html.c) */
     /* --- image (content/handlers/image.c) --- */
     image_t *img;
     /* --- error --- */

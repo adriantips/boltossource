@@ -1,4 +1,4 @@
-/* <assert.h> -- re-includable per the standard (no #pragma once). */
+/* <assert.h>: re-includable per the standard (no #pragma once). */
 #undef assert
 #ifdef NDEBUG
 #define assert(e) ((void)0)

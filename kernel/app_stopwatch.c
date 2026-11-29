@@ -1,10 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_stopwatch.c
- *  Stopwatch + countdown Timer (two tabs). Timing is derived from the PIT tick
- *  counter (1 kHz), so elapsed/remaining are exact in milliseconds. When the
- *  timer reaches zero it rings the PC speaker for ~1.2s. The window tick drives
- *  the live display and the ring timeout.
- * ===========================================================================*/
+/* Stopwatch and countdown timer, timed off the 1 kHz PIT. */
 #include <stdint.h>
 #include "gui.h"
 #include "gfx.h"

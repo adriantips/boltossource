@@ -1,10 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/mp4.c
- *
- *  ISO BMFF (MP4) sample tables: for each track, stsd for what it is, and
- *  stts, ctts, stss, stsc, stsz and stco/co64 turned into one array of
- *  samples -- file offset, size, decode and presentation time, keyframe.
- * ===========================================================================*/
+/* MP4 sample tables, flattened into one array per track. */
 #include <stdint.h>
 #include "mp4.h"
 #include "kheap.h"

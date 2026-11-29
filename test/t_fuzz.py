@@ -1,65 +1,6 @@
 #!/usr/bin/env python3
-"""Fuzzing the places a stranger gets to choose the bytes.
-
-Everything else on the machine parses something a user typed or a disk we
-formatted ourselves. Three subsystems parse whatever arrives from outside:
-
-  the network stack   net/tcp.c takes segments before any port is open,
-                      net/tls.c and net/x509.c run the record layer and the
-                      certificate parser *before* the certificate has been
-                      checked, and net/http.c and net/inflate.c take the
-                      response afterwards
-  the browser         kernel/html.c, kernel/dom.c, kernel/layout.c and
-                      kernel/js.c parse whatever a web server sends
-  the decoders        kernel/mp3.c and kernel/wav.c, because GUIDE.md's own
-                      workflow is `download` a track and then `play` it --
-                      same trust boundary as a web page; and kernel/image.c,
-                      which is what an <img> tag hands the bytes to and is five
-                      decoders and an inflate behind one call
-
-All of it runs in ring 0. That is the case for item 99 on the roadmap, and it
-is why this is the one test in the suite that does not boot a machine: a fuzzer
-wants millions of inputs a minute, and QEMU gives you one boot a minute.
-
-Five harnesses under test/host/, sharing test/host/fuzz.h:
-
-  fuzzweb   html / text / dom / css / layout / select / color / js / jsvm
-  fuzznet   http / keepalive / url / cookie / tls / https / cert / certmsg /
-            certverify / gzip / inflate, over a fake socket that replays the
-            input as though a server had written it
-  fuzztcp   listen / listen6 / connect, against the real net/tcp.c with a fake
-            IP layer underneath
-  fuzzaudio mp3sniff / mp3open / mp3decode / mp3step / mp3seek / wav / snd,
-            seeded from test/seeds/mp3 -- the one corpus here that had to be
-            real files, because no mutator invents a valid Xing header
-  fuzzimage png / jpeg / gif / bmp / tga / dispatch / wall, seeded from
-            test/seeds/img, each decoder called directly so a flipped magic
-            byte does not quietly send the input somewhere else
-
-What stands in for the sanitizers this toolchain does not have:
-
-  the guarded heap    kmalloc gets redzones, a serial and a poison fill; kfree
-                      checks the guards, poisons the block and quarantines it;
-                      leaks are counted; and allocation can be made to start
-                      failing partway through a parse, which is how several of
-                      the bugs below were found
-  ubsan traps         -fsanitize=undefined,bounds -fsanitize-trap=all, which
-                      needs no runtime library and catches the signed overflows
-                      and the fixed-array overruns the heap cannot see
-
-Every harness runs its own selftest before fuzzing anything: known input in,
-known answer out. That is not ceremony -- the net harness's DNS stub had its
-return convention inverted, so every HTTP target exited before parsing a byte
-and reported a clean run at two million inputs a second.
-
-    python test/t_fuzz.py                 # the default budget, about a minute
-    python test/t_fuzz.py --iters 200000  # a soak
-    python test/t_fuzz.py --seed 7        # a different sequence
-
-A crash prints the seed, the iteration, the input as hex, and the faulting
-address with the addr2line command to resolve it, and writes the input to
-test/out/crash-TARGET-SEED-ITER.bin. Put that file in test/corpus/ and it is
-replayed on every run from then on.
+"""Fuzz everything that parses bytes from outside: the network stack, the browser, the decoders.
+Boots no VM, so it's fast.
 """
 import os, shutil, subprocess, sys, time
 from pathlib import Path
@@ -105,8 +46,8 @@ HARNESSES = {
 # The default budget is picked so the whole thing is about a minute: the JS
 # engine and the TLS handshake are two orders of magnitude slower per input
 # than a colour parser, so a flat count would spend all its time in two targets.
-# Audio is the slowest of the lot -- five of its seven targets decode real
-# frames, and an MPEG frame is 576 lines of arithmetic times two granules --
+# Audio is the slowest of the lot: five of its seven targets decode real
+# frames, and an MPEG frame is 576 lines of arithmetic times two granules:
 # so it gets the smallest count and still takes the longest.
 BUDGET = {"web": 4000, "net": 4000, "tcp": 8000, "audio": 800, "image": 1500}
 
@@ -153,7 +94,7 @@ def run(exe, name, target, seed, iters):
             args += ["--oom", stem.split(".oom")[1].split(".")[0]]
         # A leash, because not every bug here is a crash. One of the saved
         # cases is eight bytes of JPEG that used to spin kernel/image.c
-        # forever; a fuzzer cannot report a hang -- the target never returns --
+        # forever; a fuzzer cannot report a hang (the target never returns)
         # so the only thing that can is the clock out here.
         try:
             r = subprocess.run(args, capture_output=True, text=True, cwd=str(ROOT), timeout=120)

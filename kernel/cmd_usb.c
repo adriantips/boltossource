@@ -9,20 +9,8 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_usb.c
- *  `usb` -- what is plugged in, and how to get at what is on it.
- *
- *  The mounting half exists because of a limit worth naming rather than
- *  working around badly: fs/fat32.c holds ONE volume at a time. So on a
- *  machine with a FAT partition on its internal disk and a stick in the front,
- *  only one of them is reachable, and which one it is was decided at boot by
- *  the order the drivers happened to probe in. `usb mount` is how you change
- *  your mind about that without rebooting.
- *
- *  The alternative -- a real multi-volume VFS mount table -- is the right
- *  answer and is a bigger job than a USB driver.
- * ===========================================================================*/
+/* usb: list USB storage and switch which FAT volume is mounted (fat32.c holds one at a time).
+ * format needs --yes, spelled out. */
 
 static void usage(void) {
     kprintf("usage: usb                       list USB input, storage and mounts\n"
@@ -155,7 +143,7 @@ int cmd_usb(int argc, char **argv) {
         const char *label = "BOLTUSB";
         for (int i = 3; i < argc; i++) if (strcmp(argv[i], "--yes") != 0) label = argv[i];
 
-        /* The formatter refuses anything that cannot be a *legal* FAT32 -- a
+        /* The formatter refuses anything that cannot be a *legal* FAT32: a
          * volume under 65525 clusters is FAT16 by definition, and a strict
          * reader (UEFI firmware, Windows) rejects it however it is labelled.
          * Saying that here rather than letting fat32_format return -1 is the

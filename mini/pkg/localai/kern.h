@@ -1,4 +1,4 @@
-/* BoltOS Local AI - kern.h: quantized rows times vectors (kern.c). */
+/* Quantized rows times vectors (kern.c). */
 #pragma once
 #include <stdint.h>
 #include "llm.h"

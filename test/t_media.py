@@ -1,34 +1,5 @@
 #!/usr/bin/env python3
-"""The media player: audio that keeps playing while the machine does other things.
-
-`play FILE` already proved the decoder and the codec work, but it plays a track
-the way a test does -- it holds the calling thread until the last sample is
-gone. Nothing about that makes a machine you can put music on. This test is
-about the difference.
-
-Three claims, and none of them can be checked from inside the guest:
-
-  1. Opening a file returns immediately. The command prints the track's state
-     and gives the prompt back while the track is still playing.
-  2. Nobody has to drive it. Nothing is typed for six seconds, and audio keeps
-     arriving at the sound card the whole time -- across a dozen handovers from
-     one half-second buffer to the next, and across the end of a track, because
-     the folder is the playlist and the player moves on by itself.
-  3. Pause stops the samples, and nothing quietly restarts them.
-
-The evidence for 2 is QEMU's audio backend, which writes what the guest sends to
-its sound card into a file. It records only while a stream is running, so the
-length of that file is the length of the audio that actually left the machine:
-four seconds of it, when the two system sounds together hold one and a half, can
-only have come from something feeding the codec continuously while the shell sat
-idle. Both sounds have to appear in it at their own pitches, which is what shows
-the player advanced from one track to the next rather than looping the first.
-
-Skips are checked with the player paused (`media next ; media pause`, one line,
-so nothing happens between them). A half-second track playing while a test types
-its next command would otherwise advance on its own mid-assertion -- which is
-the feature working, and would look like the skip failing.
-"""
+"""The media player keeps playing while the machine does other things."""
 import os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -158,9 +129,9 @@ def main():
         print("  ok: a missing file and a non-WAV are refused, and differently")
 
         # A last look at the window itself. It has been behind the Terminal all
-        # along -- opening the player from a prompt deliberately does not take
+        # along: opening the player from a prompt deliberately does not take
         # the keyboard, and in this compositor the topmost window is the one
-        # with the keyboard -- so bring it to the front to photograph it, which
+        # with the keyboard, so bring it to the front to photograph it, which
         # is the point at which the Terminal stops receiving anything.
         run(vm, "media open " + CHIME, "Device  :")
         vm.open_app("Media", probe=False)

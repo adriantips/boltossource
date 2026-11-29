@@ -5,15 +5,8 @@
 #include "framebuffer.h"
 #include "kprintf.h"
 
-/* ===========================================================================
- *  GPU / display-adapter driver  (see include/gpu.h)
- *
- *  Real device probe: walk PCI for a display controller, name it from its
- *  vendor:device id, decode BAR0 to size the VRAM aperture, and interrogate the
- *  Bochs DISPI (VBE) interface for its version id so we know runtime mode
- *  setting is available. Everything here reads real hardware registers (and
- *  works as-is under QEMU/VirtualBox std-VGA).
- * ===========================================================================*/
+/* GPU probe (see include/gpu.h): find the display controller on PCI, name it, size its
+ * VRAM, and check for the Bochs DISPI interface for mode setting. */
 
 #define DISPI_INDEX 0x01CE
 #define DISPI_DATA  0x01CF

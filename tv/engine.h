@@ -2,13 +2,8 @@
 #include <stdint.h>
 #include "gfx.h"
 
-/* ===========================================================================
- *  BoltOS TV  -  tv/engine.h
- *
- *  The streaming services, through a real Firefox on another computer (the
- *  BoltOS Web Engine, webengine/): tv/engine.c is the link, tv/stream.c the
- *  app around it.
- * ===========================================================================*/
+/* Streaming services through Firefox on another computer: engine.c is the link,
+ * stream.c is the app. */
 enum { ENG_OFF = 0, ENG_CONNECTING, ENG_LIVE, ENG_ERROR = -1 };
 
 /* Where the engine is: "host", "host:port" or "key@host:port". Kept in

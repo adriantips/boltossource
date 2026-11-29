@@ -97,7 +97,7 @@ static uint64_t do_mmap(proc_t *p, uint64_t len, uint64_t prot) {
 /* Claim the panel for a ring-3 renderer and report its geometry. No framebuffer
  * is mapped into the process: the renderer draws into its own RAM backbuffer and
  * hands it to SYS_FBPRESENT, so the kernel performs every VRAM write (the proven
- * fb_blit path) and is the sole arbiter of the panel -- there is no shared-VRAM
+ * fb_blit path) and is the sole arbiter of the panel: there is no shared-VRAM
  * race with the compositor, which the g_fb_exclusive flag parks. */
 static uint64_t do_fbinfo(proc_t *p, uint64_t uptr) {
     (void)p;

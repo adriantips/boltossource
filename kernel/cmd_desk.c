@@ -5,16 +5,7 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_desk.c
- *  `desk` -- the virtual desktops, from a prompt.
- *
- *  The keyboard shortcuts are the way anybody will actually use these. The
- *  command exists because the Terminal is a window like any other, because a
- *  session over SSH has no keyboard shortcuts to press, and because a test
- *  that has to synthesise Win+2 to check anything is a test that mostly checks
- *  the keyboard driver.
- * ===========================================================================*/
+/* desk: virtual desktops from a prompt, for SSH sessions and tests. */
 
 int cmd_desk(int argc, char **argv) {
     if (boot_is_safe()) {

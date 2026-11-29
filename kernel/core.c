@@ -8,21 +8,8 @@
 #include "string.h"
 #include <stdio.h>
 
-/* ===========================================================================
- *  BoltOS  -  kernel/core.c
- *  Writing a core dump on a ring-3 fault.
- *
- *  This runs inside the fault handler, on the faulting thread's kernel stack,
- *  with the dead process's address space still in CR3 -- the one moment its
- *  stack is readable. Two rules follow from that and shape everything here:
- *
- *    * never fault while doing it. Every user page is checked with
- *      vmm_get_phys() before it is read, so a wild RSP produces a short dump
- *      rather than a second fault inside the handler for the first one.
- *    * never make things worse. Every failure path just gives up quietly; a
- *      crash report that cannot be saved must not stop the process from being
- *      killed and the machine from carrying on.
- * ===========================================================================*/
+/* Writing a core dump from inside the fault handler, while the dead process's address
+ * space is still loaded. Check every page before touching it, and never make things worse. */
 
 static void ensure_dir(void) {
     if (!fs_lookup("/var"))   fs_create("/var", 1);

@@ -1,25 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/adblock.c
- *
- *  An ad blocker that is part of the television rather than an extension to
- *  one program on it. Three layers:
- *
- *   1. Names. Every lookup the set makes goes through net/dns.c, which asks
- *      dns_blocked() first (tv/stubs.c -> here). A name on the list, or any
- *      name under one -- securepubads.g.doubleclick.net is under
- *      doubleclick.net -- is refused before a packet leaves, so it applies
- *      to anything that will ever use the network, not just the browser.
- *   2. Addresses. The browser checks each URL it is about to fetch against
- *      the same names and a short list of path patterns that only ad
- *      servers use (/pagead/, /adserver, ...).
- *   3. Elements. Before a page is laid out, elements whose id or class say
- *      they are an ad slot are taken out of the tree, so the hole an ad
- *      would have filled closes up instead of showing as a blank box.
- *
- *  The list is three categories: advertising networks, analytics and
- *  tracking, and the telemetry smart TVs send home about what you watch.
- *  It is deliberately conservative -- nothing a page needs to work is on it.
- * ===========================================================================*/
+/* The Ad Blocker, built into the TV itself: DNS names, URLs and ad slots. */
 #include <stdint.h>
 #include "tv.h"
 #include "io.h"

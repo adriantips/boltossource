@@ -7,7 +7,7 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* `ld` -- put the objects together.
+/* `ld`: put the objects together.
  *
  * The pieces `as -c` and `cc -c` leave behind are not programs; this is what
  * makes one out of them. It is the last step of every build on this machine

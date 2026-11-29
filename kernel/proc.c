@@ -56,7 +56,7 @@ static inline void poke64(uint8_t *page_kv, uint64_t frame_off, uint64_t v) {
  *
  * `argv` is the full vector including argv[0]. It used to be argv[0] plus at
  * most one more, which meant no program could take an option and an operand at
- * the same time -- `netget HOST PATH PORT` silently became `netget HOST`, using
+ * the same time: `netget HOST PATH PORT` silently became `netget HOST`, using
  * defaults for the rest, which is the kind of bug that looks like the network
  * being broken. Returns the initial user RSP, or 0 on failure. */
 static uint64_t setup_user_stack(uint64_t cr3, int argc, const char **argv) {
@@ -162,7 +162,7 @@ int proc_exec_vec(const char *path, int argc, const char **argv) {
 
     /* Before it is runnable, not after. sched_add_user() can have the process
      * picked up by another CPU and writing to the console before this line
-     * finishes, and kprintf has no lock -- so the banner and the program's own
+     * finishes, and kprintf has no lock, so the banner and the program's own
      * first output interleave character by character:
      *
      *   [esum=55 fact=720 ... band=8xec] /n/p pid=2 entry=0x401000

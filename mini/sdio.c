@@ -1,19 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/sdio.c
- *
- *  The H618's second SD/MMC controller (MMC1) as an SDIO host, for the
- *  Orange Pi Zero3's Wi-Fi and Bluetooth module (a Unisoc UWE5622, wcn.c).
- *
- *  The module sits on PG0-PG5 at 1.8 V, wants the RTC's 32 kHz clock as its
- *  sleep clock, and comes out of reset when PG18 goes high. The controller
- *  is Allwinner's (a DesignWare MMC relative). Every transfer goes through
- *  its FIFO by the CPU, as U-Boot does it: no DMA descriptors, and the
- *  module's packets are a few kilobytes at most.
- *
- *  The card: CMD5 until it's ready, CMD3 for its address, CMD7 to select
- *  it, then 4-bit bus, function 1 on, function 1's block size. After that
- *  everything is CMD52 (a byte) and CMD53 (bytes or blocks).
- * ===========================================================================*/
+/* MMC1 as an SDIO host, for the UWE5622 Wi-Fi and Bluetooth chip. */
 #include <stdint.h>
 #include "mini.h"
 #include "sdio.h"

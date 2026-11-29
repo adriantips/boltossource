@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
-"""The Windows SDK, end to end: a project that did not exist, running on BoltOS.
-
-t_sdk.py already proves the ABI -- that an ELF built with the published headers
-loads and runs. This is about everything around it: sdk/bolt.ps1 makes a
-project, builds it, packages it, and serves a repository from the Windows box
-it was written on, and BoltOS installs from that repository like any other.
-
-The host half runs without QEMU, because the things most likely to break here
-break on the host: a linker script that stops matching the loader, a package
-whose framing is off by one byte, an index hash computed in the wrong integer
-width. Those are checked against the format as kernel/pkg.c reads it, by code
-that shares nothing with the PowerShell that produced them.
-
-The guest half needs iso/os.img and prints SKIP without it.
-"""
+"""The Windows SDK end to end: bolt new, build, ship, install on BoltOS."""
 import os, shutil, struct, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM, ROOT, _free_port
@@ -148,7 +134,7 @@ def guest_half(proj):
             assert url in out, "the repository was not set:\n" + out
 
             # The guest's first outbound connection after boot does not always
-            # land -- it fails, and the next one works. Retrying here rather
+            # land: it fails, and the next one works. Retrying here rather
             # than skipping: a transient miss used to look exactly like "this
             # machine has no route to the host", which quietly threw away the
             # half of this test that is worth having.

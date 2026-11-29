@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""The kernel heap: coalescing and exhaustion on the host, then a live one.
-
-The host half compiles mm/kheap.c and drives it through the allocation orders
-real code uses, checking that the heap comes back whole each time. The QEMU
-half asks a running BoltOS what its heap looks like -- including whether the
-allocator's own structure still holds together -- before and after two
-hundred and forty file operations have been through it.
-
-    python test/t_heap.py --host-only     # no QEMU, ~2 seconds
-"""
+"""The kernel heap: coalescing and running out, on the host and live."""
 import os
 import shutil
 import subprocess
@@ -59,7 +50,7 @@ def qemu_tests():
 
         # Churn it the way using the machine does: files made, filled and
         # removed, over and over. Created in order and removed in order is
-        # exactly the pattern the old allocator could not merge -- when each
+        # exactly the pattern the old allocator could not merge, when each
         # block was released its successor was still in use, and its
         # predecessor was behind it, where nothing looked.
         names = " ".join(str(i) for i in range(1, 41))

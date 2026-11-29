@@ -4,7 +4,7 @@
 #include "firewall.h"
 #include "string.h"
 
-/* IPv4 send/receive. One packet buffer, one interface at a time -- nothing
+/* IPv4 send/receive. One packet buffer, one interface at a time: nothing
  * here queues or reassembles anything, it just frames a payload and hands it
  * to eth_send, or unwraps one far enough to dispatch on proto. */
 
@@ -30,7 +30,7 @@ int ip_output(struct netif *nif, uint32_t dst_ip, uint8_t proto,
         return -1;
 
     /* broadcast (limited 255.255.255.255 or directed subnet bcast) goes straight
-     * to the Ethernet broadcast address with no ARP -- used by share discovery. */
+     * to the Ethernet broadcast address with no ARP: used by share discovery. */
     uint8_t mac[6];
     uint32_t subnet_bcast = net_ip | ~net_mask;
     if (dst_ip == 0xFFFFFFFFu || dst_ip == subnet_bcast) {

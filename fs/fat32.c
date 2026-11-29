@@ -109,7 +109,7 @@ static int fat_set(uint32_t clus, uint32_t val) {
 /* allocate one free cluster, mark EOC. returns cluster# or 0. */
 /* Allocate one cluster, resuming from where the last allocation stopped and
  * wrapping once. The old version restarted at cluster 2 every call, so writing
- * an N-cluster file cost O(N^2) FAT reads -- copying a 7 MiB kernel onto an ESP
+ * an N-cluster file cost O(N^2) FAT reads: copying a 7 MiB kernel onto an ESP
  * took over a million sector reads and looked like a hang. */
 static uint32_t fat_alloc(void) {
     uint32_t last = fs.total_clus + 2;
@@ -259,7 +259,7 @@ static int find_cb(const uint8_t *e, const char *name, const dir_loc *at, void *
 }
 
 /* Split path; resolve to (cluster,size,attr). Returns 0 if found, -1 if the
- * name is not there, and -2 if a directory along the way could not be read --
+ * name is not there, and -2 if a directory along the way could not be read:
  * a distinction that matters, because treating an I/O error as "not found" is
  * how a write ends up creating a second directory entry for a file that is
  * already on the disk. Also returns the parent directory cluster in *parent
@@ -377,12 +377,12 @@ static uint32_t dir_ent_lba(const dir_loc *at) {
 }
 
 /* Read the sector an entry lives in, hand it to the caller to amend, write it
- * back -- and touch nothing else.
+ * back, and touch nothing else.
  *
  * Publishing a file used to read the whole cluster, change 32 bytes of it and
  * write all of it back. That put every other entry in the cluster through the
- * drive on every single write -- on a 32 KiB cluster, 1023 other files, 64 KiB
- * of I/O to change four fields -- and left the claim that a file switches over
+ * drive on every single write: on a 32 KiB cluster, 1023 other files, 64 KiB
+ * of I/O to change four fields, and left the claim that a file switches over
  * atomically resting on the driver having read those neighbours correctly and
  * written them back byte for byte. Changing the one sector that actually
  * differs makes the claim structural: nothing else is in flight to be got
@@ -421,7 +421,7 @@ static int dir_put_entry(uint32_t dir_clus, const uint8_t ent[32]) {
         if (fat_next(c, &c) != 0) return -1;
     }
     /* Extend. The new cluster has to hold the entry, and be on the disk,
-     * before the FAT links it into the directory -- linking first left a crash
+     * before the FAT links it into the directory: linking first left a crash
      * in that window showing whatever the disk happened to have there as
      * directory entries. */
     uint32_t nc = fat_alloc();
@@ -528,8 +528,8 @@ int fat32_write(const char *path, const void *data, uint32_t len) {
         rc = dir_put_entry(parent, ent);
     }
     if (rc != 0) { if (first) free_chain(first); return -1; }
-    /* A failed flush here leaves the switch in doubt, and both answers -- the
-     * old file or the new one -- are a consistent filesystem. What must not
+    /* A failed flush here leaves the switch in doubt, and both answers: the
+     * old file or the new one: are a consistent filesystem. What must not
      * happen is freeing the old chain on the strength of a switch that may not
      * have reached the disk, so this returns before step 3 rather than
      * continuing. The leaked new chain is fsck's problem, not the file's. */
@@ -543,7 +543,7 @@ int fat32_write(const char *path, const void *data, uint32_t len) {
 /* ---- public: what a system update needs (kernel/sysupdate.c) ------------- */
 /* Mark n clusters from `first` as one chain, a FAT sector at a time: one read
  * and one write per 128 clusters and FAT copy, where fat_set would do both for
- * every cluster -- the difference between seconds and minutes for a kernel. */
+ * every cluster: the difference between seconds and minutes for a kernel. */
 static int fat_chain_run(uint32_t first, uint32_t n) {
     fsinfo_unknown();
     fatcache_sec = 0xFFFFFFFFu;
@@ -693,8 +693,8 @@ int fat32_mkdir(const char *path) {
     if (!fs.mounted || boot_is_recovery()) return -1;
     uint32_t parent; char leaf[256];
     uint32_t cc, cs; uint8_t ca;
-    /* Anything but a clean "not found" -- it already exists, or a directory on
-     * the way could not be read -- is a reason not to create it. */
+    /* Anything but a clean "not found": it already exists, or a directory on
+     * the way could not be read: is a reason not to create it. */
     if (resolve(path, &cc, &cs, &ca, &parent, leaf, 0) != -1) return -1;
     if (leaf[0] == 0) return -1;
 
@@ -802,10 +802,10 @@ int fat32_format_at(blkdev_t *dev, uint64_t base, uint64_t span, const char *lab
         span > dev->sectors - base) return -1;
     uint32_t total = (uint32_t)span;
     /* FAT32 needs >= 65525 clusters to be a legal FAT32 (below that a strict
-     * driver -- UEFI firmware included -- reads it as FAT16 and rejects it). */
+     * driver (UEFI firmware included) reads it as FAT16 and rejects it). */
     if (total < 70000) return -1;                     /* too small for FAT32 */
 
-    /* FAT32 is only legal above 65525 clusters -- below that a strict reader
+    /* FAT32 is only legal above 65525 clusters: below that a strict reader
      * (UEFI firmware, Windows) sees FAT16 and rejects the volume. The old fixed
      * 4 KiB cluster made a 64 MiB EFI system partition come out at ~16k
      * clusters: a FAT16 in FAT32 clothing. Pick the smallest power-of-two

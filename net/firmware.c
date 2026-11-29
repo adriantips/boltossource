@@ -2,13 +2,8 @@
 #include "firmware.h"
 #include "string.h"
 
-/* ===========================================================================
- *  In-RAM firmware registry. No real vendor blobs are linked into BoltOS yet,
- *  so this table starts empty and firmware_request() honestly returns -1; a
- *  driver that needs firmware must fail probe rather than run a dead radio.
- *  When an ath9k-htc blob is added (linked .rodata array or loaded from the FS),
- *  a single firmware_provide() at init makes it visible with no driver change.
- * ===========================================================================*/
+/* In-RAM firmware registry. Empty for now, so firmware_request() returns -1 and a driver
+ * that needs firmware fails its probe. */
 #define FW_MAX 8
 
 static struct fw_entry { const char *name; struct firmware fw; } table[FW_MAX];

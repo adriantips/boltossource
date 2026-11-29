@@ -1,16 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/png_enc.c
- *  Writing a PNG: row filters, LZ77, fixed-Huffman deflate, zlib, chunks.
- *
- *  The decoder in kernel/image.c reads five formats. This writes one, properly:
- *  a screenshot has to be a file somebody can open on another machine, and an
- *  uncompressed dump would be 2.3 MB a frame on a 64 MiB filesystem.
- *
- *  Fixed Huffman rather than dynamic. The gap between them on a desktop
- *  screenshot -- flat panels, repeated glyphs, long runs -- is small next to
- *  what LZ77 already takes out, and a dynamic block means building and
- *  emitting two code trees for a few per cent. Fixed codes are a table.
- * ========================================================================= */
+/* PNG writer: row filters, LZ77, fixed-Huffman deflate. Also does APNG for recordings. */
 #include "png_enc.h"
 #include "kheap.h"
 #include "string.h"
@@ -334,7 +322,7 @@ int png_encode(const uint32_t *px, int w, int h, uint8_t **out, uint32_t *outlen
     if (!px || !out || !outlen || w <= 0 || h <= 0) return -1;
     /* The only real limit is that the filtered stream is addressed with 32-bit
      * lengths. Compute it in 64 and refuse what will not fit, rather than
-     * picking a round number and rejecting legitimate images -- a panoramic
+     * picking a round number and rejecting legitimate images: a panoramic
      * screenshot is wider than any dimension cap worth writing down. */
     if (w > 65535 || h > 65535) return -1;
     uint64_t need = ((uint64_t)w * 3 + 1) * (uint64_t)h;
@@ -384,7 +372,7 @@ png_anim *png_anim_begin(int w, int h) {
 
     /* acTL has to come before the image data and carries the frame count,
      * which is not known until the last frame is in. Write it now with zeros
-     * and patch it at the end -- the alternative is buffering every frame
+     * and patch it at the end: the alternative is buffering every frame
      * somewhere else and assembling the file twice. */
     uint8_t actl[8];
     put_be32(actl + 0, 0);                  /* num_frames, filled in later */
@@ -432,7 +420,7 @@ int png_anim_add(png_anim *a, const uint32_t *px, int stride,
 void png_anim_hold(png_anim *a, uint32_t ms) {
     if (!a || a->err || !a->frames) return;
     /* delay_den is 250, so the unit is 4 ms and 65535 units is over four
-     * minutes -- long enough that a paused recording does not wrap. */
+     * minutes: long enough that a paused recording does not wrap. */
     uint32_t units = (ms + 2) / 4;
     if (units < 1)     units = 1;
     if (units > 65535) units = 65535;

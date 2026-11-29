@@ -1,15 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/youtube.c
- *
- *  YouTube, as an app: a search field and a few topics along the top, the
- *  videos under them in a grid of thumbnails, and a video full screen when
- *  one is chosen. Arrows move, OK plays, Back goes back; typing on a
- *  keyboard starts a search. In the player OK pauses, Left and Right jump ten
- *  seconds, Channel +/- a minute.
- *
- *  The videos themselves are tv/ytplay.c's: found, fetched and played by the
- *  TV, with no account and nothing to sign in to.
- * ===========================================================================*/
+/* YouTube: search, a grid of thumbnails, and a player. */
 #include <stdint.h>
 #include "tv.h"
 #include "yt.h"

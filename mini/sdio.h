@@ -1,4 +1,4 @@
-/* BoltOS Mini - mini/sdio.h: the H618's MMC1 as an SDIO host (mini/sdio.c). */
+/* The H618's MMC1 as an SDIO host (mini/sdio.c). */
 #pragma once
 #include <stdint.h>
 

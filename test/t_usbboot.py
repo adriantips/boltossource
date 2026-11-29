@@ -1,24 +1,5 @@
 #!/usr/bin/env python3
-"""iso/boltusb.img boots off a USB stick, both ways, and the kernel arrives whole.
-
-Everything else in this suite boots iso/os.img off an IDE disk, which is the one
-route a physical stick never takes. That left the entire USB path -- an
-enumerated controller, Bulk-Only Transport, INT 13h served out of the BIOS's own
-USB driver -- untested, and it is where the interesting firmware bugs live: a
-machine that got all the way to long mode and then jumped into a kernel that had
-never arrived, with nothing on screen to say so.
-
-Three things are checked here that nothing else covers:
-
-  * the image has a partition table real firmware can read, and an ESP that
-    really is a mountable FAT32 volume (asserted on the host, before QEMU);
-  * legacy BIOS boots it from USB and stage2's own checksum says every byte of
-    the kernel made it to 1 MiB;
-  * UEFI boots the same image by finding that ESP itself, rather than by being
-    handed esp/ as a virtual FAT volume the way t_uefi.py does.
-
-Skips the UEFI half when no OVMF is installed, the way t_uefi.py does.
-"""
+"""The USB image boots both ways (BIOS and UEFI) and the kernel arrives intact."""
 import os, re, struct, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -157,7 +138,7 @@ def boot_legacy():
 def boot_uefi():
     # The 8G is load-bearing, so do not trim it back to save a little host RAM.
     # Firmware allocates top-down, so with only 4 GiB every allocation the
-    # loader makes -- and the loader image itself -- is forced below 4 GiB, and
+    # loader makes (and the loader image itself) is forced below 4 GiB, and
     # a map that covers just 0..4 GiB looks correct. Give the machine more RAM
     # than that and BOOTX64.EFI is loaded above its own identity map, so `mov
     # cr3` faults on the next instruction fetch. That is what a real 8 GiB
@@ -172,7 +153,7 @@ def boot_uefi():
 
     # The E820 map the loader synthesises is written with a 24-byte stride to
     # match mm/pmm.c. When it was 20, every entry after the first was shifted
-    # and the PMM read the wreckage as "3007 MiB managed, 0 MiB free" -- which
+    # and the PMM read the wreckage as "3007 MiB managed, 0 MiB free", which
     # still reaches the desktop, so only the memory figures catch it.
     m = re.search(r"\[pmm\] (\d+) frames managed \((\d+) MiB\), (\d+) free \((\d+) MiB\)", log)
     assert m, "no [pmm] line on a UEFI boot:\n" + log[-1500:]

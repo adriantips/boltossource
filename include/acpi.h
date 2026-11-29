@@ -1,15 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  ACPI (Advanced Configuration and Power Interface).
- *
- *  We locate the RSDP in the BIOS area, walk the RSDT/XSDT, and cache the
- *  tables that matter for a desktop OS: FADT (power management + reset), MADT
- *  (Local APIC / IO-APIC topology for SMP + interrupt routing) and HPET. AML is
- *  not interpreted in full; \_S5 is recovered with a targeted DSDT byte scan so
- *  a clean ACPI poweroff works under QEMU and on real firmware.
- * ===========================================================================*/
+/* ACPI: find the RSDP, walk the RSDT/XSDT, and keep the FADT, MADT and friends. */
 
 /* All System Description Tables start with this header. */
 struct acpi_sdt_header {
@@ -27,7 +19,7 @@ struct acpi_sdt_header {
 /* The FADT's preferred power management profile (ACPI 6.x table 5-34): 1 is a
  * desktop, 2 mobile, 3 a workstation, 8 a tablet. 0 when there is no FADT or
  * the firmware did not say. It is the only thing about batteries that can be
- * read without running the firmware's AML -- see include/power.h. */
+ * read without running the firmware's AML: see include/power.h. */
 int acpi_pm_profile(void);
 
 /* Generic Address Structure (used by FADT reset reg, HPET base, ...). */

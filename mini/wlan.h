@@ -1,5 +1,4 @@
-/* BoltOS Mini - mini/wlan.h: Wi-Fi (mini/wifi.c). Not include/wifi.h, the desktop's
- * 802.11 frame layer, which net/wpa.c still uses. */
+/* Wi-Fi (mini/wifi.c). Not include/wifi.h, which is the desktop's 802.11 frame layer. */
 #pragma once
 #include <stdint.h>
 #include "minet.h"

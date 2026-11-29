@@ -1,48 +1,5 @@
 #!/usr/bin/env python3
-"""Suspend to RAM, and the part that matters: coming back to the same machine.
-
-S3 is the one power state where the interesting half is the return. Shutting
-down is easy because nothing has to work afterwards; waking means the CPU comes
-up in 16-bit real mode with paging off, long mode off, no GDT, every device at
-its power-on defaults, and a kernel sitting in RAM that believes none of that
-happened.
-
-So the assertions are in two groups.
-
-**It slept, and it was really asleep.** QEMU's own run state says `suspended`,
-which no amount of guest-side spinning can fake -- the VCPUs are stopped. Then
-`system_wakeup` is the wall socket.
-
-**It came back, rather than rebooted.** This is the one worth being careful
-about, because a failed resume looks *exactly* like a successful one from a
-distance: the firmware gives up, does a full POST, and BoltOS boots from disk
-again. A test that only checked "is there a shell prompt" would pass on a
-machine that had lost everything. Three things separate the two:
-
-  * The boot banner does not appear again. A resumed kernel never re-runs
-    kmain.
-  * `power status` reports a resume count, which only the resume path
-    increments.
-  * A file written before the suspend is still there afterwards **in RAM**,
-    with the process that wrote it still where it was. The filesystem is
-    committed before sleeping, so the file surviving is not by itself
-    evidence -- a reboot would reload it from disk too. What a reboot cannot
-    do is keep an uptime that never reset.
-
-The trampoline's progress markers (`3PLgG...R` on the serial line) are asserted
-too, because they are the only diagnosis available when a resume fails. Each
-letter is one more thing that came back, and where the sequence stops is where
-the machine died. Three of them were earned the hard way:
-
-  * `3` -- the firmware would not jump here at all until the OS wrote 0xFE to
-    CMOS index 0x0F. That byte is how a reset is told it is a resume.
-  * `G` -- gdt_init() reloads every segment register, and loading the GS
-    selector in long mode sets GS_BASE from the descriptor, which is zero. The
-    per-CPU pointer was being thrown away by the very function restoring it.
-  * `L` -- CR4 comes back with SSE off, and the kernel is compiled -msse. The
-    first C function to zero a struct executed an SSE store into a CPU where
-    SSE did not exist: #UD, no IDT yet, triple fault, reboot.
-"""
+"""Suspend to RAM and, more importantly, coming back. Twice."""
 import os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -84,7 +41,7 @@ def main():
         print("  ok: S3 is available and nothing has resumed yet")
 
         # `write` prints nothing at all on success, so there is no output to
-        # wait for -- reading it back is the confirmation.
+        # wait for: reading it back is the confirmation.
         vm.clear()
         vm.type('write %s "the machine was here before it slept"\n' % NOTE)
         time.sleep(1.5)

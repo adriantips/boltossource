@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""Start-menu search: apps, and now the files as well.
-
-Proving a row appeared in a menu is a screenshot problem. Proving the row does
-what it says is not: `desk` lists the windows that are open, so opening a .txt
-from the search box has to make Notepad appear in that list, and it has to be
-Notepad rather than the File Explorer's built-in viewer -- a search result that
-ignores the file associations is a search result that opens the wrong program.
-"""
+"""Start menu search finds apps and files, and Enter opens them."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -55,7 +48,7 @@ def main():
             "searching for a .txt did not open it in Notepad:\n" + out[-800:]
         print("  ok: a file result opens in the app its extension belongs to")
 
-        # One letter is not a search -- it would match most of the filesystem,
+        # One letter is not a search: it would match most of the filesystem,
         # and the menu would be a list of everything.
         vm.key("esc"); time.sleep(0.3)
         vm.key("meta_l"); time.sleep(0.9)

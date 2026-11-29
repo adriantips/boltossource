@@ -1,5 +1,4 @@
-/* BoltOS Mini - mini/update.h: new versions of BoltOS Mini from boltos.dev
- * (mini/update.c). Everything here runs on the boot core, from the main loop. */
+/* New versions of BoltOS Mini from boltos.dev (mini/update.c). Boot core, main loop. */
 #pragma once
 #include <stdint.h>
 

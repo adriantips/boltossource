@@ -2,17 +2,8 @@
 #include <stdint.h>
 #include "layout.h"
 
-/* ===========================================================================
- *  BoltOS Mini  -  mini/flow.h
- *
- *  Mini's page layout. The desktop's engine (kernel/layout.c) gives the
- *  cascade -- each element's display, colours, margins, size class -- and
- *  this lays the styled boxes out the way pages expect: words flowing into
- *  line boxes across links and inline styles, tables in columns, lists with
- *  their markers, a flex row side by side. The result is a flat list of
- *  things to draw, in page coordinates, which the browser paints and
- *  hit-tests.
- * ===========================================================================*/
+/* Mini's page layout. kernel/layout.c does the cascade; this flows text into lines,
+ * tables into columns and flex rows side by side, then hands back a list of things to draw. */
 enum { FL_TEXT, FL_RECT, FL_IMAGE, FL_CONTROL, FL_BULLET };
 enum { FLF_ITALIC = 1, FLF_LINK = 2 };
 

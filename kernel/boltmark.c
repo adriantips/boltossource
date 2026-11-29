@@ -1,24 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/boltmark.c
- *
- *  The BoltOS mark, rasterised from the website's path data (see
- *  include/boltmark.h). Shared by the desktop, BoltOS TV and BoltOS Mini.
- *
- *  Every pixel asks how far it is from the shape -- a signed distance, in
- *  mark units -- and the coverage is that distance over the size of a pixel.
- *  Distances rather than a scanline fill because the same number then gives
- *  the anti-aliased edge, the glow around the shape (how far out), and the
- *  pieces of the animation: an arc that is only partly drawn is the ring
- *  intersected with a wedge, a bolt that is only partly down is the bolt
- *  intersected with a half-plane, and intersecting distances is a max().
- *
- *  The geometry, from website/src/components/site/Logo.tsx:
- *    arc   M61.9 28   A23.8 23.8 0 0 1 46.3 72.1
- *    arc   M38.6 69.5 A23.8 23.8 0 0 1 53.3 25
- *    bolt  M63.2 18.2 L36.5 52 L48.2 52 L37.8 78 L63.6 44.8 L51.4 44.8 Z
- *  The arcs' centres and angles below are those SVG arcs converted to centre
- *  form (screen angles: 0 is +x, positive turns clockwise, y down).
- * ===========================================================================*/
+/* The BoltOS logo, rasterised from the website's path data. Used by all three editions. */
 #include <stdint.h>
 #include "boltmark.h"
 #include "gfx.h"

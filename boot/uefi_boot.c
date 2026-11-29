@@ -1,18 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  boot/uefi_boot.c   (BOOTX64.EFI)
- *  A UEFI boot loader so BoltOS boots on modern firmware with no CSM/legacy
- *  BIOS. It reproduces exactly the environment the kernel's _start expects from
- *  the legacy stage2:
- *    - kernel.bin loaded at physical 0x100000 (linked higher-half, LMA 1 MiB)
- *    - long mode with page tables: PML4[0] identity 0..4 GiB, PML4[256] direct
- *      map 0xFFFF800000000000->phys, PML4[511]/PDPT[510] higher-half kernel
- *      0xFFFFFFFF80000000->phys 0..1 GiB
- *    - RDI = pointer to a struct bootinfo {fb_addr,w,h,pitch,bpp,e820_count,
- *      e820_addr} with the GOP framebuffer and an E820 map built from the UEFI
- *      memory map
- *  then jumps to 0x100000. Built with clang --target=x86_64-unknown-windows
- *  (MS ABI, which UEFI uses) and linked as an EFI application.
- * ===========================================================================*/
+/* BOOTX64.EFI: boots BoltOS on UEFI and hands the kernel the same setup stage 2 would. */
 #include <stdint.h>
 
 typedef uint64_t UINTN;
@@ -138,7 +124,7 @@ static EFI_GUID GOP_GUID   = {0x9042a9de,0x23dc,0x4a38,{0x96,0xfb,0x7a,0xde,0xd0
 static EFI_GUID LIP_GUID   = {0x5b1b31a1,0x9562,0x11d2,{0x8e,0x3f,0x00,0xa0,0xc9,0x69,0x72,0x3b}};
 static EFI_GUID SFS_GUID   = {0x964e5b22,0x6459,0x11d2,{0x8e,0x39,0x00,0xa0,0xc9,0x69,0x72,0x3b}};
 
-/* struct bootinfo -- must match include/boot.h byte for byte */
+/* struct bootinfo: must match include/boot.h byte for byte */
 struct bootinfo {
     uint64_t fb_addr;
     uint32_t fb_width, fb_height, fb_pitch, fb_bpp;
@@ -157,7 +143,7 @@ struct bootinfo {
 #define BOOT_UEFI      0x00000008u
 
 /* 24 bytes, not 20: mm/pmm.c and stage2.asm both walk this array with a
- * 24-byte stride, because that is what a BIOS INT 15h/E820 entry is -- the
+ * 24-byte stride, because that is what a BIOS INT 15h/E820 entry is: the
  * 20-byte base/len/type triple plus the ACPI 3.0 extended-attributes word.
  * Writing it 20 bytes wide here left every entry after the first shifted,
  * and the PMM read the resulting garbage as "3007 MiB managed, 0 MiB free".
@@ -233,20 +219,8 @@ static uint32_t boot_menu(void) {
 }
 #endif
 
-/* Everything this loader allocates has to land below 4 GiB, and the reasons are
- * worth writing down because AllocateAnyPages does the exact opposite: EDK2
- * satisfies it top-down from the highest free address, so on a machine with
- * more than 4 GiB of RAM every one of these allocations lands outside the map
- * we are about to install.
- *
- *   - the page tables are inherited by the kernel, and mm/vmm.c walks them
- *     through a direct map that only covers 0..4 GiB;
- *   - bootinfo's e820_addr is a uint32_t, so a high address truncates silently;
- *   - the scratch buffer is the source of a `rep movsb` that runs *after* CR3
- *     is loaded, when nothing but our own identity map exists.
- *
- * The UEFI test never caught any of this because it ran the VM with 4 GiB of
- * RAM, which makes a high allocation impossible by construction. */
+/* Keep every allocation below 4 GiB. EDK2 hands out memory top-down, and the kernel's
+ * direct map, bootinfo's 32-bit e820_addr and friends all assume low memory. */
 #define LOADER_MAX_ADDR 0xFFFFFFFFull
 
 static uint64_t alloc_pages(UINTN n) {
@@ -258,7 +232,7 @@ static uint64_t alloc_pages(UINTN n) {
 }
 static void zero(void *p, UINTN n) { uint8_t *b = p; for (UINTN i = 0; i < n; i++) b[i] = 0; }
 
-/* 1 GiB pages -- CPUID.80000001H:EDX.PDPE1GB. Present on essentially anything
+/* 1 GiB pages: CPUID.80000001H:EDX.PDPE1GB. Present on essentially anything
  * that boots UEFI, but checked rather than assumed: guessing wrong here costs a
  * triple fault with nothing on screen to say why. */
 static int cpu_has_1g_pages(void) {
@@ -386,20 +360,8 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
         PDPT_D[i] = (pd0 + (uint64_t)i * PAGE) | 3;
     }
 
-    /* Identity-map above 4 GiB too, with 1 GiB pages, which costs no extra page
-     * tables whatsoever.
-     *
-     * Not for the kernel's benefit -- mm/pmm.c caps itself at 4 GiB on purpose.
-     * This is for the handful of instructions after `mov %%cr3`: BOOTX64.EFI
-     * runs wherever firmware put it, firmware loads images top-down, and so on
-     * a machine with more than 4 GiB of RAM this loader's own code sits above
-     * the old map. Installing CR3 then faulted on the very next instruction
-     * fetch -- boot services already gone, nothing left that could report it,
-     * and a dead machine one line after "kernel loaded:". Legacy boot never saw
-     * it because stage2 runs at 0x8000 and always will.
-     *
-     * The low 4 GiB keep their 2 MiB entries exactly as they were: the kernel
-     * inherits these tables and mm/vmm.c walks them expecting that shape. */
+    /* Identity-map above 4 GiB too (1 GiB pages, free). The loader itself may be running up
+     * there, and without this the instruction right after the CR3 load faults. */
     if (cpu_has_1g_pages()) {
         for (uint64_t i = 4; i < 512; i++)
             PDPT_I[i] = (i << 30) | 0x83;          /* P|RW|PS */
@@ -439,7 +401,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     }
     int ne = 0;
     /* The e820 buffer is the 3 pages following bootinfo and each entry is 24 bytes
-     * wide to match mm/pmm.c, so the real ceiling is 512 entries -- not the 256
+     * wide to match mm/pmm.c, so the real ceiling is 512 entries, not the 256
      * this used to stop at. A truncated map costs the kernel real memory. */
     const int ne_max = (int)(3 * PAGE / sizeof(struct e820));
     for (UINTN off = 0; off + descsz <= mmsize && ne < ne_max; off += descsz) {

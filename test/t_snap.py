@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-"""Window tiling: halves, quarters, and the preview you get while dragging.
-
-The zones are arithmetic, so they can be checked exactly -- `snap` prints the
-focused window's rectangle and this test compares it against the numbers the
-screen size implies. What cannot be checked that way is the drop preview, which
-exists only while a button is held. So the last part really does hold the
-button down, screenshots the frame mid-drag, and looks at a pixel inside the
-landing zone that the dragged window is not covering.
-"""
+"""Window tiling: halves, quarters, and the drag preview."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM

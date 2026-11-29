@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/live.c
- *
- *  Live TV: each film is a channel, on all the time. Up and Down (or
- *  Channel +/-) flip channels with the banner a television shows -- number,
- *  name, what is on, the time -- the number keys tune directly, and OK opens
- *  the guide: every channel with a still of what it is showing, over the
- *  picture, which keeps playing behind it.
- * ===========================================================================*/
+/* Live TV: every film is a channel, always on. */
 #include <stdint.h>
 #include "tv.h"
 #include "string.h"

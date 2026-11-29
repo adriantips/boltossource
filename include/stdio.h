@@ -2,12 +2,7 @@
 #include <stddef.h>
 #include <stdarg.h>
 
-/* ===========================================================================
- *  <stdio.h> -- BoltOS freestanding C library
- *    formatted output  -> libc/printf.c   (full vsnprintf engine, SSE doubles)
- *    formatted input    -> libc/scanf.c
- *    streams (FILE)     -> libc/stdio_file.c  (VFS-backed + in-memory streams)
- * ===========================================================================*/
+/* <stdio.h> for the freestanding libc: printf.c, scanf.c and stdio_file.c. */
 
 #define EOF (-1)
 #define BUFSIZ 1024

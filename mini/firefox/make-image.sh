@@ -1,14 +1,8 @@
 #!/usr/bin/env bash
-# ===========================================================================
-#  BoltOS Mini  -  mini/firefox/make-image.sh
+# Builds the Firefox machine inside webengine/vm.sh's Debian VM and copies the
+# result to build/mini/firefox/.
 #
-#  Builds Mini's Firefox machine (the guest kernel and root filesystem,
-#  mini/firefox/build.sh) in the arm64 Debian VM that webengine/vm.sh keeps
-#  on this Mac, and brings the results back to build/mini/firefox/. The VM
-#  only builds; the Pi runs what it makes on its own.
-#
-#      bash mini/firefox/make-image.sh [kernel|root|all]
-# ===========================================================================
+#     bash mini/firefox/make-image.sh [kernel|root|all]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 VM="$ROOT/webengine/vm.sh"

@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_mines.c
- *  Minesweeper. Classic reveal/flag grid. The window framework only delivers
- *  left clicks, so flagging is a header toggle (Reveal / Flag mode) rather than
- *  a right click. Mines are placed lazily on the first reveal (excluding that
- *  cell and its neighbours, so the first click is always safe) using a small LCG
- *  seeded from the PIT tick count.
- * ===========================================================================*/
+/* Minesweeper. Flagging is a toggle in the header, since windows only get left clicks. */
 #include <stdint.h>
 #include "gui.h"
 #include "gfx.h"

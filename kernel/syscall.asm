@@ -1,29 +1,5 @@
-; ============================================================================
-;  BoltOS  -  SYSCALL entry stub (IA32_LSTAR target).
-;  On entry (from a ring-3 `syscall`): RCX = user RIP, R11 = user RFLAGS,
-;  IF cleared by FMASK, and RSP is still the *user* stack. We switch to the
-;  running process's kernel stack, marshal args to the SysV C ABI, dispatch,
-;  then SYSRET back.
-;
-;  Interrupts are re-enabled for the body of the syscall. They have to be: the
-;  network calls wait by spinning netif_poll_all() and hlt-ing until the next
-;  timer tick, and with IF clear that tick never comes -- the hlt never wakes and
-;  the whole machine stops dead rather than timing out. (That is why no ring-3
-;  program could use the network: SYS_HTTPGET froze the machine too.)
-;
-;  Which means a syscall can now be preempted, so the user RSP can no longer be
-;  stashed in a global: two threads in syscalls at once would overwrite each
-;  other's and return to ring 3 on the wrong stack. It is pushed on the kernel
-;  stack instead, one copy per invocation. The global is only a scratch slot
-;  across the stack switch itself, where IF is still clear.
-;
-;  syscall ABI:  rax = number, rdi/rsi/rdx/r10/r8 = arg1..arg5, rax = return.
-;  Per the syscall contract the kernel must preserve every register except
-;  rax (return), rcx and r11 (clobbered by the SYSCALL/SYSRET hardware). The C
-;  dispatcher is free to clobber the caller-saved registers, so we save the
-;  user's rdi/rsi/rdx/r10/r8/r9 (callee-saved regs are preserved by C) and
-;  restore them before returning to ring 3.
-; ============================================================================
+; SYSCALL entry (IA32_LSTAR). We arrive with RCX = user RIP, R11 = user RFLAGS
+; and RSP still on the user stack. Switch stacks, call into C, sysret.
 [BITS 64]
 
 extern syscall_dispatch

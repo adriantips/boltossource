@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
-"""TCP over IPv6: two machines on one wire, and nobody configured either.
-
-The point of this test is what is *not* in it. There is no DHCP server, no
-router, no static address, no name -- nothing on the wire but two BoltOS
-machines. Each works out its own address from its own MAC, checks that nobody
-else has it, and that is the whole of the setup. Then one serves HTTP on it and
-the other fetches a file, which is a three-way handshake, a request, a response
-with a body, and an orderly close, every segment of it carrying a checksum over
-a pseudo-header that IPv4 lets you skip and IPv6 does not.
-
-slirp cannot do this: each guest gets its own private network and no route to
-the other. QEMU's socket netdev can -- one instance listens on a host socket,
-the other connects, and the two guests see each other's frames with nothing in
-between. Same arrangement as t_sshclient.py.
-
-What it checks:
-  * two machines form link-local addresses and reach each other with no
-    configuration at all
-  * a TCP connection opens over IPv6 and carries a real HTTP exchange
-  * the bytes that arrive are the bytes that were served
-  * the server reports the peer as an IPv6 address rather than as 0.0.0.0,
-    which is what a uint32_t peer field gives you once v6 connections exist
-  * a connection to an address nobody holds fails instead of hanging
-"""
+"""TCP over IPv6 between two machines that nobody configured."""
 import os, re, socket, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM

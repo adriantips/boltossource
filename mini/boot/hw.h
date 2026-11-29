@@ -1,10 +1,4 @@
-/* ===========================================================================
- *  BoltBoot  -  mini/boot/hw.h
- *
- *  The few things every part of the firmware uses: register access, the
- *  24 MHz counter for delays, GPIO, and a log that goes to UART0 and into
- *  the report in SRAM (boot.h) that pi.py fel reads back.
- * ===========================================================================*/
+/* Register access, delays, GPIO and logging for the firmware. */
 #pragma once
 #include <stdint.h>
 #include <stddef.h>

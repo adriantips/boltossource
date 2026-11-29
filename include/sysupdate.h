@@ -1,18 +1,9 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  System updates for the x86 editions -- the desktop and BoltOS TV
- *  (kernel/sysupdate.c). BoltOS Mini has its own, on the same files:
- *
- *      https://boltos.dev/update/<channel>.json   the newest version
- *      https://boltos.dev/update/<channel>-<version>.bin   its kernel.bin
- *
- *  release.sh publishes both. The edition says how to reach the network and
- *  restart (sysupd_host_t); the rest -- when to ask, what to install by
- *  itself, writing the kernel onto the disk this machine started from -- is
- *  here, on a kernel thread of its own, so nothing on screen waits for it.
- * ===========================================================================*/
+/* System updates for the desktop and TV. Mini has its own, using the same files:
+ *   https://boltos.dev/update/<channel>.json
+ *   https://boltos.dev/update/<channel>-<version>.bin */
 
 enum {
     SU_WAITING,         /* not asked yet: no network                              */

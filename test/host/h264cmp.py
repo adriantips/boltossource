@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""Compare two raw I420 files frame by frame: ours (test/host/h264test.c) and
-ffmpeg's. Prints the first frame that differs, which plane, and which
-macroblock -- the place to start looking.
+"""Compare two raw I420 files frame by frame and point at the first macroblock that differs.
 
     h264cmp.py OURS.yuv REF.yuv WIDTH HEIGHT
 """

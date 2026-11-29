@@ -1,14 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/main.c   (kmain)
- *
- *  The desktop's kmain brings up the filesystem, user accounts, the network
- *  and audio, prints a page of boot log and then starts a login screen. A
- *  television does none of that in front of anybody: the hardware that the
- *  picture depends on comes up here, silently, and the shell takes the panel
- *  within a second or so. The network, which can take several seconds to get
- *  a lease and a clock, comes up behind the home screen on a thread of its
- *  own (tv/netsvc.c).
- * ===========================================================================*/
+/* The TV's kmain. Much less than the desktop's: no login, no boot log, straight to the film. */
 #include <stdint.h>
 #include "boot.h"
 #include "io.h"

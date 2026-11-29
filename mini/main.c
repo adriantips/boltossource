@@ -1,20 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/main.c   (kmain)
- *
- *  Bring the board up in the order its pieces depend on each other, then
- *  run the one loop that everything lives in:
- *
- *      poll the USB-C device port      (the Mac's network link)
- *      poll the USB host ports         (the keyboard on the hub)
- *      poll QEMU's virtio devices      (when there is no Pi)
- *      run the network                 (DHCP, the web page, VNC)
- *      look after packages and updates (boltos.dev)
- *      let the shell draw a frame      (only if something changed)
- *      feed the watchdog, sleep until the next tick
- *
- *  A frame that takes longer than a tick just means the next poll is late;
- *  nothing in here waits for anything else.
- * ===========================================================================*/
+/* kmain: bring the board up in dependency order, then run the one loop everything lives in. */
 #include <stdint.h>
 #include "mini.h"
 #include "fs.h"

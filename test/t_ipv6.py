@@ -1,22 +1,5 @@
 #!/usr/bin/env python3
-"""IPv6: an address nobody handed out, and a neighbour who answers.
-
-The machine forms its own link-local address from its MAC, checks the wire in
-case somebody already has it, solicits a router, and builds a global address
-out of the prefix that comes back. None of that involves a server: the point of
-SLAAC is that there is nothing to configure and nothing to run.
-
-The router here is slirp's, which QEMU only turns on when asked -- a real NDP
-implementation advertising fec0::/64, which is what makes this a test of the
-stack rather than of a fixture.
-
-    python test/t_ipv6.py --host-only     # address handling, no QEMU
-
-Safe mode has a serial shell but skips network bring-up, and a normal boot puts
-the desktop on the screen instead of a shell. `-vga none` gives both at once:
-with no framebuffer the kernel falls back to the serial shell, with the network
-up -- the same arrangement t_net uses.
-"""
+"""IPv6: SLAAC, Neighbour Discovery, and ping6 against slirp's router."""
 import os, re, shutil, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -119,8 +102,8 @@ def main():
         print("  ok: malformed addresses are refused rather than guessed at")
 
         # The all-zero address is both the degenerate case for the shortening
-        # rule -- two colons, not three, where the run and the separator each
-        # want to write one -- and not somewhere a packet can go.
+        # rule: two colons, not three, where the run and the separator each
+        # want to write one, and not somewhere a packet can go.
         o = out(vm, "ping6 ::", "unspecified address")
         assert ":: is the unspecified" in o and ":::" not in o, \
             "the all-zero address did not print as ::\n" + o[-400:]

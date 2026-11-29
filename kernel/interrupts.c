@@ -22,7 +22,7 @@ void irq_install(int irq, irq_handler_t h) {
  * four ISA lines, so a driver that registered an ISR for its PCI line got an
  * interrupt that could not be delivered. The e1000 had one for its receive
  * ring, which meant the machine only ever took packets off the card while
- * something was already polling -- so an idle BoltOS did not answer so much as
+ * something was already polling, so an idle BoltOS did not answer so much as
  * an ARP request, and nothing could open a connection to it. Registering the
  * handler and opening the line are the same decision, so they are one call. */
 void irq_install_pci(int irq, irq_handler_t h) {
@@ -39,22 +39,8 @@ void msi_install(uint8_t vector, irq_handler_t h) {
 
 void irq_set_tick_hook(tick_hook_t h) { tick_hook = h; }
 
-/* ---------------------------------------------------------------------------
- *  Stuck interrupts.
- *
- *  A PCI INTx line is level-triggered and shared: several devices can pull the
- *  same one, and it stays asserted until whichever device pulled it is told to
- *  stop. Only the network drivers open a line at all, and there is one handler
- *  per line -- so if a device on the same line as the NIC asserts INTx, the
- *  NIC's handler runs, finds nothing of its own to acknowledge, and the line is
- *  still asserted when the interrupt is dismissed. It fires again immediately,
- *  and the machine does nothing else ever again.
- *
- *  The line is counted instead, and a line that fires absurdly often inside one
- *  millisecond is masked and reported. A device that stops working is a bad
- *  outcome; a machine that stops is a worse one, and "IRQ 11 is stuck" in the
- *  log is the difference between a diagnosis and a mystery.
- * ------------------------------------------------------------------------- */
+/* Stuck interrupt lines. PCI INTx is shared and level-triggered, so a line nobody clears
+ * fires forever. Count them, and mask a line that fires 10k times in a tick. */
 #define IRQ_STORM_PER_TICK 10000
 
 static uint32_t irq_count[16];
@@ -145,7 +131,7 @@ struct registers *isr_handler(struct registers *r) {
          * It used to take the whole kernel down with it, which meant one bad
          * pointer in the browser or a user program killed the desktop and
          * everything else running. Now the process is reported and reaped and
-         * the machine carries on -- which is the difference between an OS you
+         * the machine carries on, which is the difference between an OS you
          * can leave running and a demo.
          *
          * Ring 0 still panics: a kernel fault means kernel state is already

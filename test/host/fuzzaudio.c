@@ -1,33 +1,4 @@
-/* Fuzzing the decoders, which is the third place a stranger picks the bytes.
- *
- * t_fuzz.py's own comment says the network stack and the browser are the two
- * subsystems that parse what someone else wrote. That was never true: GUIDE.md
- * tells people to `download` a track and then `play` it, so kernel/mp3.c is the
- * same trust boundary with none of the same scrutiny -- 1500 lines of bit-level
- * parsing in ring 0, over a file we did not make. Roadmap item 99 says so in
- * its own "known gap" paragraph. This is that paragraph paid off.
- *
- * Three things about Layer III make it worse than the line count suggests, and
- * all three are why the targets below decode rather than merely open:
- *
- *   the bit reservoir    main_data_begin says "my granule starts N bytes
- *                        before this frame", and N comes out of the file
- *   part2_3_length       says how many bits the Huffman data occupies, and
- *                        nothing in the format makes it agree with the frame
- *   codebooks 16..31     read up to 13 linbits per value, and the result
- *                        indexes a power table
- *
- * WAV is in here too. It is a much smaller parser, but it is reached by the
- * same `download` and the same `play`, and snd_open() picks between the two by
- * sniffing -- so the dispatch is fuzzed as well, through a VFS that serves the
- * input as though it were a file on the disk.
- *
- * The corpus is test/seeds/mp3/, which exists for exactly this and says so in
- * its README: six files that between them reach short blocks, mono side
- * information, a Xing table of contents, MPEG-2 LSF scalefactor partitions and
- * 8 kHz band tables. A mutator handed random bytes reaches none of that. The
- * WAV seeds are generated here by wav_header(), the shipping writer, because a
- * format whose own encoder lives in the tree may as well seed itself. */
+/* Fuzz the WAV and MP3 decoders. */
 #include <math.h>
 #include "fuzz.h"
 #include "vfs.h"
@@ -88,7 +59,7 @@ int64_t vfs_lseek(file *f, int64_t off, int whence) {
 void vfs_close(file *f) { if (f) { free(f->priv); free(f); } }
 
 /* The decoder is included rather than linked so the selftest can reach the
- * tables it builds -- same arrangement as test/host/mp3.c, and for the same
+ * tables it builds: same arrangement as test/host/mp3.c, and for the same
  * reason. wav.c and sound.c stay separate objects. */
 #include "../../kernel/mp3.c"
 
@@ -238,7 +209,7 @@ static void t_wav(const uint8_t *d, uint32_t n) {
 
 /* The whole shipping path a track takes: read through the VFS, sniffed, handed
  * to whichever decoder, played, sought, closed. snd_open() is the only code
- * here with an opinion -- which decoder gets the file -- and getting that wrong
+ * here with an opinion (which decoder gets the file) and getting that wrong
  * is how a WAV plays as static. */
 static void t_snd(const uint8_t *d, uint32_t n) {
     snd_t s;
@@ -265,8 +236,8 @@ static void t_snd(const uint8_t *d, uint32_t n) {
  * information, and the Xing tag moves along with them; the decoder used to look
  * at the unprotected offset, find nothing, and throw away both the frame count
  * and the seek table. Two bytes go in after the header and two come off the
- * tail of the same frame -- which in a Xing frame is padding, the tag needing
- * about 190 of its 400-odd bytes -- so every later frame stays exactly where it
+ * tail of the same frame, which in a Xing frame is padding, the tag needing
+ * about 190 of its 400-odd bytes, so every later frame stays exactly where it
  * was and only the thing under test moves.
  *
  * Returns 0 if the file it built is indistinguishable, to the decoder, from the
@@ -311,7 +282,7 @@ static int crc_xing_survives(void) {
 /* Without this a harness that reaches nothing reports a clean run at a million
  * inputs a second, which is what a harness that finds nothing also reports.
  * Every check here is "this input produces that answer", and the seeds being
- * absent is a failure rather than a quiet skip -- a fuzzer with no corpus is a
+ * absent is a failure rather than a quiet skip: a fuzzer with no corpus is a
  * random byte generator, and none of these parsers get past their first length
  * check on random bytes. */
 int fz_selftest(void) {

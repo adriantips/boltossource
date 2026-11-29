@@ -1,19 +1,4 @@
-/* ===========================================================================
- *  BoltOS Local AI  -  models.c
- *
- *  The models on offer, and getting one onto the SD card. Each is a GGUF
- *  file in a Hugging Face repository, downloaded from there -- huggingface.co
- *  sends the request on to its CDN -- straight onto the card, half a
- *  megabyte at a time (a write that size takes the card about 30 ms, short
- *  enough that the network doesn't notice the pause). A download that stops (Wi-Fi drops, the Pi restarts) carries
- *  on from where the card says it got to. At the end the whole file is read
- *  back off the card and its SHA-256 checked against the one Hugging Face
- *  lists for it, so what gets loaded is what the repository holds.
- *
- *  What's offered is what fits this Pi: the file in the 512 MiB window,
- *  the working memory in the other, and -- measured on an Orange Pi Zero3
- *  at 1008 MHz, with three cores on it -- at least three tokens a second.
- * ===========================================================================*/
+/* The models on offer, and downloading one from Hugging Face onto the card. */
 #include "ai.h"
 #include "dl.h"
 #include "crypto.h"

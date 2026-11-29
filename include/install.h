@@ -3,25 +3,15 @@
 #include "blk.h"
 #include "users.h"
 
-/* ===========================================================================
- *  BoltOS installer.
+/* The installer: writes a bootable BoltOS (BIOS and UEFI) to another disk from inside a
+ * running one.
  *
- *  Writes a self-contained, bootable BoltOS onto a target disk from inside a
- *  running BoltOS -- no host toolchain, no dd, no second machine. It lays down
- *  both boot paths so the result boots on legacy BIOS and on UEFI firmware:
- *
- *    LBA 0        stage1 (MBR) with the partition table overlaid
- *    LBA 1..32    stage2
- *    LBA 33       boot header (kernel location + size, see boot.h)
- *    LBA 34..     kernel.bin
- *    partition 1  FAT32 EFI system partition: EFI/BOOT/BOOTX64.EFI + kernel.bin
- *    partition 2  BoltFS, seeded with a copy of the running filesystem
- *
- *  stage1, stage2 and BOOTX64.EFI travel inside the kernel image as blobs
- *  (build.sh embeds them), so the only thing that has to be found at install
- *  time is kernel.bin itself -- read back from whatever medium this system
- *  booted from.
- * ===========================================================================*/
+ *   LBA 0        stage1 (MBR) with the partition table
+ *   LBA 1..32    stage2
+ *   LBA 33       boot header (see boot.h)
+ *   LBA 34..     kernel.bin
+ *   partition 1  FAT32 ESP: EFI/BOOT/BOOTX64.EFI + kernel.bin
+ *   partition 2  BoltFS, seeded with a copy of the running tree */
 
 #define INSTALL_STEP_LEN  64
 #define INSTALL_ERR_LEN   96

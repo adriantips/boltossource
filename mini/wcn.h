@@ -1,4 +1,4 @@
-/* BoltOS Mini - mini/wcn.h: the UWE5622 Wi-Fi/Bluetooth chip (mini/wcn.c). */
+/* The UWE5622 Wi-Fi/Bluetooth chip (mini/wcn.c). */
 #pragma once
 #include <stdint.h>
 
@@ -14,8 +14,8 @@ int  wcn_reg_read(uint32_t addr, uint32_t *v);
 int  wcn_reg_write(uint32_t addr, uint32_t v);
 int  wcn_debug(char *out, int cap);
 
-/* The chip's firmware and settings: in this kernel, or -- in a kernel that
- * came as an update from boltos.dev, which doesn't hand Unisoc's code out --
+/* The chip's firmware and settings: in this kernel, or: in a kernel that
+ * came as an update from boltos.dev, which doesn't hand Unisoc's code out:
  * the copy an earlier kernel left on the card, in /System/Firmware. */
 enum { WCN_FW_MODEM, WCN_FW_WIFI_INI, WCN_FW_BT_PSKEY, WCN_FW_BT_RF, WCN_NFW };
 const uint8_t *wcn_blob(int which, uint32_t *len);   /* NULL, len 0, if neither has it */

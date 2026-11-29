@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""A clipboard that carries more than text.
-
-It held one static char buffer, which meant copying a picture or a file was not
-something the machine could do at all: Paint could not hand a drawing to
-anything, and File Explorer's Ctrl+C reached no further than its own window.
-
-The round trip this drives is the one that proves the three kinds are real and
-that separate apps share one store: take a screenshot, which opens in Photos;
-copy it there; confirm from a Terminal that the clipboard now says *image* and
-not "empty" or "text"; paste it into Paint. Nothing in that path could work
-before, and each step is a different app.
-"""
+"""The clipboard carries text, images and files."""
 import os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -40,7 +29,7 @@ def main():
             "text went missing:\n" + out[-400:]
         print("  ok: text still works, and reports itself as text")
 
-        # Print Screen gives us a real image and opens it in Photos -- the
+        # Print Screen gives us a real image and opens it in Photos: the
         # `screenshot` command writes the file but does not open anything, so
         # this has to be the key.
         vm.clear()
@@ -63,7 +52,7 @@ def main():
         m = re.search(r"clipboard: image (\d+)x(\d+)", out)
         assert m, "the clipboard does not report an image:\n" + out[-500:]
         # Not the panel's 1024x768: image_decode box-downscales anything wider
-        # than 640, so what Photos holds -- and hands over -- is smaller.
+        # than 640, so what Photos holds (and hands over) is smaller.
         iw, ih = int(m.group(1)), int(m.group(2))
         assert iw > 100 and ih > 100, "implausible image size %dx%d" % (iw, ih)
         print("  ok: another app sees an image on the clipboard, %dx%d" % (iw, ih))

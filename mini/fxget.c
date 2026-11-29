@@ -1,22 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/fxget.c
- *
- *  Getting Firefox onto the card. The Firefox machine (mini/vm.c) needs two
- *  files in the store -- its Linux kernel and its root file system, made by
- *  mini/firefox/build.sh -- about 310 MB together. boltos.dev keeps them
- *  beside the packages, with a list saying which version is current, how
- *  big each file is and its SHA-256:
- *
- *      https://boltos.dev/pkg/firefox/firefox.json
- *      { "version": "159.0-1",
- *        "files": [ { "name": "fx/Image", "url": "...", "size": N, "sha256": "..." }, ... ] }
- *
- *  Each file comes down a piece at a time from the main loop (mini/dl.c),
- *  into the store at its own offsets, and carries on from where it stopped
- *  if the Pi restarts or the network drops; then it is read back and hashed
- *  before the Browser trusts it. A file already there at the list's version
- *  is skipped, so a new version only fetches what changed.
- * ===========================================================================*/
+/* Getting Firefox onto the card: downloads the guest's kernel and root filesystem. */
 #include <stdint.h>
 #include "mini.h"
 #include "vm.h"

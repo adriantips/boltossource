@@ -1,17 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/settings.c
- *
- *  Settings, laid out the way a television's are: categories down the left,
- *  the selected one's controls on the right, Right/OK to go in, Left/Back to
- *  come out. Every control is one of four kinds -- a slider, a choice you
- *  step through with Left and Right, a switch, an action -- plus read-only
- *  rows for the network and About pages.
- *
- *  Settings last until the set is switched off; the defaults below are what
- *  it comes up with every time. The exceptions are automatic updates and
- *  the streaming engine's address, which kernel/sysupdate.c keeps on the
- *  stick the TV started from.
- * ===========================================================================*/
+/* Settings, laid out like a TV's: categories on the left, controls on the right. */
 #include <stdint.h>
 #include "tv.h"
 #include "string.h"

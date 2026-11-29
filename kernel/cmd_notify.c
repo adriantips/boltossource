@@ -5,15 +5,7 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_notify.c
- *  `notify` -- read and post notifications from the shell.
- *
- *  The notification centre is a GUI surface, and everything a GUI surface can
- *  show should be reachable from a terminal too: a machine administered over
- *  SSH has no taskbar, and a script that finishes a long build wants to say so
- *  without knowing whether anyone is looking at a desktop.
- * ===========================================================================*/
+/* notify: post and read notifications from the shell. */
 
 static void usage(void) {
     kprintf("usage: notify [-l LEVEL] [-s SOURCE] TEXT   post a notification\n"

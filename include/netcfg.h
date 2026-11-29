@@ -1,20 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  Network configuration: what the machine should do on the network, kept
- *  across reboots.
- *
- *  Until now every boot ran DHCP and forgot everything afterwards, so a static
- *  address, a chosen DNS server or a Wi-Fi passphrase had to be re-entered by
- *  hand every single time. The settings live in /etc/network.conf as plain
- *  `key value` lines -- readable, editable with the text editor, and carried to
- *  a new machine by the installer along with the rest of the tree.
- *
- *  Wi-Fi credentials live in /etc/wifi.conf with mode 0600, so they are
- *  readable only by root (the network stack runs in the kernel, which is
- *  already root) rather than by every account on the machine.
- * ===========================================================================*/
+/* Network settings that survive a reboot: /etc/network.conf (plain key value lines) and
+ * /etc/wifi.conf (mode 0600). */
 #define NETCFG_PATH   "/etc/network.conf"
 #define WIFICFG_PATH  "/etc/wifi.conf"
 #define NETCFG_HOSTS  "/etc/hosts"

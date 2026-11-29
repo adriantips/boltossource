@@ -1,15 +1,4 @@
-/* ===========================================================================
- *  oldbrowser/ns_html.c -- real libdom + libcss render pipeline.
- *
- *  HTML -> libdom DOM (real hubbub binding) -> libcss cascade/selection (the
- *  ns_select.c handler) -> a style tree -> block+inline layout driven by the
- *  genuine computed styles -> a flat display list -> framebuffer paint.
- *
- *  Deliberately self-contained: it includes libdom/libcss public headers and so
- *  must NOT pull BoltOS's own <dom.h> (the kernel/dom.c API) -- the two define a
- *  clashing `dom_node`/`dom_document`. The few kernel services it needs (heap,
- *  framebuffer, URL join, fetch, image decode) are forward-declared below.
- * ===========================================================================*/
+/* HTML through libdom and libcss, then into BoltOS's layout engine. */
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>

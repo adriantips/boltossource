@@ -2,19 +2,8 @@
 #include <stdint.h>
 #include "hw.h"
 
-/* ===========================================================================
- *  Generic driver/bus binding (P4).
- *
- *  Replaces the hardcoded e1000_init() call with a link-time driver table: each
- *  driver declares the bus it lives on and an id-match table, then DRIVER_REGISTER
- *  drops a pointer into the .drivers section. driver_probe_all() enumerates every
- *  bus and hands matching devices to a driver's probe(). No C constructors run in
- *  this freestanding kernel, so the linker collects the table for us.
- *
- *  BUS_PCI is the only bus with an enumerator today; BUS_USB is declared now so a
- *  softMAC WiFi part (ath9k-htc, P5) drops in behind the same match/probe seam
- *  once a USB host stack exists.
- * ===========================================================================*/
+/* Driver binding: each driver declares its bus and an id table, and DRIVER_REGISTER drops
+ * it into the .drivers section. PCI is the only bus with an enumerator so far. */
 enum bus_type { BUS_PCI = 0, BUS_USB = 1 };
 
 #define DRV_ANY16 0xFFFF

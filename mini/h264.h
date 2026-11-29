@@ -1,16 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltOS Mini  -  mini/h264.h
- *
- *  An H.264 decoder: Main profile, progressive, 8-bit 4:2:0 -- I, P and B
- *  slices, CAVLC and CABAC, weighted prediction, spatial and temporal
- *  direct, the deblocking filter. That is what YouTube's 360p stream (its
- *  format 18) is, whatever its codecs string says. Written from the
- *  standard (ITU-T H.264); test/host/h264test.c holds it to ffmpeg, frame
- *  for frame, bit for bit.
- * ===========================================================================*/
+/* H.264 decoder: Main profile, 8-bit 4:2:0, I/P/B slices, CAVLC and CABAC, the deblocking
+ * filter. Enough for YouTube's 360p stream, and bit-exact with ffmpeg. */
 typedef struct h264 h264;
 
 typedef struct {

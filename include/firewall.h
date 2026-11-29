@@ -1,12 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  Packet-filtering firewall. Rules are evaluated in order, first match wins;
- *  if nothing matches, the default policy applies. The IPv4 layer calls
- *  fw_check() on every datagram, inbound and outbound, so a BLOCK verdict
- *  actually drops the packet -- this is a real filter, not advisory state.
- * ===========================================================================*/
+/* The firewall. Rules are checked in order, first match wins, otherwise the default policy. */
 #define FW_IN   1
 #define FW_OUT  2
 #define FW_ANY  3

@@ -10,7 +10,7 @@
 #define MOUSE_MIDDLE 0x04
 
 /* Returns 1 if a PS/2 mouse answered on the auxiliary port, 0 if there is
- * nothing there -- in which case the cursor is driven by the USB HID path, or
+ * nothing there: in which case the cursor is driven by the USB HID path, or
  * by nothing at all. */
 int     mouse_init(int screen_w, int screen_h);
 int     mouse_ps2_present(void);
@@ -20,7 +20,7 @@ int     mouse_y(void);
 uint8_t mouse_buttons(void);
 /* Buttons that went down since the last call, and clears the latch. A press
  * that arrived and was released between two compositor frames is only
- * visible here -- mouse_buttons() reports a level, not an edge. */
+ * visible here: mouse_buttons() reports a level, not an edge. */
 uint8_t mouse_take_pressed(void);
 /* Inject a movement/button update from the USB HID boot-mouse path. */
 void    mouse_inject(int dx, int dy, uint8_t buttons, int wheel);
@@ -28,7 +28,7 @@ void    mouse_inject(int dx, int dy, uint8_t buttons, int wheel);
 int     mouse_poll_event(void);
 /* Movement since the last call, in device counts, and clears the accumulator.
  * This is the raw hand motion, not the difference between two cursor
- * positions -- the cursor is clamped to the screen, so it stops reporting at
+ * positions: the cursor is clamped to the screen, so it stops reporting at
  * the edge while the hand is still moving, which is fatal to a first-person
  * camera and invisible in any other use. Reading it does not disturb the
  * cursor; a caller that wants both can have both. */

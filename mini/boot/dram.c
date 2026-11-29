@@ -1,23 +1,4 @@
-/* ===========================================================================
- *  BoltBoot  -  mini/boot/dram.c
- *
- *  The H616/H618's DRAM: a Synopsys uMCTL2-style controller (CTL), Allwinner's
- *  own bus glue in front of it (COM) and a PHY nobody has documented. The
- *  controller's registers follow the uMCTL2 layout; the PHY's are known only
- *  by what Allwinner's own boot0 writes, as worked out by the people who
- *  reverse-engineered it for U-Boot (arch/arm/mach-sunxi/dram_sun50i_h616.c,
- *  in build/mini-fw/, read as documentation). The sequence and the numbers
- *  below are that chip's; the code is ours, for one board only:
- *
- *    the Orange Pi Zero3: LPDDR4 at 792 MHz, Orange Pi's tuning values
- *    (DX_ODT, DX_DRI, CA_DRI, ODT_EN, TPR6/10/11/12), PHY address map 0.
- *
- *  dram_init() finds the bus width and ranks (most demanding first: a
- *  smaller setting also "works" but shows only part of the RAM), then the
- *  column and row counts by aliasing, then sets it all up for real and
- *  returns the size. Every wait has a timeout; a failure is reported, never
- *  a hang, because over FEL the Mac is waiting for the report.
- * ===========================================================================*/
+/* H616/H618 DRAM init: the controller, Allwinner's glue, and a PHY with no public docs. Fun. */
 #include "hw.h"
 #include "boot0.h"
 

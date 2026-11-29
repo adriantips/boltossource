@@ -1,21 +1,6 @@
 #!/usr/bin/env python3
-"""Cut the desktop wallpaper down to one render per resolution BoltOS offers.
-
-BoltOS reprograms the GPU to a real native mode -- there is no upscaler in the
-path -- so a single wallpaper would be stretched by the compositor's nearest
-neighbour sampler at four of the five settings, and nearest neighbour on a
-photograph looks exactly as bad as it sounds. One file per mode fixes that: the
-compositor's stretch loop becomes a 1:1 copy.
-
-The 4K master is 16:9. Every mode is 16:9 except 1024x768, which is 4:3, so
-that one gets a centre crop before the resize -- squashing a mountain range to
-three quarters of its width is worse than losing the outer eighth of the sky.
-
-JPEG, not PNG, and not out of laziness. The wallpapers are embedded in the
-kernel image and decoded by kernel/image.c, and a 4K PNG costs ~99 MiB of heap
-to decode there (inflate buffer + unfiltered rows + ARGB output, all live at
-once) against a 96 MiB kheap. The JPEG path peaks near 46 MiB and the whole set
-ships in 1.5 MB instead of 13.5 MB.
+"""Cut the wallpaper into one JPEG per resolution, so the compositor never stretches it.
+1024x768 gets a centre crop. JPEG because a 4K PNG needs more heap to decode than we have.
 
     mkwall.py MASTER.png OUTDIR
 """

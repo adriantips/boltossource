@@ -6,21 +6,8 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ===========================================================================
- *  Neighbour Discovery: what ARP does on the IPv4 side, and rather more.
- *
- *  Address resolution is the same idea reached differently -- a Neighbour
- *  Solicitation goes to the target's solicited-node multicast group rather
- *  than to the whole broadcast domain, so only the machine being asked, and
- *  the handful that happen to share the low 24 bits of its address, are
- *  interrupted by it.
- *
- *  On top of that: Router Discovery and SLAAC, which is how an IPv6 host gets
- *  an address without a DHCP server. It solicits, a router advertises a
- *  prefix, and the host forms its own address from that prefix and its own
- *  interface identifier. Then it has to check nobody else got there first,
- *  which is Duplicate Address Detection.
- * ===========================================================================*/
+/* Neighbour Discovery: ARP for IPv6 (via solicited-node multicast), plus router discovery
+ * and SLAAC. */
 
 #define ND_CACHE 16
 struct nd_entry { ip6_addr addr; uint8_t mac[6]; int valid; };
@@ -73,7 +60,7 @@ int nd6_cache_dump(int i, ip6_addr *addr, uint8_t mac_out[6]) {
 /* ---- sending ------------------------------------------------------------- */
 /* A Neighbour Solicitation for `target`, from `src`. DAD sends one from the
  * unspecified address, which is the difference between "who has this?" and
- * "does anyone already have this?" -- and it is why the source link-layer
+ * "does anyone already have this?", and it is why the source link-layer
  * option must be left out of the second: an unspecified source has no address
  * the answer could be sent back to. */
 static void solicit_from(struct netif *nif, const ip6_addr *src, const ip6_addr *target) {
@@ -255,7 +242,7 @@ int nd6_autoconfigure(struct netif *nif, uint32_t timeout_ms) {
     ip6_init(nif);
 
     /* The link-local address is ours too, and has to be checked before it is
-     * used -- including by the solicitations below. */
+     * used: including by the solicitations below. */
     if (!nd6_dad(nif, &net6_link, 600)) {
         kprintf("[ipv6] the link-local address is already in use\n");
         ip6_zero(&net6_link);

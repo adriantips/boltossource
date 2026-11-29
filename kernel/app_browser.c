@@ -1,10 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_browser.c
- *  A small web browser window. Loads http:// and https:// pages over the BoltOS
- *  TCP/DNS/TLS/HTTP stack and local files from the ramfs, flattens the
- *  HTML with html_parse(), then word-wraps and paints the run list. Links are
- *  clickable; an address bar drives navigation; Back walks history.
- * ===========================================================================*/
+/* The Browser window: fetch a page, lay it out, paint it. */
 #include <stdint.h>
 #include "gui.h"
 #include "font.h"
@@ -415,12 +409,7 @@ static image_t *fetch_one(browser_t *st, const char *src,
     return im;
 }
 
-/* ===========================================================================
- *  Page scripts: run captured <script> bodies through the BoltJS engine with a
- *  DOM host bound to this doc. Scripts can read/rewrite element text by id,
- *  set the title, and console.log to the status line. A DOM node handle is the
- *  1-based index of the first run carrying that id.
- * ===========================================================================*/
+/* Page scripts: run <script> bodies through BoltJS with a DOM host bound to this page. */
 static void js_free_strings(browser_t *st) {
     for (int i = 0; i < st->njs; i++) if (st->js_str[i]) kfree(st->js_str[i]);
     st->njs = 0;
@@ -651,14 +640,8 @@ static void fetch_images(browser_t *st) {
     kfree(cache);
 }
 
-/* ===========================================================================
- *  YouTube renderer. YouTube builds its pages with JavaScript, but it also
- *  embeds the data in an `ytInitialData` JSON blob inside a <script>. We can't
- *  run that app (it needs a full browser engine + video codecs), but we CAN
- *  scrape the embedded data: pull the videoId + title for each result and emit
- *  a plain HTML list whose links point at the real /watch pages. That makes
- *  YouTube *search* show real YouTube videos; playback stays out of reach.
- * ===========================================================================*/
+/* YouTube: the page is JavaScript, but it carries its data as ytInitialData JSON, so we
+ * scrape that and draw our own results page. */
 static int is_youtube(const char *url) {
     const char *h = url;
     if (strncmp(h,"http://",7)==0) h+=7; else if (strncmp(h,"https://",8)==0) h+=8;
@@ -803,12 +786,7 @@ static void load_external_css(browser_t *st, const char *html, uint32_t hlen) {
     kfree(css);
 }
 
-/* ===========================================================================
- *  Box-model render path. Parses the page into a DOM tree, runs the cascade +
- *  box/flex/grid layout engine, and paints the resulting box tree (backgrounds,
- *  borders, wrapped text, images, links). This is the real renderer; the flat
- *  run-list path remains as a fallback when the DOM/layout build fails.
- * ===========================================================================*/
+/* The box-model renderer: DOM, cascade, block/flex/grid layout, then paint the box tree. */
 static int box_measure(const char *s, int len, int scale) { return g_text_width_pn(s, len, scale); }
 static int box_lh(int fs) { return layout_line_height(fs ? fs : 1); }
 
@@ -1091,7 +1069,7 @@ static int load_fs(browser_t *st, const char *path) {
 }
 
 /* Percent-encode a query into a DuckDuckGo HTML search URL. DDG's html
- * endpoint returns plain markup (no JS), so its results render natively --
+ * endpoint returns plain markup (no JS), so its results render natively:
  * this is what makes typing a search term in the address bar actually work. */
 static void build_search_url(const char *q, char *out, uint32_t cap) {
     static const char hex[] = "0123456789ABCDEF";
@@ -1114,7 +1092,7 @@ static void build_search_url(const char *q, char *out, uint32_t cap) {
  * submits the Google/Bing search box (or navigates such a results URL), pull
  * the q= term out and re-issue the search against DuckDuckGo's html endpoint,
  * which returns plain markup we render. This is what makes "Google search"
- * actually produce results here -- same query, a backend that works without JS. */
+ * actually produce results here: same query, a backend that works without JS. */
 static int rewrite_serp(const char *url, char *out, uint32_t cap) {
     const char *h = url;
     if (strncmp(h, "http://", 7) == 0)  h += 7;
@@ -1144,7 +1122,7 @@ static int rewrite_serp(const char *url, char *out, uint32_t cap) {
 }
 
 /* DuckDuckGo wraps every result link as duckduckgo.com/l/?uddg=<encoded-target>
- * &rut=... -- a click-tracking redirect that answers with a 200 + client-side
+ * &rut=...: a click-tracking redirect that answers with a 200 + client-side
  * redirect (not an HTTP 30x we follow), so it renders blank. Unwrap it: pull
  * uddg=, percent-decode it, and navigate straight to the real destination. */
 static int hexv(char c) {

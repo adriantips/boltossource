@@ -1,21 +1,5 @@
-; ============================================================================
-;  BoltOS  -  Stage 2 bootloader  (loaded at 0x8000 by Stage 1)
-;  Real mode -> long mode. Steps:
-;    * enable A20
-;    * boot menu (normal / safe mode / recovery), 5 s timeout
-;    * read the BoltOS boot header (LBA 33) for the kernel's location + size
-;    * VBE: find & set a 32-bpp linear-framebuffer video mode
-;    * BIOS E820 memory map
-;    * unreal mode -> copy kernel to physical 1 MiB
-;    * build PML4/PDPT/PD (identity 0..4 GiB, 2 MiB pages)
-;    * enter 64-bit long mode, jump into kernel with RDI = bootinfo
-;
-;  The kernel's size is NOT baked in here any more: it is read at run time from
-;  the boot header at LBA 33 (see include/boot.h). That decoupling is what lets
-;  the kernel carry a prebuilt copy of this stage2 as a blob, which is what the
-;  `install` command writes onto a target disk. KERNEL_SECTORS (-D from
-;  build.sh) survives only as the fallback for a disk with no header.
-; ============================================================================
+; Stage 2: real mode to long mode.
+; A20, boot menu, boot header at LBA 33, E820 map, kernel to 1 MiB, page tables, jump.
 [BITS 16]
 [ORG 0x8000]
 
@@ -66,7 +50,7 @@ stage2_start:
     mov     si, msg_stage2
     call    s2_print
 
-    call    enable_a20               ; BIOS, then fast gate, then i8042 -- verified
+    call    enable_a20               ; BIOS, then fast gate, then i8042: verified
     jnc     .a20_done
     mov     si, msg_a20fail
     call    s2_print
@@ -148,7 +132,7 @@ rm_print:
 ; ---- console ---------------------------------------------------------------
 ; Print DS:SI wherever it can actually be seen. While the machine is still in
 ; text mode that is the BIOS teletype; once a VBE mode is set it is the linear
-; framebuffer, because int 10h output after a mode set is a coin toss -- some
+; framebuffer, because int 10h output after a mode set is a coin toss: some
 ; firmware keeps rendering its console into the same buffer, some drops it on
 ; the floor. Writing to both would have the two fight over the same pixels, so
 ; this picks one. Everything stage2 has to say after the mode set goes through
@@ -176,7 +160,7 @@ s2_print:
 ; 115200 8N1, written straight to the UART rather than through INT 14h, which
 ; is slow and which several BIOSes implement badly or not at all. On a machine
 ; with no UART at all the out instructions go nowhere and the LSR reads back
-; 0xFF, so the spin below has a bound on it -- an unbounded wait for a THR
+; 0xFF, so the spin below has a bound on it: an unbounded wait for a THR
 ; that will never empty would hang the boot on exactly the headless machines
 ; this is meant to help.
 ser_init:
@@ -413,7 +397,7 @@ print_hex32:
 ; ---- A20 -------------------------------------------------------------------
 ; QEMU always honours the port-0x92 "fast gate", but real chipsets don't all
 ; agree, and a dead A20 line wraps the kernel copy at 1 MiB back to address 0,
-; corrupting the IVT and turning "jmp KERNEL_PHYS" into a jump into garbage --
+; corrupting the IVT and turning "jmp KERNEL_PHYS" into a jump into garbage:
 ; the exact hang this guards against. Try the BIOS call, then the fast gate,
 ; then the i8042 keyboard-controller method, testing after each; only give up
 ; (CF=1) once all three have failed to actually flip the line.
@@ -649,7 +633,7 @@ read_bhdr:
     jz      .done
     mov     [kern_sectors], eax
     ; v2 adds a sum32 of the whole padded kernel image. A v1 header still
-    ; boots -- disks written by an older installer exist -- it just cannot
+    ; boots (disks written by an older installer exist) it just cannot
     ; be checked, which is exactly the situation v2 was added to end.
     cmp     dword [hdr_ver], 2
     jb      .nosum
@@ -717,7 +701,7 @@ do_vbe:
 .checkres:
 %ifdef BOLT_TV
     ; A television wants 1920x1080. Failing that, the widest mode that is
-    ; not wider than it -- never the first one in the list, which on QEMU's
+    ; not wider than it: never the first one in the list, which on QEMU's
     ; VGA BIOS is 320x200.
     mov     ax, [es:MODE_INFO_OFF + 0x12]    ; XResolution
     cmp     ax, 1920
@@ -783,7 +767,7 @@ do_vbe:
     ; Two things have to hold first: a plausible aperture (a real LFB is
     ; always well above the 1 MiB line, and a zero or low PhysBasePtr means
     ; the firmware filled the block in badly), and a font to draw with. If
-    ; either is missing the BIOS teletype stays the console -- worse, but
+    ; either is missing the BIOS teletype stays the console: worse, but
     ; never worse than scribbling megabytes into whatever lives at a bogus
     ; physical address.
     mov     eax, [BOOTINFO + 0]
@@ -920,7 +904,7 @@ load_kernel:
     ; through a CSM thunk has been in and out of protected mode with our
     ; segment registers in its hands, and a BIOS that saves and restores FS
     ; with push/pop reloads the descriptor cache from a real-mode selector on
-    ; the way back -- silently undoing unreal mode. Doing this once before the
+    ; the way back: silently undoing unreal mode. Doing this once before the
     ; loop, as this used to, is only safe on firmware that happens to be
     ; polite about it; QEMU's SeaBIOS is, which is why this never showed up in
     ; a test. It costs a few hundred cycles per 32 KiB.
@@ -972,7 +956,7 @@ load_kernel:
     jmp     .err
 
 ; ---- INT 13h read of whatever the DAP describes, CHS if AH=42h says no ------
-; SeaBIOS's El Torito hard-disk emulation -- the ISO booted as a CD -- fails
+; SeaBIOS's El Torito hard-disk emulation (the ISO booted as a CD) fails
 ; every AH=42h and only does CHS, which is why boltos.iso used to stop at
 ; "S1 disk error". Geometry comes from AH=08h once. A CHS read cannot leave
 ; its track, so this may move fewer sectors than asked; it says how many in
@@ -1046,10 +1030,10 @@ bios_read:
 ; Returns CF=0 only for a read that demonstrably moved data. Three separate
 ; things can go wrong here and only one of them sets the carry flag:
 ;
-;   * the honest failure -- CF=1, retried after an AH=00h controller reset;
-;   * the short read -- the DAP's count field is in/out and the BIOS writes
+;   * a real failure: CF=1, retried after an AH=00h controller reset;
+;   * the short read: the DAP's count field is in/out and the BIOS writes
 ;     back what it really transferred, so it is rewritten before every try;
-;   * the silent lie -- CF=0, count unchanged, nothing transferred. Both ends
+;   * the silent lie: CF=0, count unchanged, nothing transferred. Both ends
 ;     of the buffer are poisoned first so that one cannot pass for a good
 ;     read. This is the one that produces a machine that boots to a coloured
 ;     rectangle: stage2 completes, and 1 MiB holds whatever it held before.
@@ -1154,7 +1138,7 @@ verify_kernel:                       ; CF=1 if what is at 1 MiB is not it
     ret
 
 ; Both attempts disagreed with the header. Say what was read and what was
-; wanted, and stop -- jumping into this is the silent hang the checksum was
+; wanted, and stop: jumping into this is the silent hang the checksum was
 ; added to replace.
 kernel_bad:
 %ifdef BOLT_TV
@@ -1175,8 +1159,8 @@ kernel_bad:
     jmp     $
 
 ; ---- A20, one more time ----------------------------------------------------
-; A20 was proved on before the boot menu, but everything since -- the menu,
-; VBE, E820 and several megabytes of disk reads -- went through firmware that
+; A20 was proved on before the boot menu, but everything since: the menu,
+; VBE, E820 and several megabytes of disk reads: went through firmware that
 ; is entitled to leave the line however it likes, and some CSMs do turn it
 ; back off on the way out of a thunk. With A20 off every address with bit 20
 ; set is aliased down, so the kernel that was just written to 1 MiB is really

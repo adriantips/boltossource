@@ -1,17 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/cc_lib.c
- *
- *  The library a C or C++ program from the Code app finds (cc.h): stdio's
- *  printf and scanf families (numbers printed exactly, numfmt.c), string.h,
- *  stdlib.h, math.h (mathx.c's), ctype.h and time.h; and for C++, iostream
- *  with iomanip's manipulators, std::string, vector, map and set, pair, and
- *  the <algorithm>s people reach for.
- *
- *  The containers keep { data, size, capacity } in the program's memory,
- *  elements side by side: a set or a map is kept sorted, so lookups are a
- *  binary search, iteration is in order (as std::map's is), and every
- *  iterator is a plain pointer to an element.
- * ===========================================================================*/
+/* The C and C++ library a Code app program gets: printf, scanf, strings, math, and the rest. */
 #include <stdint.h>
 #include <stdarg.h>
 #include "cc.h"

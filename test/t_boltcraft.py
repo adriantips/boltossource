@@ -1,24 +1,5 @@
 #!/usr/bin/env python3
-"""boltcraft: that it is on the machine at all, and that it starts.
-
-The game was written, it worked, and nobody could play it. Three separate
-things saw to that, and this test is one assertion for each of them:
-
-  * `sdk/build.sh` did not link kernel/font8x8.c, so the build the program's
-    own README tells you to run failed on an undefined `font8x8_basic`. The
-    PowerShell half of the SDK had the file and the bash half did not.
-  * Nothing in build.sh compiled boltcraft into the image and nothing seeded
-    /bin/boltcraft, so the only way onto a machine was to serve it over HTTP
-    from another one and type a `download` line.
-  * Once both of those were fixed it still had no way in from the desktop --
-    and the desktop icon array was one slot short of holding it.
-
-So: build it the documented way, boot a machine that has never seen a network,
-and check the binary is there, the launcher is there, and `run boltcraft` gets
-a ring-3 process onto the panel.
-
-    python test/t_boltcraft.py --host-only   # just the SDK build, ~10 seconds
-"""
+"""boltcraft is installed and starts."""
 import os, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM, ROOT
@@ -58,7 +39,7 @@ def guest_tests():
         print("  ok: /bin/boltcraft is on a machine that has never seen a network")
 
         # It grabs the panel and runs until escape. In safe mode there is no
-        # framebuffer, so SYS_FBGRAB fails and it exits saying so -- which is
+        # framebuffer, so SYS_FBGRAB fails and it exits saying so, which is
         # still the ELF loading and running, which is what is being checked.
         out = vm.run("run boltcraft -seed 1234", timeout=40)
         for bad in ("no such file", "not found", "cannot exec", "bad elf"):

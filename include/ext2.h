@@ -1,13 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include "blk.h"
-/* ===========================================================================
- *  Read-only ext2 filesystem driver. Enough to mount an ext2 volume from any
- *  block device and read files/directories — so BoltOS can pull data off Linux-
- *  formatted USB sticks and disks, not just its own BoltFS/FAT32. Direct,
- *  single- and double-indirect block pointers are followed (covers any sane
- *  file on a small volume); writing is not supported.
- * ===========================================================================*/
+/* Read-only ext2, enough to pull files off a Linux-formatted stick or disk. */
 
 #define EXT2_NAME_MAX 255
 

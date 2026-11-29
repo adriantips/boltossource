@@ -1,16 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_logs.c
- *  Logs: what the machine said, including on the boots that already ended.
- *
- *  Three different logs, and the difference between them is the whole point of
- *  showing them together. The ring is this boot and lives in RAM. kernel.log is
- *  what survived earlier boots. crash.log is faults and panics, kept separately
- *  because it is the one somebody goes looking for on purpose.
- *
- *  Everything here is read-only except Save, which writes the current ring to
- *  disk -- the thing to press before rebooting a machine that has just done
- *  something inexplicable, since otherwise only a *clean* shutdown persists it.
- * ===========================================================================*/
+/* Logs: this boot, earlier boots and the crash log, side by side. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"

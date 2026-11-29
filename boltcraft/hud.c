@@ -21,7 +21,7 @@ static void glyph(uint32_t *fb, int fbw, int fbh, int x, int y, char ch,
     if (u > 127) u = '?';
 
     /* Scale 1 is most of the text on screen and used to go through hud_rect
-     * once per lit pixel -- a clipped 1x1 fill, call and all. Four lines of
+     * once per lit pixel: a clipped 1x1 fill, call and all. Four lines of
      * help is a few thousand of those every frame. */
     if (s == 1) {
         if (x < 0 || y < 0 || x + 8 > fbw || y + 8 > fbh) return;

@@ -1,25 +1,7 @@
-/* The browser's parsers, fed bytes nobody would write on purpose.
- *
- * These four files -- kernel/html.c, kernel/dom.c, kernel/layout.c and
- * kernel/js.c -- are the largest untrusted-input surface in the whole system.
- * Everything else on the machine parses something a user typed or a disk we
- * formatted; these parse whatever a web server decided to send, and they do it
- * in ring 0 for the desktop browser. A NUL in the middle of a tag name, a
- * stylesheet that ends mid-declaration, forty thousand nested <div>s: none of
- * that appears on any page anyone tests against, and all of it appears on a
- * page written by someone who wants the machine.
- *
- * The parsers run here exactly as they ship. What is substituted is underneath
- * them -- kmalloc and kfree, which test/host/fuzz.h replaces with an allocator
- * that puts guards either side of every block, poisons what is freed, counts
- * what is leaked, and can refuse to hand out memory partway through a parse.
- * That last one is not decoration: the machine has 64 MB and a page can be
- * bigger than that, and the OOM paths here had never been executed.
- *
- * Build and run through test/t_fuzz.py; --list names the targets. */
+/* Fuzz the HTML, DOM, layout and JS code with bytes nobody would write on purpose. */
 #include <stdint.h>
 
-#include "fuzz.h"        /* kmalloc/kfree/the mutator/the runner -- first, it defines the heap */
+#include "fuzz.h"        /* kmalloc/kfree/the mutator/the runner: first, it defines the heap */
 
 #include "html.h"
 #include "dom.h"
@@ -147,7 +129,7 @@ static void t_html(const uint8_t *d, uint32_t n) {
             sink += (uint32_t)strlen(doc->hrefs[r->link]);
         /* Only HRUN_IMG indexes doc->imgs. On an HRUN_INPUT the same field is
          * the control's subtype (html.h says so), and following it as an index
-         * reads an imgs[] slot nothing has filled in -- which is how this
+         * reads an imgs[] slot nothing has filled in, which is how this
          * harness segfaulted before it had fuzzed anything at all. */
         if (r->kind == HRUN_IMG && r->img >= 0 && r->img < doc->nimgs && doc->imgs[r->img])
             sink += (uint32_t)strlen(doc->imgs[r->img]);
@@ -360,7 +342,7 @@ static void t_jsvm(const uint8_t *d, uint32_t n) {
 }
 
 /* Proof that each target reaches the parser it names, before any fuzzing
- * happens. Known input, known answer -- see the note on fz_selftest in
+ * happens. Known input, known answer: see the note on fz_selftest in
  * test/host/fuzz.h for why this is not optional. */
 static char self_log[256];
 static void self_log_sink(void *ud, const char *m) { (void)ud; snprintf(self_log, sizeof self_log, "%s", m); }
@@ -400,7 +382,7 @@ int fz_selftest(void) {
     FZ_CHECK(!strcmp(self_log, "7"));
 
     /* The recursion guard in kernel/js.c has to stop a runaway script rather
-     * than let the process die the way it used to -- and it has to leave room
+     * than let the process die the way it used to, and it has to leave room
      * for one that is merely recursive. Twelve frames is more than the
      * fibonacci in the corpus needs, and this is the tighter of the two builds
      * the file is compiled for: the host frames are fatter than the kernel's.

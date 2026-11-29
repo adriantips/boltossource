@@ -1,16 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltOS Mini  -  mini/web.h
- *
- *  What the browser (app_browser.c) and the video player (youtube.c, h264.c)
- *  share: text from the web made drawable, URLs, a JSON reader, and fetching.
- *
- *  Mini's fonts are Windows-1252, the kernel's own encoding, so text off the
- *  web is UTF-8 going in and cp1252 coming out: curly quotes, dashes, accents
- *  and the euro survive; emoji and scripts the fonts lack are dropped.
- * ===========================================================================*/
+/* Shared by the browser and the video player: drawable text, URLs, JSON, fetching.
+ * Web text is UTF-8 in, cp1252 out; emoji get dropped. */
 
 /* ---- text --------------------------------------------------------------------- */
 int  uni_to_cp1252(uint32_t cp);                    /* a byte, 0 to drop, -1 none */

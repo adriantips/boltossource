@@ -1,41 +1,5 @@
 #!/usr/bin/env python3
-"""USB mass storage: a stick you plug in and can actually read and write.
-
-The xHCI driver already enumerated mass-storage devices and printed their class
-before this, which is a long way from being able to open a file on one. What it
-was missing is everything between: two bulk endpoints configured, bulk-only
-transport, and SCSI on top.
-
-Four things are asserted, and the last is the only one that cannot be faked:
-
-  1. The device is recognised as bulk-only SCSI and its endpoints configured.
-     A device whose two bulk endpoints were never added to the slot context
-     answers nothing at all, so the driver's own line naming the disk and its
-     size is evidence the whole chain worked -- INQUIRY, TEST UNIT READY and
-     READ CAPACITY are three round trips through CBW/data/CSW, and the size it
-     prints came back over the wire.
-
-  2. The size is right. READ CAPACITY(10) reports the LAST addressable block,
-     not the count. Off by one there and the final sector of every USB disk is
-     unreachable, which surfaces months later as a filesystem that breaks when
-     it is nearly full. A 64 MiB image must read as 131072 blocks, not 131071.
-
-  3. It joins the block layer like any other disk, so `diskinfo` lists it and
-     everything built on blkdev_t -- the installer, fsck, the filesystems --
-     can reach it without knowing what a TRB is.
-
-  4. **Bytes written from inside the guest are in the host's file afterwards.**
-     A FAT32 volume is created on the stick from the shell, a file is written
-     to it, and then QEMU is shut down and the image is opened *here*, with a
-     plain Python FAT reader that shares no code with the guest. Anything less
-     than that -- reading the file back through the same driver that wrote it
-     -- passes just as happily when the driver is writing to a buffer that
-     never reaches the device.
-
-The stick is also what proves the driver is not quietly destructive: a disk
-with an unreadable filesystem is left alone at boot rather than formatted,
-which is asserted by putting garbage on one and checking it survives.
-"""
+"""USB sticks: format, write, read back on the host with a separate FAT reader."""
 import os, re, struct, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM, ROOT
@@ -144,7 +108,7 @@ def enumerate_and_size():
 
         # Write something, through FAT32, through the block layer, through BOT.
         # Without --yes it must refuse. This erases somebody's disk and there is
-        # no undo, so the confirmation is a word rather than a prompt -- a y/n
+        # no undo, so the confirmation is a word rather than a prompt: a y/n
         # prompt over SSH or inside a script is a command that hangs.
         out = run(vm, "usb format %s" % name, "usb:", timeout=120)
         assert "--yes" in out and "erase" in out, \

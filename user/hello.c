@@ -1,19 +1,8 @@
 #include "ulibc.h"
 #include "math.h"
 
-/* BoltOS native ring-3 demo. Exercises every new subsystem:
- *   - loaded from /bin/hello by the ELF64 loader
- *   - prints via write(1) through the VFS /dev/console
- *   - malloc() grows the heap via SYS_BRK
- *   - mmap() maps an anonymous page
- *   - open()/read()/close() reads /proc/meminfo through the VFS
- *   - returns -> crt0 calls exit()
- *
- * this is also the program that broke every serial-shell test at once: it
- * runs on its own thread and writes to the same serial port as the kernel,
- * so its "libm: sqrt(2)=..." line can land character-by-character in the
- * middle of the "BoltShell ready" banner. see test/boltvm.py reach_shell().
- */
+/* A native ring-3 demo: ELF loader, write(1), malloc via SYS_BRK, mmap, and reading
+ * /proc/meminfo through the VFS. */
 int main(int argc, char **argv) {
     printf("hello from ring3 (pid=%d)\n", getpid());
     printf("argc=%d argv0=%s\n", argc, argc ? argv[0] : "");

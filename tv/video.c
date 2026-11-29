@@ -1,17 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/video.c
- *
- *  The films: six seamless 1080p loops cut from 4K originals by
- *  tv/mkmedia.py, embedded in the kernel image, decoded here with pl_mpeg
- *  (vendor/pl_mpeg, MIT) -- an MPEG-1 decoder in one header, which is the
- *  whole reason the films are MPEG-1.
- *
- *  A player decodes on the shell's own thread, one frame per call at most,
- *  and only when the next frame is due. If the machine cannot keep up the
- *  film plays slower rather than the remote going dead while it catches up:
- *  on a television, a laggy menu is a broken television, and a scenery film
- *  at 21 fps instead of 24 is something nobody will ever notice.
- * ===========================================================================*/
+/* The films: six 1080p loops, embedded in the kernel and decoded as MPEG-1. */
 #include <stdint.h>
 #include <stddef.h>
 #include "tv.h"
@@ -133,7 +120,7 @@ int player_tick(player_t *p, uint64_t now) {
 }
 
 /* Copy (or crossfade) the frame over the canvas rectangle, scaled to cover
- * it. The common case -- a 1920x1080 frame onto a 1920x1080 canvas -- is a
+ * it. The common case (a 1920x1080 frame onto a 1920x1080 canvas) is a
  * row copy. */
 void player_draw(const player_t *p, int x, int y, int w, int h, int alpha) {
     if (!p->have || alpha <= 0 || w <= 0 || h <= 0) return;

@@ -9,15 +9,7 @@
 #include "kprintf.h"
 #include "timeout.h"
 
-/* ===========================================================================
- *  AHCI 1.x host bus adapter (polled, DMA).
- *
- *  Each SATA port gets a 1 KiB command list (32 headers), a 256-byte received
- *  FIS area, and a command table. We run one command at a time out of slot 0
- *  and poll PxCI for completion -- simple and correct for BoltOS's synchronous
- *  block I/O. Reads/writes use READ/WRITE DMA EXT (48-bit LBA) through a 64 KiB
- *  bounce buffer described by a single PRDT entry.
- * ===========================================================================*/
+/* AHCI 1.x, polled, DMA. One command at a time out of slot 0, per port. */
 
 /* Generic host control (ABAR offsets). */
 #define HBA_CAP   0x00
@@ -85,7 +77,7 @@ static inline uint32_t pr(struct ahci_port *p, uint32_t off)             { retur
 static inline void     pw(struct ahci_port *p, uint32_t off, uint32_t v) { mmio_write32(p->regs, off, v); }
 
 /* Waits, in microseconds. AHCI 1.3 gives the engine 500 ms to stop (10.1.2),
- * and a live link 10 ms to report PhyRdy -- so 100 ms for the link is already
+ * and a live link 10 ms to report PhyRdy, so 100 ms for the link is already
  * ten times the spec. These used to be iteration counts in the millions, which
  * on a real HBA is tens of seconds each, paid once per port whether or not a
  * disk is attached. */
@@ -101,7 +93,7 @@ static void port_stop(struct ahci_port *p) {
     wait_until(!(pr(p, PxCMD) & (CMD_CR | CMD_FR)), AHCI_STOP_US);
 }
 static void port_start(struct ahci_port *p) {
-    /* This was `while (pr(p, PxCMD) & CMD_CR) { }` -- no bound at all. A port
+    /* This was `while (pr(p, PxCMD) & CMD_CR) { }`: no bound at all. A port
      * whose command engine never goes idle hung the kernel here forever, with
      * the boot log stopped mid-line and nothing to say why. */
     if (!wait_until(!(pr(p, PxCMD) & CMD_CR), AHCI_STOP_US)) {
@@ -202,7 +194,7 @@ static int ahci_blk_flush(blkdev_t *b) {
 
 /* --- back from S3 ---------------------------------------------------------
  *  The command list, received-FIS area and command table are all still where
- *  they were -- S3 keeps the RAM -- and every port register that pointed at
+ *  they were (S3 keeps the RAM) and every port register that pointed at
  *  them is zero, along with the controller's AHCI-enable bit and the PCI
  *  command register's bus-master bit. So: reattach the device, re-enable AHCI,
  *  and hand each port its own addresses back. Nothing is reallocated, because

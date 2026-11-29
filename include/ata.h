@@ -1,16 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  ATA / IDE PIO block driver  (drivers/ata.c)
- *
- *  Talks to real fixed disks over the legacy ATA register file (ports
- *  0x1F0/0x3F6 primary, 0x170/0x376 secondary). The same command set drives
- *  both spinning HDDs and SSDs - the only difference is the media type, which
- *  we read out of the IDENTIFY page (word 217, "nominal media rotation rate":
- *  1 == non-rotating == SSD, anything else == HDD). Polled PIO, no IRQs, no
- *  DMA: simple and correct under QEMU and on plain PATA/SATA-in-IDE-mode HW.
- * ===========================================================================*/
+/* ATA/IDE PIO (drivers/ata.c) over the legacy ports. HDDs and SSDs speak the same
+ * commands; IDENTIFY word 217 tells them apart. */
 
 #define ATA_SECTOR 512u
 
@@ -44,12 +36,7 @@ int       ata_write(ata_dev *d, uint64_t lba, uint32_t count, const void *buf);
 
 const char *ata_media(const ata_dev *d);   /* "SSD" / "HDD" */
 
-/* ===========================================================================
- *  MBR partition table (LBA 0).  The classic DOS/MBR layout: 446 bytes of boot
- *  code, four 16-byte primary partition entries at offset 446, then the 0x55AA
- *  signature. BoltFS lives inside a dedicated partition so its data is kept
- *  apart from the raw boot image / sector 0.
- * ===========================================================================*/
+/* MBR partition table at LBA 0: 446 bytes of code, four 16-byte entries, then 0x55AA. */
 #define MBR_SIG_OFF    510         /* offset of the 0x55 0xAA boot signature   */
 #define MBR_PART_OFF   446         /* offset of the first partition entry      */
 #define ATA_PART_BOLTFS 0xBF       /* private partition type byte for BoltFS   */

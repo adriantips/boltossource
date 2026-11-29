@@ -1,12 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltOS Mini  -  mini/mp4.h
- *
- *  An MP4's index (its moov box) read into a table of samples: where each
- *  video frame and audio packet is in the file, how big, and when.
- * ===========================================================================*/
+/* An MP4's index read into a table of samples: where each frame is, how big, and when. */
 typedef struct {
     uint64_t off;
     uint32_t size;

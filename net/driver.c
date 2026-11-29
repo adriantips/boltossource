@@ -3,11 +3,8 @@
 #include "hw.h"
 #include "kprintf.h"
 
-/* ===========================================================================
- *  Driver table walk. The linker collects DRIVER_REGISTER pointers between
- *  __drivers_start and __drivers_end (see linker.ld). We enumerate each bus and
- *  give every device to the first registered driver that claims it.
- * ===========================================================================*/
+/* Walk the driver table the linker collected (see linker.ld) and give every device to
+ * the first driver that wants it. */
 extern const struct driver *const __drivers_start[];
 extern const struct driver *const __drivers_end[];
 
@@ -47,6 +44,6 @@ int driver_probe_all(void) {
     int ndrv = (int)(__drivers_end - __drivers_start);
     kprintf("[drv] %d driver(s) registered; probing PCI\n", ndrv);
     int claimed = probe_pci();
-    /* BUS_USB drivers (ath9k-htc / P5) wait on a USB host stack -- not built. */
+    /* BUS_USB drivers (ath9k-htc / P5) wait on a USB host stack, not built. */
     return claimed;
 }

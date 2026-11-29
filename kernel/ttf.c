@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/ttf.c
- *  A small TrueType rasterizer: parses an embedded .ttf and renders glyph
- *  outlines to an anti-aliased 8-bit coverage bitmap. Quadratic-bezier outlines
- *  are flattened to line segments and filled with a non-zero winding scanline
- *  fill at 4x supersampling, then box-downsampled for anti-aliasing. All math
- *  is integer/fixed-point (the kernel avoids relying on the FPU). Simple glyphs
- *  only (Latin letters/digits are simple); composite glyphs render empty.
- * ===========================================================================*/
+/* A small TrueType rasteriser: flatten the curves, fill with coverage. */
 #include <stdint.h>
 #include "ttf.h"
 #include "kprintf.h"

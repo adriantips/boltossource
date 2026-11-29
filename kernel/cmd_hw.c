@@ -80,7 +80,7 @@ int cmd_fat(int argc, char **argv) {
  * this path left the filesystem dirty and cost the next boot a full fsck. */
 /* What the machine can say about its power source, which is not much and says
  * so. See include/power.h: a battery is an AML control method and there is no
- * AML interpreter here, so the honest answers are "on AC", "this is a laptop
+ * AML interpreter here, so the only answers are "on AC", "this is a laptop
  * and I cannot read its battery", and whatever a real driver reports once one
  * exists. */
 static void power_status(void) {
@@ -97,14 +97,14 @@ static void power_status(void) {
                 (unsigned)sleep_count(), sleep_count() == 1 ? "" : "s");
 }
 
-/* `suspend` -- stop, keep the RAM, come back where you were.
+/* `suspend`: stop, keep the RAM, come back where you were.
  *
  * The commit before sleeping is not belt-and-braces. A suspended machine is
  * one power cut away from a machine that never woke, and the filesystem tree
  * lives in RAM: an S3 that loses power is exactly as lossy as pulling the plug
  * on a running machine, so the disk is brought up to date first, the same way
  * `poweroff` does it. What is different from poweroff is that the filesystem
- * is NOT marked clean -- the machine is still, as far as the next boot is
+ * is NOT marked clean: the machine is still, as far as the next boot is
  * concerned, running. */
 int cmd_suspend(int argc, char **argv) {
     (void)argc; (void)argv;
@@ -220,7 +220,7 @@ static int play_file(const char *path) {
 int cmd_play(int argc, char **argv) {
     if (!audio_present()) { kprintf("play: no audio device\n"); return 1; }
     /* `play FILE` or `play [HZ] [MS]`. A first argument that is not a number is
-     * a path -- which does mean a file called "440" would be heard as a tone,
+     * a path, which does mean a file called "440" would be heard as a tone,
      * and that is the trade for not having two commands for one idea. */
     if (argc > 1 && (argv[1][0] < '0' || argv[1][0] > '9'))
         return play_file(argv[1]);
@@ -229,7 +229,7 @@ int cmd_play(int argc, char **argv) {
     kprintf("Playing %d Hz for %d ms on %s\n", freq, ms, audio_name());
     /* Report how long it really took. On a PCM codec a tone lasts as long as the
      * DMA engine takes to consume its samples, so an elapsed time that tracks
-     * the length asked for is evidence that audio actually left the machine --
+     * the length asked for is evidence that audio actually left the machine,
      * rather than that a handful of registers accepted a write. Timed off the
      * HPET, which is read on demand: the PIT can only report ticks it managed
      * to deliver, and this is measured across a tight polling loop. */
@@ -392,7 +392,7 @@ int cmd_crash(int argc, char **argv) {
     const char *sub = argc > 1 ? argv[1] : "";
 
     /* ring 3: the process dies, the machine does not. This is the demo for
-     * per-process fault isolation -- run it and watch the shell come straight
+     * per-process fault isolation: run it and watch the shell come straight
      * back with the desktop and every other program still running. */
     if (strcmp(sub, "ring3") == 0 || strcmp(sub, "user") == 0) {
         const char *mode = argc > 2 ? argv[2] : "null";

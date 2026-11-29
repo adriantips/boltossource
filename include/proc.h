@@ -42,8 +42,8 @@ int     proc_fd_close(proc_t *p, int fd);
 
 /* Give back everything a dying process holds that is not memory: its open
  * files, and the screen if it had grabbed the framebuffer. Every way a process
- * can die goes through this -- ordinary exit, a CPU fault, and `kill` from
- * another thread -- because a process killed from outside leaks exactly as
+ * can die goes through this: ordinary exit, a CPU fault, and `kill` from
+ * another thread, because a process killed from outside leaks exactly as
  * badly as one that faults, and a killed program that owned the screen would
  * otherwise leave the compositor paused with no way to get it back. Memory is
  * not freed here: the scheduler reaps the stack and address space later, once
@@ -54,8 +54,8 @@ void    proc_exit(int code) __attribute__((noreturn));
 
 /* ---- waiting for a program to finish --------------------------------------
  *  A shell that starts a program and cannot tell you what it did is only half
- *  a shell. Every way a process can end -- an ordinary exit, a CPU fault, a
- *  kill -- records its pid and status in a small ring, so a caller that was not
+ *  a shell. Every way a process can end: an ordinary exit, a CPU fault, a
+ *  kill: records its pid and status in a small ring, so a caller that was not
  *  running at the moment it died can still ask.
  * ------------------------------------------------------------------------- */
 void    proc_note_exit(int pid, int code);          /* called from the exit paths */

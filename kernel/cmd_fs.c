@@ -154,7 +154,7 @@ int cmd_rm(int argc, char **argv) {
         fs_node *n = need(argv[i], "rm");
         if (!n) continue;
         /* Removing an entry is a write to the directory that holds it, which is
-         * what actually changes -- so that is what gets checked. */
+         * what actually changes, so that is what gets checked. */
         if (!fs_may_create_in(n->parent)) {
             kprintf("rm: %s: permission denied\n", argv[i]);
             continue;
@@ -257,7 +257,7 @@ int cmd_trash(int argc, char **argv) {
         if (!n) continue;
         char orig[FS_TRASH_MAX]; fs_abspath(n, orig, sizeof(orig));
         char name[FS_NAME_MAX]; strncpy(name, n->name, sizeof(name));
-        /* avoid name clash inside /.trash -- two files named the same thing
+        /* avoid name clash inside /.trash: two files named the same thing
          * from two different directories both land here flat */
         int suffix = 1;
         while (fs_child(tr, name)) {
@@ -313,7 +313,7 @@ int cmd_touch(int argc, char **argv) {
 /* ----------------------------- write ------------------------------------- */
 int cmd_write(int argc, char **argv) {
     /* `write -a` appends instead of replacing. Without it there was no way to
-     * build a file up a line at a time from the shell or from a script -- and
+     * build a file up a line at a time from the shell or from a script, and
      * so no way to author anything multi-line outside the interactive editor. */
     int append = 0;
     if (argc > 1 && !strcmp(argv[1], "-a")) { append = 1; argc--; argv++; }
@@ -342,7 +342,7 @@ int cmd_write(int argc, char **argv) {
 /* =========================== File Inspection ============================== */
 
 /* Print a VFS-only path (/proc/..., /dev/...). Those are generated on read and
- * have no fs_node behind them, so the shell could not see them at all --
+ * have no fs_node behind them, so the shell could not see them at all:
  * `cat /proc/meminfo` failed even though a ring-3 program could open it. 1 if
  * the path was handled here. */
 static int cat_vfs(const char *path) {

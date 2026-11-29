@@ -1,25 +1,5 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/cc.h
- *
- *  C and C++ for the Code app. The source is preprocessed, read into
- *  tokens and parsed the way a compiler's front end does it -- every
- *  expression gets its type as it is parsed, conversions become explicit
- *  casts, every variable an address -- and the typed tree is then walked
- *  (cc_eval.c) over memory laid out as a real C program's is: one byte
- *  array, with a guard page at 0, the globals and string literals, the
- *  heap malloc() hands out, and the stack at the top. So pointers,
- *  arrays, structs, unions and casts behave as C says, and a bad pointer
- *  is a "Segmentation fault" with the line it happened on, not a crash.
- *
- *  C++ on top: classes with methods, constructors and destructors,
- *  inheritance and virtual functions, references, new and delete,
- *  operator overloading, function overloading and default arguments,
- *  templates (made by reading the template's tokens again with its
- *  parameters filled in), lambdas, range-for, auto, try/catch/throw, and
- *  from the library std::string, vector, map, set, pair, iostream with
- *  iomanip, and the common <algorithm>s. Containers keep their elements
- *  side by side, so an iterator is a plain pointer.
- * ===========================================================================*/
+/* C and C++ for the Code app. Preprocess, tokenize, parse into a typed tree, then run it
+ * (cc_eval.c) with the library in cc_lib.c. */
 #pragma once
 #include <stdint.h>
 #include "rt.h"

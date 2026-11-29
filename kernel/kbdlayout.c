@@ -1,17 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/kbdlayout.c
- *  The layouts, and the one resolved table the keyboard driver reads.
- *
- *  Every layout is written as a list of DIFFERENCES from US, because that is
- *  what a layout actually is. German is not a new keyboard, it is QWERTY with
- *  Y and Z swapped, three letters where the punctuation was, and a third level
- *  on the right Alt key -- and saying that in twenty lines is both shorter and
- *  far easier to check than a hand-typed 128-byte array where one transposed
- *  entry gives you a keyboard that is wrong in exactly one place.
- *
- *  Selecting a layout resolves it into three flat 128-byte tables, so the
- *  lookup on the interrupt path is one array index and no searching.
- * ========================================================================= */
+/* Keyboard layouts, each written as its differences from US. */
 #include <stdint.h>
 #include <stdio.h>
 #include "kbdlayout.h"
@@ -83,7 +70,7 @@ static const uint8_t US_SHIFT[KBD_TABLE_SZ] = {
 
 /* One key's three levels. `sc` is the scancode-set-1 make code. A zero in any
  * level means "this layout produces nothing there", which is different from
- * "same as US" -- an override row replaces all three. */
+ * "same as US": an override row replaces all three. */
 typedef struct { uint8_t sc, plain, shift, altgr; } kbd_key_t;
 
 /* Scancode 0x56 is the extra key every non-US keyboard has between the left
@@ -94,7 +81,7 @@ typedef struct { uint8_t sc, plain, shift, altgr; } kbd_key_t;
  * starts at 0x02, so the '1' key is 0x02 and the '3' key is 0x04. Every table
  * below is indexed by the key, not by the digit printed on it, and an
  * override one place out gives you a keyboard that is wrong in exactly one
- * spot -- the kind of bug that survives a test that only types "hello". */
+ * spot: the kind of bug that survives a test that only types "hello". */
 #define SC_LT 0x56
 
 /* --- dead keys -----------------------------------------------------------

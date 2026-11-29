@@ -1,27 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/vnc.c
- *
- *  The Pi's screen, on the Mac: an RFB (VNC) server that macOS's own Screen
- *  Sharing app connects to. RFB 3.8 with the classic VNC password -- Screen
- *  Sharing will not talk to a server that offers no authentication -- and
- *  from then on the Mac's keyboard and trackpad drive Mini as well as the
- *  keyboard on the Pi's own USB port.
- *
- *  Updates come from the screen's tile stamps (screen.c): every 16x16 tile
- *  carries the g_front_gen it last changed in, and a viewer is owed each
- *  tile stamped after the update it was last sent. An update is encoded
- *  whole into a buffer when it starts and streamed out as the TCP send ring
- *  takes it, across as many loops as that needs; the UI never waits.
- *
- *  Encodings, in the order the viewer lists them: ZRLE (64x64 tiles as one
- *  colour, a packed palette, runs, or plain pixels), zlib (pixels through a
- *  small deflate made for screens), Hextile (16x16 tiles, one colour or
- *  raw), Raw. macOS Screen Sharing lists zlib before ZRLE and doesn't ask
- *  for Hextile at all -- before zlib it was sent every changed pixel raw. A flat screen is mostly tiles of
- *  one colour, so a whole new screen is tens of kilobytes, not 2.4 MB.
- *  ZRLE's zlib stream is written as stored blocks: its tiles are small
- *  already, and the 29 MB/s cable is cheaper than compressing them again.
- * ===========================================================================*/
+/* A VNC server, so macOS Screen Sharing can show and drive the Pi's screen. */
 #include <stdint.h>
 #include "mini.h"
 #include "kheap.h"
@@ -261,7 +238,7 @@ static void key_event(int down, uint32_t sym) {
     else if (sym == 0xFFE3 || sym == 0xFFE4) bit = MOD_CTRL;
     else if (sym == 0xFFE9 || sym == 0xFFEA) bit = MOD_ALT;
     else if (sym == 0xFFE7 || sym == 0xFFE8 || sym == 0xFFEB || sym == 0xFFEC) bit = MOD_SUPER;
-    /* Super alone, pressed and let go, is Home as on a USB keyboard -- here
+    /* Super alone, pressed and let go, is Home as on a USB keyboard: here
      * only while an app has the whole screen (a game), where Esc is its own. */
     static int super_alone;
     if (bit == MOD_SUPER && down) super_alone = 1;
@@ -661,8 +638,8 @@ static uint8_t *enc_zrle(vclient_t *v, uint8_t *o, int rx, int ry, int rw, int r
  *  deflate stream per connection. It is what Screen Sharing asks for first.
  *
  *  The compressor is made for screens, not files, and for a 1 GHz core: for
- *  each pixel it looks at two places only -- the pixel before it (a run of
- *  one colour) and the one above it (a row like the last) -- takes the
+ *  each pixel it looks at two places only: the pixel before it (a run of
+ *  one colour) and the one above it (a row like the last): takes the
  *  longer match as a deflate back-reference, and writes everything with
  *  deflate's fixed Huffman codes. A flat screen comes to a few kilobytes. A
  *  rect that doesn't shrink (a photo, a video) goes as stored blocks.

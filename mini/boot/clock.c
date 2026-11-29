@@ -1,19 +1,4 @@
-/* ===========================================================================
- *  BoltBoot  -  mini/boot/clock.c
- *
- *  The H618's clocks before the DRAM: after the boot ROM the CPU runs from
- *  the 24 MHz crystal and almost nothing else is on. In order:
- *
- *    - R_PRCM: the "system power-off" gating and the resistor calibration
- *      the DRAM PHY's drivers are trimmed against
- *    - PLL_CPUX at a safe 408 MHz (1008 once the PMIC has raised VDD-CPU)
- *    - PLL_PERIPH0 at 600 MHz (its 2x output 1.2 GHz) for the buses, MMC, USB
- *    - CPU AXI /2 and APB /4, PSI/AHB1/AHB2 and AHB3 at 200 MHz, APB1 100 MHz
- *    - MBUS from PERIPH0 x2 / 3 = 400 MHz (switched on by dram.c)
- *
- *  Register values as the H616's CCU wants them (the CCU's PLL layout:
- *  bit 31 enable, 29 lock-enable, 28 locked, 27 output gate, N in 15:8).
- * ===========================================================================*/
+/* H618 clocks before there's any DRAM. Everything starts on the 24 MHz crystal. */
 #include "hw.h"
 #include "boot0.h"
 

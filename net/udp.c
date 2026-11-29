@@ -5,13 +5,13 @@
 #include "string.h"
 
 /* Minimal UDP: send + a port -> callback demux for receive (DHCP, DNS, NTP
- * all register one). No real socket object -- a "listener" is just a port
+ * all register one). No real socket object: a "listener" is just a port
  * number and a function pointer in a small table.
  *
  * The checksum is where the two families differ and the only place they do.
  * Over IPv4 it is optional, so this sends 0 and computes nothing. Over IPv6
- * there is no header checksum underneath to fall back on, so it is mandatory
- * -- and a zero there means "not computed", which a conforming receiver
+ * there is no header checksum underneath to fall back on, so it is mandatory,
+ * and a zero there means "not computed", which a conforming receiver
  * drops, so a sum that comes out zero goes on the wire as all ones. */
 static uint8_t udppkt[1500];
 

@@ -11,17 +11,7 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_netcfg.c
- *  Commands for the parts of networking a person has to configure and keep:
- *  the interface (`ifconfig`), the local name table (`hosts`), the resolver
- *  cache (`dns`) and the clock (`ntp`).
- *
- *  All of them write through to /etc, so a change made once survives the
- *  reboot. That is the whole point: before this, every boot re-ran DHCP and
- *  forgot everything, and a machine with a fixed address had to be reconfigured
- *  by hand every time it started.
- * ===========================================================================*/
+/* ifconfig, hosts, dns and ntp. Changes are saved to /etc and survive a reboot. */
 
 static void print_ip(uint32_t ip) {
     kprintf("%u.%u.%u.%u", (ip >> 24) & 0xFF, (ip >> 16) & 0xFF,
@@ -44,7 +34,7 @@ static void ifconfig_usage(void) {
             "       ifconfig dns SERVER               resolver only (works under DHCP too)\n"
             "       ifconfig hostname NAME            set this machine's name\n"
             "       ifconfig renew                    re-run DHCP now\n");
-    /* Nothing here sets an IPv6 address by hand -- it's autoconfig or nothing.
+    /* Nothing here sets an IPv6 address by hand: it's autoconfig or nothing.
      * g_netcfg has no v6 fields to save one into even if this command grew
      * the option, so it would need its own bit of persisted state first. */
 }
@@ -200,7 +190,7 @@ int cmd_dns(int argc, char **argv) {
     }
     if (argc >= 2) {                                   /* dns NAME -> resolve */
         /* Whichever family this machine can reach, because that is what every
-         * other caller of the resolver now gets -- `dns` reporting an A record
+         * other caller of the resolver now gets: `dns` reporting an A record
          * while the browser had connected over v6 would be a lie. */
         netaddr a;
         if (!dns_resolve_addr(argv[1], &a, 3000)) { kprintf("dns: %s not found\n", argv[1]); return 1; }

@@ -1,9 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_python.c
- *  The `python` shell command: an interactive BoltPython REPL, a file runner,
- *  and `-c` inline execution. The REPL keeps the desktop alive while it blocks
- *  on the keyboard by pumping the compositor (see gui_pump()).
- * ===========================================================================*/
+/* The python command: REPL, file runner and -c. */
 #include <stdint.h>
 #include "commands.h"
 #include "boltpy.h"
@@ -29,7 +24,7 @@ static int py_readline(char *buf, int cap) {
 }
 
 /* Net bracket depth of a buffer, ignoring brackets inside strings/comments.
- * No triple-quoted strings here -- a `"""` with a `(` inside it will confuse
+ * No triple-quoted strings here: a `"""` with a `(` inside it will confuse
  * this into asking for another line forever. Not worth a real lexer for a
  * REPL continuation check. */
 static int scan_depth(const char *s) {

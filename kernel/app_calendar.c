@@ -1,9 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_calendar.c
- *  Calendar window: a month grid with the current day highlighted and prev/next
- *  month navigation. The weekday of the 1st is found with Zeller's congruence
- *  (pure integer math - the kernel has no hardware FP). Date source: CMOS RTC.
- * ===========================================================================*/
+/* Calendar: a month grid. Zeller's congruence finds the first weekday. */
 #include <stdint.h>
 #include "gui.h"
 #include "gfx.h"

@@ -2,15 +2,8 @@
 #include <stdint.h>
 #include "gfx.h"
 
-/* ===========================================================================
- *  BoltOS Mini  -  mini/engine.h
- *
- *  The web as Firefox draws it: the client of the BoltOS Web Engine
- *  (webengine/boltweb.py), a real Firefox that runs on another machine and
- *  sends its page here as H.264, while clicks, keys and the wheel go back.
- *  The Browser (app_browser.c) shows a page with it whenever it's switched
- *  on; mini/engine.c has the protocol and the decoding.
- * ===========================================================================*/
+/* Client for the BoltOS Web Engine: Firefox on another machine sends the page as H.264,
+ * we send back clicks and keys. The protocol is in engine.c. */
 enum { ENG_OFF = 0, ENG_CONNECTING, ENG_LIVE, ENG_ERROR = -1 };
 
 /* The engine's address ("host" or "host:port") and key, and whether pages go

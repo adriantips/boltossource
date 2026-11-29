@@ -1,15 +1,5 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/install.c
- *  The installer: write a bootable BoltOS onto a target disk from inside a
- *  running BoltOS. See include/install.h for the on-disk layout it produces.
- *
- *  The boot chain travels inside the kernel image: build.sh embeds stage1.bin,
- *  stage2.bin and BOOTX64.EFI as blobs, so a running system carries its own
- *  bootloader for both firmware paths. The only piece that cannot be embedded
- *  is kernel.bin -- a kernel cannot contain a copy of itself -- so it is read
- *  back from the medium this machine booted from, which is also what makes the
- *  copy byte-exact rather than a snapshot of mutated .data.
- * ===========================================================================*/
+/* The installer: writes a bootable BoltOS to another disk from inside a running one.
+ * The layout is in include/install.h. */
 #include <stdint.h>
 #include "install.h"
 #include "blk.h"
@@ -105,7 +95,7 @@ static int header_on(blkdev_t *d, struct boot_header *out) {
     return 1;
 }
 
-/* Source 2: kernel.bin on a FAT32 volume -- the EFI system partition we booted
+/* Source 2: kernel.bin on a FAT32 volume: the EFI system partition we booted
  * from under UEFI, where there is no boot header anywhere on the disk. */
 static uint8_t *kernel_from_fat(uint64_t *len_out) {
     static const char *paths[] = { "/kernel.bin", "/EFI/BOLTOS/kernel.bin",
@@ -167,14 +157,14 @@ static uint8_t *find_kernel_image(uint64_t *len_out) {
     return kernel_from_fat(len_out);
 }
 
-/* How big is the kernel we could install -- without reading it.
+/* How big is the kernel we could install: without reading it.
  *
  * This used to call find_kernel_image() and immediately free the result: 7.5 MB
  * of PIO to learn a number the boot header carries in its own field, done once
  * for the summary line and then again by install_describe() for every disk in
  * the list. `install` sat silent for twenty-odd seconds before printing
  * anything, which under load was long enough for the test suite to give up on
- * it -- and long enough for a person to assume it had hung.
+ * it, and long enough for a person to assume it had hung.
  *
  * The header answers it in one sector. Under UEFI there is no header, so the
  * ESP's directory entry answers it without reading the file. */
@@ -250,8 +240,8 @@ static int plan(blkdev_t *d, uint64_t kbytes, uint32_t esp_mb, struct layout *L)
     L->kernel_lba     = BOOT_KERNEL_LBA;
 
     /* The boot chain lives in the gap before the first partition, the way a
-     * classic MBR loader embeds its core image there. It is a big gap -- the
-     * kernel is several MiB -- but this is our own partition table, so the
+     * classic MBR loader embeds its core image there. It is a big gap: the
+     * kernel is several MiB, but this is our own partition table, so the
      * first partition simply starts after it. */
     L->esp_lba     = align_mib(L->kernel_lba + L->kernel_sectors);
     L->esp_sectors = (uint64_t)(esp_mb ? esp_mb : DEFAULT_ESP_MB) * MIB_SECTORS;
@@ -301,7 +291,7 @@ int install_run(install_req *r) {
     if (!r->username[0]) return fail(r, "a username is required");
 
     /* If we are about to erase the disk this system persists to, let go of it
-     * first. The in-RAM tree is untouched -- and it is what gets exported to the
+     * first. The in-RAM tree is untouched, and it is what gets exported to the
      * target below, so nothing is lost. */
     if (d == fs_persist_disk()) {
         kprintf("[install] %s currently backs this system's filesystem;\n"
@@ -327,7 +317,7 @@ int install_run(install_req *r) {
     memcpy(mbr, _binary_stage1_bin_start, s1len);
     /* Overlay the partition table on top of stage1's code+data. stage1 is well
      * under 446 bytes, so the table and the 0x55AA signature sit in space it
-     * does not use -- the same arrangement every MBR bootloader relies on. */
+     * does not use: the same arrangement every MBR bootloader relies on. */
     part_entry(mbr + BLK_MBR_PART_OFF +  0, 0x80, PART_TYPE_ESP,  L.esp_lba, L.esp_sectors);
     part_entry(mbr + BLK_MBR_PART_OFF + 16, 0x00, BLK_PART_BOLTFS, L.fs_lba,  L.fs_sectors);
     mbr[BLK_MBR_SIG_OFF] = 0x55; mbr[BLK_MBR_SIG_OFF + 1] = 0xAA;
@@ -403,7 +393,7 @@ int install_run(install_req *r) {
     step(r, 70, "copying the kernel to the ESP");
     {
         /* The UEFI loader reads kernel.bin from the ESP root, so it needs its
-         * own copy -- firmware cannot see the raw sectors in the MBR gap. */
+         * own copy: firmware cannot see the raw sectors in the MBR gap. */
         uint64_t klen = 0;
         uint8_t *k2 = find_kernel_image(&klen);
         if (!k2) return fail(r, "kernel image vanished mid-install");

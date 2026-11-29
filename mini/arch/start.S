@@ -1,17 +1,5 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/arch/start.S
- *
- *  The first instructions. The file starts with the 64-byte header of a
- *  Linux arm64 "Image", because that is the format both of our loaders
- *  understand: U-Boot's `booti` on the Orange Pi, and QEMU's -kernel. Both
- *  put the image 2 MiB into RAM (text_offset), leave the MMU and caches off,
- *  and pass the device tree's address in x0.
- *
- *  From there: drop from EL2 to EL1 if we were entered at EL2 (U-Boot runs
- *  there; QEMU without virtualisation starts at EL1), set the stack, clear
- *  .bss, turn the MMU on -- until it is on, every access is Device memory and
- *  an unaligned one faults -- install the vectors, and call kmain(dtb).
- * ===========================================================================*/
+/* The first instructions. Starts with a Linux arm64 Image header so U-Boot and QEMU
+ * will load us. */
 
     .section .text.head, "ax"
     .globl _start
@@ -124,9 +112,9 @@ secondary_start:
 /* ---------------------------------------------------------------------------
  *  Exception vectors. The "current EL, SP_ELx" group is Mini's own; the
  *  "lower EL" group is a Linux program at EL0 on a spare core (lx.c): its
- *  syscalls and its faults, kind 4. Each entry saves everything -- the general registers and
+ *  syscalls and its faults, kind 4. Each entry saves everything: the general registers and
  *  all 32 SIMD registers, because the compiler is free to use them anywhere,
- *  including in code an interrupt interrupts -- and calls trap(frame, kind).
+ *  including in code an interrupt interrupts, and calls trap(frame, kind).
  *
  *  Frame layout (bytes): x0..x30 at 0..240, elr 248, spsr 256, fpsr 264,
  *  fpcr 272, q0..q31 at 288..799.

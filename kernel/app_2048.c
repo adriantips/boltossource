@@ -1,10 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_2048.c
- *  2048: slide the 4x4 board with the arrow keys (or WASD); equal tiles merge
- *  and the score climbs. A new 2 or 4 spawns after every move that changes the
- *  board. Reach 2048 to win; fill the board with no moves left to lose. Pure
- *  integer logic; random spawns from an LCG seeded off the PIT.
- * ===========================================================================*/
+/* 2048. Slide, merge, try not to fill the board. */
 #include <stdint.h>
 #include "gui.h"
 #include "pit.h"

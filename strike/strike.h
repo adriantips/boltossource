@@ -1,20 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltStrike -- shared definitions.
- *
- *  A round-based defusal shooter. The world is a 48x48 grid of cells with one
- *  wall height, which is why the renderer can be a per-column raycast instead
- *  of the per-pixel one boltcraft needs: with uniform walls a whole screen
- *  column is one texture strip, so the cost is 320 rays a frame and not
- *  64,000. That is the entire reason this runs at a playable rate under an
- *  emulator with no acceleration.
- *
- *  Nothing here is Valve's. The map is original geometry in a familiar shape,
- *  every texture and sprite is generated at startup (see st_tex.c), and every
- *  sound is synthesised (st_sfx.c). The binary carries no art at all.
- * ===========================================================================*/
+/* BoltStrike: a round-based defusal shooter on a 48x48 grid with one wall height, so the
+ * renderer can raycast per column. Original map, textures and sounds. */
 
 #define ST_W 48
 #define ST_H 48
@@ -22,7 +10,7 @@
 /* Cell contents. Anything but C_OPEN stops a bullet and a player. */
 enum {
     C_OPEN = 0,
-    C_SAND,        /* sandstone block -- the outdoor walls        */
+    C_SAND,        /* sandstone block: the outdoor walls        */
     C_BRICK,       /* the bombsites                               */
     C_PLASTER,     /* spawn buildings                             */
     C_CRATE,       /* wooden crate; cover, not architecture       */

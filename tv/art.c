@@ -1,13 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/art.c
- *
- *  App tiles and UI glyphs, from the strips tv/mkart.py draws. Each strip is
- *  decoded once; a size that is asked for is then resampled from the nearest
- *  strip that is at least that big (by area-averaging, because a bilinear
- *  shrink of more than 2x aliases the thin strokes) and kept, so every draw
- *  after the first is a straight copy. A TV draws the same dozen sizes all
- *  evening, so the cache is small and never evicts.
- * ===========================================================================*/
+/* App tiles and UI glyphs from the strips tv/mkart.py draws. */
 #include <stdint.h>
 #include "tv.h"
 #include "image.h"

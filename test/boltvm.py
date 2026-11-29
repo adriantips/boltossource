@@ -1,20 +1,13 @@
 #!/usr/bin/env python3
 """BoltOS QEMU harness: boot a machine, watch the serial log, type at it.
 
-Every regression test in test/ drives the OS through this one class, so the
-device set, the QEMU discovery and the serial plumbing live in a single place.
-Serial is captured to a file (QEMU's `-serial file:`) and tailed, which behaves
-identically on Windows and Linux hosts -- a pipe would need per-platform
-non-blocking reads.
-
     with BoltVM(name="boot") as vm:
         vm.expect("BoltOS is up", timeout=90)
         vm.type("help\\n")
         vm.expect("commands total")
         vm.screenshot("desktop.ppm")
 
-Keyboard and mouse input go through QMP `input-send-event`, so a test can drive
-the GUI exactly the way shot.py does.
+Every test in test/ goes through this. Input goes over QMP.
 """
 import json, os, re, shutil, socket, subprocess, time
 
@@ -114,7 +107,7 @@ class BoltVM:
 
         # `boot_bus` says how the boot image is presented. "usb" puts it behind
         # an xHCI controller with a bootindex, so SeaBIOS (or OVMF) enumerates
-        # it and boots it as mass storage -- the path a physical stick takes.
+        # it and boots it as mass storage: the path a physical stick takes.
         xhci = ["-device", "qemu-xhci,id=xhci"] if boot_bus == "usb" else []
 
         def boot_drive():
@@ -208,12 +201,12 @@ class BoltVM:
             # `nic` picks the emulated adapter, so the same test body can be run
             # against every driver BoltOS ships: "e1000" or "virtio-net-pci".
             # `hostfwd` is a list of (host_port, guest_port) pairs, which is how
-            # a test reaches a server running INSIDE the guest -- slirp gives the
+            # a test reaches a server running INSIDE the guest: slirp gives the
             # guest no address the host can dial otherwise.
             # `netdev` replaces slirp outright, which is how two guests are
             # put on the same wire: one QEMU listens on a host socket and the
             # other connects to it, and the two machines then see each other's
-            # frames with nothing in between. slirp cannot do that -- each
+            # frames with nothing in between. slirp cannot do that: each
             # guest gets its own private network and no route to the other.
             if netdev:
                 nd = netdev
@@ -262,8 +255,8 @@ class BoltVM:
             os.remove(self.serial_path)
         # QEMU's stderr goes to a file, not a pipe. A pipe nobody reads holds
         # 64 KiB and then blocks the writer, and a blocked QEMU is a guest that
-        # has stopped dead -- no serial output, no input, no clue why. That is
-        # not hypothetical: a chatty QEMU froze guests mid-test and the only
+        # has stopped dead: no serial output, no input, no clue why. That is
+        # this really happened: a chatty QEMU froze guests mid-test and the only
         # symptom was a machine that had printed its shell prompt and would
         # never answer again.
         self._errf = open(self.serial_path + ".stderr", "wb")
@@ -386,7 +379,7 @@ class BoltVM:
         # Keep offering the menu key until the kernel says which mode it chose.
         # Not a fixed number of presses: if a slow host outlasted them we would
         # start probing while stage2 was still counting down, and the probe's
-        # Enter would pick the *default* entry -- a normal boot with a desktop,
+        # Enter would pick the *default* entry: a normal boot with a desktop,
         # where a test expecting a text shell then waits for a prompt that is
         # never coming.
         deadline = time.time() + timeout
@@ -412,7 +405,7 @@ class BoltVM:
 
         # The marker is deliberately all lowercase letters. Every other
         # character on this keyboard needs Shift, and a probe that depends on a
-        # modifier is a probe that a stray modifier state can defeat -- which
+        # modifier is a probe that a stray modifier state can defeat, which
         # is a silly way to spend a three-minute timeout.
         boot_log = ""
         while time.time() < deadline:
@@ -429,7 +422,7 @@ class BoltVM:
                 time.sleep(0.4)
                 # Put the boot log back. Probing consumed it, and it is the only
                 # place the driver bind, the DHCP lease and the filesystem mount
-                # are reported -- callers assert on those straight afterwards,
+                # are reported: callers assert on those straight afterwards,
                 # so losing them here would break them in a way that looks like
                 # the kernel stopped printing.
                 self._buf = boot_log + self.serial()
@@ -610,7 +603,7 @@ class BoltVM:
         """Type a shell command and block until the prompt comes back.
 
         Waiting for the prompt instead of sleeping a fixed time is what keeps
-        the suite honest on a busy machine: every fixed sleep is a guess that
+        the suite reliable on a busy machine: every fixed sleep is a guess that
         stops being true the moment the host is loaded, and a test that fails
         only under load is worse than no test at all.
         """

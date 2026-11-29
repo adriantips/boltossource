@@ -1,23 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_software.c
- *  Software: the package manager, for somebody who has never opened a terminal.
- *
- *  Installing software is the one administrative task a person using a machine
- *  cannot avoid, and until now the only way to do it was `pkg install` at a
- *  prompt. That is a reasonable thing to ask of a developer and an unreasonable
- *  thing to ask of anybody else.
- *
- *  Everything here goes through include/pkg.h -- the same index parser and the
- *  same install path the command uses. A GUI with its own copy of the format
- *  would be a second reader to keep in step, and the two would drift.
- *
- *  Installing blocks: it reads a repository that may be across a network, and
- *  the compositor is single-threaded. So a click does not install anything. It
- *  records what to do, asks for a repaint, and the work happens on the next
- *  tick -- by which time the window is already saying which package it is
- *  working on. A frozen desktop with no explanation is how you get a machine
- *  people distrust.
- * ===========================================================================*/
+/* Software: the package manager with buttons, for people who'd rather not open a terminal. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"

@@ -5,7 +5,7 @@
 void     fb_init(struct bootinfo *bi);
 int      fb_present(void);
 /* Switch the physical panel to w*h 32bpp via the Bochs DISPI interface (QEMU
- * std VGA). Returns 0 on success, -1 if unsupported -- caller keeps old mode. */
+ * std VGA). Returns 0 on success, -1 if unsupported: caller keeps old mode. */
 int      fb_set_mode(uint32_t w, uint32_t h);
 uint32_t fb_width(void);
 uint32_t fb_height(void);
@@ -32,7 +32,7 @@ int      fb_capture(uint32_t *dst);
 /* Scale every pixel on its way to the panel by pct/100. This is the software
  * half of include/backlight.h; 100 is the fast path and costs nothing.
  * fb_capture() undoes it, because a screenshot taken at 30% brightness that
- * comes back nearly black is a bug report waiting to happen -- the dim belongs
+ * comes back nearly black is a bug report waiting to happen: the dim belongs
  * to the panel, not to the picture. */
 void     fb_set_dim(int pct);
 int      fb_dim(void);

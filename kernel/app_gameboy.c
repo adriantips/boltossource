@@ -1,17 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_gameboy.c
- *  The Game Boy emulator's window: pick a cartridge, then run it.
- *
- *  Everything under gb/ is the machine and has never heard of BoltOS. This
- *  file finds ROMs on the filesystem, hands one over, turns the 160x144 frame
- *  of two-bit pixels into something green, feeds the audio ring to the codec,
- *  and writes cartridge RAM back to a .sav next to the ROM so a save game
- *  survives being closed.
- *
- *  Put ROMs in /home/user/roms (or anywhere under the home directory) and
- *  reopen the app. Nothing is shipped with it -- a Game Boy without a
- *  cartridge is exactly as useful as the real thing was.
- * ===========================================================================*/
+/* Game Boy window: pick a cartridge and play. The emulator in gb/ has no idea it's on BoltOS. */
 #include <stdint.h>
 #include "gui.h"
 #include "pit.h"
@@ -60,7 +47,7 @@ static uint64_t  fps_t;
 static char      loaded_path[160];
 static uint64_t  last_save;
 
-/* Four greens. Not a filter over a grey image -- these are the shades a DMG
+/* Four greens. Not a filter over a grey image: these are the shades a DMG
  * panel actually shows, and half the charm of the thing is that it is not
  * black and white. */
 static const uint32_t dmg[4] = { 0xE0F8D0, 0x88C070, 0x346856, 0x081820 };
@@ -176,7 +163,7 @@ static void load_rom(int idx) {
         g_gb = 0;
         return;
     }
-    /* gb_load leaves err set for a bad header checksum and still returns 0 --
+    /* gb_load leaves err set for a bad header checksum and still returns 0:
      * plenty of homebrew has one and runs fine. Show it, run it anyway. */
     if (g_gb->err) strlcpy(err, g_gb->err, sizeof(err));
 

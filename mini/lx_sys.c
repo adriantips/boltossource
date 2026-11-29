@@ -1,13 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/lx_sys.c
- *
- *  Linux's arm64 system calls, as a Linux program on a spare core sees them
- *  (lx.h): number in x8, arguments in x0..x5, the answer -- or -errno -- in
- *  x0. One thread, one process: clone says EAGAIN (musl's pthread_create
- *  passes that on, and programs that can do without a thread do), signals
- *  are remembered and never delivered, and a call this file doesn't know
- *  says ENOSYS once in the log ("[lx] syscall 123 isn't here").
- * ===========================================================================*/
+/* Linux arm64 system calls: number in x8, arguments in x0..x5. */
 #include <stdint.h>
 #include "mini.h"
 #include "lxint.h"

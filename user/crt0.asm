@@ -1,8 +1,4 @@
-; ============================================================================
-;  BoltOS  -  user crt0. ELF entry point. The kernel lays out a SysV-style
-;  entry stack: [rsp]=argc, [rsp+8]=argv[0], ... so we hand argc/argv to main,
-;  then turn main's return value into exit(code).
-; ============================================================================
+; crt0: grab argc/argv off the entry stack, call main, exit with its return value.
 [BITS 64]
 global _start
 extern main

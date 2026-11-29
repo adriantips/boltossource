@@ -1,20 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_strike.c
- *  BoltStrike: the window, the input, and everything drawn in two dimensions.
- *
- *  The game itself is under strike/ and knows nothing about windows. This file
- *  owns the three things that have to be here: the desktop-loop hook that
- *  drives a frame, the raw keyboard and mouse (a game needs held keys and
- *  relative motion, neither of which a window callback can give it), and the
- *  HUD, which is drawn at the window's own resolution so the numbers stay
- *  sharp however coarse the 320x200 render underneath is.
- *
- *  Mouse capture is the fiddly part. While you are playing, the cursor is
- *  warped back to the middle of the client area every frame: relative motion
- *  still arrives, so you can turn for ever, but the pointer can never walk off
- *  the window and start clicking on the desktop behind it. Escape gives it
- *  back.
- * ===========================================================================*/
+/* BoltStrike's window, input and 2D drawing. The game itself is in strike/. */
 #include <stdint.h>
 #include "gui.h"
 #include "pit.h"
@@ -247,7 +231,7 @@ static void do_input(int dt) {
         you->vy = my / ml * speed;
         you->bob += (float)dt / 130.0f;
         you->step_acc += dt;
-        /* A footstep every stride, and only when you are not sneaking -- the
+        /* A footstep every stride, and only when you are not sneaking: the
          * bots do not hear it, but you should. */
         static int stepacc;
         stepacc += dt;
@@ -263,8 +247,8 @@ static void do_input(int dt) {
     if (captured) {
         int dx = 0, dy = 0;
         mouse_take_delta(&dx, &dy);
-        /* A frame's worth of hand, and no more. If the desktop stalls -- a
-         * disk flush, a window being dragged over us -- the accumulator keeps
+        /* A frame's worth of hand, and no more. If the desktop stalls: a
+         * disk flush, a window being dragged over us: the accumulator keeps
          * filling and the whole backlog arrives in one frame, which reads as
          * the view being flung somewhere at random. */
         if (dx >  180) dx =  180;
@@ -464,7 +448,7 @@ static void draw_scoreboard(int cx, int cy, int cw, int ch) {
 }
 
 /* A corner map, because a defusal map you cannot learn is a maze. Shows the
- * walls, the sites, you, and whichever team mates are alive -- never the
+ * walls, the sites, you, and whichever team mates are alive: never the
  * enemy, which would make the whole game trivial. */
 static void draw_minimap(int cx, int cy) {
     const int px = 2, pad = 8;
@@ -500,7 +484,7 @@ static void draw_minimap(int cx, int cy) {
         g_fill(x0 + (int)(e->x * px) - 1, y0 + (int)(e->y * px) - 1, 3, 3, c);
     }
     /* Planted is red and urgent; dropped is amber and only says "over here".
-     * Both show to both sides -- the bomb is the round, and hiding where it is
+     * Both show to both sides: the bomb is the round, and hiding where it is
      * makes a dropped one impossible to find in a map this size. */
     if (st_w.bomb_down || st_w.bomb_loose)
         g_fill(x0 + (int)(st_w.bomb_x * px) - 1, y0 + (int)(st_w.bomb_y * px) - 1, 3, 3,
@@ -543,7 +527,7 @@ static void strike_click(window_t *win, int lx, int ly) {
     if (buymenu) return;
     /* Throw away everything the hand did before it was ours. The driver
      * accumulates relative motion whether or not anybody is reading it, and
-     * nobody reads it until the mouse is captured -- so the first frame of
+     * nobody reads it until the mouse is captured, so the first frame of
      * play used to receive every pixel the pointer had travelled since the
      * desktop came up, in one go. You clicked to play and the camera snapped
      * to the sky and stayed there, which looked like the renderer was broken
@@ -563,7 +547,7 @@ void strike_pump(void) {
     }
 
     if (!started) {
-        /* One frame of "loading" first, then build the world -- generating
+        /* One frame of "loading" first, then build the world: generating
          * every texture and sprite is not long, but it is long enough to
          * notice, and a black window looks like a crash. */
         static int announced;
@@ -582,7 +566,7 @@ void strike_pump(void) {
 
     /* The desktop loop wakes on every PIT tick and the PIT is at 1000 Hz, so
      * this is called a thousand times a second. Only the draw used to be
-     * throttled, which meant the bots -- nine of them, each reading the map --
+     * throttled, which meant the bots (nine of them, each reading the map)
      * thought thirty times harder than anything on screen could show. Under an
      * emulator that was most of the machine. One simulation step per STEP_MS,
      * one draw per FRAME_MS, and the frame the mouse deltas arrive in is the

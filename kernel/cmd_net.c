@@ -21,12 +21,7 @@
 #include "dhcp.h"
 #include "shell.h"
 
-/* ===========================================================================
- *  Networking commands. ping/netinfo/download/browse/share ride the real IPv4
- *  stack over the e1000 driver. `share` does real LAN file transfer over UDP
- *  (discovery + stop-and-wait). The in-RAM firewall ruleset is real editable
- *  state. upload (HTTP POST) still reports honestly.
- * ===========================================================================*/
+/* Networking commands: ping, netinfo, download, browse, share, firewall. */
 
 static int find_nic(struct pci_dev *out) {
     struct pci_dev pds[32];
@@ -283,7 +278,7 @@ int cmd_browse(int argc, char **argv) {
     return 0;
 }
 
-/* domq URL|FILE SELECTOR -- parse a page into the BoltDOM tree and run a CSS
+/* domq URL|FILE SELECTOR: parse a page into the BoltDOM tree and run a CSS
  * selector against it, printing each match's tag, id/class and text. Exercises
  * the real DOM tree + selector engine (querySelectorAll) deterministically. */
 int cmd_domq(int argc, char **argv) {
@@ -352,7 +347,7 @@ static void print_box(layout_box *b, int depth) {
     for (layout_box *c=b->first_child; c; c=c->next) print_box(c, depth+1);
 }
 
-/* domlayout URL|FILE [css] -- parse to DOM, run the cascade + box layout engine
+/* domlayout URL|FILE [css]: parse to DOM, run the cascade + box layout engine
  * at 760px viewport, and print the computed box tree. */
 int cmd_domlayout(int argc, char **argv) {
     if (argc < 2) { kprintf("usage: domlayout URL|FILE\n"); return 1; }
@@ -394,15 +389,8 @@ int cmd_upload(int argc, char **argv) {
     return 1;
 }
 
-/* ===========================================================================
- *  share -- real LAN file transfer over UDP (port 7373).
- *
- *  One machine runs `share recv` and listens; another runs `share` (which
- *  broadcast-discovers receivers on the same Wi-Fi/LAN, lists them, and lets
- *  you pick one) or `share send IP PATH` to target directly. Transfer is a
- *  simple stop-and-wait reliable protocol over UDP: OFFER/ACCEPT to set up,
- *  DATA/ACK per 1 KB chunk with retransmit, then DONE.
- * ===========================================================================*/
+/* share: LAN file transfer over UDP port 7373. `share recv` listens; `share` finds
+ * receivers by broadcast and sends. */
 #define SHARE_PORT   7373
 #define SHARE_MAGIC  0x42534852u            /* 'BSHR' */
 #define SHARE_CHUNK  1024
@@ -454,7 +442,7 @@ static void sh_send(uint32_t ip, uint8_t type, uint16_t seq, uint32_t arg,
 /* the single UDP listener: dispatches by our current role */
 static void share_cb(const netaddr *from, uint16_t sport, const uint8_t *data, uint16_t len) {
     (void)sport;
-    /* File share is an IPv4 broadcast protocol -- discovery goes to
+    /* File share is an IPv4 broadcast protocol: discovery goes to
      * 255.255.255.255, which has no v6 equivalent worth inventing here. */
     if (!netaddr_is_v4(from)) return;
     uint32_t src = from->v4;
@@ -539,7 +527,7 @@ static int share_send_to(uint32_t ip, fs_node *f) {
     uint32_t size = f->size;
 
     /* handshake: OFFER -> ACCEPT, retransmit a few times. 12 tries * 300ms is
-     * about 3.6s before giving up -- picked by feel in QEMU, never measured
+     * about 3.6s before giving up: picked by feel in QEMU, never measured
      * against real Wi-Fi. */
     S.got_accept = 0;
     int ok = 0;
@@ -584,7 +572,7 @@ static void share_name_default(char *out, int cap) {
     out[n] = 0;
 }
 
-/* `share recv [name]` -- listen, advertise, receive one file, save it. */
+/* `share recv [name]`: listen, advertise, receive one file, save it. */
 static int share_recv(int argc, char **argv) {
     if (!netif_default()) { kprintf("share: no network interface\n"); return 1; }
     memset(&S, 0, sizeof(S));
@@ -634,7 +622,7 @@ int cmd_share(int argc, char **argv) {
     if (strcmp(argv[1], "recv") == 0) return share_recv(argc, argv);
     if (!netif_default()) { kprintf("share: no network interface\n"); return 1; }
 
-    /* `share send IP PATH` -- direct */
+    /* `share send IP PATH`: direct */
     if (strcmp(argv[1], "send") == 0) {
         if (argc < 4) { kprintf("usage: share send IP PATH\n"); return 1; }
         int ok; uint32_t ip = net_parse_ipv4(argv[2], &ok);
@@ -649,7 +637,7 @@ int cmd_share(int argc, char **argv) {
         return rc;
     }
 
-    /* `share PATH` -- discover targets, choose one, send */
+    /* `share PATH`: discover targets, choose one, send */
     fs_node *f = fs_lookup(argv[1]);
     if (!f || f->is_dir || !f->data) { kprintf("share: not a file: %s\n", argv[1]); return 1; }
     if (f->size > SHARE_MAXFILE) { kprintf("share: file too large (max 4 MiB)\n"); return 1; }
@@ -845,7 +833,7 @@ int cmd_wifi(int argc, char **argv) {
 /* This printed "network ports: none (no TCP/UDP stack)" and then the hardware
  * I/O map, on the grounds that the map was the closest thing the machine had.
  * It has had a stack that listens and accepts for a long time, and a command
- * that says otherwise is worse than one that does not exist -- somebody
+ * that says otherwise is worse than one that does not exist: somebody
  * working out why their server is unreachable reads it and stops looking.
  * `ports -io` still prints the map. */
 static void print_io_map(void) {

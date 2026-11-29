@@ -1,9 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/settings.c
- *  The live desktop theme (g_theme) and the editable settings model
- *  (g_settings), plus the option tables the Settings app renders. Applying a
- *  change retints the theme and hands off to the GUI to relayout + repaint.
- * ===========================================================================*/
+/* The live theme and the settings model the Settings app edits. */
 #include <stdint.h>
 #include "settings.h"
 #include "gui.h"
@@ -25,8 +20,8 @@ settings_t g_settings;
 /* ---- theme presets ------------------------------------------------------ *
  * Neutral greys first: a tinted window frame fights every app's own colours,
  * and the glass picks the wallpaper's tint up on its own anyway. The window
- * body is darkest, the title bar a step lighter, controls a step above that
- * -- the same ladder macOS climbs, which is why it reads as depth. */
+ * body is darkest, the title bar a step lighter, controls a step above that:
+ * the same ladder macOS climbs, which is why it reads as depth. */
 static const theme_t presets[] = {
     /* Dark */
     { .accent = 0x0A84FF, .accent_dim = 0x0A5BB8, .text = 0xF5F5F7, .text_dim = 0xA1A1AA,
@@ -79,7 +74,7 @@ static const uint32_t wallcolors[] = {
 static const char *wallstyle_names[] = { "Gradient", "Solid", "Glow", "Grid" };
 
 /* ---- resolution table (REAL physical panel size via DISPI) -------------- *
- * These reprogram the GPU to a true native mode -- the framebuffer becomes the
+ * These reprogram the GPU to a true native mode: the framebuffer becomes the
  * picked size with no upscaling and no letterbox bars, so the picture stays
  * crisp at every step. 1024x768 is the boot default. */
 static const struct { const char *name; int w, h; } res_tab[] = {
@@ -93,7 +88,7 @@ static const struct { const char *name; int w, h; } res_tab[] = {
 
 /* ---- display scaling ---------------------------------------------------- *
  * Integer factors are exact: at 200% one logical pixel is a 2x2 block of real
- * ones and nothing softens. 125% and 150% are not -- the upscale picks nearest,
+ * ones and nothing softens. 125% and 150% are not: the upscale picks nearest,
  * so some rows double and their neighbours do not. They are here because a
  * desktop that is slightly too small is worse than one that is slightly uneven,
  * and the Settings page says which is which. */
@@ -153,7 +148,7 @@ int         settings_scale_count(void)       { return NSCALE; }
 const char *settings_scale_name(int i)       { return (i >= 0 && i < NSCALE) ? scale_tab[i].name : ""; }
 
 /* Auto has one thing to go on: how many pixels the panel has. Nothing reports
- * its physical size, so this cannot be real DPI and does not pretend to be --
+ * its physical size, so this cannot be real DPI and does not pretend to be:
  * it is the point past which an unscaled desktop is uncomfortable on anything
  * laptop-sized, and it only ever picks an exact factor. */
 int settings_scale_percent(int i, int panel_w, int panel_h) {

@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Storage failure tests: real C with injected faults, then real QEMU disks.
-
-All images are private files in test/out. Protection is checked by hashing the
-whole image before and after a boot with snapshot=False; COW would hide writes.
-Run just the injected-failure tests with `python test/t_storage.py --host-only`.
-"""
+"""Storage failures: injected faults in C, then real QEMU disks."""
 import hashlib
 import os
 from pathlib import Path

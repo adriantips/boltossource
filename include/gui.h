@@ -1,28 +1,15 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltOS GUI  -  a compositing window manager over the framebuffer.
- *
- *  Apps are windows: they register a draw callback and optional input
- *  callbacks, and the manager handles framing, focus, dragging, snapping,
- *  minimise/maximise/close, the dock, the tray and the pointer. Each window
- *  is drawn into a surface of its own and composited from there, which is
- *  what lets windows fade, scale and fly to the dock without the app being
- *  asked to draw at a size it never planned for. Only the parts of the
- *  screen that changed are composited and copied out.
- *
- *  Drawing primitives live in gfx.h (anti-aliased shapes, shadows, glass),
- *  text in font.h, icons in icons.h. The g_* calls below are the original
- *  API, kept so the apps written against it draw unchanged.
- * ===========================================================================*/
+/* The window manager's API. Apps register draw and input callbacks; each window renders
+ * into its own surface, and only damaged areas are recomposited. */
 
 /* ---- theme -------------------------------------------------------------- *
  *  Colours are runtime now (the Settings app retints the whole desktop). The
  *  COL_* names are kept as accessors into the live theme so the ~50 existing
  *  call sites compile unchanged; they just read the current palette each use.
  *  NOTE: because these expand to a struct read they are NOT compile-time
- *  constants -- never use a COL_* in a static/global initialiser.            */
+ *  constants: never use a COL_* in a static/global initialiser.            */
 typedef struct {
     uint32_t accent, accent_dim;
     uint32_t text, text_dim;
@@ -67,7 +54,7 @@ void g_char (int x, int y, char c, uint32_t color, int scale);
 void g_text (int x, int y, const char *s, uint32_t color, int scale);
 int  g_text_width(const char *s, int scale);
 /* Font face: 0 = Retro 8x8, 1 = the UI face (default). g_text is Inter now and
- * proportional -- measure with g_text_width, not strlen*8. g_char stays on an
+ * proportional: measure with g_text_width, not strlen*8. g_char stays on an
  * 8 px monospace grid for the terminal and the editor. */
 enum { FONT_RETRO = 0, FONT_ARIAL = 1 };
 void g_set_font(int face);
@@ -183,7 +170,7 @@ int  gui_desk_windows(int d, char *out, uint32_t cap); /* count; names into out 
 /* ---- tiling -------------------------------------------------------------- *
  *  Halves, quarters and maximise. The keyboard (Win+arrow) and a drag to an
  *  edge are how anyone actually tiles a window; these exist so `snap` can do it
- *  from a prompt -- over SSH there is no Win key to press, and a test that
+ *  from a prompt: over SSH there is no Win key to press, and a test that
  *  synthesises one is mostly testing the keyboard driver.                      */
 int  gui_snap_focused(int zone);        /* SNAP_*; -1 if nothing is focused    */
 int  gui_focused_rect(char *title, uint32_t cap,
@@ -243,7 +230,7 @@ void music_halt(void);                    /* give the codec back to whoever aske
 /* ---- Media player -------------------------------------------------------- *
  *  The window is the smaller half of this. Playback is fed from the desktop's
  *  main loop (media_pump), not from the window's tick, so a track keeps playing
- *  while its window is minimised or on another desktop -- and so the gap
+ *  while its window is minimised or on another desktop, and so the gap
  *  between one buffer and the next is a millisecond rather than a tick. The
  *  `media` command is the same transport from a prompt, for a session over SSH
  *  and for a test that would otherwise have to synthesise clicks on a seek bar
@@ -277,7 +264,7 @@ int         gui_wallpaper_version(void);        /* changes whenever it does     
 void gui_clear_wallpaper_image(void);           /* revert to the procedural style */
 /* Post a notification: a toast bottom-right now, and a row in the notification
  * centre afterwards. gui_toast() is the plain-information case. The levels and
- * the store itself are include/notify.h -- code with nothing to do with the
+ * the store itself are include/notify.h: code with nothing to do with the
  * desktop can post too, and does. */
 void gui_toast(const char *msg);                /* NOTE_INFO from "System"        */
 void gui_notify(int level, const char *source, const char *text);

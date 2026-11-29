@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# Boot BoltOS in QEMU. Serial -> stdio so kernel output shows in the terminal.
-# Extra args are passed through (e.g. -display sdl for a real window).
-# An e1000 NIC on user-mode (slirp) NAT gives the browser real internet: slirp
-# hands out 10.0.2.15/24, gateway 10.0.2.2, DNS 10.0.2.3 -- the kernel defaults.
-# QEMU + OVMF discovery and $ROOT live in qemu-env.sh, shared with run-uefi.sh
-# and the QEMU regression suite (test/run-tests.sh).
+# Boot BoltOS in QEMU, serial on stdio. Extra args are passed to QEMU
+# (e.g. -display sdl). Networking is an e1000 on slirp NAT.
 . "$(dirname "$0")/qemu-env.sh"
 
 exec "$QEMU" \

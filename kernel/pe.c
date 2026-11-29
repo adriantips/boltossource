@@ -1,6 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/pe.c   (PE32+ loader + kernel32 shim, see include/pe.h)
- * ===========================================================================*/
+/* PE32+ loader and the kernel32 shim (see include/pe.h). */
 #include <stdint.h>
 #include "pe.h"
 #include "string.h"
@@ -190,7 +188,7 @@ int pe_run(const uint8_t *image, uint32_t size) {
      * pointer tables like `static const char *t[]`) must be shifted by the delta.
      * Without this, such pointers fault when dereferenced (they point at the old
      * ImageBase). RIP-relative code needs no fixups, which is why a tiny program
-     * runs even when this is skipped -- but the compilers baked into boltrt do. */
+     * runs even when this is skipped, but the compilers baked into boltrt do. */
     int64_t delta = (int64_t)((uint64_t)(uintptr_t)img - image_base);
     if (rel_rva && rel_sz && delta) {
         uint32_t p = rel_rva, end = rel_rva + rel_sz;

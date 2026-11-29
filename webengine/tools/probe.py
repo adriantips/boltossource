@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
-"""Talk to the BoltOS Web Engine the way a Mini does, from this Mac.
+"""Talk to the BoltOS Web Engine the way a Mini does.
 
     probe.py URL [--host localhost:7310] [--key K] [--size 1024x530] [--secs 8]
              [--out DIR] [--scroll N] [--click X,Y] [--type TEXT]
 
-Connects, opens URL, acknowledges every frame at once (a decoder that is
-never late), and saves what arrived: DIR/stream.h264 (Annex B, playable with
-ffplay) and DIR/last.png, the page as it ended up (needs ffmpeg). Prints the
-page's state as it changes, and how many frames and bytes it took.
+Saves DIR/stream.h264 and DIR/last.png.
 """
 import argparse, os, socket, struct, subprocess, sys, time
 

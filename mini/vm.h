@@ -2,15 +2,8 @@
 #include <stdint.h>
 #include "gfx.h"
 
-/* ===========================================================================
- *  BoltOS Mini  -  mini/vm.h
- *
- *  A second machine inside the Pi, for Firefox: BoltOS as a hypervisor
- *  (mini/vm.c, mini/arch/hyp.S) running a Linux guest on cores 1-3 with
- *  the two big windows of RAM, and the guest's devices -- a disk, a screen,
- *  a keyboard and a tablet, a network card -- made by BoltOS
- *  (mini/vdev.c). The Browser shows its screen.
- * ===========================================================================*/
+/* A second machine inside the Pi for Firefox: a Linux guest on cores 1-3 with devices
+ * made by BoltOS (mini/vdev.c). The Browser shows its screen. */
 enum { VM_OFF = 0, VM_LOADING, VM_RUNNING, VM_FAILED = -1 };
 
 typedef struct {

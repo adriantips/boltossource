@@ -1,14 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/screenshot.c
- *  Capture the panel, encode it, put it in the user's Pictures folder.
- *
- *  The interesting decision here is what "the screen" means. The compositor's
- *  backbuffer is the obvious source and the wrong one: it holds what the
- *  window manager drew, which is not what a person is looking at whenever a
- *  ring-3 program owns the panel (DOOM, the browser) or the desktop is not
- *  running at all (the text console, safe mode, the boot log). Reading VRAM
- *  back costs a few milliseconds and is the only version that never lies.
- * ========================================================================= */
+/* Screenshots: read the panel back, encode a PNG, drop it in ~/Pictures. */
 #include <stdint.h>
 #include <stdio.h>
 #include "screenshot.h"
@@ -38,7 +28,7 @@ void shot_dir(char *out, uint32_t cap) {
 }
 
 /* ~/Pictures/screenshot-N.png for the lowest N that is free. Numbered rather
- * than timestamped because the clock can be wrong -- before NTP has run, every
+ * than timestamped because the clock can be wrong, before NTP has run, every
  * screenshot in a session would collide on the same minute. */
 static void next_path(char *out, uint32_t cap) {
     char dir[FS_PATH_MAX];

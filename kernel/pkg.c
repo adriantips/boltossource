@@ -11,33 +11,15 @@
 #include "netif.h"
 #include <stdio.h>
 
-/* ===========================================================================
- *  BoltOS  -  kernel/pkg.c
- *  The package manager.
+/* The package manager (formats in include/pkg.h).
  *
- *  What was here before was five BoltPython programs compiled into the kernel;
- *  "installing" one copied a string into /apps. Nothing could be added to it
- *  without rebuilding the kernel on another machine, which is the one thing a
- *  package manager exists to avoid.
+ *     pkg build DIR      pack a directory and its pkg.txt
+ *     pkg publish FILE   add it to a repository and reindex
+ *     pkg update         fetch the index
+ *     pkg install NAME   dependencies first, hash checked, files recorded
+ *     pkg remove NAME    take back exactly what was installed
  *
- *  There is now a package format and a repository format (include/pkg.h), and
- *  every command here is built on them:
- *
- *      pkg build DIR      make a package out of a directory and its pkg.txt
- *      pkg publish FILE   put one into a repository, and index it
- *      pkg update         copy the index from the repository in use
- *      pkg install NAME   dependencies first, hash checked, files recorded
- *      pkg remove NAME    take back exactly what was put down
- *
- *  The repository is a path or an http:// URL and nothing downstream of
- *  fetch() knows which, so a package installed off the disk and the same
- *  package installed over the network take the same path through the code.
- *
- *  The catalogue that ships with the OS (kernel/pkgcat.c) is written out as a
- *  real repository the first time one is needed rather than being installed
- *  directly, because a built-in that took a shortcut would not be exercising
- *  the code that matters.
- * ===========================================================================*/
+ * A repository is a path or an http:// URL; nothing after fetch() cares which. */
 
 #define LINE_MAX 512
 
@@ -639,7 +621,7 @@ static int pkg_run(const char *name) {
 }
 
 /* ------------------------------------------------------------ authoring --- */
-/* `pkg build DIR` -- a directory with a pkg.txt becomes a package.
+/* `pkg build DIR`: a directory with a pkg.txt becomes a package.
  *
  *      package thing
  *      version 1.0
@@ -718,7 +700,7 @@ static int pkg_build(const char *dir, const char *out) {
     return 0;
 }
 
-/* `pkg publish FILE [REPO]` -- put a package into a repository and index it. */
+/* `pkg publish FILE [REPO]`: put a package into a repository and index it. */
 static int pkg_publish(const char *file, const char *repo_in) {
     char repo[256];
     if (repo_in) sset(repo, sizeof repo, repo_in);
@@ -812,14 +794,8 @@ static void usage(void) {
             "fetching works the same either way. Default: " PKG_REPO "\n");
 }
 
-/* ===========================================================================
- *  The same operations, callable rather than typed.
- *
- *  The Software app needs the catalogue and the two verbs, and it must not
- *  have its own copy of the index parser or the install path -- two readers of
- *  one format is how the two drift apart. These are thin wrappers over exactly
- *  what cmd_pkg calls.
- * ===========================================================================*/
+/* The same package operations, callable from the Software app, so it shares the index
+ * parser and install path with pkg. */
 static void entry_from_meta(pkg_entry *e, const meta_t *m) {
     memset(e, 0, sizeof *e);
     sset(e->name,     sizeof e->name,     m->name);

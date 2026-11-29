@@ -1,4 +1,4 @@
-/* BoltOS Mini - mini/hid.h: HID report descriptors, and reports turned into input (mini/hid.c). */
+/* HID report descriptors, and reports turned into input (mini/hid.c). */
 #pragma once
 #include <stdint.h>
 

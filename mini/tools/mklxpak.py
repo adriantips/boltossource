@@ -1,36 +1,16 @@
 #!/usr/bin/env python3
-# ===========================================================================
-#  BoltOS Mini  -  mini/tools/mklxpak.py
+# Packs folders into an "lx pack", the read-only file tree Mini's Linux layer serves.
 #
-#  Packs a folder into an "lx pack": the read-only file tree a Linux program
-#  run by Mini's Linux layer (mini/lx_fs.c) sees. Packs live in the card's
-#  store (POST /store?name=...) and are unioned at "/", the first pack named
-#  winning where two have the same path.
+#     mklxpak.py OUT.pak DIR [DIR...]     merge DIRs into the root, earlier ones win
+#     mklxpak.py --list PAK               what's inside
 #
-#      mklxpak.py OUT.pak DIR [DIR...]      DIR's contents become the root;
-#                                           several DIRs are merged, earlier
-#                                           ones winning
-#      mklxpak.py --list PAK                what is in a pack
-#
-#  Symbolic links inside DIR are followed (a link to a file becomes that
-#  file, sharing its data); identical files are stored once.
-#
-#  Format, little-endian:
-#    header, 64 bytes:
-#      0  magic "LXPAK1\0\0"
-#      8  u32 entries        12 u32 flags (0)
-#     16  u64 index offset   24 u64 names offset   32 u64 names size
-#     40  u64 data offset    48 u64 pack size      56 u64 reserved
-#    index: one 32-byte entry per file or folder, folders' children together
-#    (a breadth-first walk), entry 0 the root:
-#      0  u32 name (offset into names: the full path, no leading '/', NUL-ended)
-#      4  u32 parent (entry)
-#      8  u32 mode (Linux st_mode: 0040755 a folder, 0100644/0100755 a file)
-#     12  u32 mtime (seconds)
-#     16  u64 file: data offset in the pack / folder: first child's entry
-#     24  u64 file: size / folder: how many children
-#    names, then the data: each file 512-byte aligned (the card's sectors).
-# ===========================================================================
+# Format, little-endian:
+#   header (64 bytes): "LXPAK1\0\0", u32 entries, u32 flags, u64 index off,
+#     u64 names off, u64 names size, u64 data off, u64 pack size, u64 reserved
+#   index: 32-byte entries, breadth-first, entry 0 is the root:
+#     u32 name off, u32 parent, u32 st_mode, u32 mtime,
+#     u64 data off (file) or first child (folder), u64 size or child count
+#   then the names, then the data, each file 512-byte aligned
 import os, struct, sys, hashlib, stat
 
 ALIGN = 512

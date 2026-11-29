@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Boot smoke test: the legacy BIOS chain reaches the desktop with the core
-subsystems online, and the shell answers.
-
-This is the test everything else depends on -- if it fails, no other result
-means anything.
-"""
+"""Boot smoke test: BIOS boot reaches the desktop and the shell answers."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM

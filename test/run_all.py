@@ -4,10 +4,7 @@
     python test/run_all.py            # every test
     python test/run_all.py boot fs    # only tests whose name matches
 
-Each test is a standalone script in this directory named t_*.py that boots a
-real BoltOS in QEMU and asserts on the serial log. They run one at a time (each
-one owns a whole VM), and a test that cannot run in this environment prints
-SKIP and exits 0 rather than failing the suite.
+Tests run one at a time. One that can't run here prints SKIP and passes.
 """
 import os, subprocess, sys, time
 
@@ -15,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 # Cheapest and most fundamental first, so a broken boot is reported in a minute
 # rather than after the slow durability runs. t_fuzz.py leads because it boots
-# nothing at all -- it is the only one here that can fail before QEMU has
+# nothing at all: it is the only one here that can fail before QEMU has
 # started.
 ORDER = ["t_fuzz.py", "t_boot.py", "t_bootmenu.py", "t_uefi.py",
          "t_usbboot.py", "t_fs.py", "t_persist.py"]
@@ -48,7 +45,7 @@ def main(argv):
         sys.stdout.flush()
         # Children inherit this stdout. When the suite's own output is a file
         # (CI, or a background run) Python buffers both ends, and a failing
-        # test's diagnostics are then lost behind the summary -- which is the
+        # test's diagnostics are then lost behind the summary, which is the
         # one moment they are actually needed.
         env = dict(os.environ)
         env["PYTHONUNBUFFERED"] = "1"

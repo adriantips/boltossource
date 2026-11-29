@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/ui.c
- *
- *  The control kit (include/ui.h). Everything takes its colours from the live
- *  theme, so the same app is right in light and dark without knowing which
- *  it is in; the few things that must contrast with the accent (text on a
- *  primary button, a toggle's knob) are white in both.
- * ===========================================================================*/
+/* The control kit. Colours come from the live theme, so apps work in light and dark. */
 #include <stdint.h>
 #include "ui.h"
 #include "gfx.h"

@@ -1,22 +1,4 @@
-/* Everything the machine parses because a server sent it.
- *
- * net/tls.c, net/x509.c, net/http.c and net/inflate.c read bytes chosen by
- * whoever is on the other end of the socket, before anything has been
- * authenticated -- the TLS record layer and the certificate parser run
- * *before* the certificate has been checked, which is the definition of
- * pre-authentication attack surface. All of it runs in ring 0 on this machine.
- *
- * The transport underneath them is replaced here rather than the parsers
- * themselves: tcp_connect/tcp_send/tcp_recv below hand out the fuzz input as
- * though a server had written it, in pieces, the way a real socket does. So
- * http_get() and tls_connect() run exactly as they ship, and what varies is
- * what the network said.
- *
- * net/tcp.c is not linked in here for that reason -- it would collide with the
- * fake transport, and it is a protocol rather than a parser, so it has its own
- * harness in test/host/fuzztcp.c.
- *
- * Build and run through test/t_fuzz.py; --list names the targets. */
+/* Fuzz TLS, X.509, HTTP and inflate: everything a server gets to send us. */
 #include <stdint.h>
 
 #include "fuzz.h"        /* first: it defines the heap everything else uses */
@@ -48,7 +30,7 @@ static uint64_t fake_ticks;
 uint64_t pit_ticks(void) { return ++fake_ticks; }
 
 /* A fixed clock, inside the built-in certificate's validity window and
- * nowhere near the host's idea of today -- x509.c compares notBefore and
+ * nowhere near the host's idea of today: x509.c compares notBefore and
  * notAfter against this, so a test that used the real date would start failing
  * on its own in 2036. It also failed immediately the first time, because the
  * certificate was generated the day this was written and the clock was set a
@@ -60,7 +42,7 @@ void rtc_now(struct rtc_time *t) {
 netaddr netaddr_v4(uint32_t ip) { netaddr a; memset(&a, 0, sizeof a); a.af = NET_AF_INET; a.v4 = ip; return a; }
 
 /* Any name resolves, to an address nothing will be sent to. Non-zero for
- * success, which is net/dns.c's convention and not the usual 0-is-good one --
+ * success, which is net/dns.c's convention and not the usual 0-is-good one:
  * getting that backwards made every target here answer "DNS failed" in a
  * microsecond and report a clean run, which is the worst way for a fuzzer to
  * be broken. selftest() below exists because of it. */
@@ -168,7 +150,7 @@ static fz_seed certmsg_corpus[2];
 /* One TLS 1.3 server flight, near enough that the record layer and the first
  * handshake message parse before anything goes wrong. Building a real one
  * would mean doing the key schedule from the client's side, which is a second
- * TLS implementation -- the mutator gets further than that would. */
+ * TLS implementation: the mutator gets further than that would. */
 static const fz_seed tls_corpus[] = {
     /* ServerHello: record header, handshake header, version, random,
      * session id echo, cipher suite, compression, extensions. */
@@ -212,7 +194,7 @@ static void t_keepalive(const uint8_t *d, uint32_t n) {
     http_close_conn(c);
 }
 
-/* The URL parser, with a fixed response behind it. A URL is untrusted too --
+/* The URL parser, with a fixed response behind it. A URL is untrusted too:
  * it comes off a page, out of a redirect's Location, or from a script. */
 static char urlbuf[8192];
 static void t_url(const uint8_t *d, uint32_t n) {
@@ -237,7 +219,7 @@ static void t_cookie(const uint8_t *d, uint32_t n) {
 }
 
 /* TLS, from the first record to wherever it gives up. Covers the record
- * layer, both handshake paths, and -- on the 1.3 path -- the certificate
+ * layer, both handshake paths, and: on the 1.3 path: the certificate
  * parser, which runs before anything has been verified. */
 static void t_tls(const uint8_t *d, uint32_t n) {
     wire_set(d, n);
@@ -416,7 +398,7 @@ int fz_selftest(void) {
 
     /* The certificate parser: the built-in certificate names example.com and
      * nothing else, so one hostname has to be accepted where the other is
-     * refused -- which only happens if the DER was actually walked. */
+     * refused, which only happens if the DER was actually walked. */
     uint32_t ml = wrap_certmsg(cert_der, cert_len);
     uint8_t spki[1024]; uint32_t spkilen = 0;
     int good = tls_verify_chain(certmsg, ml, "example.com", spki, &spkilen, sizeof spki);

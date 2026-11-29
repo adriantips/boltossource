@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""Per-process fault isolation: a ring-3 program that faults must not take the
-kernel with it, and the crash must be recorded where the next boot can read it.
-
-Every mode of /bin/crashme raises a different CPU exception, because they take
-different paths through the fault handler:
-    null   #PF  a bad data pointer
-    div    #DE  a fault with no error code
-    ud     #UD  a bad instruction
-    stack  #PF  recursion off the end of the user stack
-
-After all four, the shell must still be answering -- that is the whole point.
-"""
+"""A ring-3 crash kills the program, not the kernel, and gets logged."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -58,7 +47,7 @@ def main():
         vm.expect("[ok] preemptive scheduler", timeout=120)
         print("  ok: dmesg replays the kernel message ring")
 
-        # And the reports survive a reboot -- the reason they are on disk.
+        # And the reports survive a reboot: the reason they are on disk.
         vm.clear()
         shell(vm, "reboot", "BoltFS committed and marked clean", timeout=60)
         reach_shell(vm)

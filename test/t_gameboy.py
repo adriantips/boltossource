@@ -1,22 +1,5 @@
 #!/usr/bin/env python3
-"""The Game Boy core on the host, then the app on the desktop.
-
-The host half is where the real assertions are, and several of them are
-checked against something other than the emulator itself: DAA is re-derived
-from the hardware description and diffed against the core over all 4096
-inputs, the flag tests assert results worked out by hand from the instruction
-set, and the PPU tests build a tile by hand and assert the pixels that have to
-come out of it. It runs in about a second.
-
-The QEMU half is a smoke test and nothing more: it opens the app and checks
-the machine survives it. It cannot check emulation, because there is no ROM on
-the guest to run -- nothing is shipped with the emulator and getting a binary
-cartridge into the image from here would mean either a network fetch or
-baking one into the build. If you want to check a real game, put a .gb in
-/home/user/roms on a machine and open the app.
-
-    python test/t_gameboy.py --host-only     # no QEMU, ~2 seconds
-"""
+"""The Game Boy core on the host, then the app on the desktop."""
 import os
 import shutil
 import time

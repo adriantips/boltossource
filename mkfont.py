@@ -1,35 +1,8 @@
 #!/usr/bin/env python3
-"""Generate kernel/font_latin1.c -- the glyphs a non-US keyboard produces.
+"""Generate kernel/font_latin1.c, the accented letters and symbols for non-US layouts.
 
-A layout that types 'ä' onto a machine whose font stops at 0x7F has not added
-a language, it has added a blank square. So before any layout work there has to
-be something to draw, and this makes it.
-
-Almost all of it is composition rather than drawing. An accented letter is the
-letter with a mark over it, and both fonts already have the letters, so the
-mark is the only new information: put it in the rows above the glyph and OR the
-two together. That is also why it comes out consistent -- every acute in the
-file is the same three pixels, because there is one acute.
-
-Two details the composition has to get right:
-
-  * Lowercase already leaves its top rows empty (a 'a' occupies rows 2..6 of 8),
-    so a mark drops straight in. Uppercase does not -- 'A' starts at row 0 --
-    so the letter is shifted down by one and the mark goes where it was. That
-    costs the descender row, which uppercase does not use, and it is what every
-    8x8 codepage font has always done.
-  * The two faces pack their bits in opposite directions. font8x8_basic has
-    bit 0 at the left; font_8x16 has bit 7 at the left. Getting that backwards
-    produces mirrored accents on correct letters, which looks like a font bug
-    and is arithmetic.
-
-The symbols -- the currency signs, the inverted punctuation, the guillemets --
-are drawn by hand below, because there is nothing to compose them from.
-
-Everything outside Latin-1 is deliberately absent, and the layouts are chosen
-to match: this OS's text path is bytes, not code points, so Polish, Czech,
-Greek and Cyrillic want UTF-8 through the console, the editors, the clipboard
-and the filesystem first. That is a real piece of work and it is not this one.
+Most glyphs are a letter plus a mark, so they're composed, not drawn. Watch out:
+font8x8 has bit 0 on the left and font_8x16 has bit 7 on the left.
 
 Usage: python mkfont.py   (writes kernel/font_latin1.c)
 """
@@ -44,7 +17,7 @@ OUT = os.path.join(HERE, "kernel", "font_latin1.c")
 # 0x80..0xFF rather than 0xA0..0xFF, for one character: the euro sign is not
 # in Latin-1 at all (it was standardised after it), and every layout that wants
 # one puts it at 0x80 the way CP1252 does. The gap between is control codes
-# nothing types, and it costs 32 blank rows to keep one honest euro.
+# nothing types, and it costs 32 blank rows to keep one real euro.
 LO, HI = 0x80, 0xFF          # 128 glyphs
 
 
@@ -194,7 +167,7 @@ DOTLESS = {
 # --------------------------------------------------------------------------
 #  Drawn by hand: everything with nothing to compose from.
 #  8x8 first; the 16-row versions are the same picture stretched, which is
-#  honest for these shapes and saves drawing each one twice.
+#  fine for these shapes and saves drawing each one twice.
 # --------------------------------------------------------------------------
 DRAWN = {
     0x80: ["..xxxx..", ".xx...x.", "xxxx....", ".xx.....",    # euro

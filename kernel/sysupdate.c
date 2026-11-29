@@ -1,41 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/sysupdate.c
- *
- *  New versions of the desktop and of BoltOS TV, from boltos.dev (see
- *  include/sysupdate.h for the files). It asks once the network is up and
- *  every six hours after, and then:
- *
- *    - a quick update, with automatic updates on, found in the first minutes
- *      after a start, installs and restarts into itself straight away;
- *    - anything else -- a big update, automatic updates off, or one found
- *      later -- waits for Update. A quick one still goes in at the next start.
- *
- *  Installing writes the new kernel.bin onto the disk this machine started
- *  from, beside the old one, and switches both ways of starting over:
- *
- *    1. KERNEL.NEW, written to the EFI system partition in one run of
- *       clusters, and read back against its SHA-256;
- *    2. the boot header at LBA 33, pointed at those sectors -- one sector
- *       write, and legacy BIOS starts the new kernel (stage2 reads sectors,
- *       not files, which is why the run has to be unbroken);
- *    3. kernel.bin's directory entry, pointed at the same clusters -- one
- *       more, and UEFI starts it too;
- *    4. KERNEL.NEW's entry removed and the old kernel's clusters freed.
- *
- *  A power cut leaves one kernel or the other at every step; an update that
- *  stopped between 2 and 4 is finished, or cleared away, by the next one. A
- *  disk with no EFI partition (QEMU's raw image) gets the new kernel in its
- *  free sectors after the old one, and only the header changes.
- *
- *  Which disk is "the one this machine started from" is worked out from
- *  what is on it: the boot header or the EFI partition's kernel.bin has
- *  this very kernel's length. A CD can't be written, so a machine started
- *  from one is told to use a USB stick instead.
- *
- *  The switch (Settings) and the version an update was last restarted for
- *  are kept in UPDATE.CFG on the same EFI partition. The second is what
- *  stops a release that doesn't start from being installed over and over.
- * ===========================================================================*/
+/* Updates for the desktop and TV from boltos.dev. Checks at boot and every six hours. */
 #include <stdint.h>
 #include "sysupdate.h"
 #include "blk.h"

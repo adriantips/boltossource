@@ -47,8 +47,8 @@ const char *pci_vendor_name(uint16_t vendor);
 
 /* Config-space access (mechanism #1). off is byte offset; 16/32 must be aligned. */
 /* --- configuration space across a suspend ---------------------------------
- *  S3 resets every device's configuration space -- BARs, bus mastering, the
- *  interrupt line, the MSI capability -- and the firmware does not put it
+ *  S3 resets every device's configuration space: BARs, bus mastering, the
+ *  interrupt line, the MSI capability, and the firmware does not put it
  *  back: it jumps to the OS's waking vector long before it would re-enumerate
  *  anything. So the OS saves it and restores it, which is what every OS does.
  *  Call save before writing SLP_EN and restore before any driver touches a

@@ -1,27 +1,16 @@
 #!/usr/bin/env bash
-# ===========================================================================
-#  BoltOS Web Engine  -  webengine/vm.sh
+# Runs the Web Engine: Firefox in a small Debian VM on this Mac.
 #
-#  The engine is a real Firefox, set up to look like Firefox on Windows, in a
-#  small Debian VM. BoltOS Mini's Browser connects to it on port 7310, sends
-#  clicks and keys, and gets the page back as H.264 (webengine/boltweb.py).
-#  This script makes and runs that VM with QEMU on this Mac: Apple's
-#  hypervisor runs it on the M-series cores directly, so Firefox is as fast
-#  here as it is on Linux.
+#     bash webengine/vm.sh setup       make the VM and install everything (once)
+#     bash webengine/vm.sh start       run it in the background
+#     bash webengine/vm.sh stop
+#     bash webengine/vm.sh status      is it up, and the engine's key
+#     bash webengine/vm.sh sync        copy webengine/ in again, restart the engine
+#     bash webengine/vm.sh pair [PI]   point a Mini at the engine
+#     bash webengine/vm.sh logs        follow the engine's log
+#     bash webengine/vm.sh ssh [cmd]
 #
-#      bash webengine/vm.sh setup     download Debian, make the VM, install
-#                                     Firefox, the fonts and the engine (once)
-#      bash webengine/vm.sh start     run it in the background
-#      bash webengine/vm.sh stop
-#      bash webengine/vm.sh status    is it up, and the engine's key
-#      bash webengine/vm.sh sync      copy webengine/ in again, restart the engine
-#      bash webengine/vm.sh pair [PI] tell a Mini where the engine is, and its key
-#      bash webengine/vm.sh logs      the engine's log, following
-#      bash webengine/vm.sh ssh [cmd]
-#
-#  Everything it makes lives in build/webengine/ (gitignored): the Debian
-#  image, the VM's disk, its SSH key and the engine's key.
-# ===========================================================================
+# Everything lives in build/webengine/ (gitignored).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HERE="$ROOT/webengine"

@@ -1,22 +1,5 @@
 #!/usr/bin/env python3
-"""An encrypted directory that is really encrypted.
-
-`vault` used to XOR a file against its own password, which is a command called
-vault rather than a vault. This drives the replacement: AES-256-GCM over the
-whole directory, a key stretched from the password with PBKDF2, and -- the part
-worth testing -- the plaintext gone from the disk while it is locked.
-
-Gone from the disk, not from the filesystem: the test runs on private copies of
-the data disks with snapshot=False, so writes really land, and then searches the
-image files on the host for the secret. That is the question a stolen machine
-asks. It also checks the other half honestly: while the vault is unlocked the
-secret IS on the disk, because unlocked means ordinary files.
-
-What the scan cannot be asked after a clean shutdown is whether the secret is
-anywhere at all: by then the shell history and the kernel log have been written
-out, and both of them saw it typed and printed. That is true of anything typed
-at a terminal and is not something the vault can do anything about.
-"""
+"""The vault is really encrypted: after locking, the plaintext isn't anywhere on disk."""
 import os, shutil, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM, ROOT
@@ -150,7 +133,7 @@ def main():
         # moment it was typed at a prompt and printed by `cat`. Neither is in
         # the vault and neither ever was; no amount of sealing can reach a copy
         # that something else wrote down. The scan above ran at the one point
-        # where nothing else had -- which is what makes it a test of the vault
+        # where nothing else had, which is what makes it a test of the vault
         # rather than of the rest of the machine. See include/vault.h.
 
         # --- and the sealed archive still opens ---------------------------

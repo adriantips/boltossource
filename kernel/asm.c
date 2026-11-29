@@ -6,43 +6,23 @@
 #include "string.h"
 #include "kprintf.h"
 
-/* ===========================================================================
- *  BoltAS. See include/asm.h for what this is and why the two passes have to
- *  agree about instruction lengths.
- *
- *  Layout of what comes out:
- *
- *      file 0x0000  ELF header + two program headers
- *      file 0x1000  .text            vaddr 0x401000
- *      file 0x2000  .data            vaddr 0x402000   (next page after .text)
- *
- *  Two segments, both page aligned, so the loader never has to map one page
- *  for two of them. The entry point is `_start`, or whatever `global` names.
- * ===========================================================================*/
+/* BoltAS output layout:
+ *   file 0x0000  ELF header + two program headers
+ *   file 0x1000  .text   vaddr 0x401000
+ *   file 0x2000  .data   vaddr 0x402000 (the page after .text)
+ * The entry point is _start, or whatever `global` names. */
 
 #define MAX_SYMS   4096
 #define TEXT_OFF   0x1000
 #define PAGE       0x1000
 
 /* Which section a name belongs to. ABS is an `equ`, UNDEF is a name this file
- * uses and does not define -- only legal in an object, where the linker is the
+ * uses and does not define: only legal in an object, where the linker is the
  * one that has to find it. */
 enum { S_TEXT = 0, S_DATA = 1, S_ABS = 2, S_UNDEF = 3 };
 
-/* Three passes, not two, and the middle one is the reason.
- *
- * A .data label's address depends on how long .text turned out to be, which
- * P_SCAN only knows once it has finished. For a file that puts .data last that
- * is fine -- .text was already complete by the time the section changed. For a
- * file that goes back to .text afterwards it is not: P_SCAN placed those data
- * labels above a partial .text and they move once the real length is known.
- *
- * P_FIX re-runs with the right .text length and lets every symbol settle at its
- * final address. P_EMIT then has to reproduce those addresses exactly, and says
- * so if it cannot. Instruction lengths never depend on a symbol's value -- every
- * jump is rel32, every label immediate a movabs, every [label] a disp32 -- so
- * .text is the same length in all three, and the addresses P_FIX settles on are
- * the ones P_EMIT writes. */
+/* Three passes. P_SCAN sizes everything, P_FIX re-places symbols once .text's real length
+ * is known (it matters when a file goes back to .text after .data), then the last pass emits. */
 #define P_SCAN 1
 #define P_FIX  2
 #define P_EMIT 3
@@ -129,8 +109,8 @@ static Sym *sym_find(AS *a, const char *name) {
 }
 
 /* The symbol of that name, making an undefined one if it is new. A file can
- * mention a name before (or without) defining it -- a forward jump, an
- * `extern`, a `global` written above the label it names -- and all three want
+ * mention a name before (or without) defining it: a forward jump, an
+ * `extern`, a `global` written above the label it names, and all three want
  * the same entry rather than three of them. */
 static Sym *sym_get(AS *a, const char *name) {
     Sym *s = sym_find(a, name);
@@ -155,7 +135,7 @@ static void sym_define(AS *a, const char *name, uint64_t value) {
         /* The last pass re-defines every label and must land on the address the
          * one before it settled on. If it does not, the two disagreed about how
          * long some instruction is, and every reference past this point is
-         * wrong -- worth stopping for rather than emitting. */
+         * wrong: worth stopping for rather than emitting. */
         if (s->value != value) { fail(a, "internal: passes disagree at", name); return; }
         return;
     }
@@ -244,10 +224,10 @@ enum { O_NONE, O_REG, O_IMM, O_MEM, O_LABELIMM };
 typedef struct {
     int kind;
     int reg;           /* O_REG, or the base of O_MEM (-1 = RIP-relative)  */
-    int size;          /* operand width in bytes: 8, 4, 1 -- 0 if unstated */
+    int size;          /* operand width in bytes: 8, 4, 1: 0 if unstated */
     int64_t imm;       /* O_IMM, or the displacement of O_MEM              */
     char label[32];    /* O_LABELIMM, or an O_MEM whose base is a label    */
-    char dlabel[32];   /* [reg+name] -- the displacement is a symbol       */
+    char dlabel[32];   /* [reg+name]: the displacement is a symbol       */
 } Opnd;
 
 /* A memory operand carries no width of its own, so `movzx rax, [rsi]` does not
@@ -289,8 +269,8 @@ static int64_t parse_number(AS *a, const char *s, int *ok) {
 }
 
 /* A name or a number, wherever a value is wanted. A name defined further down
- * the file is zero until the pass that reaches it -- that is the point of there
- * being more than one -- and an error on the last, by which time every label
+ * the file is zero until the pass that reaches it, that's the reason there is
+ * being more than one, and an error on the last, by which time every label
  * that exists has been seen. */
 static int64_t value_of(AS *a, const char *t) {
     int ok;
@@ -299,7 +279,7 @@ static int64_t value_of(AS *a, const char *t) {
     Sym *s = sym_find(a, t);
     /* `defined`, not merely present. `global` and `extern` both make an entry
      * before anything defines it, so matching on existence alone let a program
-     * say `extern foo` and assemble `call foo` into a call to address zero --
+     * say `extern foo` and assemble `call foo` into a call to address zero,
      * which the old code, ignoring extern entirely, would have refused. */
     if (s && s->defined) return (int64_t)s->value;
     /* An object may name what it cannot resolve; that is what a relocation is
@@ -388,7 +368,7 @@ static int parse_operand(AS *a, Opnd *o) {
                 o->imm = neg ? -dv : dv;
             }
         } else {
-            /* [label] -- RIP-relative, which is how a flat, non-relocatable
+            /* [label]: RIP-relative, which is how a flat, non-relocatable
              * program reaches its own data without a fixup table. */
             o->reg = -1;
             strlcpy(o->label, raw_mem, sizeof o->label);
@@ -417,14 +397,14 @@ static int parse_operand(AS *a, Opnd *o) {
 }
 
 /* ---- encoding ------------------------------------------------------------ */
-/* An object's sections both start at zero -- they have no address until
- * something links them -- which incidentally makes the middle pass a no-op
+/* An object's sections both start at zero: they have no address until
+ * something links them, which incidentally makes the middle pass a no-op
  * there, since a data label can no longer move when .text changes length. */
 static uint64_t text_va(AS *a) { return a->obj ? 0 : ASM_LOAD_BASE + TEXT_OFF; }
 static uint64_t data_va(AS *a) {
     if (a->obj) return 0;
     /* .data sits on the page after .text, so its address depends on how long
-     * .text turned out to be -- which is only known once a whole pass has run.
+     * .text turned out to be, which is only known once a whole pass has run.
      * Before that (P_SCAN) the running length is the best guess available; see
      * the pass constants above for why one more pass is what makes it right. */
     uint32_t t = a->text_total ? a->text_total : a->tlen;
@@ -692,7 +672,7 @@ static int encode(AS *a, const char *op) {
             return 0;
         }
         if (d.kind == O_MEM && s.kind == O_IMM) {
-            /* `mov byte [rdi], 10` -- the bracket says nothing about width, so
+            /* `mov byte [rdi], 10`: the bracket says nothing about width, so
              * the size keyword is the only thing that can. */
             if (d.size != 1 && d.size != 8) { fail(a, "say byte or qword for a store of a constant", 0); return 0; }
             rex_mem(a, d.size, -1, d.reg);
@@ -718,7 +698,7 @@ static int encode(AS *a, const char *op) {
         if (d.kind == O_REG && (s.kind == O_IMM || s.kind == O_LABELIMM)) {
             /* movabs. A label's value is not known on the first pass, so this
              * form is chosen by what the operand *is*, never by how big it
-             * turned out to be -- otherwise the two passes would disagree
+             * turned out to be: otherwise the two passes would disagree
              * about the length and every later address would be wrong. */
             rex(a, 1, 0, 0, d.reg);
             emit(a, (uint8_t)(0xB8 + (d.reg & 7)));
@@ -887,7 +867,7 @@ static void do_line(AS *a) {
     }
     if (!strcmp(lo, "equ")) { fail(a, "equ needs a name in front of it", 0); return; }
 
-    /* `name equ value` -- the name was already taken as a label above, so it
+    /* `name equ value`: the name was already taken as a label above, so it
      * only reaches here when there was no colon. */
     skip_space(a);
     if (a->p[0] == 'e' && a->p[1] == 'q' && a->p[2] == 'u' && is_space(a->p[3])) {
@@ -926,7 +906,7 @@ static void put32(uint8_t *p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = (
 static void put64(uint8_t *p, uint64_t v) { for (int i = 0; i < 8; i++) p[i] = (uint8_t)(v >> (i * 8)); }
 
 /* A growing byte buffer for the tables that only exist at the end. Small and
- * local on purpose -- the section contents are built once and copied once. */
+ * local on purpose: the section contents are built once and copied once. */
 typedef struct { uint8_t *b; uint32_t len, cap; } Buf;
 
 static int bput(Buf *o, const void *p, uint32_t n) {
@@ -1117,7 +1097,7 @@ done:
 
 /* ---- program ------------------------------------------------------------- */
 /* Two page-aligned segments, so the loader never has to map one page for two
- * of them, and a symbol table on the end. Nothing loads the symbols -- they
+ * of them, and a symbol table on the end. Nothing loads the symbols: they
  * are there so a crash in this program comes back as names rather than as a
  * column of hex (see elf_symbolize). */
 static uint8_t *write_exec(AS *a, uint32_t *len) {

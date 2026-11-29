@@ -3,26 +3,8 @@
 #include "wav.h"
 #include "mp3.h"
 
-/* ===========================================================================
- *  One audio source, whatever the file turned out to be.
- *
- *  `play`, the Media player and the Music app all want the same four things --
- *  open a path, pull 48 kHz stereo frames out of it, seek, close -- and none of
- *  them should have to know whether the bytes were RIFF or MPEG. This is that
- *  seam. Adding a format means teaching snd_open() to recognise it and adding a
- *  branch to four short functions, not editing every player.
- *
- *  The format is decided by looking at the bytes, not at the name: a `.wav`
- *  that is really an MP3 plays, and a `.mp3` that is really a PNG is refused by
- *  name rather than played as noise.
- *
- *  snd_step() is the one thing here that is not just dispatch. A WAV costs
- *  almost nothing per sample, so the players got away with decoding half a
- *  second in one go; an MPEG frame costs real arithmetic, and 500 ms of it in
- *  one pass of the compositor's loop is a visible stutter. snd_step() does at
- *  most one frame of work and returns what it managed, so a caller sharing a
- *  thread with the screen can fill its buffer a little at a time.
- * ===========================================================================*/
+/* One audio source, whatever the file is. Open, read 48 kHz stereo, seek, close.
+ * The format comes from the bytes, not the file name. */
 
 enum { SND_NONE = 0, SND_WAV, SND_MP3 };
 

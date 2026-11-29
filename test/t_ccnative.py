@@ -1,25 +1,5 @@
 #!/usr/bin/env python3
-"""`cc -N`: a C program written on BoltOS, compiled to machine code on BoltOS.
-
-Until now everything BoltCC produced was bytecode with its VM in front of it.
-The same front end now has a second backend (kernel/ccnative.c) that emits
-x86-64, `as` assembles it, and kernel/elf.c loads the result as an ordinary
-ring-3 program. Nothing leaves the machine at any point.
-
-The claim worth testing is not that a native program runs -- it is that the two
-backends agree. One source file, compiled both ways, has to print the same
-bytes and finish with the same status; if the native one is wrong about a
-backward jump, a frame slot or the order printf reads its arguments, it differs
-from an interpreter that has been right about those since before this existed.
-So the VM is the oracle, and the test compares against it rather than against a
-string someone typed into the test.
-
-The other half is the refusals. Native values are plain 64-bit integers with
-nowhere to put the VM's type tag, so arrays, structs, the builtin library and
-strings-as-values cannot be compiled -- and each has to be named, because
-"cannot compile this" tells you to give up and "arrays" tells you what to take
-out.
-"""
+"""cc -N: compile C to machine code on BoltOS, and check it prints the same as the VM."""
 import os
 import sys
 

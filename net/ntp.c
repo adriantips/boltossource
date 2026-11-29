@@ -1,14 +1,4 @@
-/* Minimal SNTP client (RFC 4330) -- enough to set the clock correctly, no
- * more. The RTC is the only time source this machine has, and on a VM it's
- * often wrong from the moment it boots, which quietly breaks the things that
- * matter most: TLS certificate validity windows, file timestamps, any
- * reasoning about "when did this happen" in the logs. One UDP round trip
- * fixes all of it.
- *
- * SNTP rather than full NTP on purpose. No discipline loop, no drift
- * estimation, no peer selection -- the machine asks a server what time it is
- * and believes the answer. That's the right trade when the only goal is
- * getting the year right. */
+/* A tiny SNTP client. Ask the time once, believe the answer. */
 #include <stdint.h>
 #include "ntp.h"
 #include "net.h"
@@ -29,7 +19,7 @@ static volatile int      got_reply;
 static volatile uint32_t reply_secs;      /* transmit timestamp, NTP seconds */
 
 /* Offset applied to every clock read, in seconds. The RTC hardware is left
- * alone -- writing it needs CMOS bank juggling that differs between chipsets,
+ * alone: writing it needs CMOS bank juggling that differs between chipsets,
  * and an offset is both simpler and reversible. */
 static int64_t  clock_offset;
 static int      synced;
@@ -99,7 +89,7 @@ int ntp_sync(uint32_t server_ip, uint32_t timeout_ms) {
 
     /* Retry rather than fire once. The first send right after DHCP usually has
      * to resolve the gateway's MAC first, and a datagram dropped while ARP is
-     * still in flight would otherwise make the whole sync fail -- which is
+     * still in flight would otherwise make the whole sync fail, which is
      * exactly the boot where the clock is most likely to be wrong. */
     int sent = 0;
     for (int attempt = 0; attempt < 3 && !got_reply; attempt++) {

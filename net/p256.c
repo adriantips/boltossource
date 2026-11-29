@@ -1,20 +1,4 @@
-/* NIST P-256 (secp256r1). Started as ECDHE for the TLS client -- Google and
- * YouTube edges frequently pick secp256r1 for the ephemeral key exchange, and
- * the handshake just dies without it -- then grew ECDSA sign/verify when the
- * SSH server needed a host key algorithm and this was already here.
- *
- * Pure integer arithmetic (no FPU in the kernel) on 256-bit values as eight
- * little-endian 32-bit limbs. Field reduction is plain binary long division
- * by p -- not fast, but obviously correct, and neither TLS nor SSH does more
- * than a couple of scalar multiplications per handshake, so it's never shown
- * up as the slow part. Scalar mult is Jacobian coordinates, one inversion at
- * the end. Curve: y^2 = x^3 - 3x + b over GF(p).
- *
- * scalar_mul always walks all 256 bits regardless of the scalar, so it's at
- * least not obviously variable-time in the loop count -- but this has never
- * been checked against a real side-channel, and it shares code between ECDHE
- * (ephemeral, low value) and ECDSA signing (the host key, much higher value).
- * If this ever needs to resist a local attacker, start here. */
+/* NIST P-256, for TLS key exchange, certificate checks and SSH host keys. */
 #include <stdint.h>
 #include "string.h"
 
@@ -261,20 +245,8 @@ int p256_ecdsa_verify(const uint8_t *hash, uint32_t hlen,
     return bn_cmp(Rx, rr) == 0 ? 0 : -1;
 }
 
-/* ECDSA sign over P-256.
- *
- * The verify path above already brought in everything this needs -- scalar
- * multiplication for R = kG, and n_mul / n_inv for the arithmetic mod the group
- * order -- so signing is the short half.
- *
- *   r = (kG).x mod n
- *   s = k^-1 (z + r*d) mod n
- *
- * `k` is the per-signature secret and must be unpredictable and never reused:
- * two signatures made with the same k reveal the private key outright. The
- * caller supplies it (from the same entropy the key came from) and it is
- * clamped into [1, n-1] here. Returns 0 on success, -1 if the nonce was
- * degenerate -- the caller retries with fresh randomness. */
+/* ECDSA signing over P-256: r = (kG).x mod n, s = k^-1 (z + r*d) mod n.
+ * Never reuse k, unless you want to give away the private key. */
 int p256_ecdsa_sign(const uint8_t *hash, uint32_t hlen, const uint8_t priv[32],
                     const uint8_t nonce[32], uint8_t r_out[32], uint8_t s_out[32]) {
     uint32_t kk[8];

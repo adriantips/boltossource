@@ -1,50 +1,6 @@
 #!/usr/bin/env python3
-"""The microphone: a capture path, and an honest account of what QEMU can prove.
-
-Start with the limit, because it decides every assertion below. **No emulated
-audio backend available here can put a sound into a guest.** QEMU's `wav`
-backend is output-only, and its `none` backend answers a capture stream with
-silence. So the one step a real microphone would be involved in cannot be
-exercised at all, and every recording this test makes is silent.
-
-What is left is still most of the driver, and it is the half that breaks:
-
-  * The codec graph walk *backwards*. An ADC arrives connected to nothing, the
-    same way a DAC does, and an input pin has to be found, scored, selected at
-    every fork and switched on -- including its bias supply, without which a
-    real electret capsule produces nothing while every register reads back
-    correctly. The driver says which pin and which ADC it settled on, and that
-    line is checked.
-
-  * The stream engine. A capture ring whose position counter advances at 48000
-    frames a second is a running DMA engine. One that was never started, or
-    was programmed with the wrong cyclic length, or whose BDL points somewhere
-    the controller cannot reach, produces nothing -- and `mic test` reporting
-    zero frames is exactly the shape of every one of those bugs.
-
-  * The ring reader, which is the fiddly part: a position that wraps, a span
-    that straddles the end of the buffer, and a reader that must not hand back
-    samples it has already handed back.
-
-**The rate is timed from out here, and that is not belt-and-braces.** The guest
-cannot time itself: there is no HPET device in this QEMU build at all (it ships
-without CONFIG_HPET, so `-machine hpet=on` is accepted and does nothing), which
-leaves the PIT, and the PIT under-counts badly inside a loop that polls MMIO a
-million times a second. A three-second capture measured from inside came back
-claiming 66 kHz; from outside, the same capture takes the three seconds it
-should. So the guest counts frames -- the sample clock is exact and is the only
-good clock it has -- and the host holds the stopwatch. A stream running at
-double rate, half rate, or not at all is caught by the wall clock here and by
-nothing the machine could have said about itself.
-
-  * That a capture becomes a file something else can read. `mic rec` writes a
-    WAV, and the OS's own decoder is asked to open it -- so the header this
-    machine writes and the header it reads agree, which is not a given when
-    the two were written months apart.
-
-Both codecs are exercised, because the input path was written twice: HDA walks
-a widget graph, AC'97 programs a record-select register, and the two have
-nothing in common below the interface.
+"""The microphone. QEMU can't feed sound in, so recordings are silent and the test
+checks for exactly that.
 """
 import os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -112,7 +68,7 @@ def one_codec(device, expect_route):
         # The overhead here is a constant, measured at 0.83-1.08 s: typing the
         # command, and the 0.25 s serial poll. The marginal cost is exactly one
         # second of wall time per second of audio, so the window only has to be
-        # wide enough for that constant -- and it is narrow enough that a stream
+        # wide enough for that constant, and it is narrow enough that a stream
         # running at double rate (3 s of frames in 1.5) or half (in 6) falls out
         # of it.
         assert 2.8 < wall < 5.5, (
@@ -150,7 +106,7 @@ def one_codec(device, expect_route):
 
         # The decoder this machine plays with, reading the header it just
         # wrote. `play` would hold the shell for two seconds; `media open`
-        # parses it and returns -- and the duration it reports is the header
+        # parses it and returns, and the duration it reports is the header
         # being believed, not merely accepted.
         out = run(vm, "media open " + REC, "cap.wav")
         assert "cannot" not in out.lower() and "not a" not in out.lower(), \

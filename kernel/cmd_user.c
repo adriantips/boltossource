@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_user.c
- *  The identity and permission commands: whoami, users/useradd/userdel/passwd,
- *  groups, sudo, chmod, chown, id.
- *
- *  These all sit on top of kernel/users.c (the account table) and the fs_may /
- *  fs_chmod / fs_chown checks in fs/ramfs.c, so the shell cannot reach anything
- *  the VFS would refuse -- there is one permission model, not one per caller.
- * ===========================================================================*/
+/* whoami, useradd, passwd, sudo, chmod and friends. The real work is in users.c. */
 #include <stdint.h>
 #include "commands.h"
 #include "users.h"
@@ -161,7 +153,7 @@ int cmd_passwd(int argc, char **argv) {
 
 /* ----------------------------------------------------------------- sudo ----*/
 /* Run one command as root. The elevation lasts exactly as long as that command
- * and is dropped afterwards, so nothing stays elevated by accident -- which is
+ * and is dropped afterwards, so nothing stays elevated by accident, which is
  * the entire difference between this and the previous model, where every shell
  * simply acted as whoever happened to be logged in with no boundary at all.
  *

@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_contacts.c
- *  Contacts: a simple address book backed by the filesystem. Type
- *  "Name, phone or email" in the field and press Enter (or "Add") to create a
- *  contact; click a card to select it; Del (or "Delete") removes it. Each
- *  contact is one line in /contacts.txt as "Name\tinfo", and the FS autosaves,
- *  so the address book survives reboots.
- * ===========================================================================*/
+/* Contacts: a tiny address book, saved to the filesystem. */
 #include <stdint.h>
 #include "gui.h"
 #include "fs.h"

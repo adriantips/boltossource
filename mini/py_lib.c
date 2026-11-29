@@ -1,13 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/py_lib.c
- *
- *  What a Python program finds without importing anything -- print, len,
- *  range, sorted, the types and the exceptions -- the methods of str,
- *  list, dict, set and files, and the modules: math, random, time, sys,
- *  os, string and json here in C; collections, itertools, functools and
- *  typing written in Python below, and read the first time they're
- *  imported.
- * ===========================================================================*/
+/* Python built-ins: print, len, range, sorted, the types and the exceptions. */
 #include <stdint.h>
 #include "py.h"
 #include "string.h"

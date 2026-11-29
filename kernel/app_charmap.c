@@ -1,19 +1,5 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_charmap.c
- *  Character Map. The grid of every glyph the font actually has, so that
- *  finding a degree sign is a thing you can do without knowing it is 0xB0.
- *
- *  BoltOS draws text from two baked-in faces (the 8x8 retro one and the 8x16
- *  Arial one) and they do NOT cover the same code points -- the retro face
- *  stops caring somewhere in the high half. That is the reason this exists in
- *  the shape it does: the grid greys out what the *current* face cannot draw,
- *  so a character you pick here is a character that will appear when you paste
- *  it. Switching the face re-greys the grid in front of you.
- *
- *  Picking builds a little string at the bottom rather than copying one
- *  character at a time, because nobody ever wants exactly one -- they want
- *  "±3 °C" and would otherwise paste four times.
- * ===========================================================================*/
+/* Character Map: every glyph the fonts have, so you can find a degree sign
+ * without knowing it's 0xB0. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"
@@ -168,7 +154,7 @@ static void cm_draw(window_t *w, int cx, int cy, int cw, int ch) {
     if (glyph_present(sc)) {
         g_set_font(C.face);
         /* Arial is 16 rows tall, so scale 4 is 64px and does not fit the 52px
-         * swatch -- it drew half a glyph off the top. Pick the largest scale
+         * swatch: it drew half a glyph off the top. Pick the largest scale
          * that fits the face actually selected. */
         int s = 4;
         while (s > 1 && g_font_height(s) > 48) s--;
@@ -257,7 +243,7 @@ static void cm_key(window_t *w, char c) {
     case '\n': case '\r': pick_append(FIRST_CH + C.sel); break;
     case '\b': if (C.npick) C.pick[--C.npick] = 0; break;
     default:
-        /* Typing a character jumps to it -- the fastest way to find the
+        /* Typing a character jumps to it: the fastest way to find the
          * accented form of a letter is to press the letter. */
         if (u >= FIRST_CH && u <= LAST_CH) C.sel = u - FIRST_CH;
         else return;

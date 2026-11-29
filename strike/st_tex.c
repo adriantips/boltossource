@@ -1,17 +1,4 @@
-/* ===========================================================================
- *  BoltStrike -- every pixel in the game, made at startup.
- *
- *  There is no art file anywhere in this tree and there is not going to be
- *  one. Partly that is taste -- boltcraft does the same and it is why it fits
- *  in 90 KiB -- and partly it is the only honest way to build a game in this
- *  shape at all: the obvious textures to use here belong to someone else.
- *  So: sandstone is banded value noise with mortar courses, brick is an offset
- *  grid, crates are planks with nails in them, and the soldiers are built out
- *  of a dozen rounded boxes each.
- *
- *  About 430 KiB of ARGB when it is all resident, which is why it is on the
- *  heap and freed when the window closes.
- * ===========================================================================*/
+/* Every pixel in BoltStrike, generated at startup. No art files anywhere. */
 #include <stdint.h>
 #include "strike.h"
 #include "kheap.h"
@@ -99,7 +86,7 @@ static void tex_sandstone(uint32_t *t) {
                     + vnoise((float)x, (float)y, 3, 23) * 0.30f
                     + hnoise(x, y, 31) * 0.15f;
             int base = 150 + (int)(n * 46.0f);
-            /* Courses 16 high, blocks 32 wide, every other course offset --
+            /* Courses 16 high, blocks 32 wide, every other course offset:
              * the offset is the whole difference between masonry and a grid. */
             int course = y / 16;
             int off    = (course & 1) ? 16 : 0;
@@ -321,7 +308,7 @@ static void draw_viewmodel(uint32_t *buf, int wep) {
     int bl = (k == WK_SNIPER) ? 96 : (k == WK_RIFLE ? 78 : (k == WK_SMG ? 58 : 34));
     int bx = 118 - bl;                       /* muzzle end                     */
 
-    /* barrel, on a dark outline -- without it a grey gun over a grey floor is
+    /* barrel, on a dark outline: without it a grey gun over a grey floor is
      * a rectangle nobody can see the edges of */
     boxf(&c, bx, 55, 118, 63, rgb(24, 24, 28));
     boxf(&c, bx, 56, 118, 62, steel);

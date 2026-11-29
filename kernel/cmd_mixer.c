@@ -6,14 +6,7 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_mixer.c
- *  `mixer` -- the channel levels from a prompt.
- *
- *  The same model the Mixer window drives, which is the point: a machine being
- *  administered over SSH has no window, and `mixer media 30` is the whole
- *  answer there.
- * ===========================================================================*/
+/* mixer: channel levels from a prompt (try `mixer media 30`). */
 
 static void usage(void) {
     kprintf("usage: mixer                      show every channel\n"

@@ -9,28 +9,8 @@
 #include "string.h"
 #include <stdio.h>
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_cc.c
- *  `cc` -- the C compiler driver: preprocess, combine, compile, run.
- *
- *  `cc a.c b.c` preprocesses each file and concatenates the results into a
- *  single translation unit before compiling. That is a unity build, and it is
- *  worth naming plainly rather than dressing up as something it is not. It
- *  means a program can be split across files, with headers shared between
- *  them, which is the thing that was impossible before; forward references
- *  already work in BoltCC, so the order on the command line does not matter.
- *
- *  `cc -c` is the other way of splitting one: each file becomes a relocatable
- *  object with named symbols, and `ld` resolves between them. That is separate
- *  compilation properly, and it is what lets one file be rebuilt without the
- *  others -- which is the whole reason `make` has anything to decide.
- *
- *  The list of files, the include path and the macros are a build target
- *  (include/ccbuild.h). `cc` builds one from the command line; `build` reads
- *  one out of a project's build file. Past that point they are the same code,
- *  because a project that builds in the shell and not in the IDE would be a bug
- *  nobody could find.
- * ===========================================================================*/
+/* cc: preprocess each file, glue them into one translation unit, compile, run.
+ * It's a unity build. */
 
 static void usage(void) {
     kprintf("usage: cc [options] FILE...\n"

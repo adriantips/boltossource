@@ -1,18 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_clipboard.c
- *  Clipboard History -- Win+V, and the one Windows feature people miss most
- *  when they sit down at a machine that does not have it.
- *
- *  The store is kernel/clipboard.c; this is only a list of it. Clicking an
- *  entry puts it back on the clipboard, which is the entire interaction: there
- *  is deliberately no "paste into the window behind me", because that would
- *  mean synthesising keystrokes into whatever had focus a moment ago, and the
- *  moment you get that wrong you have typed a paragraph into somebody's shell.
- *  Pick it here, then Ctrl+V where you meant to.
- *
- *  Pinning is the other half. The ring is sixteen entries and a busy session
- *  fills it in a minute; a pinned entry survives that and survives Clear.
- * ===========================================================================*/
+/* Clipboard history (Win+V). The store itself is in kernel/clipboard.c. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"

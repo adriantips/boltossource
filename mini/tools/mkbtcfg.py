@@ -3,12 +3,7 @@
 
     mkbtcfg.py bt_configure_pskey.ini bt_configure_rf.ini bt_pskey.bin bt_rf.bin
 
-Before its Bluetooth controller will start, the chip wants two vendor commands:
-0xFCA0 with the "pskey" (device class, features, address, timings) and 0xFCA2
-with the RF power tables. Unisoc's hciattach (hciattach_sprd.c, carried by
-CoreELEC's BlueZ) reads the .ini files into structs and sends their fields in
-order, little-endian. This writes those two payloads once, at build time; the
-kernel puts its own device address into the pskey's (bytes 20-25).
+The chip wants these two vendor commands (0xFCA0, 0xFCA2) before its Bluetooth starts.
 """
 import struct, sys
 

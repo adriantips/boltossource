@@ -1,27 +1,5 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/gui.c
- *
- *  The compositor and window manager: windows, focus and stacking, the four
- *  desktops, dragging, resizing and tiling, input routing, and the loop that
- *  turns all of it into frames.
- *
- *  Every window is rendered into a surface of its own and composited from
- *  there. That is what makes the animations possible -- a window opening
- *  grows out of its surface, a minimised one flies to the dock as a scaled
- *  copy of itself -- and it is also what makes the desktop cheap: moving a
- *  window no longer asks the app to draw anything, and hovering the dock no
- *  longer redraws the terminal behind it.
- *
- *  Frames are built from damage. Whatever changed says which rectangle of
- *  the screen and which layer; only those rectangles are recomposited and
- *  copied to the panel, and the pointer is drawn straight onto the panel on
- *  top, so moving the mouse costs two small copies and nothing else. Under
- *  QEMU's TCG -- where a full-screen copy is most of 100 ms -- that is the
- *  difference between a desktop and a slideshow.
- *
- *  The things drawn around the windows (dock, tray, Start, flyouts, menus,
- *  toasts, desktop icons) live in gui_shell.c; sign-in in gui_login.c.
- * ===========================================================================*/
+/* The compositor and window manager: windows, focus, desktops, dragging, tiling
+ * and the main loop. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"
@@ -51,7 +29,7 @@
 #include "timeout.h"
 
 #define MAX_PW     3840            /* largest panel we allocate backbuffers for */
-#define MAX_PH     2160            /* (4K) -- res changes reuse these buffers   */
+#define MAX_PH     2160            /* (4K): res changes reuse these buffers   */
 #define RS_BORDER  6               /* window edge resize grab band, in px       */
 enum { RS_L = 1, RS_R = 2, RS_T = 4, RS_B = 8 };
 
@@ -167,7 +145,7 @@ void gui_damage(int x, int y, int w, int h, int layer) {
 void gui_damage_all(void) { gui_damage(0, 0, W, H, L_DESK); }
 
 /* Overlapping rectangles become their union when that is not much bigger
- * than the two were -- the classic damage-region tradeoff, kept simple. */
+ * than the two were: the classic damage-region tradeoff, kept simple. */
 static void dmg_coalesce(void) {
     int changed = 1;
     while (changed) {
@@ -280,8 +258,8 @@ static void wallpaper_changed(void) {
 }
 
 /* Load `path` as the wallpaper. `announce` is off for the loads the user did
- * not ask for -- the boot restore, and the swap that follows a resolution
- * change -- because a toast for something nobody clicked is just noise. */
+ * not ask for: the boot restore, and the swap that follows a resolution
+ * change, because a toast for something nobody clicked is just noise. */
 static void wallpaper_load(const char *path, int announce) {
     if (wall_img) { image_free(wall_img); wall_img = 0; }
     wall_img_path[0] = 0;
@@ -324,7 +302,7 @@ static void wallpaper_variant(char *dst, uint32_t cap, const char *stem, int w, 
     snprintf(dst, cap, "%s/%s-%dx%d.jpg", WALL_DIR, stem, w, h);
 }
 
-/* If the live wallpaper came from a per-resolution set, pull out its stem --
+/* If the live wallpaper came from a per-resolution set, pull out its stem:
  * "/usr/share/wallpapers/mountain-1920x1080.jpg" -> "mountain". Returns 0 when
  * the current wallpaper is a one-off the user picked themselves, which must be
  * left exactly where it is. */
@@ -344,7 +322,7 @@ static int wallpaper_stem(char *dst, uint32_t cap) {
 
 /* After a mode change, swap to the render cut for the new panel. The compositor
  * stretches whatever it is given with a nearest-neighbour sampler, and that is
- * brutal on a photograph -- 1024x768 blown up to 4K is a mess of stair-stepped
+ * brutal on a photograph: 1024x768 blown up to 4K is a mess of stair-stepped
  * ridgelines. Swapping the file keeps the stretch loop a straight 1:1 copy. */
 static void wallpaper_follow_res(void) {
     char stem[64], path[FS_PATH_MAX];
@@ -357,7 +335,7 @@ static void wallpaper_follow_res(void) {
 }
 
 /* On boot, restore a previously chosen image wallpaper. A machine that has
- * never had one gets the shipped default at whatever mode it came up in --
+ * never had one gets the shipped default at whatever mode it came up in:
  * BoltOS renders one per resolution, so there is always a match. */
 static void wallpaper_restore(void) {
     char path[FS_PATH_MAX];
@@ -365,8 +343,8 @@ static void wallpaper_restore(void) {
     if (n && !n->is_dir && n->data && n->size) {
         uint32_t len = n->size; if (len > sizeof(path) - 1) len = sizeof(path) - 1;
         memcpy(path, n->data, len); path[len] = 0;
-        /* An empty pref file is a deliberate "no image" -- the user cleared it
-         * in Settings -- and must not be second-guessed back to the default. */
+        /* An empty pref file is a deliberate "no image": the user cleared it
+         * in Settings, and must not be second-guessed back to the default. */
         int chosen = fs_lookup(WALL_PREF ".chosen") != 0;
         int olddef = strncmp(path, "/usr/share/wallpapers/mountain-", 31) == 0;
         if (chosen || !olddef) {
@@ -413,7 +391,7 @@ window_t *gui_add_window(const char *title, int w, int h, uint32_t accent, int i
     win->w = w; win->h = h;
     win->min_w = 260; win->min_h = 160;
     win->accent = accent; win->icon = icon;
-    /* Cascade initial placement so windows don't perfectly overlap -- and wrap
+    /* Cascade initial placement so windows don't perfectly overlap, and wrap
      * it back to the top left when it runs off the panel. Forty-odd apps at a
      * step of 48 by 40 put everything after the fifteenth off the side of a
      * 1024x768 screen, where clicking its launcher appeared to do nothing. */
@@ -450,20 +428,8 @@ int gui_motion_off;
 static int copy_us;             /* one 1024x768 frame copied, measured at boot */
 static int blend_us;            /* a 128x128 alpha fill, the same            */
 
-/* Time a frame-sized copy and a small alpha blend: the cheapest thing a
- * frame is made of, and the thing most of one is made of. Best of three,
- * because the first can land on a host that is busy doing something else.
- *
- * Measured here, on the same host, at this point in boot:
- *
- *                     copy 1024x768    blend 128x128
- *     QEMU, TCG           7.3 ms           0.7 ms
- *     QEMU, WHPX          0.3 ms          <0.05 ms
- *
- * `display bench` gets four or five times the TCG figures for the same work
- * and I have not pinned down why; the thresholds are set against these,
- * since these are what this function sees. A window fade at TCG speed is
- * three or four frames of a half-transparent window, so Auto turns it off. */
+/* Time a full-frame copy and a small blend, best of three, to decide whether the machine
+ * can afford animations. (Under TCG it can't.) */
 static void motion_calibrate(void) {
     if (!BB || !BG) return;
     uint64_t best = ~0ull, bbest = ~0ull;
@@ -520,7 +486,7 @@ void gui_focus(window_t *win) {
 /* Show a window without taking the keyboard from whatever has it. The `media`
  * command opens the player from a Terminal you are still typing in, and a
  * window that takes the caret out from under a shell prompt eats your next
- * command -- in the player's case, reading the space in it as Pause.
+ * command: in the player's case, reading the space in it as Pause.
  *
  * Which is also why this does not raise the window: keys go to the topmost
  * window here, so raising one *is* focusing it. */
@@ -560,7 +526,7 @@ void gui_open(window_t *win) {
     if (!was_open) shell_launched(wm_index(win));
 }
 
-/* Send the focused window to another desktop and follow it -- following is the
+/* Send the focused window to another desktop and follow it: following is the
  * point, otherwise you have thrown a window somewhere you cannot see. */
 static void desk_send(int d) {
     if (d < 0 || d >= NDESK || d == wm_desk) return;
@@ -726,7 +692,7 @@ static void surface_drop(wstate_t *s) {
 static int win_tiled(const window_t *w) { return w->maximized || w->snapped; }
 
 /* Draw window i into its surface: the chrome, then the app's client area,
- * then the edge highlight over both. `full` 0 redraws only the title bar --
+ * then the edge highlight over both. `full` 0 redraws only the title bar:
  * the traffic lights lighting up should not cost the app a redraw. */
 static void render_window(int i, int full) {
     window_t *w = &wins[i];
@@ -747,8 +713,8 @@ static void render_window(int i, int full) {
     s->stale = 0;
 }
 
-/* Where window i is drawn this frame -- its own rect, or wherever its
- * animation has it -- and how opaque. 0: not drawn at all. */
+/* Where window i is drawn this frame: its own rect, or wherever its
+ * animation has it, and how opaque. 0: not drawn at all. */
 int wm_visual(int i, rect_t *r, int *alpha) {
     window_t *w = &wins[i];
     wstate_t *s = &ws[i];
@@ -879,8 +845,8 @@ static void wm_track(uint64_t now) {
             if (vis) gui_damage(f.x, f.y, f.w, f.h, L_WIN);
         } else if (vis && s->stale) {
             gui_damage(r.x, r.y, r.w, s->stale == 1 ? TITLE_H : r.h, L_WIN);
-            /* Focus changes the shadow too -- the focused window casts a
-             * bigger, darker one -- and damaging only the title bar left the
+            /* Focus changes the shadow too: the focused window casts a
+             * bigger, darker one, and damaging only the title bar left the
              * old shadow on screen until something else happened to repaint
              * that patch of wallpaper (a window that lost focus to a snapped
              * neighbour kept a dark band under it, cut square where the dock
@@ -903,11 +869,8 @@ static void wm_track(uint64_t now) {
     }
 }
 
-/* ===========================================================================
- *  Tiling: halves, quarters and maximise, from the keyboard or a drag to an
- *  edge. One rect function serves all of it, so the preview you see while
- *  dragging is computed by the same code that places the window on release.
- * ===========================================================================*/
+/* Tiling: halves, quarters and maximise. One rect function for the drag preview and the
+ * final placement, so they always agree. */
 static void snap_rect(int zone, int *rx, int *ry, int *rw, int *rh) {
     int avail = H - SHELF_H;
     int hw = W / 2, hh = avail / 2;
@@ -934,8 +897,8 @@ static void snap_apply(window_t *w, int zone) {
     if (zone == SNAP_NONE) {
         w->x = w->rx; w->y = w->ry; w->w = w->rw; w->h = w->rh;
         w->maximized = 0; w->snapped = SNAP_NONE;
-        /* The desktop can have shrunk since that rect was saved -- a scale
-         * change does exactly that -- and a window restored wider than the
+        /* The desktop can have shrunk since that rect was saved: a scale
+         * change does exactly that, and a window restored wider than the
          * screen puts its own controls past the edge. */
         if (w->w > W)             w->w = W;
         if (w->h > H - SHELF_H)   w->h = H - SHELF_H;
@@ -1697,8 +1660,8 @@ void gui_run(void) {
     PW = (int)fb_width();
     PH = (int)fb_height();
     /* The backbuffers are sized MAX_PW x MAX_PH once and never resized, so a
-     * panel larger than that would have the compositor drawing past their end
-     * -- on exactly the machine nobody tests on. Say so and fall back. */
+     * panel larger than that would have the compositor drawing past their end:
+     * on exactly the machine nobody tests on. Say so and fall back. */
     if (PW > MAX_PW || PH > MAX_PH) {
         console_reveal();
         kprintf("\nThe display is %dx%d and the desktop is built for at most "
@@ -1887,7 +1850,7 @@ void gui_run(void) {
         uint64_t now = pit_ticks();
         if (now - tick_pit >= 150) {                 /* ~6.6 Hz: app ticks */
             tick_pit = now;
-            /* A ticking window that can be seen redraws -- it might be a
+            /* A ticking window that can be seen redraws: it might be a
              * clock. So does the focused one, but only when a caret would
              * blink in it: every 150 ms for a terminal nobody is typing in
              * was most of what the desktop spent its time on. */
@@ -1908,7 +1871,7 @@ void gui_run(void) {
         }
 
         /* Brightness is applied on the way to VRAM, so only what gets
-         * presented picks a new level up -- and with frames built from damage
+         * presented picks a new level up, and with frames built from damage
          * that was the Terminal you typed `display brightness 40` into and
          * nothing else (t_quick: "40% made the screen 89% as bright"). The
          * backbuffer is never dimmed, so a change is one full present and no
@@ -1916,7 +1879,7 @@ void gui_run(void) {
         static int dim_seen = 100;
         if (fb_dim() != dim_seen) { dim_seen = fb_dim(); gui_present_all(); }
 
-        /* A frame when there is something to draw -- and while animating, at
+        /* A frame when there is something to draw, and while animating, at
          * most every 8 ms: 125 fps is more than any panel here shows. A stale
          * window nobody can see does not count, or the loop would spin on
          * it for as long as it sat minimised. */

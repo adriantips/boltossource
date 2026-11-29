@@ -1,24 +1,4 @@
-/* Drive BoltMake on the host, over a filesystem small enough to lie to.
- *
- * The thing worth testing about a build tool is the decision, not the build:
- * whether it runs a recipe it should have run and skips one it should have
- * skipped. In QEMU that is slow, and the interesting case -- an mtime that
- * goes backwards across a reboot, which is why this make compares stamps
- * rather than ages -- cannot be staged at all without rebooting.
- *
- * So kernel/make.c ships as it is and everything under it is replaced: a
- * filesystem of at most 64 files in an array, a clock that is a counter I can
- * set, and a shell that understands two commands. A script drives it:
- *
- *   file NAME TEXT      put a file there, with a fresh mtime
- *   tick N              set the clock (to stage a reboot, wind it back)
- *   make [TARGET...]    run, and print every recipe line that executed
- *   cat NAME            print a file
- *
- * A recipe line can say `gen OUT FROM...` -- concatenate the inputs into OUT
- * -- or `fail`, which returns nonzero. That is enough to tell a build that
- * happened from one that did not.
- */
+/* BoltMake on the host, over a tiny fake filesystem with a clock we control. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

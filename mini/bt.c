@@ -1,32 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/bt.c
- *
- *  Bluetooth on the UWE5622 (wcn.c). The chip's firmware is the controller;
- *  this is the host: HCI in H4 framing, out on the chip's channel 3 and in
- *  on its 17, in the packets wcn.c carries.
- *
- *  Starting it: three vendor commands Unisoc's hciattach sends -- the
- *  "pskey" (0xFCA0, with an address made from the H618's ID), the RF tables
- *  (0xFCA2) and "enable" (0xFCA1) -- built from Orange Pi's .ini files by
- *  mini/tools/mkbtcfg.py. Then the usual: reset, address, buffers, events,
- *  Secure Simple Pairing on, a name, page scan on so paired devices can
- *  come back by themselves.
- *
- *  Looking: classic inquiry (with names from the extended inquiry response,
- *  or asked for after) and LE scanning at the same time.
- *
- *  Pairing and using a keyboard or mouse (classic Bluetooth HID):
- *    connect, authenticate -- Secure Simple Pairing, which the controller
- *    computes; we answer its questions: our I/O is "display, yes/no", so a
- *    keyboard gets a six-digit passkey to type and a mouse just pairs --
- *    encrypt, then L2CAP channels to the HID control (PSM 17) and interrupt
- *    (PSM 19) services, the device asked for boot protocol, and its reports
- *    turned into keys and pointer moves. The link key is kept (across a
- *    restart, as Wi-Fi's network is), and a paired device that comes back
- *    by itself is let in.
- *
- *  Bluetooth LE devices are found and listed; pairing them is still to come.
- * ===========================================================================*/
+/* Bluetooth host for the UWE5622. The chip's firmware is the controller; this is the rest. */
 #include <stdint.h>
 #include <stdarg.h>
 #include "mini.h"

@@ -1,16 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltOS GPU / display-adapter driver.
- *
- *  Probes the PCI bus for a display-class (0x03) controller, identifies it,
- *  decodes its framebuffer BAR to learn the VRAM aperture size, and detects the
- *  Bochs DISPI (VBE) interface QEMU's std-VGA exposes for runtime mode setting.
- *  The linear framebuffer itself is owned by drivers/framebuffer.c; this driver
- *  is the device-management layer on top of it (identify, VRAM size, mode list,
- *  mode switch) and the source of the GPU line in System Info.
- * ===========================================================================*/
+/* GPU / display adapter: find it on PCI, size the VRAM aperture, and use Bochs DISPI
+ * (QEMU, VirtualBox) to set modes. */
 
 struct gpu_mode { uint16_t w, h; };
 

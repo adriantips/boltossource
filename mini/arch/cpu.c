@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/arch/cpu.c
- *
- *  The AArch64 machine: the identity map, exceptions, the GIC and the timer.
- *
- *  mmu_init runs before .data has been touched by anything but the loader
- *  and before the MMU is on, so this file is built with -mstrict-align: with
- *  the MMU off all memory is Device memory, and an unaligned access faults.
- * ===========================================================================*/
+/* AArch64 basics: identity map, exceptions, the GIC and the timer. */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"
@@ -17,7 +9,7 @@
  *      0x00000000  1 GiB  Device-nGnRE   every peripheral on both machines
  *      0x40000000  1 GiB  -> level 2     RAM, in 2 MiB blocks
  *  The first 2 MiB of RAM is TF-A's on the Orange Pi and stays unmapped, so
- *  nothing -- not even a speculative fetch -- touches it.                    */
+ *  nothing (not even a speculative fetch) touches it.                    */
 #define ATTR_DEV   0                      /* MAIR index                       */
 #define ATTR_WB    1
 #define ATTR_NC    2
@@ -79,7 +71,7 @@ void mmu_enable(void) {
 /* ---- a map for a Linux program (lx.c) ------------------------------------------
  *  The same identity map, with the given windows of RAM (2 MiB aligned) open
  *  to EL0 as well: the core running a Linux program at EL0 uses it, so the
- *  program reaches its own memory and nothing else -- not the kernel's heap,
+ *  program reaches its own memory and nothing else, not the kernel's heap,
  *  not a device. Memory EL0 may write is never executable at EL1.          */
 static uint64_t l1_user[512] __attribute__((aligned(4096)));
 static uint64_t l2_user[512] __attribute__((aligned(4096)));
@@ -106,7 +98,7 @@ void mmu_use(uint64_t ttbr0) {
 /* ---- the other cores ------------------------------------------------------------ *
  *  Cores 1-3 start at boot into pool_loop and wait there (WFE) for work.
  *  core_run() hands an idle one a job; cpu_start() waits for the core to
- *  come free first (asking a pool job there to finish) -- the video decoder
+ *  come free first (asking a pool job there to finish): the video decoder
  *  on core 1, which returns when the video closes. Either way the core
  *  waits in the pool again afterwards. No interrupts, no timer of their
  *  own, no shell.

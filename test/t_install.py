@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
-"""The installer, end to end: install onto a blank disk, then BOOT that disk.
-
-This is the acceptance test for "a non-developer could install it on a real
-disk". It runs `install` inside a live BoltOS to lay down a fresh, blank 512 MiB
-disk, then throws the install medium away and boots the result -- first on
-legacy BIOS, then, if OVMF is present, through the ESP the installer wrote.
-
-Booting the installed disk is the only assertion that really proves anything:
-it exercises stage1, stage2, the boot header, the kernel copy, the partition
-table and the exported BoltFS image all at once.
-"""
+"""The installer, end to end: install onto a blank disk, then boot that disk."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM, ROOT, find_ovmf

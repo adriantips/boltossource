@@ -1,9 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_matrix.c
- *  "Matrix rain" - columns of glyphs cascading down with bright heads and
- *  fading green trails. Driven entirely by the window tick; no input. A small
- *  LCG produces the glyphs and per-column speeds.
- * ===========================================================================*/
+/* Matrix rain. Does nothing useful, looks great doing it. */
 #include <stdint.h>
 #include "gui.h"
 #include "pit.h"

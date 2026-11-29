@@ -1,32 +1,5 @@
 #!/usr/bin/env python3
-"""MP3: the decoder, held against one nobody here wrote.
-
-A Layer III decoder is six passes over 576 numbers and every one of them has to
-be right before you hear anything but noise, so "it makes a sound" is not a
-test. What this does instead is encode known audio with LAME, decode it twice
--- once with mpg123, once with kernel/mp3.c -- and diff the two sample for
-sample. Thirty-odd files across every sampling rate MPEG-1, MPEG-2 and MPEG-2.5
-define, constant and variable bitrate, mono, stereo, joint and dual channel, and
-material chosen to make the encoder reach for the parts that are easy to get
-wrong: a chirp for steady long blocks, noise for the big Huffman codebooks, and
-clicks, which are what short blocks exist for.
-
-Two decoders that agree to within one part in twenty thousand are not agreeing
-by accident. The residue is float rounding -- the two pipelines round in
-different places -- and it is worth about 85 dB, which is where the assertion is
-set.
-
-The comparison is done at the file's own sampling rate, taken out of the decoder
-before its resampler runs, because otherwise a failure could be either half and
-the resampler is wav.c's and already tested. The 48 kHz path the OS actually
-plays through is checked separately, for length rather than for content.
-
-    python test/t_mp3.py --host-only    # no QEMU, about 40 seconds
-
-The host half needs lame and mpg123. Both ship with msys2 (`pacman -S mingw-w64-
-ucrt-x86_64-lame mingw-w64-ucrt-x86_64-mpg123`); without them the differential
-part is skipped and said so, rather than quietly passing on nothing.
-"""
+"""MP3: decode 25 test files and diff them against mpg123, sample by sample."""
 import array
 import math
 import os
@@ -370,8 +343,8 @@ def classifying(exe, lame):
 
     # The negatives this test makes for itself. Everything below them is a
     # bonus: assets/audio/*.wav, build/ and esp/ are all gitignored build
-    # output, so on a fresh checkout -- and in the CI host job, which never runs
-    # build.sh -- they are simply absent, and a set assembled hopefully out of
+    # output, so on a fresh checkout, and in the CI host job, which never runs
+    # build.sh: they are simply absent, and a set assembled hopefully out of
     # globs shrinks in silence and still passes. The files that exposed the bug
     # were two large WAVs of exactly this kind, so the test carries its own now.
     negatives = [(adversarial_wav(OUT / "neg-planted.wav"),
@@ -402,7 +375,7 @@ def classifying(exe, lame):
         for p in sorted(Path(ROOT).glob(pat))[:2]:
             # build.sh copies BOOTX64.EFI from build/ to esp/, so the same
             # binary matches two patterns. A listing that is going to be read as
-            # evidence must not count one file twice -- that is the same kind of
+            # evidence must not count one file twice, that is the same kind of
             # small lie as the glob that matched nothing.
             if p.is_file() and not any(q.name == p.name and
                                        q.stat().st_size == p.stat().st_size
@@ -411,7 +384,7 @@ def classifying(exe, lame):
 
     # Before trusting the planted file as a negative, prove it is a real one.
     # The same bytes with the 44-byte RIFF header removed have to classify as an
-    # MP3 -- if they do not, the plant failed and "it was not called an MP3"
+    # MP3, if they do not, the plant failed and "it was not called an MP3"
     # means nothing. A negative example nobody could mistake is not a test.
     planted = negatives[0][0]
     body = OUT / "neg-planted-body.bin"
@@ -465,7 +438,7 @@ def host_tests():
     subprocess.run([str(exe), "--selftest"] + ([sample] if sample else []), check=True)
 
     if not (lame and mpg123):
-        # Classifying needs no reference decoder, only files -- run it anyway.
+        # Classifying needs no reference decoder, only files: run it anyway.
         classifying(str(exe), lame)
         print("  SKIP the differential half: %s missing. Nothing below this line "
               "has been checked against another decoder."
@@ -508,7 +481,7 @@ def qemu_tests():
 
     # Sixteen seconds of a steady tone. Steady because a capture can be checked
     # for a pitch and not for a chirp; sixteen because the player repeats by
-    # default and everything below has to finish inside one pass of the track --
+    # default and everything below has to finish inside one pass of the track:
     # a loop back to zero reads exactly like a stall. At 96 kbps that is about
     # 190 KB, which fits in cmd_download's 256 KB buffer with room to spare.
     src, mp3 = OUT / "guest-src.wav", OUT / "guest.mp3"
@@ -547,8 +520,8 @@ def qemu_tests():
     try:
         # The desktop, not the serial shell, and that is forced rather than
         # chosen: media_pump() is called from the top of the compositor's main
-        # loop, so on a machine with no framebuffer -- `-vga none`, which is how
-        # t_net.py gets a shell with networking -- the compositor is not running
+        # loop, so on a machine with no framebuffer: `-vga none`, which is how
+        # t_net.py gets a shell with networking: the compositor is not running
         # and nothing would feed the codec. The GUI Terminal runs the same shell
         # and echoes to the same serial port, so the commands are identical.
         with BoltVM(name="mp3", net=True, audio="hda", wav="mp3-capture.wav") as vm:
@@ -571,7 +544,7 @@ def qemu_tests():
             # Nothing is typed for four seconds. The player is fed from the
             # compositor's loop one decoder step at a time, so a position that
             # has moved on its own is the evidence that the incremental decode
-            # keeps the codec fed -- which is the part of this that MP3 changed.
+            # keeps the codec fed, which is the part of this that MP3 changed.
             time.sleep(4.0)
             out = shell(vm, "media status", "Device  :", timeout=60)
             assert "State   : playing" in out, \
@@ -584,19 +557,7 @@ def qemu_tests():
             print("  ok: unattended for four seconds and the position moved to %s"
                   % pos.group(0).split()[-1])
 
-            # And now the case nothing else in the suite covers. Every test that
-            # boots with an audio device is an audio test that leaves the
-            # desktop alone, and every test that works the compositor boots with
-            # no audio device -- so "a track playing while the screen is busy"
-            # is untested in both directions. It is also exactly where the
-            # decode budget could go wrong: the refill is a ceiling rather than
-            # a pacing rule, so it arrives in bursts, and a compositor that is
-            # already behind is what would turn that into a gap you can hear.
-            #
-            # Driven from the shell rather than by synthesising drags: `snap`
-            # and `display` each repaint the whole screen and print their state
-            # back, and neither takes the keyboard away from the Terminal the
-            # way switching desktops would.
+            # The one case nothing else covers: a track playing while the compositor is busy.
             before, duration = position_s(out)
             t0 = time.time()
             # What each command is waited on for is not the obvious string.
@@ -617,8 +578,8 @@ def qemu_tests():
             assert "State   : playing" in out, \
                 "the track stopped while the desktop was busy:\n" + out[-800:]
             # The player repeats, so a position that went backwards wrapped
-            # rather than stalled. Adding a lap is only honest while the work
-            # took less than a lap -- past that the count is ambiguous, and the
+            # rather than stalled. Adding a lap is only fair while the work
+            # took less than a lap: past that the count is ambiguous, and the
             # test says so rather than guessing which way.
             assert worked < duration - 2, (
                 "the compositor work took %.0f s of a %d s track, so the "

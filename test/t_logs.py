@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""The kernel log outliving the boot it was written in.
-
-klog_persist() has always written the ring to /var/log/kernel.log on a clean
-shutdown, and nothing has ever read it back -- so the log survived the reboot
-and then had no way of being seen, which is indistinguishable from not
-surviving it.
-
-Two things are worth asserting. That a log written on one boot is readable on
-the next, which is the whole feature. And that `logs save` works, because the
-ring is otherwise only persisted at shutdown -- meaning the boot that goes
-wrong is exactly the boot whose log is lost, which is the wrong way round.
-"""
+"""The kernel log survives the boot it was written in."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM

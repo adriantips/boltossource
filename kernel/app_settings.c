@@ -1,15 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_settings.c
- *
- *  Settings: a sidebar of pages, the way every OS since about 2015 has done
- *  it -- Personalization, Display, Sound, Text, Updates, About. Each control edits
- *  g_settings and calls settings_apply(), which retints the theme and asks the
- *  desktop to relayout and repaint; nothing here knows how any of that works.
- *
- *  Built on the control kit (ui.h), so every row is drawn and hit-tested from
- *  the same rectangle, and it follows the theme it is changing -- switch to
- *  Light here and this window goes light with everything else.
- * ===========================================================================*/
+/* Settings: a sidebar of pages, each one editing g_settings. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"

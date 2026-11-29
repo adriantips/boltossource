@@ -1,16 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/pkg.c
- *
- *  Packages (pkg.h): what boltos.dev offers, installing one, loading the
- *  installed ones at every start, and the two big windows of RAM that
- *  packages and the video player share.
- *
- *  Installing is a download into RAM, a check of its length and SHA-256
- *  against the list's, a copy onto the SD card, and a load. Loading copies
- *  the image somewhere in the heap, moves its own addresses there, fills
- *  in the kernel's from the export table, makes the instruction caches of
- *  all four cores forget what was at those addresses, and calls pkg_main.
- * ===========================================================================*/
+/* Packages: what boltos.dev offers, installing one, and loading them at startup. */
 #include <stdint.h>
 #include "mini.h"
 #include "pkg.h"
@@ -413,7 +401,7 @@ static struct { const char *who; void (*release)(void); int video; } W[2];
 
 void *bigmem_claim(int high, const char *who, void (*release)(void)) {
     high = !!high;
-    /* A video nobody is watching -- its page isn't on screen -- gives way. */
+    /* A video nobody is watching (its page isn't on screen) gives way. */
     if (high && W[1].video && shell_current() != &app_browser) {
         void player_stop(const char *why);
         char why[120];
@@ -443,7 +431,7 @@ int bigmem_take_for_video(void) {
 void bigmem_video_done(void) { W[1].video = 0; }
 
 /* Something that can't start without the window (a Linux program, lx.c):
- * whoever has it is asked to let go, as a video asks -- Firefox stops,
+ * whoever has it is asked to let go, as a video asks: Firefox stops,
  * Local AI puts its model away, a program from Code ends. An owner whose
  * memory must stay put (a machine that is running) says no by calling
  * bigmem_keep() from its release callback. 0 once the window is free; -1 if

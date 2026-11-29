@@ -1,9 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_terminal.c
- *  A terminal window. Keeps its own character grid, edits a command line from
- *  the focused-window key stream, and runs each line through the real BoltShell
- *  dispatcher with kputc redirected into this grid (see console_set_sink).
- * ===========================================================================*/
+/* Terminal window. Each line goes through the real shell. */
 #include <stdint.h>
 #include "gui.h"
 #include "console.h"
@@ -104,8 +99,8 @@ static void term_exec(term_t *t) {
 }
 
 /* Replace the visible input line with `text`. The grid has no CSI handling, so
- * the old characters are backspaced away one at a time -- which is what the
- * caret does anyway, and keeps this window's editing honest to what it draws. */
+ * the old characters are backspaced away one at a time, which is what the
+ * caret does anyway, and keeps this window's editing true to what it draws. */
 static void term_setline(term_t *t, const char *text) {
     while (t->len > 0) { t->len--; term_putc(t, '\b'); }
     for (int i = 0; text && text[i] && t->len < (int)sizeof(t->line) - 1; i++) {
@@ -220,7 +215,7 @@ static void term_draw(window_t *w, int cx, int cy, int cw, int ch) {
         }
     }
 
-    /* blinking caret (only when focused) -- t->cx/cy track the write cursor
+    /* blinking caret (only when focused): t->cx/cy track the write cursor
      * (end of the line), so mid-line editing has to walk the caret back by
      * how far behind the end t->pos is. wrapped lines make this an
      * approximation near the wrap point, but nobody types a 220-char command. */

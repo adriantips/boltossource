@@ -178,8 +178,8 @@ int blk_write_mbr_single(blkdev_t *d, uint8_t type, uint64_t start) {
  *  Each driver knows what its own controller lost; this only orders the work,
  *  says what happened, and counts what did not come back.
  *
- *  A device with no hook is a device whose transport survives on its own --
- *  ATA PIO is port I/O and nothing else -- and that is success, not a gap.
+ *  A device with no hook is a device whose transport survives on its own:
+ *  ATA PIO is port I/O and nothing else, and that is success, not a gap.
  * ------------------------------------------------------------------------*/
 int blk_resume_all(void) {
     int failed = 0;

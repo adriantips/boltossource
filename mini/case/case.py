@@ -1,16 +1,12 @@
 #!/usr/bin/env python3
-"""
-BoltOS Mini desk case: Orange Pi Zero3 + power bank + mini keyboard (with touchpad)
-+ 3.5" HDMI LCD on a tilting mast + 4-port USB hub + an Ethernet cable well.
+"""BoltOS Mini desk case: the Pi, a power bank, a mini keyboard, a 3.5" LCD on a
+tilting mast, a USB hub and a spot for the Ethernet cable.
 
     pip install manifold3d numpy matplotlib
     python3 case.py            # writes stl/*.stl and preview/*.png
 
-Every size is in millimetres. MEASURE YOUR PARTS and change the numbers in the
-"Your parts" block, then run again. Each printed part fits a 220 x 220 mm bed.
-
-Coordinates of the assembled case: x = left -> right, y = front (you) -> back,
-z = up. The keyboard deck is y 0..DECK_D, the tower sits right behind it.
+Sizes are in mm. Measure your own parts and fix the "Your parts" block first.
+Every piece fits a 220 x 220 bed.
 """
 import math, os, struct, sys
 import numpy as np

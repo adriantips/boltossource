@@ -4,7 +4,7 @@
 #include "netif.h"
 #include "string.h"
 
-/* host config -- defaults to QEMU/VBox user-net (10.0.2.15/24 via 10.0.2.2,
+/* host config: defaults to QEMU/VBox user-net (10.0.2.15/24 via 10.0.2.2,
  * DNS proxy at 10.0.2.3). slirp NATs these straight onto the host network. */
 uint32_t net_ip   = ip4(10, 0, 2, 15);
 uint32_t net_mask = ip4(255, 255, 255, 0);

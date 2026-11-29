@@ -1,4 +1,4 @@
-/* libc/stdlib.c -- conversions, sort/search, PRNG, process control.
+/* libc/stdlib.c: conversions, sort/search, PRNG, process control.
  * Floating conversions (strtod) run on SSE doubles. exit()/abort() funnel into
  * the kernel panic path since libc code lives inside the kernel address space. */
 #include <stdint.h>

@@ -2,20 +2,8 @@
 #include <stdint.h>
 #include "crypto.h"      /* aes128_ctx and the forward cipher, reused here */
 
-/* ===========================================================================
- *  WPA2 personal: the key schedule, the EAPOL-Key frame, and CCMP.
- *
- *  All of this is arithmetic over bytes -- no radio, no registers, nothing
- *  that needs a machine to run -- which is why it is a separate file from the
- *  station state machine in net/wifi_sta.c and why test/host/wpa.c can hold it
- *  up against the published vectors (RFC 2202, 3394, 3610, 4493, 6070 and the
- *  802.11i PSK examples) on the host, in a second, without QEMU.
- *
- *  The primitives here exist because net/crypto.c is TLS's and TLS has needed
- *  none of them: 802.11's key hierarchy is SHA-1 all the way down, and the
- *  GTK arrives wrapped with the AES inverse cipher, which nothing else on the
- *  machine has ever had to run.
- * ===========================================================================*/
+/* WPA2 personal: the key schedule, EAPOL-Key and CCMP. Pure byte arithmetic, so
+ * test/host/wpa.c checks it against the published vectors without QEMU. */
 
 /* ---- SHA-1 ------------------------------------------------------------- */
 typedef struct {
@@ -45,7 +33,7 @@ void aes128_decrypt(const aes128_ctx *c, const uint8_t in[16], uint8_t out[16]);
 /* NIST AES key wrap (RFC 3394) with a 128-bit KEK. `n` is the plaintext
  * length in bytes and must be a multiple of 8 and at least 16; the wrapped
  * form is 8 bytes longer. aes_key_unwrap() returns 0 when the integrity check
- * value came back as expected, -1 when it did not -- which is how a wrong KEK
+ * value came back as expected, -1 when it did not, which is how a wrong KEK
  * is detected, so the caller must actually look at it. */
 void aes_key_wrap(const uint8_t kek[16], const uint8_t *in, uint32_t n, uint8_t *out);
 int  aes_key_unwrap(const uint8_t kek[16], const uint8_t *in, uint32_t n, uint8_t *out);
@@ -85,7 +73,7 @@ void wpa_prf(const uint8_t *key, uint32_t klen, const char *label,
 
 /* PTK = PRF-384(PMK, "Pairwise key expansion", min||max of the two addresses
  * then of the two nonces). Which side is the authenticator does not enter into
- * it -- that is the whole point of the sort. */
+ * it, that is the whole point of the sort. */
 void wpa_ptk(const uint8_t pmk[WPA_PMK_LEN], const uint8_t aa[6], const uint8_t spa[6],
              const uint8_t anonce[WPA_NONCE_LEN], const uint8_t snonce[WPA_NONCE_LEN],
              uint8_t ptk[WPA_PTK_LEN]);

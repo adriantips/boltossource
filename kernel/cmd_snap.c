@@ -5,15 +5,7 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_snap.c
- *  `snap` -- tiling from a prompt.
- *
- *  Win+arrow and a drag to the edge are how this gets used. The command is
- *  here for the same reason `desk` is: a session over SSH has no Win key, and
- *  a test that synthesises Win+Left mostly proves the keyboard driver works.
- *  Printing the rectangle back is the half that makes it testable at all.
- * ===========================================================================*/
+/* snap: window tiling from a prompt. Prints the rectangle so tests can check it. */
 
 static const struct { const char *name; int zone; } ZONES[] = {
     { "left",         SNAP_L    },

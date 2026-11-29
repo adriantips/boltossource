@@ -85,7 +85,7 @@ static void draw_cell(uint32_t col, uint32_t row) {
     unsigned char ch = (unsigned char)grid[row][col];
     if (ch >= 32 && ch < 128) {
         /* Used to be `ch & 0x7F`, which drew 'e' for an e-acute rather than
-         * nothing -- a mask, not a decision. Latin-1 has a glyph now. */
+         * nothing: a mask, not a decision. Latin-1 has a glyph now. */
         const unsigned char *g = (unsigned char)ch >= 0x80
                                ? font8x8_latin1[(unsigned char)ch - 0x80]
                                : font8x8_basic[(unsigned char)ch];
@@ -213,7 +213,7 @@ void console_reveal(void) {
  * The console is otherwise a dumb character grid, but a full-screen program
  * (`edit`) has to clear the screen and place the cursor. Doing that with escape
  * sequences means one piece of code works here, on a serial terminal and over
- * SSH -- where the far end is a real terminal and inventing a private protocol
+ * SSH, where the far end is a real terminal and inventing a private protocol
  * it has never heard of would be the wrong answer. Sequences that are not
  * implemented are swallowed rather than printed as stray text. */
 static int      esc_state;        /* 0 = normal, 1 = saw ESC, 2 = inside a CSI */

@@ -3,7 +3,7 @@
 #include "net.h"        /* struct eth_hdr, ETH_HDR_LEN */
 #include "string.h"
 
-/* 802.11 MAC-layer helpers -- pure frame format, no radio/register/DMA
+/* 802.11 MAC-layer helpers: pure frame format, no radio/register/DMA
  * knowledge, that's the per-chip driver's job. A driver feeds raw 802.11
  * frames in here and gets Ethernet frames and parsed BSS rows out; the station
  * in net/wifi_sta.c builds its management frames with the other half.
@@ -77,7 +77,7 @@ int ieee80211_parse_beacon(const uint8_t *frame, uint16_t len, struct wifi_bss *
 
 /* RSN element: version, group cipher, then counted lists of pairwise ciphers
  * and AKM suites, each a 4-byte OUI+type. Anything shorter than it claims is
- * dropped rather than read past -- this is the one part of a beacon that
+ * dropped rather than read past: this is the one part of a beacon that
  * decides whether traffic gets encrypted, and beacons come from strangers. */
 int ieee80211_parse_rsn(const uint8_t *ie, uint8_t len, struct wifi_bss *bss) {
     if (len < 2) return 0;

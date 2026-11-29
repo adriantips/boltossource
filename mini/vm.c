@@ -1,35 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/vm.c
- *
- *  A machine for Firefox, inside the Pi. Firefox needs Linux under it -- a
- *  kernel, a file system, a compositor -- so BoltOS runs one, as a guest:
- *  the A53 has the virtualisation extensions, U-Boot starts Mini at EL2,
- *  and start.S leaves EL2's vectors pointing at arch/hyp.S before it drops
- *  to EL1. BoltOS stays what it was, an EL1 kernel with one main loop on
- *  core 0; cores 1-3 each run one of the guest's CPUs.
- *
- *  The guest's machine is a small cousin of QEMU's `virt` board, so a
- *  stock arm64 kernel knows all of it:
- *
- *      0x08000000  GIC distributor     made up here (gicd_access)
- *      0x08010000  GIC CPU interface   the real GIC-400's virtual one
- *      0x09000000  PL011 UART          the console, into BoltOS's log
- *      0x09010000  PL031 RTC           BoltOS's clock
- *      0x0A000000  virtio-mmio x 8     disks, screen, input, network (vdev.c)
- *      0x40000000  RAM                 BoltOS's two big windows, 894 MiB
- *
- *  Stage-2 translation maps the RAM and the virtual CPU interface; every
- *  other address the guest touches faults to EL2, comes back here as an
- *  exit, and is answered as the device would.
- *
- *  Interrupts: a physical one taken while the guest runs stops it (HCR
- *  IMO). Its virtual timer fires on its own core as PPI 27, and goes back
- *  in through a list register linked to the physical interrupt, so the
- *  guest's own EOI ends both -- the GIC-400's virtualisation, as Linux's
- *  KVM uses it. Everything else -- the devices' SPIs, the guest's IPIs
- *  between its CPUs -- is a bit set here and a physical SGI to the core
- *  that should look at it.
- * ===========================================================================*/
+/* A machine for Firefox, inside the Pi. Linux runs as a guest on cores 1-3. */
 #include <stdint.h>
 #include "mini.h"
 #include "vm.h"
@@ -676,9 +645,9 @@ static void reset_regs(vcpu_t *v) {
 
 /* Each core's GIC state is its own (the PPI registers are banked), and a
  * guest started again lands on the same cores: anything the last run left
- * behind has to go. Its virtual timer may still be ACTIVE -- it went in
+ * behind has to go. Its virtual timer may still be ACTIVE: it went in
  * hardware-linked, and a tick taken as the machine stopped never reached a
- * list register, so no guest EOI ever ends it -- and that core then gets no
+ * list register, so no guest EOI ever ends it, and that core then gets no
  * timer at all. And Linux parks its other CPUs inside the stop IPI's
  * handler, so that SGI's priority stays set in GICH_APR into the next run. */
 static void pcpu_gic_clean(void) {

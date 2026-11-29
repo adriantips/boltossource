@@ -1,14 +1,10 @@
 #!/usr/bin/env python3
-"""A stand-in for the BoltOS Web Engine (webengine/boltweb.py), for testing a
-client without Firefox: it speaks the same protocol, sends a looping H.264
-test picture (ffmpeg's testsrc2 through libx264, shaped as boltweb shapes it)
-and, to a client that asks for sound, a 440 Hz tone; and it prints every
-message the client sends back (navigation, pointer, keys, acknowledgements
-counted).
+"""A fake BoltOS Web Engine for testing clients without Firefox: same protocol,
+a looping H.264 test pattern, a 440 Hz tone, and a printout of everything the client says.
 
     fakeengine.py [--port 7310] [--size 1280x720]
 
-Under QEMU's user networking a guest reaches it at 10.0.2.2.
+Under QEMU's user networking the guest finds it at 10.0.2.2.
 """
 import argparse, math, os, re, socket, struct, subprocess, sys, tempfile, threading, time
 

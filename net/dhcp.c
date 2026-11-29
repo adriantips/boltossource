@@ -10,7 +10,7 @@
  * resolvers: send, then spin netif_poll_all() until the listener sets a flag
  * or the timeout runs out.
  *
- * Runs once at boot, requests, gets an ACK, done -- there is no renewal timer.
+ * Runs once at boot, requests, gets an ACK, done: there is no renewal timer.
  * lease_secs is recorded and handed back to callers but nothing here ever
  * checks it against the clock, so a lease that expires mid-session is just
  * never noticed. Fine for a VM/QEMU lease (effectively infinite in practice),

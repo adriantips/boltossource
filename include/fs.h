@@ -71,20 +71,8 @@ void     fs_abspath(fs_node *n, char *out, uint32_t cap);
 uint64_t fs_total_bytes(void);
 int      fs_count_nodes(void);
 
-/* --------------------------------------------------------------------------
- *  Persistence: back the tree with a real disk (ATA / AHCI / NVMe).
- *  fs_persist_init selects existing BoltFS storage, loads its saved image,
- *  and enables autosave. Only a completely zero-filled scratch disk of at most
- *  64 MiB may be initialised automatically. Failed loads never trigger format;
- *  the disk is protected read-only and the seed tree remains live in RAM.
- *  Autosave commits each mutation. Without a data disk the FS stays RAM-only.
- *
- *  Commits are atomic: the partition holds two blob slots plus a mirrored
- *  superblock, and a commit writes the inactive slot, flushes the device cache,
- *  then swaps the superblock generation. A power cut therefore always leaves a
- *  mountable image -- either the previous one or the new one, never a torn mix.
- *  See the commentary at the top of fs/ramfs.c's persistence section.
- * --------------------------------------------------------------------------*/
+/* Back the tree with a real disk. Loads the saved image at boot and commits atomically on
+ * every change. A load that fails never formats; the disk goes read-only instead. */
 void     fs_persist_init(void);              /* call once, after the disk probes */
 int      fs_sync(void);                      /* commit the tree; 0 ok, -1 err  */
 int      fs_shutdown(void);                  /* commit and mark the image clean */

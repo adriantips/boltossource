@@ -2,18 +2,8 @@
 #include <stdint.h>
 #include "glyphs.h"
 
-/* ===========================================================================
- *  BoltOS  -  include/icons.h
- *
- *  Two kinds of picture. Icons (ICON_* in gui.h) are full colour and drawn
- *  by mkicons.py into atlases at 16, 20, 24, 32, 40, 48, 64 and 96 px; asking for a
- *  size in between scales the next one up down. Glyphs (GLYPH_*, glyphs.h)
- *  are monochrome UI symbols -- Lucide's -- at 16, 20 and 24, tinted to
- *  whatever colour the caller passes.
- *
- *  Atlases are decoded the first time a size is used, not at boot: most of a
- *  session only ever touches three of the six.
- * ===========================================================================*/
+/* Icons (full colour, ICON_*) and glyphs (monochrome Lucide symbols, GLYPH_*).
+ * Atlases are decoded the first time a size is used. */
 
 void icon_draw(int id, int x, int y, int size, int alpha);
 void glyph_draw(int id, int x, int y, int size, uint32_t color, int alpha);

@@ -1,29 +1,5 @@
 #!/usr/bin/env python3
-"""Playing an audio file, which the machine could not do at all.
-
-BoltOS had a working codec and no way to reach it with anything but a synthesised
-square wave: the Music app held note tables and generated tones on the fly, and
-nothing in the system could read a sound off a disk. "Listen to audio" was true
-only if you counted beeps.
-
-kernel/wav.c is the decoder, and it is also a converter, because the two things
-cannot be separated here. Every codec BoltOS drives is fixed at 48 kHz stereo,
-and essentially no WAV file is: the two the system ships are 22050 Hz mono 8-bit
-and 44100 Hz stereo 16-bit, which between them need resampling, mono-to-stereo
-expansion and the unsigned-to-signed shift that 8-bit WAV samples require. Get
-the last one wrong and silence plays as full-scale noise.
-
-So the assertions are made on the sound, not on the parse. QEMU's audio backend
-writes what the guest sends to its sound card into a file, and the check is that
-both tones are in there at the pitch they were written with -- 880 Hz for the
-22 kHz mono file, 1320 Hz for the 44.1 kHz stereo one. A resampler that is
-subtly wrong shifts the pitch and fails this; one that is badly wrong fails it
-loudly. Neither is visible from inside the machine, which is why it is measured
-from outside.
-
-The header line `play` prints is asserted too, but only as the cheap half: it
-proves the file was understood, not that anything came out of it.
-"""
+"""WAV playback at every rate and format, checked from the host side."""
 import os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -76,7 +52,7 @@ def main():
         play_file(vm, BLIP)
 
         # A path that is not there, and a file that is not a WAV. Both have to
-        # say which of the two happened -- a decoder that reports "cannot open"
+        # say which of the two happened: a decoder that reports "cannot open"
         # for a corrupt file sends you looking in the wrong place entirely.
         out = run(vm, "play " + SOUNDS + "/nope.wav", "play:")
         assert "cannot open" in out, "a missing file was not reported:\n" + out[-400:]
@@ -97,7 +73,7 @@ def main():
         "machine, whatever the decoder said it had read." % total)
 
     # The backend records only while a stream runs, so the two sounds sit next
-    # to each other in the file with no gap to split on -- hence windows.
+    # to each other in the file with no gap to split on: hence windows.
     wins = freq_windows(samples, chans, rate)
     for spec, name in ((CHIME, "chime"), (BLIP, "blip")):
         assert held_tone(wins, spec["hz"]), (

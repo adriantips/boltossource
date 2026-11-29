@@ -1,14 +1,5 @@
 #pragma once
-/* ===========================================================================
- *  oldbrowser/ns_select.h -- the real libcss <-> libdom selection glue.
- *
- *  libcss never touches the DOM itself: it drives selection through a vtable of
- *  ~40 callbacks (css_select_handler) that answer questions about a node ("what
- *  is your name", "do you have class X", "who is your parent"). This module
- *  implements that vtable against a genuine libdom tree -- i.e. it is BoltOS's
- *  port of NetSurf's content/handlers/css/select.c, the canonical libdom binding
- *  for libcss. With it, real CSS cascade + selection runs over a real DOM.
- * ===========================================================================*/
+/* libcss's selection callbacks, answered over the libdom tree. */
 #include <libcss/libcss.h>
 #include <dom/dom.h>
 

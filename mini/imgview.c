@@ -1,21 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/imgview.c
- *
- *  A saved picture, full screen: `img --name` in the Terminal. Pictures are
- *  the files the Browser saves into /Pictures on the card (right-click an
- *  image, Save image), kept as they came: PNG, JPEG, GIF or BMP.
- *
- *  While one is up Mini does as little as it can: the picture is drawn once
- *  and then nothing is (a frame only when the hint line comes or goes), the
- *  shell is quiet -- no package or update checks, no Code or Notes work --
- *  Firefox's machine is stopped, and the screen doesn't go to sleep. The
- *  server machine (developer mode) carries on as it was, ahead of all this.
- *
- *  Ctrl+C closes it and goes back to the Terminal; Esc does too, and so does
- *  a click on the line at the bottom that says so. That line shows for the
- *  first few seconds and comes back with any other key or click, so nobody
- *  is left looking at a picture with no idea how to get out.
- * ===========================================================================*/
+/* Show a saved picture full screen (img --name in the Terminal). */
 #include <stdint.h>
 #include "ui.h"
 #include "fs.h"

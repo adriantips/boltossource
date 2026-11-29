@@ -1,20 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  A Game Boy, in about fifteen hundred lines.
- *
- *  DMG only -- no colour, no Super Game Boy border, no link cable. The parts
- *  are the ones the hardware has: an SM83 core, a scanline PPU, four sound
- *  channels, the divider/timer pair, and whichever memory bank controller the
- *  cartridge header claims. Everything is cycle-counted in T-states because
- *  every other clock in the machine is derived from that one, and a PPU that
- *  runs on anything else drifts away from the CPU within a second.
- *
- *  The emulator knows nothing about BoltOS: it is handed a ROM image and a
- *  button bitmap and produces a 160x144 framebuffer and audio samples.
- *  kernel/app_gameboy.c is the only file that has heard of a window.
- * ===========================================================================*/
+/* A Game Boy (DMG only) in about 1500 lines: SM83, scanline PPU, four sound channels,
+ * timer, and the usual MBCs. Everything counts T-states. */
 
 #define GB_W 160
 #define GB_H 144

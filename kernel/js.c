@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltJS -- a tree-walking JavaScript interpreter for the BoltOS browser.
- *  Lexer -> recursive-descent parser (precedence climbing) -> AST walker.
- *
- *  Numbers are int64 (the kernel runs with -mno-sse/-mno-387, no soft-float --
- *  same convention as BoltPy), so `/` is integer division. Everything is
- *  allocated from a bump arena that is freed wholesale when js_run() returns;
- *  there is no garbage collector, which is fine for page-load-scoped scripts.
- * ===========================================================================*/
+/* BoltJS: a tree-walking JavaScript interpreter for the browser. Numbers are int64. */
 #include <stdint.h>
 #include "js.h"
 #include "string.h"
@@ -46,7 +38,7 @@ static void arena_free(Arena *a) {
     a->head = 0; a->total = 0;
 }
 /* An empty string, not a null. Every caller of this puts the result somewhere
- * a later strcmp() or strlen() will find it, and none of them checked -- the
+ * a later strcmp() or strlen() will find it, and none of them checked: the
  * arena is only ever exhausted by a script big enough to have earned it, and
  * then the interpreter is about to stop anyway. str_concat() below has always
  * done this; the tokenizer's strings are the ones that were reaching strcmp as
@@ -98,18 +90,8 @@ static JVal jnum(int64_t n){ JVal v; v.t=T_NUM; v.u.num=n; return v; }
 static JVal jstr(char *s){ JVal v; v.t=T_STR; v.u.str=s; return v; }
 static JVal jobj(JObj *o){ JVal v; v.t=T_OBJ; v.u.obj=o; return v; }
 
-/* Arithmetic that a script cannot make undefined.
- *
- * Numbers here are int64 rather than doubles, so everything a real engine
- * handles by losing precision, this has to handle by wrapping -- and signed
- * overflow in C is undefined, which the optimiser is entitled to act on. Done
- * in unsigned, where two's-complement wrap is what the standard says.
- *
- * Division is worse than undefined: INT64_MIN / -1 has no representable answer
- * and x86 raises #DE for it, so `-9223372036854775808 / -1` in a page's script
- * was a divide-error exception in ring 0. Both it and `% -1` are answered
- * directly. Division by zero already returned 0 (Infinity is not a number this
- * interpreter has). */
+/* int64 arithmetic a script can't make undefined: wrap in unsigned, and special-case
+ * INT64_MIN / -1 so a web page can't throw #DE in the kernel. */
 static int64_t jadd(int64_t a, int64_t b){ return (int64_t)((uint64_t)a + (uint64_t)b); }
 static int64_t jsub(int64_t a, int64_t b){ return (int64_t)((uint64_t)a - (uint64_t)b); }
 static int64_t jmul(int64_t a, int64_t b){ return (int64_t)((uint64_t)a * (uint64_t)b); }
@@ -184,23 +166,8 @@ struct Interp {
     int      mq_head, mq_count;
 };
 
-/* A tree-walking interpreter recurses into C for every node it evaluates and
- * every level it parses, so how deep the stack goes is the script's decision.
- * The frames are not small. Measured on the kernel build: eval 96 bytes,
- * eval_call 608, call_fn 96, parse_block 2160 (it carries a 256-entry array),
- * and one JS call is five or six of them -- about 1.1 KB a level. The
- * scheduler gives a thread 64 KB (kernel/sched.c KSTACK) and the compositor is
- * what lives below it, so the budget is 40 KB of that -- about thirty-five
- * frames in the kernel, about eighteen in the fatter instrumented build the
- * fuzzer uses, and 24 KB left for whatever called in. Deep enough for a page
- * script; a long way short of a real engine, which has megabytes to spend, and
- * said out loud in DEVELOPING.md rather than discovered. The ring-3 browser
- * gets 256 KB (include/proc.h USER_STACK_PGS) and is not the binding case.
- *
- * Counting frames would mean picking a number that is wrong in one of the two
- * builds this file is compiled for -- the kernel's and the ring-3 browser's.
- * Measuring the stack is right in both: remember where it was on the way in
- * and refuse to go further than the budget past it. */
+/* A stack budget for the interpreter. Each JS call level costs about 1.1 KB of kernel stack
+ * and the thread has 64 KB, so stop deep recursion before it stops us. */
 #define JS_STACK_BUDGET (40u * 1024u)
 
 static int stack_low(Interp *I) {
@@ -335,7 +302,7 @@ static Node *parse_stmt(Interp *I);
 
 /* Takes the count by pointer so a failed allocation can zero it. It used to
  * return the allocation unchecked and then write through it, and every caller
- * followed with `->nlist = cnt` -- so a full arena gave the tree a null list
+ * followed with `->nlist = cnt`, so a full arena gave the tree a null list
  * with a positive length on it, which the evaluator walks. */
 static Node **node_list(Interp *I, Node **tmp, int *cnt) {
     Node **arr = (Node **)arena_alloc(&I->a, sizeof(Node*) * (*cnt ? *cnt : 1));
@@ -685,7 +652,7 @@ static JEnv *new_env(Interp *I, JEnv *parent) {
 }
 static void env_def(Interp *I, JEnv *e, const char *name, JVal v) {
     /* new_env() hands back the parent when the arena is out, and the global
-     * environment's parent is nothing at all -- so this is reachable with a
+     * environment's parent is nothing at all, so this is reachable with a
      * null e on any script whose first allocation fails. env_find() below has
      * always tolerated it; this did not. */
     if (!e) return;
@@ -832,7 +799,7 @@ static void assign_to(Interp *I, Node *target, JVal v, JEnv *env) {
 }
 
 /* Out of line, and noinline on purpose. eval() is a switch over every node
- * type, so its frame is sized for the worst case in it -- and that was these
+ * type, so its frame is sized for the worst case in it, and that was these
  * two `JVal args[32]`, half a kilobyte apiece, carried down the stack by every
  * addition and every variable lookup as well, because a tree-walker recurses
  * once per node. Moving them here is most of the recursion depth a script has;

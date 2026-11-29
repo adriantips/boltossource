@@ -3,16 +3,12 @@
 
     tvvm.py [--uefi] [--img PATH] [--out DIR] SCRIPT...
 
-SCRIPT is a list of steps, run in order:
-
+Steps:
     wait:SECONDS            let it run
     key:NAME[,NAME...]      press QEMU key names (down, ret, esc, pgup, a, ...)
     type:TEXT               type a string
     shot:NAME               screendump to OUT/NAME.png
-    serial:TEXT[:SECONDS]   wait until TEXT appears on the serial log
-
-The serial log is OUT/serial.log. Nothing here is specific to a Mac except the
-default QEMU path, which is the one build-tv.sh's toolchain builds.
+    serial:TEXT[:SECONDS]   wait for TEXT on the serial log
 """
 import argparse
 import json

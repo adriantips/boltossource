@@ -5,15 +5,8 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_kbd.c
- *  `kbd` -- which keyboard is in front of you.
- *
- *  `kbd show` exists because a layout is the one setting you cannot check by
- *  trying it: if the layout is wrong, every attempt to type the thing you want
- *  to test produces the wrong character, including the command you would use to
- *  fix it. So it prints the rows, and you compare them with the key caps.
- * ===========================================================================*/
+/* kbd: pick a keyboard layout. `kbd show` prints the rows so you can compare them
+ * with your keycaps. */
 
 static void usage(void) {
     kprintf("usage: kbd                 list the layouts, marking the active one\n"
@@ -34,7 +27,7 @@ static void list(void) {
 
 /* One byte as something you can read in a terminal. The high half of Latin-1
  * has no name most people know, so it is printed as the character AND its
- * value -- on a console that cannot draw it, the number is still the answer. */
+ * value: on a console that cannot draw it, the number is still the answer. */
 static void put(uint8_t c) {
     if (!c)            kprintf("   .  ");
     else if (c == ' ') kprintf("  sp  ");

@@ -1,17 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/flow.c
- *
- *  Page layout (see flow.h). Block boxes stack; their inline content --
- *  text, inline elements, images, form controls, <br> -- is cut into words
- *  and packed into line boxes, each line aligned and set on one baseline.
- *  A block inside inline content ends the line and is laid out in place.
- *
- *  Tables measure each column's narrowest and widest content and share
- *  the width between them, as browsers do; a flex row places its children
- *  side by side and wraps them; a grid places them in its columns. Floats
- *  and positioning are not in the cascade this sits on, so those boxes
- *  simply flow. Elements a page hides for screen readers stay hidden.
- * ===========================================================================*/
+/* Page layout: blocks stack, inline content gets cut into lines. */
 #include <stdint.h>
 #include "flow.h"
 #include "font.h"

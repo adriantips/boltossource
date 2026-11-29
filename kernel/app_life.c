@@ -1,10 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_life.c
- *  Conway's Game of Life. A double-buffered cell grid evolved from the window
- *  tick (throttled to ~7 generations/sec while running). Paint live cells by
- *  dragging across the grid (using the window drag callback); Play/Pause, Step,
- *  Random and Clear sit on the toolbar. Edges are dead (bounded universe).
- * ===========================================================================*/
+/* Conway's Game of Life. Draw some cells and let them go. */
 #include <stdint.h>
 #include "gui.h"
 #include "pit.h"

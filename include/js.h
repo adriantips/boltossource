@@ -1,18 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltJS -- a small tree-walking JavaScript interpreter.
- *  Enough of the language to run hand-written page scripts: variables,
- *  functions/closures, objects, arrays, control flow, the usual operators,
- *  and a DOM binding so a script can read and rewrite the page. It is NOT a
- *  modern-bundle engine (no ES modules, async, or the thousands of Web APIs a
- *  site like YouTube depends on) -- it targets the scripts a small browser can
- *  realistically host.
- *
- *  The host (the browser) supplies a js_host with DOM callbacks; the engine
- *  calls back into it for document.getElementById / innerHTML / write etc.
- * ===========================================================================*/
+/* BoltJS: a small tree-walking JavaScript interpreter for page scripts. Not a modern
+ * bundle engine; the browser supplies the DOM through js_host. */
 
 /* Opaque DOM element handle, defined by the host. */
 typedef void *js_dom_node;

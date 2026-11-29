@@ -7,16 +7,8 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_display.c
- *  `display` -- the panel, the desktop on it, and the scale between them.
- *
- *  The Settings app has had the resolution chips for a long time and the scale
- *  chips since this commit. Neither is reachable from a prompt, which matters
- *  more than it sounds: a machine whose panel came up at a size that makes the
- *  desktop unusable cannot be fixed by clicking something on that desktop, and
- *  a session over SSH has no desktop to click at all.
- * ===========================================================================*/
+/* display: panel size, desktop size and scaling. Handy when the desktop came up too
+ * small to click Settings. */
 
 static void show(void) {
     int pw = gui_panel_w(), ph = gui_panel_h();

@@ -1,31 +1,5 @@
 #!/usr/bin/env python3
-"""The five accessory apps: Device Manager, Character Map, Snipping Tool,
-Solitaire and Clipboard history.
-
-A window says nothing on serial, so "it drew" can only ever be asserted as
-"the frame is not one flat colour". Three of the five leave evidence somewhere
-a shell can reach, though, and those are the parts actually worth testing:
-
-  * the clipboard ring, through `clip history` -- newest first, a repeated copy
-    moved rather than duplicated, and a pinned entry that outlives Clear;
-  * the Snipping Tool, through the PNGs it writes into ~/Pictures -- a real
-    fb_capture and a real encode, and a cropped one that has to come back
-    far smaller than the whole panel;
-  * Character Map, through the single byte it leaves on the clipboard;
-  * the Device Manager's vendor table, through `devices`, which shares it.
-
-Those run first, while the Terminal is the only other window -- the Start menu
-gets slower to come up the more windows are on screen, and a name typed into a
-menu that is not up yet goes to whatever had focus instead.
-
-Solitaire gets the one test that touches rules rather than pixels: it is played
-with the mouse until an ace reaches a foundation, and the foundations are then
-read back out of the frame, including which suit landed where.
-
-What is left is a smoke test with a screenshot in test/out/, plus `desk` to
-confirm all five windows really opened -- a stack of five windows and a stack
-of four look the same in a frame.
-"""
+"""Device Manager, Character Map, Snipping Tool, Solitaire and Clipboard history."""
 import os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -198,7 +172,7 @@ def snip_tests(vm):
     print("  ok: and said where it went")
 
     # Now the crop, which is the actual feature. Maximise the window first so
-    # its geometry is known -- there is no way to ask the compositor where it
+    # its geometry is known: there is no way to ask the compositor where it
     # put a window, and the preview has no colour of its own to find it by.
     # Then drag a box well inside the picture and save again: a couple of
     # hundred pixels square has to encode far smaller than the whole panel.
@@ -207,7 +181,7 @@ def snip_tests(vm):
     # preview rectangle, the callbacks are handed client-local coordinates,
     # and the draw works in absolute ones. Getting that wrong moves every
     # click outside the picture by the window's own x, and the only symptom is
-    # that dragging does nothing -- which no screenshot assertion would catch.
+    # that dragging does nothing, which no screenshot assertion would catch.
     for _ in range(3):
         vm.open_app("Snipping Tool", probe=False)
         time.sleep(1.2)
@@ -268,7 +242,7 @@ def charmap_tests(vm):
 # --- Solitaire's table, located by its own colour -------------------------- #
 # The baize is one exact RGB that nothing else on the desktop uses, so the
 # window's client rectangle can be found without asking the compositor where it
-# put it -- which matters, because there is no way to ask.
+# put it, which matters, because there is no way to ask.
 BAIZE = (0x0B, 0x6E, 0x3C)
 BAR_H = 24                  # the status strip, blended over the baize
 
@@ -357,7 +331,7 @@ def play_tests(vm):
 
     # Right-click, not double-click. Both send the top of the waste to its
     # foundation, but a double-click cannot be delivered reliably to a guest
-    # painting at five frames a second -- the compositor samples the mouse
+    # painting at five frames a second: the compositor samples the mouse
     # buttons once per frame, so both presses land in one frame and arrive as
     # a single click. That picks the card up instead, and forty turns later
     # nothing has moved. It is a property of the test rig, not of the app.
@@ -407,7 +381,7 @@ def main():
         # longer to come up the more windows the compositor has to paint. With
         # seven windows on screen it reliably missed, the keystrokes went to
         # whatever had focus, and Ctrl+C in the Terminal *clears* the clipboard
-        # with nothing selected -- so the failure looked like Character Map
+        # with nothing selected, so the failure looked like Character Map
         # emptying the clipboard rather than like a test that missed.
         snip_tests(vm)
         charmap_tests(vm)
@@ -428,7 +402,7 @@ def main():
 
         # The real assertion, and the only one that can tell "five windows
         # opened" from "four opened and one name was typed at whatever had
-        # focus" -- a screenshot of a stack of windows looks identical either
+        # focus": a screenshot of a stack of windows looks identical either
         # way. `desk` asks the compositor what it actually has. Expect a retry
         # or two here for the reason given above.
         vm.open_app("Terminal")
@@ -469,7 +443,7 @@ def main():
 
         # Its own keys, now that it is certainly in front: three deals, draw-3,
         # and a turn of the stock. Nothing here can be read back from a shell,
-        # so the assertion is only that it kept painting -- but an out-of-range
+        # so the assertion is only that it kept painting, but an out-of-range
         # index in the deal or the turn would fault the kernel, and that is
         # what this is really watching for.
         for _ in range(3):

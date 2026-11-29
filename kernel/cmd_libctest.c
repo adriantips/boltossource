@@ -1,7 +1,4 @@
-/* ===========================================================================
- *  kernel/cmd_libctest.c -- `libctest`: exercise the freestanding libc so the
- *  NetSurf port has a verified C runtime under it. Prints one line per check.
- * ===========================================================================*/
+/* libctest: pokes the freestanding libc and prints one line per check. */
 #include <stdint.h>
 #include "commands.h"
 #include "kprintf.h"

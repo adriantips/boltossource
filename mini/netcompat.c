@@ -1,13 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/netcompat.c
- *
- *  The desktop's HTTP client and TLS (net/http.c, net/tls.c) are written
- *  against blocking calls: connect and wait, send and wait, receive with a
- *  timeout. Mini's stack never blocks. This is the seam: each call here
- *  starts the work on Mini's TCP and turns the machine over (mini_pump)
- *  until it is done, so the links, the keyboard and VNC keep running while
- *  a page loads. The names are the desktop's, mapped by mini/include/net.h.
- * ===========================================================================*/
+/* Lets the desktop's blocking HTTP and TLS code run on Mini's polled network stack. */
 #include <stdint.h>
 #include "mini.h"
 #include "netaddr.h"

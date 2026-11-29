@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_tasks.c
- *  Tasks: a to-do list backed by the filesystem. Type in the input field and
- *  press Enter (or "Add") to append a task; click a task's checkbox to mark it
- *  done; select a row and press Del (or "Delete") to remove it. Tasks persist
- *  to /tasks.txt -- one line per task, "x <text>" if done, " <text>" if not --
- *  and the FS autosaves, so the list survives reboots.
- * ===========================================================================*/
+/* Tasks: a to-do list. Check things off, feel productive. */
 #include <stdint.h>
 #include "gui.h"
 #include "fs.h"

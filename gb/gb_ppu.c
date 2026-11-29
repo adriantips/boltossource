@@ -1,17 +1,4 @@
-/* ===========================================================================
- *  The picture processing unit, one scanline at a time.
- *
- *  Not a pixel FIFO. The real PPU builds each line three pixels at a time in
- *  a shifter whose timing can be perturbed by mid-line register writes, and a
- *  handful of demos depend on that; games do not. What games do depend on is
- *  the mode timing being right -- 80 T-states of OAM search, 172 of transfer,
- *  204 of blanking, 456 to the line -- because that is what their raster
- *  effects and their STAT interrupts are counting.
- *
- *  So: the line is drawn in one go at the start of mode 0, with whatever the
- *  registers said at that moment, and the mode flags and interrupts move on
- *  the real boundaries.
- * ===========================================================================*/
+/* The PPU, one scanline at a time (not a pixel FIFO). */
 #include <stdint.h>
 #include "gb.h"
 
@@ -66,7 +53,7 @@ static void draw_line(gb_t *gb) {
     }
 
     /* The window. It has its own line counter, which only advances on lines
-     * where it was actually visible -- a window switched off for ten lines and
+     * where it was actually visible: a window switched off for ten lines and
      * back on resumes where it left off, and getting this wrong tears every
      * status bar in the library. */
     if ((lcdc & LCDC_WIN_ON) && (lcdc & LCDC_BG_ON) &&
@@ -97,7 +84,7 @@ static void draw_line(gb_t *gb) {
 
     if (!(lcdc & LCDC_OBJ_ON)) return;
 
-    /* Ten sprites per line, taken in OAM order -- the eleventh is dropped even
+    /* Ten sprites per line, taken in OAM order: the eleventh is dropped even
      * if it would have been on top. Priority among those ten goes to the
      * smallest X, and to the lowest OAM index when two share an X. */
     int h = (lcdc & LCDC_OBJ_16) ? 16 : 8;
@@ -140,7 +127,7 @@ static void draw_line(gb_t *gb) {
             int c = (((hi >> b) & 1) << 1) | ((lo >> b) & 1);
             if (c == 0) continue;                 /* colour 0 is transparent     */
             /* Attribute bit 7 puts the sprite behind every background colour
-             * except 0 -- not behind the background as a whole. */
+             * except 0, not behind the background as a whole. */
             if ((at & 0x80) && bgraw[x] != 0) continue;
             out[x] = pal(reg, c);
         }

@@ -1,23 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_boltcraft.c
- *  The desktop's way into boltcraft, which is not a kernel app at all.
- *
- *  Everything else with an icon on that desktop is compiled into the kernel and
- *  draws into a window. boltcraft is a ring-3 ELF at /bin/boltcraft: it asks for
- *  the panel with SYS_FBGRAB, paints all 786,432 pixels itself, and gives the
- *  screen back when you press escape. There is no window for it to live in and
- *  there should not be -- the whole point of the thing is that the kernel has
- *  never heard of it.
- *
- *  So this is a launcher and nothing else: a card saying what the program is
- *  and which keys it wants, and a button that calls proc_exec on a path. It
- *  would work just as well for any other program in /bin, which is the honest
- *  description of how much it knows about voxels.
- *
- *  Why bother, when `run boltcraft` at a prompt does the same thing? Because a
- *  game that can only be started by someone who already knows it is installed,
- *  knows what it is called, and knows there is a shell, is a game nobody finds.
- * ===========================================================================*/
+/* Desktop launcher for boltcraft, which is a ring-3 program and not a kernel app. */
 #include <stdint.h>
 #include "gui.h"
 #include "fs.h"

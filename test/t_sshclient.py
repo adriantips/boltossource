@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
-"""The SSH client: one BoltOS logs in to another and runs commands on it.
-
-Two machines on one wire. QEMU's socket netdev puts them there -- one instance
-listens on a host socket, the other connects to it, and the two guests see each
-other's frames with nothing in between. slirp cannot do that: each guest gets
-its own private network and no route to the other.
-
-What this proves, and what it does not. The server half was checked against a
-real OpenSSH in t_ssh.py, which is the test that matters for an implementation
-written from RFCs -- a mis-encoded exchange hash verifies perfectly against your
-own verifier. So a client that interoperates with *that* server has been checked
-against something a third party validated, which is worth a good deal more than
-self-consistency, and rather less than being driven by OpenSSH itself. This host
-has no sshd to point it at; if one turns up, point it there instead.
-
-What it checks:
-  * a machine idle at a shell prompt answers the network at all -- which it did
-    not, until the NIC's interrupt line was actually opened
-  * a password login against the far machine's real account table
-  * `ssh host command` runs the remote shell and brings back its output
-  * a wrong password is refused
-  * the host key is remembered on first connection, listed, and can be forgotten
-  * a host key that has CHANGED stops the connection instead of asking
-"""
+"""The SSH client: one BoltOS logs in to another."""
 import os, socket, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -98,14 +75,14 @@ def main():
             reach_shell(srv)
             reach_shell(cli)
 
-            # Neither machine gets a lease -- there is no DHCP server on a wire
-            # with just the two of them -- so both are addressed by hand.
+            # Neither machine gets a lease: there is no DHCP server on a wire
+            # with just the two of them, so both are addressed by hand.
             run(srv, "ifconfig %s 255.255.255.0 %s" % (SRV_IP, SRV_IP), "", timeout=30)
             run(cli, "ifconfig %s 255.255.255.0 %s" % (CLI_IP, CLI_IP), "", timeout=30)
 
             # Before anything is running on the far machine at all: it is
             # sitting at a shell prompt, and it still answers. That is not a
-            # given -- the NIC's receive interrupt was installed but its line
+            # given: the NIC's receive interrupt was installed but its line
             # was never opened in the IO-APIC, so frames were only ever taken
             # off the card while something was already polling. An idle BoltOS
             # did not answer so much as an ARP request, and nothing could open
@@ -128,7 +105,7 @@ def main():
 
             # While it is serving, `ports` says so. It used to answer
             # "network ports: none (no TCP/UDP stack)" whatever was running,
-            # which is a worse answer than no command at all -- somebody
+            # which is a worse answer than no command at all: somebody
             # working out why their server is unreachable reads it and
             # concludes the wrong thing.
             o = run(cli, "ports", "listening:", timeout=30)

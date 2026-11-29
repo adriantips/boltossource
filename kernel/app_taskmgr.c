@@ -1,9 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_taskmgr.c
- *  Task Manager window: live CPU (a real busy/idle measurement from the GUI
- *  loop), physical RAM and kernel-heap usage, scrolling history graphs, and a
- *  process table sourced from the kernel task registry.
- * ===========================================================================*/
+/* Task Manager: CPU, memory and the process list, with little graphs. */
 #include <stdint.h>
 #include "gui.h"
 #include "gfx.h"
@@ -104,7 +99,7 @@ static uint32_t state_color(const char *s) {
     return COL_TEXT_DIM;
 }
 
-/* Per-task CPU split for the table is a fabrication -- there's no real
+/* Per-task CPU split for the table is a fabrication: there's no real
  * per-task accounting in a cooperative kernel, only the aggregate busy/idle
  * meter the CPU card actually measures. This just divides that number up and
  * wiggles it a little with the pid so the table doesn't look frozen. Nobody's

@@ -1,13 +1,4 @@
-/* BoltOS Mini's page layout on the host: an HTML file in, a PNG-ready PPM out.
- *
- * The same code the Pi runs -- kernel/dom.c, the cascade in kernel/layout.c,
- * mini/flow.c, the Inter faces through kernel/font.c and kernel/gfx.c -- with
- * the heap and the log stood in for. It paints what flow.c laid out the way
- * mini/app_browser.c does (images as grey boxes), so a layout change can be
- * looked at in a second instead of a boot of the Pi.
- *
- *   miniweb PAGE.html [CSS] [WIDTH] [HEIGHT] [SCROLL] > out.ppm
- */
+/* Mini's page layout on the host: an HTML file in, a PPM out. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
