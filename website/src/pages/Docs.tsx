@@ -10,7 +10,7 @@ const docs = [
   { icon: SquareTerminal, t: 'BoltShell', f: 'SHELL.md', href: links.shell, d: 'Variables, conditions, loops, functions and quoting in the shell.' },
   { icon: Map, t: 'Roadmap', f: 'ROADMAP.md', href: links.roadmap, d: 'A hundred features between here and daily-drivable, in seven phases.' },
   { icon: HardDrive, t: 'Booting from USB', f: 'TUTORIALBOOTUSB.MD', href: links.blob('TUTORIALBOOTUSB.MD'), d: 'Writing boltusb.img to a stick and booting it on a real machine, end to end.' },
-  { icon: Globe, t: 'README', f: 'README.md', href: links.readme, d: 'Nearly three thousand lines on how every subsystem works and why.' },
+  { icon: Globe, t: 'README', f: 'README.md', href: links.readme, d: 'The overview: the three editions, what the kernel has, and how to build it.' },
 ]
 
 const commands = [
