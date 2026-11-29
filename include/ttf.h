@@ -1,12 +1,7 @@
 #pragma once
 #include <stdint.h>
-/* ===========================================================================
- *  Minimal TrueType font rasterizer. Parses an embedded .ttf (glyf/loca/cmap/
- *  head/hmtx), and rasterizes glyph outlines (quadratic beziers) to an 8-bit
- *  coverage bitmap with anti-aliasing via vertical supersampling + horizontal
- *  fractional coverage. Integer/fixed-point only (no FPU reliance). Enough to
- *  render crisp scalable Latin text — a real step up from the 8x16 bitmap face.
- * ===========================================================================*/
+/* A small TrueType rasteriser: glyf/loca/cmap/head/hmtx, quadratic outlines to an 8-bit
+ * coverage bitmap. */
 
 int  ttf_init(void);                 /* parse the embedded font; 0 ok, -1 fail */
 int  ttf_ready(void);

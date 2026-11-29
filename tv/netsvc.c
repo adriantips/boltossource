@@ -1,18 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/netsvc.c
- *
- *  Everything that waits on the network happens on a kernel thread of its
- *  own: getting a lease, setting the clock, and every page and picture the
- *  browser asks for. The shell's thread never blocks on a packet, so a TLS
- *  handshake that takes two seconds is two seconds of a spinner over a film
- *  that keeps moving, not two seconds of a frozen picture.
- *
- *  The thread exists only while there is something to do. The scheduler is
- *  round-robin, so an idle thread parked in `hlt` would still be handed every
- *  other timer tick -- half the machine, gone, to wait for nothing. Instead
- *  the worker exits when its queue runs dry, and netsvc_fetch() starts a new
- *  one when there is work again.
- * ===========================================================================*/
+/* Everything that waits on the network runs on its own kernel thread, so the UI never does. */
 #include <stdint.h>
 #include "tv.h"
 #include "io.h"

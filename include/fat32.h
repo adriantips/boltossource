@@ -2,13 +2,7 @@
 #include <stdint.h>
 #include "blk.h"
 
-/* ===========================================================================
- *  FAT32 filesystem: mount/format a block device and read/write files.
- *
- *  Standard on-disk format, so volumes are interchangeable with Windows/Linux
- *  and USB sticks. Long File Names are parsed on read; writes emit 8.3 short
- *  names (uppercased/truncated). One volume mounted at a time.
- * ===========================================================================*/
+/* FAT32: mount, format, read and write. Reads long file names; writes 8.3 names. */
 
 #define FAT_ATTR_DIR    0x10
 #define FAT_ATTR_VOLID  0x08
@@ -26,7 +20,7 @@ void fat32_unmount(void);
 int  fat32_format(blkdev_t *dev, const char *label);
 
 /* Partition-relative variants. Every LBA inside the driver is volume-relative,
- * so a FAT32 volume can live in a partition -- which is what an EFI system
+ * so a FAT32 volume can live in a partition, which is what an EFI system
  * partition is, and therefore what the installer needs to create one.
  * `span` is the volume length in sectors (0 = to the end of the device). */
 int  fat32_mount_at (blkdev_t *dev, uint64_t base, uint64_t span);

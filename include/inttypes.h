@@ -1,6 +1,6 @@
 #pragma once
 #include <stdint.h>
-/* <inttypes.h> -- printf/scanf length modifiers for the fixed-width types and
+/* <inttypes.h>: printf/scanf length modifiers for the fixed-width types and
  * the wide integer string conversions. LP64: int64 == long. */
 
 #define PRId8  "d"

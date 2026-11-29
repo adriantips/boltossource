@@ -1,16 +1,5 @@
-/* The raycaster.
- *
- * One Amanatides-and-Woo DDA per pixel, at a fraction of the panel resolution,
- * then a nearest-neighbour upscale. Rendering at 1024x768 directly is about
- * seven times the rays and BoltOS has no GPU path to spend them on; a 1/3
- * buffer blown up looks like the era the game is quoting anyway, and the HUD
- * is drawn afterwards at full resolution so the text stays sharp.
- *
- * The ray does not stop at the first block it touches. Leaves have holes in
- * their texture and glass is mostly hole, so a sample with alpha composites
- * and carries on; water is treated as a volume rather than a surface, because
- * compositing every face of a twelve-deep ocean turns it into ink.
- */
+/* The raycaster. One DDA per pixel at a lower resolution, then scaled up,
+ * because full resolution is far too slow. */
 #include "craft.h"
 
 static uint32_t *rbuf;
@@ -78,7 +67,7 @@ static float    cam_x, cam_y, cam_z;
 
 static void sky_setup(float daylight, float phase) {
     /* phase drives the sun around; daylight is what the shader multiplies by,
-     * and the two are not the same curve -- the light lags the geometry a
+     * and the two are not the same curve: the light lags the geometry a
      * little, which is what makes dusk last longer than it should. */
     sun_y = sinf(phase);
     sun_x = cosf(phase) * 0.40f;
@@ -91,7 +80,7 @@ static void sky_setup(float daylight, float phase) {
     sky_hor = mix32(0x0D1424u, 0xAFCDF2u, d);
 
     /* Sunset: only when the sun is near the horizon, and only in the warm
-     * direction. Cheap version -- the whole horizon band goes orange rather
+     * direction. Cheap version: the whole horizon band goes orange rather
      * than just the part near the sun. Nobody has complained. */
     float low = 1.0f - fclampf(fabsf(sun_y) * 3.2f, 0.0f, 1.0f);
     if (low > 0.0f && daylight > 0.10f)
@@ -293,7 +282,7 @@ static uint32_t trace(float ox, float oy, float oz,
     uint32_t out = rgb_pack(ar, ag, ab);
 
     /* Absorption, not a surface colour. Two blocks of water already hides most
-     * of the sand under it -- at the 1/(1+d/8) I started with, a shallow bay
+     * of the sand under it: at the 1/(1+d/8) I started with, a shallow bay
      * looked like wet concrete. */
     if (wdist > 0.0f) {
         int a = (int)(wdist / (wdist + 3.0f) * 236.0f);

@@ -1,17 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltOS Mini  -  mini/minet.h
- *
- *  Mini's own small IPv4 stack (mini/net.c). The desktop's stack is built
- *  for a client fetching web pages and sends one TCP segment at a time,
- *  waiting for each ACK; a VNC server streaming a screen to a Mac needs a
- *  window of segments in flight, so Mini has its own: ARP, IPv4, ICMP echo,
- *  UDP, and a TCP that is a server first, with a send ring and a window.
- *
- *  Everything is polled from the main loop. Nothing blocks.
- * ===========================================================================*/
+/* Mini's own small IPv4 stack (mini/net.c): ARP, IPv4, ICMP echo, UDP, and a TCP with a
+ * send window, because streaming VNC one segment at a time is painful. All polled. */
 typedef struct mini_netif {     /* not the desktop's struct netif (netif.h) */
     const char *name;                  /* "usb0", "eth0"                      */
     uint8_t  mac[6];

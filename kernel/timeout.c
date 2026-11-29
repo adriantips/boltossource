@@ -3,25 +3,15 @@
 #include "io.h"
 #include "kprintf.h"
 
-/* ---------------------------------------------------------------------------
- *  TSC calibration against PIT channel 2.
- *
- *  Channel 2 is the one channel whose gate software controls (port 0x61 bit 0)
- *  and whose output software can read (bit 5), which makes it a one-shot timer
- *  that needs no interrupt handler. Program a 10 ms count in mode 0, sample the
- *  TSC, wait for OUT2 to rise, sample again: the difference is 10 ms of TSC.
- *
- *  This runs before interrupts are enabled, before ACPI is parsed and before
- *  the HPET is found, which is the point -- the drivers that need a clock most
- *  are the ones that probe earliest.
- * ---------------------------------------------------------------------------*/
+/* TSC calibration against PIT channel 2, which software can gate and read without an
+ * interrupt. 10 ms one-shot, count TSC ticks. Runs before interrupts and ACPI exist. */
 
 #define PIT_HZ        1193182u
 #define CAL_US        10000u                       /* 10 ms calibration window */
 #define CAL_LATCH     ((PIT_HZ * CAL_US) / 1000000u)
 
-/* If the PIT never raises OUT2 -- no channel 2, a chipset that does not wire
- * the speaker port, a hypervisor that traps it away -- the wait must still end.
+/* If the PIT never raises OUT2: no channel 2, a chipset that does not wire
+ * the speaker port, a hypervisor that traps it away: the wait must still end.
  * The TSC frequency is unknown at this point but it is certainly under 100 GHz,
  * so 5e9 cycles is an upper bound on "much longer than 10 ms" no matter what
  * the number turns out to be. */

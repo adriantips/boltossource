@@ -1,21 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/shell.c
- *
- *  Home, and the frame of every app. A bar runs along the top: BoltOS (Home)
- *  and the apps by number on the left, the network, the processor and
- *  the clock on the right. Home is the time, a few facts about the machine
- *  and a row of the apps; an open app gets everything under the bar.
- *  Arrows and Return, the number keys, F1-F9 or a click open an app; Esc or
- *  the Windows/Command key comes back.
- *
- *  The look is flat on purpose: solid colours, hairlines, small radii, no
- *  blur and no shadows. It is also what keeps a frame cheap on a 1 GHz A53,
- *  and a screen that is mostly one colour is what goes fastest to a viewer.
- *
- *  Frames are drawn only when something changed -- a key, a click, a toast,
- *  the minute turning -- and always whole, into the back buffer;
- *  screen_present copies only the tiles that differ to the front.
- * ===========================================================================*/
+/* Home, and the frame around every app: the bar along the top and the app switcher. */
 #include <stdint.h>
 #include "ui.h"
 #include "kheap.h"
@@ -296,8 +279,8 @@ int shell_mac_connected(void) {
 /* ---- the screen going dark, and screen sleep ------------------------------------------------------
  *  A 1920 x 1080 frame costs tens of ms of the core everything else runs on, so nothing is drawn while
  *  nobody can see it: no picture going out of the HDMI port (the monitor was unplugged, or the screen
- *  is asleep) and no Screen Sharing viewer. Screen sleep turns the HDMI output off -- the monitor goes
- *  to standby -- after the chosen minutes without a key, click, touch or pointer move, and after one
+ *  is asleep) and no Screen Sharing viewer. Screen sleep turns the HDMI output off: the monitor goes
+ *  to standby, after the chosen minutes without a key, click, touch or pointer move, and after one
  *  minute when no monitor is detected at all, so a Pi left on its own stops drawing too. The next key,
  *  click or move wakes it and does nothing else. A Screen Sharing viewer keeps it awake. Kept as "slp". */
 static const uint8_t sleep_choices[] = { 0, 1, 5, 10, 30, 60 };
@@ -511,7 +494,7 @@ static void draw_bar(void) {
                    on ? th.text : th.sub);
     }
 
-    /* right: link, processor, clock -- the link's address is left out when
+    /* right: link, processor, clock: the link's address is left out when
      * the apps' names reach that far */
     int left_end;
     bar_item(NAPPS, &left_end);
@@ -579,7 +562,7 @@ static void draw_facts(int x, int y) {
     else snprintf(v[5], sizeof v[5], "%s", shell_mac_connected() ? "the Mac's keyboard" : "none yet");
     int lh = S(20), kw = font_width(FONT_MONO, S(12), "memory  ", -1);
     /* The mark on the left, the way neofetch puts the system's logo next to
-     * its facts -- when the screen is wide enough for both. */
+     * its facts, when the screen is wide enough for both. */
     int vw = 0;
     for (int i = 0; i < 6; i++) { int w = font_width(FONT_MONO, S(12), v[i], -1); if (w > vw) vw = w; }
     int lm = S(118);
@@ -746,7 +729,7 @@ static void handle(const input_ev_t *e) {
         return;
     }
     /* Keys every screen shares. */
-    /* Esc goes home -- except in the Terminal with a half-typed line, where
+    /* Esc goes home: except in the Terminal with a half-typed line, where
      * it clears the line first (the Terminal says so by returning 1). */
     int term_ate = 0;
     if (e->key == KEY_ESC && cur == &app_terminal) { int terminal_esc(void); term_ate = terminal_esc(); }
@@ -805,9 +788,9 @@ int shell_bench(int n, char *out, int cap) {
                     (unsigned long)(pres / (uint64_t)n), n);
 }
 
-/* Development (/anim): for `ms`, change the screen every frame -- mode 0
+/* Development (/anim): for `ms`, change the screen every frame: mode 0
  * flips between Home and each app (the whole screen), mode 1 moves Home's
- * selection (a few tiles) -- to measure what reaches a viewer. */
+ * selection (a few tiles): to measure what reaches a viewer. */
 static uint64_t anim_until;
 static int anim_mode, anim_step;
 void shell_anim(int mode, int ms) { anim_mode = mode; anim_until = now_ms() + (uint64_t)ms; anim_step = 0; dirty = 1; }

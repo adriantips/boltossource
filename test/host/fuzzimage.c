@@ -1,25 +1,4 @@
-/* Fuzzing kernel/image.c, which is the largest thing in this kernel that a web
- * page gets to choose the bytes of.
- *
- * app_browser.c hands whatever came back from an <img> straight to
- * image_decode(), in ring 0, and behind that one call sit five decoders and an
- * inflate: PNG with its own DEFLATE, baseline JPEG with Huffman tables and an
- * IDCT, GIF with LZW, and BMP and TGA. The wallpaper path goes through the same
- * code with the ceilings lifted, from a file the user chose, which is a lower
- * bar for the attacker and a higher one for us.
- *
- * The five decoders are targeted directly rather than through image_decode(),
- * because the dispatch is by magic bytes: a mutation that flips the first byte
- * of a PNG would otherwise send the input to the TGA fallback and quietly stop
- * fuzzing the thing the target is named after. `dispatch` covers the chooser
- * itself, and `wall` covers image_decode_upto's ceiling swap -- it saves and
- * restores two file-scope variables around a decode that can fail in the
- * middle, which is a shape worth a target of its own.
- *
- * Seeds are test/seeds/img: sixteen small pictures that between them reach
- * every colour type PNG has and every depth it packs, both chroma layouts
- * JPEG has, the LZW table, the RLE run decoder, the interlaced row map and
- * the palette-with-transparency path. */
+/* Fuzz kernel/image.c, since any web page gets to pick its bytes. */
 #include "fuzz.h"
 #include "image.h"
 
@@ -147,7 +126,7 @@ int fz_selftest(void) {
     /* And that the pixels are the ones that went in. The first stroke of the
      * drawing starts at the top-left corner, so pixel (0,0) is #DC5028 in every
      * seed that carries colour; PNG, BMP and TGA have to hand it back exactly
-     * and JPEG only nearly, which is why both are checked -- a decoder that
+     * and JPEG only nearly, which is why both are checked: a decoder that
      * returned a plausible grey for everything would pass a "did it decode"
      * test all day. The indices are positions in seedlist above: png-rgb8,
      * bmp-24, tga-24, jpeg-444. */

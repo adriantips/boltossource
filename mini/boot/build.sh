@@ -1,13 +1,7 @@
 #!/usr/bin/env bash
-# ===========================================================================
-#  Build BoltBoot, BoltOS Mini's own boot firmware for the Orange Pi Zero3.
+# Builds BoltBoot, Mini's own boot firmware.
 #
-#    bash mini/boot/build.sh [OUTDIR]     -> OUTDIR/boltboot.bin (default build/mini)
-#
-#  The same clang and ld.lld as the kernel (build/.tools/env, see TV.md).
-#  build-mini.sh runs this; mini/tools/mkcard.py puts the result 8 KiB into
-#  the card, and `pi.py fel run` hands it to the Pi's boot ROM over USB-C.
-# ===========================================================================
+#   bash mini/boot/build.sh [OUTDIR]   -> OUTDIR/boltboot.bin (default build/mini)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"

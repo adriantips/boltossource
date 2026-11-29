@@ -2,21 +2,8 @@
 #include <stdint.h>
 #include "interrupts.h"
 
-/* ===========================================================================
- *  Kernel log ring + crash reports.
- *
- *  Every character that goes through kputc() is also copied into a fixed ring
- *  in .bss, so `dmesg` can show the boot log long after the console has
- *  scrolled and the GUI has taken the screen. The ring costs no allocation and
- *  no disk I/O, which is what makes it safe to write to from a fault handler.
- *
- *  On top of that sits the crash log: when a ring-3 process faults, or the
- *  kernel panics, a record is formatted (registers, fault decode, backtrace)
- *  and appended to /var/log/crash.log so it is still there on the next boot.
- *  `crashlog` reads it back. A panic writes on a best-effort basis -- the
- *  machine may be too broken to reach the disk -- but a ring-3 fault is fully
- *  recoverable and always persists.
- * ===========================================================================*/
+/* Kernel log ring and crash reports. The ring is fixed in .bss so a fault handler can
+ * write to it; crashes are appended to /var/log/crash.log. */
 
 #define KLOG_CAP  (64 * 1024)
 #define CRASH_LOG_PATH "/var/log/crash.log"
@@ -40,6 +27,6 @@ int      klog_persist(void);
  * Safe to call from a fault handler; re-entry is ignored. */
 void     crash_record(const char *kind, const char *name, struct registers *r);
 
-/* 1 while a panic is being reported -- the fault handler checks this so a
+/* 1 while a panic is being reported: the fault handler checks this so a
  * fault raised *by* the crash reporter halts instead of recursing. */
 int      crash_in_progress(void);

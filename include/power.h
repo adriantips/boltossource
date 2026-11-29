@@ -1,21 +1,7 @@
 #pragma once
 
-/* ===========================================================================
- *  Power source.
- *
- *  What this can honestly say is narrower than anybody would like. A battery
- *  on a PC is an ACPI control-method device: you read its charge by *running*
- *  the _BST method in the firmware's AML bytecode, and BoltOS has no AML
- *  interpreter. There is no port to read and no register to poll; the older
- *  alternatives (APM, and SBS over SMBus) are gone from modern machines.
- *
- *  So this reports what it actually knows. The FADT's preferred power
- *  management profile says whether the firmware thinks this is a laptop, which
- *  is enough to tell "there is no battery here" from "there is a battery here
- *  and I cannot read it" -- and those are different sentences to put in front
- *  of somebody. When an AML interpreter exists, power_provide() is where a
- *  real reading arrives, and nothing above this line changes.
- * ========================================================================= */
+/* Power source. Reading a PC battery means running ACPI AML, which we can't, so this
+ * only knows whether the FADT says it's a laptop. power_provide() is where a real driver goes. */
 
 typedef struct {
     int present;      /* a battery was actually reported                    */

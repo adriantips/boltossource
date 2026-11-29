@@ -1,19 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/inet.c
- *
- *  The Pi as a client on somebody else's network -- the Ethernet socket and
- *  the router behind it, or QEMU's user network on the Mac:
- *
- *    DHCP client   an address, a router and a DNS server for every link
- *                  that isn't the Mac's (that one we serve, netsvc.c).
- *    DNS           A records, through the server DHCP named, cached by TTL.
- *    SNTP          the time, once there is a route: the Zero3 has no
- *                  battery-backed clock, and HTTPS certificates are only
- *                  valid between two dates.
- *
- *  inet_resolve() blocks, the way a page load wants it to, by turning the
- *  rest of the machine over (mini_pump) until the answer comes or time is up.
- * ===========================================================================*/
+/* The Pi as a client on someone else's network: DHCP, DNS and SNTP. */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"

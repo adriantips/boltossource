@@ -1,20 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/gfx.c
- *
- *  Pixels. Every edge that is not a straight horizontal or vertical line is
- *  drawn with coverage, not with a yes/no test per pixel -- that single
- *  difference is most of what separated the old desktop from a real one.
- *
- *  The cost model is QEMU's TCG, because that is where this runs most of the
- *  time: there a sqrt is cheap next to a branch that mispredicts, and a dword
- *  loop is ruinous next to `rep movs`. So rounded corners come from cached
- *  coverage tables, shadows from cached nine-slices, glass from a blur done
- *  at a quarter of the resolution, and bulk copies from rep movs/stos.
- *
- *  Floating point is used where it reads better (circles, lines); the build
- *  is -msse2 and the scheduler fxsaves on every switch, as kernel/mp3.c
- *  already relies on.
- * ===========================================================================*/
+/* Pixels: anti-aliased shapes, shadows and the glass blur. */
 #include <stdint.h>
 #include "gfx.h"
 #include "gui.h"
@@ -210,14 +194,8 @@ void g_rect(int x, int y, int w, int h, uint32_t c) {
     gfx_fill(x, y + 1, 1, h - 2, c); gfx_fill(x + w - 1, y + 1, 1, h - 2, c);
 }
 
-/* ===========================================================================
- *  Rounded rectangles
- *
- *  A corner of radius r is an r x r table of coverage, built once. Row k of
- *  the table also records where ink starts and where the pixels become fully
- *  covered, so the solid middle of every row is one memset and only the
- *  handful of edge pixels pay for a blend.
- * ===========================================================================*/
+/* Rounded rectangles: one r x r coverage table per radius, built once. The solid middle
+ * of each row is a memset. */
 typedef struct { int r; uint8_t *cov, *ink, *solid; } ctab_t;
 #define NCT 32
 static ctab_t ctabs[NCT];
@@ -507,22 +485,8 @@ void gfx_arc(float cx, float cy, float r, float t, float a0, float a1, uint32_t 
     }
 }
 
-/* ===========================================================================
- *  Shadows
- *
- *  A box blurred by a Gaussian is separable: its alpha at (x, y) is the
- *  blurred profile across x times the blurred profile across y, each the
- *  difference of two Gaussian CDFs. So a shadow is two short tables, built
- *  per call from one cached CDF, and a multiply per pixel. The rounding of the
- *  object's corners is not carried into its shadow -- at the blur radii used
- *  here the difference is a few levels in a few pixels nobody can see.
- *
- *  This replaced a nine-slice of an erfc'd signed-distance field, which was
- *  correct and cost a function call and a clip test for every pixel of every
- *  corner tile on every damage rectangle, whether or not any of it was inside
- *  the rectangle -- and fell back to an exp() per pixel for anything shorter
- *  than about 200 px, which is to say the dock.
- * ===========================================================================*/
+/* Shadows. A blurred box is separable, so a shadow is two small tables from one cached
+ * Gaussian CDF and a multiply per pixel. Rounded corners are ignored; nobody can tell. */
 static float erfc_f(float x) {
     /* Abramowitz & Stegun 7.1.26 */
     float z = x < 0 ? -x : x;
@@ -1023,7 +987,7 @@ void gfx_backdrop_capture(backdrop_t *b, int x, int y, int w, int h, const glass
     b->x = rx; b->y = ry; b->w = rw; b->h = rh; b->sw = sw; b->sh = sh; b->f = f;
     /* What we may read is the target's extent; outside it, the edge pixel
      * repeats. The clamping is done once, into a column map, and the sums
-     * run over row pointers -- R and B packed in one word, G in another, so
+     * run over row pointers: R and B packed in one word, G in another, so
      * a sample is a load, two ANDs and two adds. 64 samples of 255 is 14
      * bits, which leaves R (bits 16..29) and B (0..13) clear of each other. */
     int ax0 = OX, ay0 = OY, ax1 = OX + T->w - 1, ay1 = OY + T->h - 1;

@@ -10,42 +10,14 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_mic.c
- *  `mic` -- the input side of the sound card, from a prompt.
- *
- *  A thing worth knowing before you read the assertions in test/t_mic.py: no
- *  emulator on this development machine can put a sound *into* a guest. QEMU's
- *  wav backend is output-only and its `none` backend feeds a capture stream
- *  silence. So everything below can be proved to work except the one step
- *  where a microphone would be involved, and what comes out of QEMU is a
- *  correctly-sized, correctly-formatted recording of nothing at all.
- *
- *  That is still worth having: a running DMA engine whose position counter
- *  advances at 48000 frames a second is the whole of the driver, and it is
- *  exactly what a stream that was never started does not do.
- * ===========================================================================*/
+/* mic: record from the sound card's input. QEMU can't put sound into a guest, so in tests
+ * the recordings are (correctly) silent. */
 
 #define MAX_SECS   30
 #define CHUNK      1024          /* frames per read: 4 KB of a 64 KB kernel stack */
 
-/* THE CLOCK HERE IS NOT THE WALL CLOCK, and a recorder that believes it is
- * records the wrong length.
- *
- * The drain loop below polls hard with interrupts on, and under that load a
- * machine does not receive every timer interrupt -- so pit_ticks() runs slow,
- * and a deadline built on it holds the loop open longer than it was asked for.
- * The HPET would not have this problem and the kernel prefers it, but plenty
- * of machines do not have one (including, as it turns out, every QEMU built
- * without CONFIG_HPET, which is what this is developed against), and there the
- * PIT is all there is. Measured: a three-"second" capture produced 200310
- * frames, which at 48 kHz is 4.17 real seconds.
- *
- * The fix is not a better clock. It is to stop asking: a stream running at
- * 48 kHz *is* a clock, and an exact one. So a length in seconds is a length in
- * frames, the loop counts frames, and now_ms() is left doing the one job it is
- * still fit for -- putting a ceiling on a stream that has stopped producing,
- * so a wedged engine gives the shell back instead of keeping it. */
+/* Don't trust the PIT here: under this much polling it misses ticks and runs slow.
+ * Count samples instead, which is the one clock that's always right. */
 static uint64_t now_ms(void) {
     return hpet_present() ? hpet_us() / 1000u : pit_ticks();
 }
@@ -71,7 +43,7 @@ static void status(void) {
 
 /* Drain the ring until `wanted` frames have come out of it, into `sink` when
  * there is one and over a scratch buffer when there is not. Returns the frames
- * taken -- short only if the engine stopped producing and the guard expired.
+ * taken: short only if the engine stopped producing and the guard expired.
  *
  * The drain has to keep up: the ring is 0.68 s long and wraps whether anybody
  * is reading or not, so a loop that slept between reads would record a track
@@ -82,7 +54,7 @@ static uint32_t drain(int16_t *sink, uint32_t wanted, int *peak) {
     int hi = 0;
     /* The guard: four times the length asked for, on a clock that under-counts
      * rather than over-counts, so it only ever fires on an engine that has
-     * genuinely stopped. */
+     * actually stopped. */
     uint64_t deadline = now_ms() + (uint64_t)(wanted / (AUDIO_RATE / 1000u)) * 4u + 2000u;
 
     while (total < wanted) {

@@ -5,50 +5,9 @@
 #include "io.h"
 #include "kprintf.h"
 
-/* A first-fit heap over one contiguous run of physical memory, taken from the
- * PMM at boot. Sized at 96 MiB so the DOOM port has room for its ~6 MiB zone,
- * the 640x400 framebuffer and WAD lump cache on top of the desktop's
- * compositor buffers.
- *
- * It used to be a fixed window at 16 MiB, which was fine while the kernel was
- * a few megabytes. Then the desktop embedded its fonts, icons and wallpapers,
- * .bss crept up to meet it, and two things went wrong in order. First the PMM
- * bitmap, which sits just past .bss and is 128 KiB on any machine with 4 GiB,
- * began to overlap the heap's first pages -- nothing noticed, because the test
- * VMs have 2 GiB and a 64 KiB bitmap. Then .bss itself crossed 16 MiB, the
- * heap's first header landed on top of live kernel data, and the machine
- * reset itself while seeding /bin with no message at all. vmm_init's page
- * tables were one frame away from the same fate the whole time, since the PMM
- * hands out the lowest free frame and they are taken before this runs.
- *
- * Asking the PMM for the run instead means the heap starts wherever the
- * kernel, the bitmap and those page tables end, and can never overlap any of
- * them however big the image gets.
- *
- * Two lists, not one. Every block, free or in use, is on a doubly-linked list
- * in address order, which is what makes a neighbour cheap to find and merge.
- * Free blocks are additionally on their own list, so an allocation walks free
- * blocks rather than every block in the heap -- with a browser open the
- * difference is thousands of headers per kmalloc.
- *
- * The previous version had one singly-linked list and coalesced forward only:
- * kfree(b) merged b with b->next if that happened to be free. Free two blocks
- * in address order -- which is the ordinary case, since things tend to be
- * released in the order they were taken -- and neither merge fires, because
- * when the first is freed the second is still in use, and when the second is
- * freed it looks past the first. The two stayed adjacent and separate for the
- * rest of the boot. An allocation big enough to need both then failed with the
- * space sitting right there, and the watchdog, which only ever looked at how
- * many bytes were in use, saw a heap that was 40% full and said nothing.
- *
- * Every list walk runs with interrupts off. The timer ISR calls schedule()
- * unconditionally, so a thread halfway through unlinking a block gets
- * preempted by another thread that allocates, and the two interleave inside
- * the same pointers. Only the BSP ever runs kernel threads -- the APs idle in
- * ap_entry64 and allocate nothing -- so switching interrupts off is enough and
- * no spinlock is needed. Giving the APs work is the change that would need
- * one. The sections are short because coalescing keeps the free list short:
- * that is the other reason it matters. */
+/* A first-fit heap over one 96 MiB run taken from the PMM at boot (DOOM alone wants ~6 MiB).
+ * Every block is on an address-ordered list, free blocks also on their own list, and
+ * freeing merges with both neighbours. kheap_check() walks both lists. */
 #define KHEAP_SIZE  0x6000000ull   /* 96 MiB, if there is a run that long  */
 #define KHEAP_MIN   0x2000000ull   /* below this, give up and say so       */
 
@@ -181,7 +140,7 @@ void kfree(void *p) {
     b->free = 1;
     fl_insert(b);
     /* Both neighbours, which is enough: no two adjacent free blocks can exist
-     * before this call -- every previous free merged its own -- so b's are the
+     * before this call (every previous free merged its own) so b's are the
      * only ones there are. */
     merge_next(b);
     if (b->prev && b->prev->free) merge_next(b->prev);

@@ -1,8 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/app_clock.c
- *
- *  The time, large, and a stopwatch under it.
- * ===========================================================================*/
+/* The time, nice and big, with a stopwatch under it. */
 #include <stdint.h>
 #include "ui.h"
 #include "stdio.h"

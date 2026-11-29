@@ -94,7 +94,7 @@ void ioapic_route_irq(uint8_t irq, uint8_t vector) {
 
 /* A legacy PCI INTx line. The MADT's interrupt-source overrides describe the
  * ISA lines; a PCI line usually has no entry at all, and the default those
- * flags mean is edge-triggered and active high -- which is the opposite of
+ * flags mean is edge-triggered and active high, which is the opposite of
  * what PCI INTx is. Routing a PCI interrupt as though it were an ISA one is
  * how an interrupt that fires once never fires again, so the polarity and the
  * trigger are stated here rather than inferred from a table that does not

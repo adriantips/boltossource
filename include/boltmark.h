@@ -1,20 +1,6 @@
 #pragma once
-/* ===========================================================================
- *  BoltOS  -  include/boltmark.h
- *
- *  The BoltOS mark, the one on boltos.dev: a bolt through a broken ring.
- *  Drawn from the website's own path data (website/src/components/site/
- *  Logo.tsx) so it is the same shape at 14 px in a menu bar and at 400 px on
- *  a television, and so the startup animations can take it apart and put it
- *  back together: the two arcs sweep in, the bolt strikes down through them.
- *
- *  One file, kernel/boltmark.c, shared by the desktop, BoltOS TV and BoltOS
- *  Mini. It only rasterises coverage; colour, and where it goes, is the
- *  caller's, through gfx_mask().
- *
- *  Units: the website's viewBox, 76 units from 12 to 88 on both axes. "size"
- *  is how many pixels those 76 units span.
- * ===========================================================================*/
+/* The BoltOS mark, drawn from the website's path data so it looks the same at 14 px and
+ * at 400 px. kernel/boltmark.c rasterises coverage; colour is the caller's job. */
 #include <stdint.h>
 
 typedef struct {
@@ -30,7 +16,7 @@ typedef struct {
 #define BM_STILL ((bm_pose_t){ 1.0f, 0.0f, 1.0f, -1.0f, 0.0f, 0.0f })
 
 /* Coverage of pixels [x0, x0+w) x [y0, y0+h) of a mark `size` px across whose
- * box starts at pixel (0, 0) -- negative x0/y0 reach into the glow around it.
+ * box starts at pixel (0, 0): negative x0/y0 reach into the glow around it.
  * Each mask is 0..255, `stride` bytes a row; any of them can be 0 (not wanted).
  *   mark   the shape itself
  *   sheen  the light band and the bolt's hot leading edge, inside the shape

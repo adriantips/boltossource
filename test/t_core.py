@@ -1,20 +1,5 @@
 #!/usr/bin/env python3
-"""Core dumps: a ring-3 crash you can still investigate afterwards.
-
-A crash already printed its registers and got a line in the crash log, which
-says *that* a program died. What it was doing -- the call chain, the arguments,
-the locals -- lives on the stack, and the stack went away with the address
-space a moment later.
-
-So the fault path saves it. Checked here:
-
-  * a faulting program leaves a dump in /var/crash, and `core list` finds it
-  * `core show` decodes the fault and prints the registers
-  * the backtrace is *named*, resolved out of the program's own .symtab -- the
-    difference between a column of hex and a bug report
-  * the saved stack is there, and the dump survives a reboot
-  * a program crashing over and over cannot fill the disk
-"""
+"""Core dumps: crash a program, read the dump back, get a named backtrace."""
 import os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM

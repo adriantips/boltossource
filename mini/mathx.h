@@ -1,6 +1,5 @@
-/* BoltOS Mini - mini/mathx.h: exact-to-an-ulp elementary functions for the
- * programs the Code app runs (mini/mathx.c). Including it after math.h with
- * MATHX_REPLACE defined makes exp, log, pow... mean these in that file. */
+/* Elementary functions to within an ulp for Code app programs (mini/mathx.c). Include it
+ * after math.h with MATHX_REPLACE defined to swap exp, log, pow and friends. */
 #pragma once
 double x_exp(double x);
 double x_log(double x);

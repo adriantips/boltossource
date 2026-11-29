@@ -1,23 +1,4 @@
-/* net/wpa.c against the vectors its specifications publish.
- *
- * Every line of WPA2's key schedule is a pure function of bytes, so there is
- * no excuse for shipping it unchecked -- and no radio needed to check it. The
- * oracles are the documents themselves:
- *
- *   FIPS 180-4     SHA-1
- *   RFC 2202       HMAC-SHA1
- *   RFC 6070       PBKDF2-HMAC-SHA1
- *   IEEE 802.11i   the PSK examples in Annex H.4, and the PRF in H.3
- *   RFC 3394       AES key wrap, which carries the group key
- *   RFC 4493       AES-CMAC, the MIC for key descriptor version 3
- *   RFC 3610       AES-CCM at exactly CCMP's parameters (L=2, M=8)
- *
- * The last two levels -- the EAPOL MIC and CCMP framing -- have no published
- * vector here, so they are checked the only other honest way: build a frame,
- * take it apart again, and then change one byte anywhere in it and require the
- * check to fail. A MIC that accepts a tampered frame is the failure that
- * matters, and it is the one a round trip alone would not catch.
- */
+/* net/wpa.c against the test vectors from its own specs (FIPS 180-4, RFC 2202, 3394, 4493...). */
 #include <stdio.h>
 #include <assert.h>
 #include <stdint.h>
@@ -224,7 +205,7 @@ static void t_ptk(void) {
     wpa_ptk(pmk, aa, spa, anonce, snonce, a);
     /* The two ends know the addresses and nonces in opposite roles; the sort
      * inside wpa_ptk is what makes them agree. If it were dropped, this is the
-     * assertion that would notice -- and on a real network the symptom would
+     * assertion that would notice, and on a real network the symptom would
      * be a MIC failure with nothing to say which end was wrong. */
     wpa_ptk(pmk, aa, spa, anonce, snonce, b);
     assert(memcmp(a, b, WPA_PTK_LEN) == 0);
@@ -350,7 +331,7 @@ static void dump_for_python(void) {
 
     uint8_t frame[64];
     for (int i = 0; i < 64; i++) frame[i] = (uint8_t)(i * 5 + 2);
-    /* Not an EAPOL frame -- wpa_eapol_mic needs one long enough to hold a MIC
+    /* Not an EAPOL frame: wpa_eapol_mic needs one long enough to hold a MIC
      * field, and what is being checked here is the truncated HMAC, not the
      * framing. */
     uint8_t longer[112];

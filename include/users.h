@@ -1,23 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltOS multi-user accounts.
- *
- *  A /etc/passwd-style table persisted to the filesystem. Each record is
- *
- *      name:salt:hash:uid:gid:home
- *
- *  where salt and hash are hex. Passwords are stretched with PBKDF2-HMAC-SHA256
- *  (net/crypto.c) over a per-account random salt -- the old scheme was a single
- *  unsalted FNV-1a pass, which is a checksum, not a password hash: identical
- *  passwords collided visibly and the whole table fell to a wordlist in
- *  milliseconds. Stretching makes each guess cost real work, and the salt means
- *  the work cannot be shared between accounts.
- *
- *  One "current user" is the identity the shell and GUI act as after login.
- *  Membership of GID_ADMIN is what `sudo` checks.
- * ===========================================================================*/
+/* Accounts in /etc/passwd as name:salt:hash:uid:gid:home. Passwords are PBKDF2-HMAC-SHA256
+ * with a random salt per account. */
 #define USER_MAX      16
 #define USER_NAME_MAX 24
 #define USER_SALT_LEN 16

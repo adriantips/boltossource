@@ -1,28 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/web.c
- *
- *  A web browser for a sofa three metres from the screen.
- *
- *  Every page is shown the way a reader view shows it: one column of text
- *  at the size a television's own menus use, headings that look like
- *  headings, pictures between the paragraphs, and links in blue. That is a
- *  deliberate choice for the distance, not a limitation worked around -- a
- *  three-column news site laid out at desktop size is unreadable from a
- *  sofa, and the same page as a column of 28-pixel text is not. The tree
- *  comes from the kernel's own parsers: BoltDOM first, so the ad blocker can
- *  take ad slots out by id and class, then the HTML run parser (kernel/html.c)
- *  over what is left, which is what gets laid out here.
- *
- *  A remote has no pointer, so the page is navigated link by link: Down and
- *  Up step to the next and previous link and scroll to keep it in view,
- *  Channel +/- page through, OK follows. Up from the top of a page reaches
- *  the toolbar. A mouse or air-remote works too.
- *
- *  Nothing here waits on the network. The page, its stylesheets and its
- *  pictures are fetched by tv/netsvc.c's thread, one at a time, while this
- *  screen draws a spinner and the film behind it keeps playing; the ad
- *  blocker sees every one of those requests first.
- * ===========================================================================*/
+/* A browser for the sofa. Every page becomes a reader view in big type. */
 #include <stdint.h>
 #include "tv.h"
 #include "dom.h"
@@ -234,8 +210,8 @@ void web_open(const char *url) { navigate(url, 1); }
 /* A first pass over the raw bytes, before any parser sees them. Real pages
  * put kilobytes of JSON in single-quoted data-* attributes, '>' included
  * (Wikipedia's data-mw), and a tokenizer that ends a tag at the first '>'
- * turns the rest of the page into text. This walks tags properly -- quotes
- * respected -- and writes back only the attributes the reader can use,
+ * turns the rest of the page into text. This walks tags properly: quotes
+ * respected, and writes back only the attributes the reader can use,
  * double-quoted and escaped, with comments, scripts and styles gone. The
  * page usually comes out a third of the size, which the two parsers after
  * it are grateful for. */
@@ -319,7 +295,7 @@ static uint32_t sanitize(const char *in, uint32_t n, char *out) {
 
 /* Only the attributes the reader uses survive to the second parse. Pages
  * carry kilobytes of JSON in data-* attributes, quotes and all, and the
- * serializer writes values as they came -- one stray quote and the rest of
+ * serializer writes values as they came: one stray quote and the rest of
  * the page parses as attribute soup. */
 static void trim_attrs(dom_node *e) {
     static const char *const KEEP[] = { "href", "src", "alt", "width", "height", "value", "placeholder",
@@ -537,7 +513,7 @@ static void reflow(void) {
             int ww = font_width(st.face, st.px, w, wl);
             /* A space between runs even where the markup had none: real pages
              * lean on CSS for that gap ("<a>user</a><span>3 hours ago</span>"),
-             * and a word run into the next is worse than an extra space --
+             * and a word run into the next is worse than an extra space:
              * except against punctuation that hugs, "(" before, ")" after. */
             int boundary = w == t, glue = 0;
             if (boundary && pg.nitems > L_start && pg.items[pg.nitems - 1].kind == IK_WORD) {

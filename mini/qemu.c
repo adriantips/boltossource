@@ -1,11 +1,5 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/qemu.c
- *
- *  The two QEMU devices that are not virtio: fw_cfg, through which ramfb is
- *  configured (a framebuffer in guest RAM that QEMU's window scans out), and
- *  the PCIe host bridge, which exists here only so the OHCI driver can be
- *  exercised in QEMU (-device pci-ohci) before it meets the H618's.
- * ===========================================================================*/
+/* The two QEMU devices that aren't virtio: fw_cfg (for ramfb), and a PCIe host bridge
+ * that's only there so the OHCI driver can be tried in QEMU. */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"

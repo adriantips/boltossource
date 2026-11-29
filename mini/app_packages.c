@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/app_packages.c
- *
- *  Packages: the apps boltos.dev offers for BoltOS Mini, and the ones
- *  installed. Up and down choose one; Return installs it (or opens it once
- *  it's in), Backspace twice removes it and what it downloaded, R asks
- *  boltos.dev for the list again. Installing goes on while you're elsewhere;
- *  the app shows up in the bar when it's done. The work is pkg.c's.
- * ===========================================================================*/
+/* Packages: install apps from boltos.dev onto the SD card. */
 #include <stdint.h>
 #include "ui.h"
 #include "pkg.h"

@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/h264pred.c
- *
- *  Prediction and the inverse transform: intra 4x4, 16x16 and chroma
- *  (8.3), the 4x4 inverse transform (8.5.12), and inter prediction --
- *  quarter-sample luma with the six-tap filter, eighth-sample chroma,
- *  default, explicit and implicit weighting (8.4.2).
- * ===========================================================================*/
+/* H.264 intra and inter prediction, and the inverse transforms. */
 #include <stdint.h>
 #include "h264int.h"
 #include "string.h"

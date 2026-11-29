@@ -37,7 +37,7 @@ int netaddr_parse(const char *s, netaddr *out) {
     if (!s || !out) return 0;
 
     /* A colon settles it. No IPv4 literal has one, and every IPv6 address has
-     * at least two -- including "::". */
+     * at least two: including "::". */
     for (const char *p = s; *p; p++)
         if (*p == ':') {
             ip6_addr v6;

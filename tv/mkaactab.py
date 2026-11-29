@@ -1,16 +1,8 @@
 #!/usr/bin/env python3
-# ===========================================================================
-#  BoltOS TV  -  tv/mkaactab.py
+# Writes tv/aactab.c, the AAC-LC tables from ISO/IEC 14496-3, read out of FFmpeg's
+# libavcodec/aactab.c (LGPL-2.1+) instead of typing them in again.
 #
-#  Writes tv/aactab.c: the fixed tables AAC-LC decoding needs -- the
-#  scalefactor and eleven spectral Huffman codebooks, the scalefactor band
-#  edges for each sample rate, TNS's band limits and coefficient maps. They
-#  are the tables of ISO/IEC 14496-3 (subpart 4, annex 4.A), and this reads
-#  them out of FFmpeg's libavcodec/aactab.c (LGPL-2.1+), where they are typed
-#  in already, rather than typing them in again.
-#
-#    python3 tv/mkaactab.py path/to/FFmpeg/libavcodec/aactab.c
-# ===========================================================================
+#   python3 tv/mkaactab.py path/to/FFmpeg/libavcodec/aactab.c
 import re, sys
 
 src = open(sys.argv[1]).read()

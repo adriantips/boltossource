@@ -1,13 +1,4 @@
-/* ===========================================================================
- *  BoltOS Local AI  -  ai.h
- *
- *  The package's own pieces, around the engine (llm.h):
- *
- *    engine.c   the model in RAM, run on the Pi's other cores
- *    models.c   the models it offers, fetched from Hugging Face onto the card
- *    mcp.c      web search, through Exa's MCP server
- *    app.c      the chat, the model list, and the package's entry
- * ===========================================================================*/
+/* BoltOS Local AI's own pieces, around the engine in llm.h. */
 #pragma once
 #include <stdint.h>
 #include "mini.h"

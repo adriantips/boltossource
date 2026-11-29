@@ -1,45 +1,21 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltOS packages.
+/* Packages. A .pkg is a text header, a blank line, then the files:
  *
- *  The old `pkg` was five BoltPython programs compiled into the kernel. You
- *  could "install" one, which copied a string into /apps. Nothing could be
- *  added to it without rebuilding the kernel on another machine, which is the
- *  one thing a package manager exists to avoid.
+ *     BOLTPKG 1
+ *     package cproject
+ *     version 1.0
+ *     kind    source          # script | program | source
+ *     summary a starter multi-file C project
+ *     requires boltlib mathx
+ *     run     /apps/thing.py  # optional: what `pkg run` executes
  *
- *  So there is now a *format*, and everything else is built on it.
+ *     file 41 /home/Documents/newproj/build.txt
+ *     <41 raw bytes>
  *
- *  A package (`.pkg`) is a text header, a blank line, and then the files:
- *
- *      BOLTPKG 1
- *      package cproject
- *      version 1.0
- *      kind    source          # script | program | source
- *      summary a starter multi-file C project
- *      requires boltlib mathx
- *      run     /apps/thing.py  # optional: what `pkg run` executes
- *
- *      file 41 /home/Documents/newproj/build.txt
- *      <41 raw bytes>
- *      file 120 /home/Documents/newproj/main.c
- *      <120 raw bytes>
- *
- *  Sizes are explicit and the payload is copied verbatim, so a package can
- *  carry an ELF as easily as a script -- which is what makes binary packages
- *  possible at all.
- *
- *  A repository is a directory holding those files plus an `index`: the same
- *  header stanzas, one per package, separated by blank lines, each naming its
- *  file and that file's hash. `pkg update` copies the index from the
- *  repository -- over HTTP when the repository is a URL, out of the filesystem
- *  when it is a path -- and everything after that works the same either way.
- *
- *  Installed state lives in /var/lib/pkg/db/<name>: the version, the kind, what
- *  it requires and every file it owns, so `pkg remove` can take back exactly
- *  what was put down and nothing else.
- * ===========================================================================*/
+ * A repository is a folder of those plus an index (same stanzas, with each file's hash),
+ * over HTTP or on disk. Installed state lives in /var/lib/pkg/db/<name>. */
 
 #define PKG_ROOT     "/var/lib/pkg"
 #define PKG_DB       PKG_ROOT "/db"
@@ -51,7 +27,7 @@
 
 /* The packages built into the kernel, written out as a real repository the
  * first time one is needed. They go through the same packer, index and install
- * path as anything else -- a built-in catalogue that took a shortcut would not
+ * path as anything else: a built-in catalogue that took a shortcut would not
  * be exercising the code that matters. */
 typedef struct { const char *path, *body; } pkgfile_t;
 typedef struct {
@@ -66,7 +42,7 @@ const pkgdef_t *pkg_builtin(int *count);
  *  Catalogue queries and actions, for the Software app.
  *
  *  `pkg` is a shell command, and everything it can do should be doable by
- *  somebody who has never opened a terminal -- installing software is the one
+ *  somebody who has never opened a terminal: installing software is the one
  *  administrative task a person cannot avoid. Rather than have a GUI reimplement
  *  the index parser and the install path (two readers of one format is how they
  *  drift), the app calls these, which are the same code the command runs.

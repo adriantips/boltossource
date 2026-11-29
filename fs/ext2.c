@@ -1,9 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  fs/ext2.c   (read-only ext2 driver)
- *  See include/ext2.h. Parses the superblock, block-group descriptors, inode
- *  table and directory entries; resolves direct/single/double-indirect block
- *  pointers. All disk I/O goes through the generic block layer (blk_read).
- * ===========================================================================*/
+/* Read-only ext2: superblock, block groups, inodes, directories and indirect blocks. */
 #include <stdint.h>
 #include "ext2.h"
 #include "blk.h"

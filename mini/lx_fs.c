@@ -1,23 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/lx_fs.c
- *
- *  The file tree a Linux program sees (lx.h), in four layers, the first
- *  that has a path winning:
- *    - Mini's own: /dev (lx_dev.c), /etc/resolv.conf and friends, /proc/...
- *    - the overlay: whatever the program wrote, kept on the card's FAT32
- *      partition under lx_config.rw ("/Games/demo/rw/opt/demo/settings.cfg"
- *      for /opt/demo/settings.cfg); a removed pack file is hidden for the run
- *    - the packs, read-only, in the order given (mini/tools/mklxpak.py)
- *
- *  Pack data comes off the card through the boot core in 256 KiB blocks,
- *  kept in a cache of the program's memory; big reads skip it. A file opened
- *  for writing, and every overlay file, is held whole in memory (a "memf")
- *  and written back to the card when the last descriptor on it closes, on
- *  fsync, and when the program ends.
- *
- *  Everything here runs on the program's core, except lxfs_init/lxfs_free
- *  and lxfs_store_read, which the boot core runs.
- * ===========================================================================*/
+/* The file tree a Linux program sees, built from four layers. First one with the path wins. */
 #include <stdint.h>
 #include "mini.h"
 #include "lxint.h"

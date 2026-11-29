@@ -32,7 +32,7 @@ void vmm_init(void) {
      *
      * vmm_new_address_space() copies PML4 entries, not the trees under them, so
      * an entry that is still empty when a process is created stays empty in
-     * that process for ever -- and a BAR mapped afterwards would be missing
+     * that process for ever, and a BAR mapped afterwards would be missing
      * from exactly the address space a syscall or an interrupt runs in. Mapping
      * and immediately unmapping one page leaves the PDPT, PD and PT allocated
      * and the slot filled, which is all the copy needs to pick up. */
@@ -105,7 +105,7 @@ uint64_t vmm_new_address_space(void) {
  * `lvl` is how many further table levels sit below this one:
  *   2 = PDPT (its entries are PDs)
  *   1 = PD   (its entries are PTs)
- *   0 = PT   (its entries are the data pages -- the leaves)
+ *   0 = PT   (its entries are the data pages: the leaves)
  * so a PDPT is walked with lvl 2. Getting this off by one frees the tables but
  * leaks every page they map, which is most of a process. */
 static void free_level(uint64_t table_phys, int lvl) {
@@ -124,7 +124,7 @@ static void free_level(uint64_t table_phys, int lvl) {
 void vmm_free_address_space(uint64_t pml4_phys) {
     if (!pml4_phys || pml4_phys == kernel_pml4) return;
     /* Only the low half is the process's own. Entries 256, 257 and 511 are the
-     * shared kernel mappings -- direct map, device MMIO window, kernel image --
+     * shared kernel mappings (direct map, device MMIO window, kernel image)
      * borrowed from the kernel PML4, and freeing one would unmap the kernel out
      * from under every other address space. */
     uint64_t *t = table(pml4_phys);

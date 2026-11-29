@@ -1,11 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltShell command table + shared helpers.
- *  A command handler gets a parsed argv (argv[0] is the command name) and
- *  returns 0 on success, non-zero on error.
- * ===========================================================================*/
+/* The shell's command table. Handlers get argv and return 0 on success. */
 
 typedef int (*cmd_fn)(int argc, char **argv);
 

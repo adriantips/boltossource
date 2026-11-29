@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/icons.c
- *
- *  The atlases mkicons.py renders, embedded as PNGs and decoded on first
- *  use. App icons are premultiplied once after decoding so scaling them
- *  bilinearly cannot drag a dark fringe in from the transparent pixels
- *  around them -- the classic halo you get from interpolating straight
- *  alpha, and the first thing you see on a light wallpaper.
- * ===========================================================================*/
+/* Icon atlases from mkicons.py, embedded as PNGs and decoded on first use. */
 #include <stdint.h>
 #include "icons.h"
 #include "gui.h"

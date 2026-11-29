@@ -1,18 +1,4 @@
-/* ===========================================================================
- *  BoltOS Local AI  -  tok.c
- *
- *  The tokenizer these models share: GPT-2's byte-level BPE. Text is cut
- *  into words by a pattern (each model family has its own -- Qwen2 keeps
- *  every digit apart, SmolLM splits digits off first too), every byte of a
- *  word becomes its one-character token, and the pair whose merge comes
- *  earliest in the file's list is joined, again and again, until no pair
- *  can be. The vocabulary and the merges stay in the file; two hash tables
- *  over them are all that's built.
- *
- *  The pattern's \p{L} and \p{N} need Unicode classes; what's here knows
- *  ASCII exactly and the rest by ranges, which is right for the letters,
- *  digits and punctuation of most languages.
- * ===========================================================================*/
+/* GPT-2 style byte-level BPE, which all these models share. */
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
@@ -213,7 +199,7 @@ static int run(const uint8_t *s, int n, int i, int (*f)(uint32_t)) {
 }
 static int not_slnr(uint32_t c) { return !is_space(c) && !is_letter(c) && !is_num(c); }
 
-/* Whitespace: \s+(?!\S) then \s+ -- all of it at the end or before more
+/* Whitespace: \s+(?!\S) then \s+: all of it at the end or before more
  * space, else all but the last character, which goes with the next word. */
 static int ws_run(const uint8_t *s, int n, int i) {
     int len = run(s, n, i, is_space);
@@ -254,7 +240,7 @@ static int match_qwen2(const uint8_t *s, int n, int i) {
 }
 
 /* GPT-2's: 's|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+
- * (SmolLM's and the others' -- SmolLM with digits apart, done before). */
+ * (SmolLM's and the others': SmolLM with digits apart, done before). */
 static int match_gpt2(const uint8_t *s, int n, int i, int digits_alone) {
     int k, c0len, m = contraction(s, n, i);
     if (m) return m;

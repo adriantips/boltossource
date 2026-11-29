@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
-"""Notifications: something that happens while you are looking away is still
-there when you look back.
-
-`gui_toast` showed one line for two and a half seconds and then it was gone.
-That is fine for "saved" and useless for "the disk stopped accepting writes" --
-the messages most worth reading are the ones you are least likely to be staring
-at the corner of the screen for.
-
-So notifications are stored, and this test is about the store rather than the
-pixels: that a post survives being read back, that levels and sources come
-through, that read/dismiss/clear do what they say, that the ring drops the
-oldest instead of the newest when it fills, and -- the point of the whole
-exercise -- that the kernel itself posts one when a ring-3 program crashes.
-"""
+"""Notifications stick around in the centre after the toast is gone."""
 import os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -74,7 +61,7 @@ def main():
         out = vm.run("notify dismiss 99999")
         assert "no notification" in out, "dismissing a missing id should say so:\n" + out
 
-        # The ring is 64 deep and drops the oldest, not the newest -- the newest
+        # The ring is 64 deep and drops the oldest, not the newest: the newest
         # is the one somebody is about to read.
         vm.run("notify clear")
         vm.run('for i in 1 2 3 4 5 6 7 8; do notify "line $i"; done', timeout=60)

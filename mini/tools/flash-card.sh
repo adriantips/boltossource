@@ -1,21 +1,12 @@
 #!/usr/bin/env bash
-# ===========================================================================
-#  Write the BoltOS Mini card image to a microSD card in a reader on this Mac.
+# Writes the Mini card image to a microSD card in this Mac's reader.
 #
-#    bash mini/tools/flash-card.sh disk4            (see: diskutil list external)
-#    bash mini/tools/flash-card.sh disk4 path/to/sdcard.img
-#    bash mini/tools/flash-card.sh --boot-only disk4 [boot image]
+#   bash mini/tools/flash-card.sh disk4                (see: diskutil list external)
+#   bash mini/tools/flash-card.sh disk4 path/to/sdcard.img
+#   bash mini/tools/flash-card.sh --boot-only disk4 [boot image]
 #
-#  --boot-only writes just the boot area -- the firmware 8 KiB into the card,
-#  BoltBoot (build/mini/boltboot.bin, the default) or a U-Boot image -- and
-#  leaves the FAT partition at 1 MiB, with every file on it, as it is. That
-#  is the way back if the Pi stops starting after new firmware. A whole card
-#  image works too: only its boot area is taken.
-#
-#  It refuses anything that is not an external disk, shows what it is about to
-#  erase, and asks before writing. The write itself needs your Mac password
-#  (sudo): macOS lets only root write to a raw disk.
-# ===========================================================================
+# --boot-only rewrites just the firmware and leaves your files alone, which is the way
+# back if new firmware won't start. Only touches external disks, and asks first.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BOOT_ONLY=0

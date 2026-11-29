@@ -1,15 +1,5 @@
-// ===========================================================================
-//  BoltOS Mini  -  mini/firefox/user.js
-//
-//  Firefox's preferences on Mini's Firefox machine (the guest's
-//  /opt/boltfx/user.js, copied into the profile at every start with
-//  @VERSION@ set). Pages see Firefox on Windows 11 and look as they do there:
-//  Windows' user agent, fonts, scrollbars and mouse habits, as on the Mac's
-//  engine (webengine/user.js). Firefox's own toolbar is there -- tabs, the
-//  address bar, bookmarks -- as on Windows. The rest is for a 1 GHz A53 with
-//  under a gigabyte: one content process per site off, H.264 video (which
-//  libavcodec decodes with NEON) rather than VP9 or AV1, and a small cache.
-// ===========================================================================
+// Firefox prefs for Mini's Firefox machine. Pages see Firefox on Windows 11, and
+// the rest is tuned for a 1 GHz A53 with under a gigabyte (H.264 video, small cache).
 
 // ---- Windows, as far as a page can tell -------------------------------------
 user_pref("general.useragent.override", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:@VERSION@) Gecko/20100101 Firefox/@VERSION@");

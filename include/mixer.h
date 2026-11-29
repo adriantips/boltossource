@@ -1,41 +1,15 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltOS  -  include/mixer.h
- *  The volume mixer: one level and one mute per source, kept across reboots.
- *
- *  What was here before was a single number. `audio_set_volume(80)` and
- *  `audio_volume()`, and mute was spelled `audio_set_volume(vol ? 0 : 80)` in
- *  four different places -- which is not a mute, it is a volume change that
- *  forgets where you had it. Turn the music down to 15, mute, unmute, and you
- *  are at 80 with your neighbours awake.
- *
- *  So: named channels. Master, and one per kind of thing that makes noise, so
- *  a loud game and a quiet podcast can be told apart and the notification
- *  chime can be silenced without silencing the track under it. Each has a
- *  level and a mute flag that remembers the level.
- *
- *  HONEST LIMIT, stated here because it shapes the whole design: this machine
- *  plays ONE stream at a time. There is one DMA engine, one buffer, and
- *  audio_set_preempt() exists precisely because two callers pushing at it
- *  produce noise. So this does not sum streams the way a desktop mixer on a
- *  machine with a software mixing daemon does. A channel's level is applied as
- *  the codec's gain for as long as that channel owns the device -- master
- *  times channel, one multiply, no resampling, no copy. The knobs behave the
- *  way you expect; what you cannot do is hear two of them at once, and that is
- *  a property of the audio path rather than of this file.
- *
- *  Peak levels are measured from the PCM on its way past (no copy: the buffer
- *  is scanned where the caller left it), which is what the meters draw.
- * ========================================================================= */
+/* The volume mixer: a level and a real mute per channel (master, media, system, app,
+ * capture), kept in /etc/mixer.conf. Mute used to be "set volume to 0". Never again. */
 
 enum {
     MIX_MASTER = 0,   /* scales everything below it                          */
-    MIX_MEDIA,        /* Media player, Music -- anything playing a file      */
+    MIX_MEDIA,        /* Media player, Music: anything playing a file      */
     MIX_SYSTEM,       /* notification chimes, `play`, the startup sound      */
     MIX_APP,          /* Piano, DOOM, ring-3 programs, bare tones            */
-    MIX_CAPTURE,      /* microphone input gain -- not scaled by master       */
+    MIX_CAPTURE,      /* microphone input gain, not scaled by master       */
     MIX_COUNT
 };
 

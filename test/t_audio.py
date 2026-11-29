@@ -1,30 +1,5 @@
 #!/usr/bin/env python3
-"""Intel HD Audio, alongside AC'97 rather than instead of it.
-
-The old driver detected an HDA controller, printed its name, and then played
-every sound through the PC speaker -- so on any machine built in the last twenty
-years BoltOS had no real audio at all, while `hw` cheerfully reported "Intel
-HDA". This asserts the three things that claim now has to mean.
-
-*Sound comes out, and it is the right sound.* The hard part of HDA is not the
-DMA engine, it is that a codec arrives with nothing connected: the driver has to
-walk the widget graph, find a route from an output pin back to a converter,
-select it at every fork and unmute every amplifier on the way. A test that only
-read registers back would pass with all of that wrong. So QEMU's audio backend
-is pointed at a file, and the assertions are made on the samples that actually
-left the guest -- how many there were, and what frequency they carry. A wrong
-sample rate, a wrong stream format or a muted amplifier each fail that, and none
-of them are visible from inside the machine.
-
-*HDA is preferred, and AC'97 still works.* Given both devices the machine picks
-HDA and never opens the AC'97; given only an AC'97 it still plays, which is the
-regression that matters, since both drivers were rewritten to sit behind one
-interface.
-
-*A controller it cannot drive is declined.* An HDA controller with no codec on
-its link has nothing to play through. Claiming it anyway is how the old code
-produced silence that looked like success.
-"""
+"""Intel HDA and AC'97: check the samples that actually come out of the guest."""
 import os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM

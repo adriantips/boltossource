@@ -3,13 +3,7 @@
 #include "kheap.h"
 #include "string.h"
 
-/* ===========================================================================
- *  HTML -> run-list flattener. A single forward pass: text is decoded and
- *  whitespace-collapsed into styled runs; tags toggle style / link / colour /
- *  alignment / indent state and emit line breaks; <img> emits an image run;
- *  <script>/<style> bodies and comments are dropped. Not a real parser (no
- *  tree, no error recovery) -- a pragmatic reader that copes with real pages.
- * ===========================================================================*/
+/* HTML to styled runs in one forward pass. Tags flip style state and emit line breaks. */
 
 #define SEG_MAX   1024
 #define TITLE_MAX 96
@@ -346,13 +340,8 @@ static uint32_t tag_color(const char *tag) {
     return HCOL_NONE;
 }
 
-/* ===========================================================================
- *  Tiny CSS layer. <style> blocks and inline style="" are parsed into a flat
- *  property set (colour / text-align / bold / italic / hidden). Selectors are
- *  reduced to their right-most simple selector -- a tag, .class, #id or * --
- *  so `nav ul li a` matches as `a`. No cascade weighting beyond source order
- *  and a tag < class < id pass order. Enough to colour and hide real pages.
- * ===========================================================================*/
+/* A tiny CSS layer for the run flattener: colour, alignment, bold, italic, hidden.
+ * Selectors are cut down to their right-most part. */
 #define CSS_MAX 320
 #define ALIGN_UNSET 0xFF
 typedef struct {
@@ -864,7 +853,7 @@ static html_doc *html_parse_impl(const char *src, uint32_t len, const char *xcss
                         /* The one run built by hand instead of through
                          * push_full(), and the one field it forgot. d->runs
                          * comes straight from kmalloc, which does not zero, so
-                         * an uninitialised elid is whatever the heap held --
+                         * an uninitialised elid is whatever the heap held,
                          * and app_browser's getElementById strcmp()s it. Any
                          * page with an <img> and a script was one stale
                          * pointer away from a ring-0 fault. */

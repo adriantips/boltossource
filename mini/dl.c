@@ -1,17 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/dl.c
- *
- *  Big downloads: a package from boltos.dev, a language model from Hugging
- *  Face. One file over HTTPS, delivered a piece at a time to whoever asked
- *  (a sink), from the main loop in slices, so the screen and the network
- *  carry on while it comes.
- *
- *  It follows redirects (Hugging Face sends every file to its CDN), asks
- *  with a Range so it can start part-way, and when the connection drops
- *  it connects again and asks for the rest, a few times with a pause in
- *  between. A redirected URL is kept for the retries; if it stops working
- *  (signed CDN links expire) the original one is asked again.
- * ===========================================================================*/
+/* Big downloads (packages, language models): one HTTPS file, handed over a piece at a time. */
 #include <stdint.h>
 #include "mini.h"
 #include "dl.h"

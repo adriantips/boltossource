@@ -8,27 +8,8 @@
 #include "string.h"
 #include "kprintf.h"
 
-/* ===========================================================================
- *  virtio-net (legacy / VIRTIO 0.9.5 PCI transport, port-I/O registers).
- *
- *  The e1000 is the NIC QEMU offers by default, but virtio-net is what almost
- *  everything else offers: it is the default on KVM/libvirt, Proxmox, VirtualBox
- *  (with the virtio adapter), and every mainstream cloud hypervisor. Without it
- *  BoltOS has no network at all on most machines it would actually be run on.
- *
- *  The legacy transport is deliberate. It is a handful of I/O ports rather than
- *  the modern capability-walking BAR layout, QEMU still presents it by default
- *  (device id 0x1000, no `disable-legacy=on`), and it is the same virtqueue
- *  model underneath -- so this is the smallest amount of code that reaches the
- *  most hypervisors.
- *
- *  Layout of a virtqueue, all in one physically contiguous allocation:
- *      desc[qsize]                  16 bytes each
- *      avail: flags, idx, ring[qsize], used_event
- *      (padding to the next 4 KiB boundary)
- *      used:  flags, idx, ring[qsize] (8 bytes each), avail_event
- *  Queue 0 is receive, queue 1 is transmit.
- * ===========================================================================*/
+/* virtio-net over the legacy (0.9.5) PCI transport: a few I/O ports instead of the modern
+ * capability layout. Smallest amount of code that works on KVM, Proxmox, VirtualBox and QEMU. */
 #define VIRTIO_VENDOR      0x1AF4
 #define VIRTIO_DEV_NET_LEG 0x1000     /* legacy/transitional virtio-net */
 #define VIRTIO_DEV_NET_MOD 0x1041     /* modern id; transitional devices answer both */
@@ -233,8 +214,8 @@ static int virtio_net_probe(struct device *d) {
     vw8(VR_STATUS, ST_ACK | ST_DRIVER);
 
     uint32_t features = vr32(VR_DEVICE_FEATURES);
-    /* Take only VIRTIO_NET_F_MAC. Everything else -- mergeable buffers, offloads,
-     * multiqueue -- would change the header layout or the ring discipline, and
+    /* Take only VIRTIO_NET_F_MAC. Everything else: mergeable buffers, offloads,
+     * multiqueue: would change the header layout or the ring discipline, and
      * this driver deliberately implements the simplest one that works. */
     vw32(VR_GUEST_FEATURES, features & VIRTIO_NET_F_MAC);
 

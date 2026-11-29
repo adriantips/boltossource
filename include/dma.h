@@ -4,7 +4,7 @@
 /* Coherent DMA buffers for device descriptor rings and packet storage.
  *
  * BoltOS manages only physical RAM below 4 GiB (the PMM caps the map at 4 GiB),
- * so every buffer is addressable by a 32-bit DMA engine -- no bounce buffers
+ * so every buffer is addressable by a 32-bit DMA engine: no bounce buffers
  * needed. Buffers are physically contiguous (page-granular) and reachable in
  * kernel space through the shared direct map, so .virt is valid under any CR3.
  *

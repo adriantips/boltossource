@@ -1,7 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-/* How much of the heap is in use, and -- just as important -- how much of what
+/* How much of the heap is in use, and (just as important) how much of what
  * is left can actually be handed out in one piece. A heap that is 40% free in
  * a thousand fragments fails allocations that a heap 40% free in one block
  * would satisfy, and `used` alone cannot tell the two apart. */

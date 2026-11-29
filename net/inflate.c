@@ -1,13 +1,8 @@
 #include <stdint.h>
 #include "inflate.h"
 
-/* ===========================================================================
- *  DEFLATE (RFC 1951) + gzip (RFC 1952) inflate.
- *
- *  Canonical-Huffman, bit-at-a-time decode (the "puff/tinf" approach): small,
- *  obviously correct, fast enough for web pages. Output is bounded by dcap so a
- *  hostile or truncated stream can't run past the destination buffer.
- * ===========================================================================*/
+/* DEFLATE (RFC 1951) and gzip (RFC 1952) inflate, puff/tinf style. Output is bounded,
+ * so a hostile stream can't run past the buffer. */
 
 #define MAXBITS    15
 #define MAXLCODES  286

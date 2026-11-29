@@ -1,21 +1,9 @@
 #!/usr/bin/env python3
 """Build the microSD card image for BoltOS Mini on an Orange Pi Zero3.
 
-The H618's boot ROM looks for a boot program 8 KiB into the card, before any
-partition, so the card is laid out the way every Allwinner card is:
+    mkcard.py OUT --boot boltboot.bin [--kernel boltos.bin] [--fat-mb 128]
 
-    LBA 0           an MBR with one partition entry, no boot code
-    8 KiB           the firmware: BoltBoot (mini/boot/), or a U-Boot image
-    1 MiB           partition 1: FAT32 "BOLTOS"
-                      /BOLTOS.BIN   the kernel, which U-Boot loads
-                      /README.TXT   what this card is
-
-Only the first part of the card is written; the rest of a 128 GB card is left
-alone and unused. The MBR and FAT32 builders are mkusb.py's, the same ones the
-desktop's USB stick is made with.
-
-    mkcard.py OUT --boot boltboot.bin [--kernel boltos.bin]
-                  [--fat-mb 128]
+Layout: MBR at LBA 0, firmware at 8 KiB, FAT32 "BOLTOS" from 1 MiB with BOLTOS.BIN on it.
 """
 import argparse, os, struct, sys
 

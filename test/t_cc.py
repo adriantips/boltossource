@@ -1,20 +1,5 @@
 #!/usr/bin/env python3
-"""`cc`: a real multi-file C program is written, built and run on BoltOS itself.
-
-This is the "development-ready" claim in its smallest honest form. Before this,
-BoltCC could compile exactly one self-contained file: no #include meant no
-headers, no headers meant no way to split a program across files, and a language
-you cannot split across files is not one you write real software in.
-
-The program built here uses the things that make multi-file C work at all:
-
-    util.h    an include guard, a function-like macro, a function prototype
-    util.c    the definition of that function
-    main.c    includes the header, calls across to util.c, uses an array
-
-and it is authored from the shell -- which needed quoting to be possible at all,
-since every line of C worth writing contains a semicolon.
-"""
+"""cc: write a multi-file C program on BoltOS, build it and run it."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM

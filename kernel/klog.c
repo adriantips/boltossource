@@ -1,13 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/klog.c
- *  The kernel log ring and the persistent crash log. See include/klog.h.
- *
- *  Everything here has to be callable from a fault handler, so the ring is a
- *  fixed .bss buffer written with plain stores -- no allocation, no recursion
- *  into kprintf, no dependency on a healthy heap. Only the final "write it to
- *  the filesystem" step touches anything that can fail, and it is guarded so a
- *  fault raised inside the reporter cannot loop.
- * ===========================================================================*/
+/* Kernel log ring and crash log. Has to work inside a fault handler, so no allocation. */
 #include <stdint.h>
 #include "klog.h"
 #include "fs.h"
@@ -39,7 +30,7 @@ uint32_t klog_snapshot(char *out, uint32_t cap) {
 
 /* --------------------------------------------------------- formatting ------*/
 /* A tiny local formatter. kprintf would work, but it writes through kputc,
- * which feeds this very ring -- so building a crash record with it would echo
+ * which feeds this very ring, so building a crash record with it would echo
  * the record into the log it is about to save. These write into a caller
  * buffer instead and stay allocation-free. */
 typedef struct { char *p; char *end; } sb;

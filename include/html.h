@@ -1,12 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  Minimal HTML -> layout model. The parser flattens a document into a list of
- *  styled inline "runs"; the browser app word-wraps and paints them. Block-level
- *  tags set a line break before the next run. Good enough for headings, links,
- *  paragraphs, lists and preformatted text -- "basic websites", not the DOM.
- * ===========================================================================*/
+/* The old HTML flattener: a document becomes a list of styled runs. Still used by
+ * `browse` and a few simple paths. */
 
 enum {
     HSTYLE_NORMAL = 0,

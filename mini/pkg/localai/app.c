@@ -1,20 +1,4 @@
-/* ===========================================================================
- *  BoltOS Local AI  -  app.c
- *
- *  The app: a chat with a language model that runs on the Pi itself, and a
- *  page of models to choose from (Tab goes between them).
- *
- *  The conversation stays in the model's cache from one question to the
- *  next, so a question costs only its own tokens. The system prompt goes in
- *  as soon as a model is loaded, before anyone asks anything. When the
- *  cache is full, the conversation starts over from the system prompt.
- *
- *  Web search (Exa, mcp.c) is Auto, Always or Off. Auto searches when the
- *  question asks for something a model trained a while ago can't know --
- *  the news, the weather, today, the latest version, "look it up" -- since
- *  models this small don't reliably decide that themselves. The results go
- *  in front of the question, and the sources are listed above the answer.
- * ===========================================================================*/
+/* Local AI: chat with a language model running on the Pi itself. Tab switches to the models page. */
 #include "ai.h"
 #include "web.h"
 #include "kheap.h"

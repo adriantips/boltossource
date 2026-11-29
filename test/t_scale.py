@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
-"""Display scaling: a smaller desktop blown back up to fill the panel.
-
-Two things have to be true and only one of them is arithmetic. The desktop has
-to become the size the scale implies -- `display` and `snap` both report it --
-and the *pointer* has to follow, because the mouse reports physical panel pixels
-and every hit test is in logical ones. A compositor that draws scaled but
-hit-tests unscaled looks perfect in a screenshot and is unusable.
-
-So the last part clicks a window's maximise button at the physical position its
-logical rectangle maps to, and checks the window actually restored.
-"""
+"""Display scaling: a smaller desktop, blown back up to fill the panel."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -78,7 +68,7 @@ def main():
 
         # The rect it restored to was saved on a 1024-wide desktop. It has to
         # be cut down to this one, or the window comes back with its own close
-        # button past the right edge -- which is how this was found. The bottom
+        # button past the right edge, which is how this was found. The bottom
         # is allowed to sit under the dock; any window you drag down does.
         w, h = (int(v) for v in ln.split()[-1].split("+")[0].split("x"))
         x, y = (int(v) for v in ln.split()[-1].split("+")[1:])

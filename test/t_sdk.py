@@ -1,22 +1,5 @@
 #!/usr/bin/env python3
-"""The SDK, end to end: a program the kernel has never heard of.
-
-BoltOS ran ring-3 programs before this, but every one of them was started by a
-command the kernel was built with -- `js` ran /bin/js, `webx` ran /bin/browser.
-There was no way to run a program that did not ship with the OS, and no
-document saying what such a program could rely on. Both are the same problem.
-
-This test takes the whole path SDK.md describes:
-
-    sdk/build.sh          compile and link outside BoltOS, with the host
-                          toolchain and the published headers
-    HTTP                  carry it onto a running machine
-    download / run        put it in /bin and start it, with arguments
-
-and then checks the things the ABI actually promises: the version the kernel
-reports, argv arriving intact, the filesystem syscalls working, floating point
-working, and the exit status coming back to the shell.
-"""
+"""The SDK, end to end: build a program on the host and run it on BoltOS."""
 import os, shutil, struct, subprocess, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM, ROOT

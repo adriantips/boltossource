@@ -1,23 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/rt.c
- *
- *  What a program run from the Code app stands on (rt.h): its region of
- *  memory, its core, its stack, its heap and collector, and the mailbox
- *  between it and the boot core.
- *
- *  The heap is a "big bag of pages": 4 KiB pages, each holding objects of
- *  one size (16 bytes to 2 KiB), and larger objects on runs of whole pages.
- *  The size of anything is known from its page, so any address inside an
- *  object finds the object's start, and the collector can be conservative:
- *  it marks from the program's stack, its registers and a few roots, and
- *  treats every word that points into the heap as a pointer. Nothing in the
- *  interpreters has to say what's a pointer, and nothing is moved.
- *
- *  Between the cores: the output is a ring the program fills and the boot
- *  core drains (each index written by one side only, with acquire/release,
- *  never an atomic read-modify-write on a line the other core writes); a
- *  request slot carries input() and file reads and writes the other way.
- * ===========================================================================*/
+/* What a Code app program stands on: its memory, its core, its stack and its heap. */
 #include <stdint.h>
 #include <stdarg.h>
 #include "mini.h"

@@ -3,12 +3,8 @@
 #include "firewall.h"
 #include "string.h"
 
-/* ===========================================================================
- *  Real packet filter. ip_input()/ip_output() consult fw_check() for every
- *  datagram; a BLOCK verdict drops it on the floor. Rules match on direction,
- *  protocol, remote address (with CIDR mask) and remote port. First match
- *  wins; no match falls through to the default policy.
- * ===========================================================================*/
+/* The packet filter. ip_input()/ip_output() ask fw_check() about every datagram.
+ * Matches on direction, protocol, address (with CIDR) and port. */
 #define FW_MAX 32
 #define FW_TEXT 56
 
@@ -61,8 +57,8 @@ int fw_check(int dir, uint8_t proto, uint32_t peer, uint16_t port) {
 }
 
 /* Rules that name an address cannot be judged against a v6 peer, so they are
- * skipped rather than matched against a zero. Everything else -- direction,
- * protocol, port, and the default policy -- applies to both families. */
+ * skipped rather than matched against a zero. Everything else: direction,
+ * protocol, port, and the default policy: applies to both families. */
 int fw_check6(int dir, uint8_t proto, uint16_t port) {
     if (!enabled) return 1;
     for (int i = 0; i < rule_count; i++) {

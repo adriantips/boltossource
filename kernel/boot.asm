@@ -1,8 +1,4 @@
-; ============================================================================
-;  BoltOS  -  64-bit kernel entry stub (.text.boot, linked first at 0x100000)
-;  Stage 2 jumps here already in long mode with RDI = bootinfo pointer.
-;  Sets up the kernel stack, zeroes BSS, then calls kmain(bootinfo).
-; ============================================================================
+; 64-bit kernel entry. Stage 2 lands here in long mode with RDI = bootinfo.
 [BITS 64]
 
 global _start
@@ -65,18 +61,8 @@ _start:
     jb      .mark_entry
 .no_mark_entry:
 
-    ; --- rescue bootinfo before the .bss wipe --------------------------------
-    ; The UEFI loader takes its bootinfo pages from the firmware with
-    ; AllocateAnyPages, so they can land anywhere in RAM -- including inside
-    ; this kernel's own .bss, which the loop below is about to fill with zeroes,
-    ; taking the memory map with it. That is not hypothetical: growing the
-    ; kernel by twenty kilobytes moved .bss over the page the firmware had
-    ; picked, and the machine booted to "0 MiB free" with no ACPI and no disks.
-    ;
-    ; So copy the struct and its E820 table into .data, which nothing zeroes,
-    ; and hand kmain the copy. The legacy loader keeps bootinfo at 0x0500 in low
-    ; memory and never had the problem; doing this for both is one code path
-    ; instead of two, and costs a few microseconds once.
+    ; Copy bootinfo out before zeroing .bss. The UEFI loader's bootinfo can land inside our
+    ; .bss, and wiping it once gave us a machine with 0 MiB free and no disks.
     lea     rdi, [rel bootinfo_copy]
     mov     rsi, rbx
     mov     ecx, BOOTINFO_SZ

@@ -1,27 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/fs.c
- *
- *  Files and folders on the microSD card: the FAT32 partition U-Boot loads
- *  BOLTOS.BIN from, which is also what a Mac shows when the card is in its
- *  reader. The Code editor keeps its files in /Code, Notes in /Notes, and
- *  what has to outlive a power cut (the Wi-Fi network, Bluetooth pairings,
- *  the theme) in /System.
- *
- *  It's FAT32 as every other system writes it: long names (made with an 8.3
- *  alias and checksum, as Windows does), both FATs kept the same, FSInfo's
- *  hints kept up. A file is written into new clusters first and only then
- *  pointed to, and its old clusters freed last, so a power cut mid-save
- *  leaves the old file whole (and, at worst, some clusters nobody uses).
- *
- *  BOLTOS.BIN is the one file nothing here will remove, rename or replace:
- *  without it the Pi doesn't start. pi.py install replaces it through U-Boot,
- *  and an update from boltos.dev through fs_install_kernel, which reads the
- *  new kernel back before it switches to it.
- *
- *  A directory is read whole into memory, changed there, and only the
- *  sectors that changed are written back. FAT sectors go through a small
- *  write-back cache that each operation flushes before it returns.
- * ===========================================================================*/
+/* Files and folders on the SD card's FAT32 partition, the same one a Mac sees in its reader. */
 #include <stdint.h>
 #include "mini.h"
 #include "fs.h"
@@ -683,9 +660,9 @@ int fs_write(const char *path, const void *data, uint32_t len) {
     return put_file(path, data, len, 0);
 }
 
-/* The updater's way in (update.c): the same as any save -- new clusters,
+/* The updater's way in (update.c): the same as any save: new clusters,
  * then the one directory sector that points at them, then the old ones
- * freed -- so a power cut leaves the old kernel or the new one, whole.
+ * freed, so a power cut leaves the old kernel or the new one, whole.
  * Before that sector is written, the new clusters are read back. */
 int fs_install_kernel(const void *data, uint32_t len) {
     if (len < 4096) return fail("That's too small to be a kernel", 0);

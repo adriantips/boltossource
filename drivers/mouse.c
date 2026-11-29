@@ -19,7 +19,7 @@ static volatile int     sw, sh;          /* screen bounds for clamping */
 static volatile uint8_t btns;            /* current button bitmask */
 /* Buttons that have gone down since the last read. The compositor samples
  * the mouse once a frame, and a full repaint can take longer than a real
- * click lasts -- without a latch, a fast click (or the second half of a
+ * click lasts: without a latch, a fast click (or the second half of a
  * double-click) simply never happened. */
 static volatile uint8_t btn_latch;
 static volatile int     evt;             /* set on every decoded packet */
@@ -53,7 +53,7 @@ static void ctl_cmd(uint8_t c)    { if (wait_write() == 0) outb(PS2_CMD, c); }
 static void ctl_write(uint8_t v)  { if (wait_write() == 0) outb(PS2_DATA, v); }
 
 /* Send a byte to the mouse (prefix 0xD4) and read its acknowledge. 0 when the
- * device answered 0xFA, -1 otherwise -- which is how "there is a mouse on this
+ * device answered 0xFA, -1 otherwise, which is how "there is a mouse on this
  * port" gets asked at all.
  *
  * It reads up to three replies rather than one, because the byte in front of
@@ -127,7 +127,7 @@ static void on_irq(struct registers *r) {
     switch (phase) {
     case 0:
         /* hack: bit3 of a real byte0 is always 1, and it's not just a resync
-         * for lost sync mid-stream -- the controller likes to hand back one
+         * for lost sync mid-stream: the controller likes to hand back one
          * stray byte right after 0xF4 enables streaming (and sometimes after
          * the knock sequence below), which would otherwise get read as
          * byte0 of the first packet and misalign every packet after it.
@@ -183,13 +183,13 @@ int mouse_init(int screen_w, int screen_h) {
      * replies. Bounded, for the same reason keyboard.c's drain is. */
     for (int i = 0; i < 64 && (inb(PS2_STATUS) & 1); i++) inb(PS2_DATA);
 
-    /* Read-modify-write the controller config byte -- and only if the read
+    /* Read-modify-write the controller config byte, and only if the read
      * actually produced one.
      *
      * ctl_read() used to hand back whatever inb() gave after a bounded spin,
      * with no way to say "nothing came back". On a machine whose 8042 does not
-     * answer -- and on a board built in the last decade there may be nothing
-     * at all behind these ports -- that is 0xFF. Bit 4 of the config byte is
+     * answer, and on a board built in the last decade there may be nothing
+     * at all behind these ports, that is 0xFF. Bit 4 of the config byte is
      * *disable the first port's clock*, so this function's parting act was to
      * switch off the keyboard, on exactly the machines where it had no mouse
      * to show for it. keyboard_init() has checked its own read since the day
@@ -205,7 +205,7 @@ int mouse_init(int screen_w, int screen_h) {
     /* Is there a device on the aux port at all? Every PS/2 mouse acknowledges
      * 0xF6 and an empty port answers nothing. Asking costs one 20 ms deadline
      * and saves eight of them in the knock below, on every machine whose mouse
-     * is USB -- which is most of them now. */
+     * is USB, which is most of them now. */
     if (mouse_cmd(0xF6) != 0) return 0;        /* set defaults */
 
     /* IntelliMouse "knock": rates 200/100/80 then read device id; id 3 means a

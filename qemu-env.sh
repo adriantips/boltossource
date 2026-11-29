@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
-# ===========================================================================
-#  Shared QEMU discovery for run.sh / run-uefi.sh / test/run-tests.sh.
-#  Sourced, not executed. Exports:
-#     QEMU      path to qemu-system-x86_64
-#     OVMF_CODE path to the UEFI firmware image    (may be empty)
-#     OVMF_VARS path to its writable vars template (may be empty)
-#     ROOT      repo root, already translated to a Windows path under WSL
-#  Override any of them from the environment (BOLTOS_QEMU / BOLTOS_OVMF_CODE).
-# ===========================================================================
+# Finds QEMU and OVMF for run.sh, run-uefi.sh and the tests. Source it, don't run it.
+# Exports QEMU, OVMF_CODE, OVMF_VARS and ROOT. Override with BOLTOS_QEMU / BOLTOS_OVMF_CODE.
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 

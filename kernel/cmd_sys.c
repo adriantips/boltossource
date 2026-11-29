@@ -250,7 +250,7 @@ int cmd_fsck(int argc, char **argv) {
 /* --------------------------- shutdown / reboot ---------------------------- *
  *  The one path a user is guaranteed to take every single day, so it is the
  *  one that must never lose a file. Both commands commit the filesystem and
- *  mark the image clean BEFORE touching ACPI -- an image left dirty is what
+ *  mark the image clean BEFORE touching ACPI: an image left dirty is what
  *  makes the next boot run a full fsck.
  * -------------------------------------------------------------------------- */
 static void shutdown_prepare(const char *what) {
@@ -263,7 +263,7 @@ static void shutdown_prepare(const char *what) {
     sh_history_save();
     /* And the kernel log, before the final commit so it lands in the image.
      * klog_persist() has existed for as long as the ring has, and the only
-     * thing that ever called it was `dmesg save` -- so the log survived a
+     * thing that ever called it was `dmesg save`, so the log survived a
      * reboot exactly when somebody had thought to ask for it in advance, which
      * is not when anybody needs it. A clean shutdown writes it now, and `logs`
      * reads it back on the next boot. */
@@ -388,13 +388,10 @@ int cmd_doctor(int argc, char **argv) {
     return 0;
 }
 
-/* ===========================================================================
- *  install  -  write a bootable BoltOS onto another disk, from inside BoltOS.
- *
- *    install                              list the disks that can be installed to
- *    install DISK                         interactive: asks for the account, confirms
- *    install DISK USER PASS [ESP_MB]      unattended (what the test suite drives)
- * ===========================================================================*/
+/* install: write a bootable BoltOS onto another disk.
+ *   install                          list the disks it can use
+ *   install DISK                     interactive
+ *   install DISK USER PASS [ESP_MB]  unattended */
 int cmd_install(int argc, char **argv) {
     if (argc < 2) {
         int n = install_target_count();
@@ -461,14 +458,7 @@ int cmd_install(int argc, char **argv) {
     return 0;
 }
 
-/* ============================ dmesg / crashlog ============================ *
- *  dmesg    -- the kernel message ring (kernel/klog.c). Everything kputc has
- *              printed since boot, so the boot log is still readable after the
- *              GUI has taken the screen and the console has scrolled away.
- *  crashlog -- crash reports persisted to /var/log/crash.log. Survives reboots,
- *              which is the whole point: the report you need is the one from
- *              the boot that failed, not the one you are in.
- * ========================================================================== */
+/* dmesg (this boot's kernel log ring) and crashlog (crash reports kept across reboots). */
 int cmd_dmesg(int argc, char **argv) {
     int tail = 0;
     int save = 0;

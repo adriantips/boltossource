@@ -1,13 +1,4 @@
-/* ===========================================================================
- *  ob_fbtk.c  --  NetSurf frontends/framebuffer/fbtk (widget toolkit)
- *
- *  A tiny retained-mode widget toolkit, the analogue of NetSurf's fbtk: the
- *  framebuffer frontend builds a list of widgets (buttons, a text entry, a
- *  throbber, labels) once, then redraws and hit-tests them each frame. Widgets
- *  live in a fixed pool (the toolbar never needs more than a handful) and draw
- *  through the BoltOS compositor primitives. The chrome uses a deliberately
- *  light, classic palette independent of the desktop theme.
- * ===========================================================================*/
+/* A tiny widget toolkit, in the spirit of NetSurf's fbtk. */
 #include "oldbrowser.h"
 #include "string.h"
 #include "gui.h"
@@ -49,7 +40,7 @@ int fbtk_hit(fbtk_widget *wd, int ox, int oy, int px, int py) {
     return px >= x && px < x + wd->w && py >= y && py < y + wd->h;
 }
 
-/* spinner ring -- 8 dots, the active one (by frame) lit in the accent colour */
+/* spinner ring: 8 dots, the active one (by frame) lit in the accent colour */
 static void draw_throbber(fbtk_widget *wd, int x, int y, int frame) {
     static const int dx[8] = { 0,  3,  4,  3,  0, -3, -4, -3 };
     static const int dy[8] = {-4, -3,  0,  3,  4,  3,  0, -3 };

@@ -1,18 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/lx_net.c
- *
- *  Sockets for a Linux program (lx.h), on Mini's own stack (net.c), IPv4:
- *    - UDP: a game's client and server, musl's DNS lookups;
- *    - TCP, connecting out: the game's HTTP client (the public server list,
- *      downloads from a server). No listening sockets; IPv6 says it isn't
- *      supported, and callers fall back.
- *
- *  Binding, connecting and sending are the boot core's (a request through
- *  the mailbox); what arrives is put in the socket's queue on the boot core
- *  -- by net.c's UDP handler, or by lx_net_poll draining a TCP connection
- *  every turn -- and taken out on the program's core: one ring per socket,
- *  each index written by one side.
- * ===========================================================================*/
+/* IPv4 UDP and TCP sockets for Linux programs, on Mini's own stack. */
 #include <stdint.h>
 #include "mini.h"
 #include "lxint.h"

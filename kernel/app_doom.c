@@ -1,14 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_doom.c
- *  DOOM, running on the from-scratch doomgeneric port (see doom/). This file is
- *  the GUI side: it owns the window, blits the engine's 640x400 framebuffer,
- *  and drives the game forward ~35x a second from the desktop's main loop.
- *
- *  The engine itself (under doom/) is built against a tiny in-house libc
- *  (doom/dg_libc.c) and a platform shim (doom/doomgeneric_boltos.c). We only
- *  talk to it through the small C ABI declared below. The game boots straight
- *  into E1M1 (the platform passes "-warp 1 1") so opening the app drops you in.
- * ===========================================================================*/
+/* The DOOM window. The engine lives in doom/; this blits its frames and feeds it keys. */
 #include <stdint.h>
 #include "gui.h"
 #include "pit.h"
@@ -50,7 +40,7 @@ void doom_pump(void) {
 
     if (!g_created) {
         /* First activation: paint the loading notice for one frame, then boot
-         * the engine -- a multi-second, blocking WAD load + table build. Two
+         * the engine: a multi-second, blocking WAD load + table build. Two
          * frames, not one, because the notice has to actually reach the
          * screen before we block the desktop loop for the load. */
         if (!g_loading) { g_loading = 1; gui_request_redraw(); return; }

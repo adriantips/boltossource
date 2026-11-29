@@ -1,15 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/clipboard.c
- *  One item, of one of three kinds, shared by every app.
- *
- *  Text lives in a static buffer: no allocation, no failure path, and copying
- *  a selection must not be able to fail. An image cannot work that way -- a
- *  full screen is three megabytes -- so it is heap, freed when the clipboard
- *  is next written. Files are paths, and paths are text, so they are stored in
- *  the text buffer and only the kind differs. That is the whole reason to
- *  store them that way: pasting a file selection into Notes gives you a list
- *  of paths without Notes knowing anything about files.
- * ===========================================================================*/
+/* The clipboard: one item, which is text, an image or a list of files. */
 #include "clipboard.h"
 #include "kheap.h"
 #include "string.h"
@@ -22,8 +11,8 @@ static int       g_iw, g_ih;
 
 /* ---- history ------------------------------------------------------------- *
  *  Every write lands here too, newest first. `recording` is the guard that
- *  stops clip_hist_restore() -- which puts an old entry back by calling
- *  clip_set() -- from pushing a copy of it onto the front; without it,
+ *  stops clip_hist_restore(), which puts an old entry back by calling
+ *  clip_set(): from pushing a copy of it onto the front; without it,
  *  restoring the third entry three times leaves you with four of them.
  * -------------------------------------------------------------------------*/
 typedef struct {
@@ -121,7 +110,7 @@ int clip_set_files(const char *paths, int len) {
     g_kind = CLIP_FILES;
     /* clip_set has already pushed it as text; the only thing wrong with that
      * history entry is its label, and re-pushing would duplicate it. Not while
-     * restoring, though -- nothing was pushed then, and stamping entry 0 would
+     * restoring, though: nothing was pushed then, and stamping entry 0 would
      * relabel whatever happens to be sitting at the front. */
     if (recording && g_nhist) g_hist[0].kind = CLIP_FILES;
     return 0;
@@ -176,7 +165,7 @@ static void hist_drop(int i) {
 }
 
 /* Evict from the back, skipping pins. 0 if no slot could be freed, which means
- * every entry is pinned -- and then the right answer is to not record, rather
+ * every entry is pinned, and then the right answer is to not record, rather
  * than to throw away something somebody asked to keep. */
 static int hist_make_room(void) {
     if (g_nhist < CLIP_HIST) return 1;
@@ -204,7 +193,7 @@ static void hist_to_front(int i) {
 }
 
 /* Copying the same thing twice moves it to the front rather than filling the
- * ring with it -- Ctrl+C on a selection you are re-reading is a common idle
+ * ring with it: Ctrl+C on a selection you are re-reading is a common idle
  * habit and it used to flush everything else out. */
 static void hist_push_text(int kind, const char *s, int len) {
     if (!recording || !s || len <= 0) return;

@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
-"""Structs in BoltCC: records, arrays of them, and lists built out of them.
-
-A C compiler with no structs is a calculator with functions. This drives the
-things you actually reach for: a record with fields, a function that reads one,
-an array of them, and a linked list -- which needs a struct whose field refers
-to its own type, and a null check on the end of it.
-
-The one thing that is not C here, and the test says so out loud: a struct is a
-reference, so passing one to a function does not copy it. In C that is what
-passing a pointer does. The compiler has no types to tell the two apart with,
-and quietly copying or quietly not copying are both wrong -- so it does the one
-that makes `->` work, and the manual says which one it picked.
-"""
+"""Structs in BoltCC: records, arrays of them, and linked lists."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM

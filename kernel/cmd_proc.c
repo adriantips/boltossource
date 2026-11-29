@@ -216,7 +216,7 @@ int cmd_winrun(int argc, char **argv) {
  * front-ends baked in is embedded in the kernel as a PE template. We copy that
  * template, find its payload marker, and write the user's source into it. The
  * result is a genuine Windows console executable that runs on Windows 11 and on
- * BoltOS itself (`winrun out.exe`), since the stub imports only kernel32 — which
+ * BoltOS itself (`winrun out.exe`), since the stub imports only kernel32, which
  * the in-kernel PE loader shims. */
 extern const uint8_t _binary_boltrt_exe_start[];
 extern const uint8_t _binary_boltrt_exe_end[];

@@ -1,19 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/board.c
- *
- *  The two machines Mini runs on, and the few things about each that the
- *  rest of the kernel asks for: a UART, the LEDs, the watchdog, reboot.
- *
- *  Orange Pi Zero3 (Allwinner H618)          QEMU `virt`
- *    UART0   16550 @ 0x05000000                PL011 @ 0x09000000
- *    GIC-400 0x03021000 / 0x03022000           GICv2 0x08000000 / 0x08010000
- *    LEDs    PC12 red (power), PC13 green      --
- *    WDT     0x030090A0, left running by       --
- *            U-Boot with 16 s on the clock
- *    PSCI    TF-A, over SMC                    QEMU, over HVC
- *
- *  Which one we are on comes from the device tree's root compatible.
- * ===========================================================================*/
+/* The two machines Mini runs on (the Zero3 and QEMU): UART, LEDs, watchdog, reboot. */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"

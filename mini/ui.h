@@ -5,16 +5,8 @@
 #include "font.h"
 #include "boltmark.h"                  /* the BoltOS mark (kernel/boltmark.c) */
 
-/* ===========================================================================
- *  BoltOS Mini  -  mini/ui.h
- *
- *  The shell and its apps: seven built in, and what Packages installs. Every dimension is written for a 600-line
- *  screen and goes through S(), so a 480-line LCD and a 720-line VNC window
- *  get the same layout, smaller or larger.
- *
- *  The look is flat: solid colours, hairline borders, small radii, a bar
- *  along the top, and apps that take everything under it.
- * ===========================================================================*/
+/* The shell and its apps. Sizes are written for a 600-line screen and go through S().
+ * Flat look: solid colours, hairlines, small radii. */
 #define S(v) ((int)(((long)(v) * scr_h + 300) / 600))
 
 typedef struct app {

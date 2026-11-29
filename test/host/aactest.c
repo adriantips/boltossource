@@ -1,17 +1,10 @@
-/* BoltOS TV's AAC-LC decoder on the host, against ffmpeg.
- *
- * The same tv/aac.c and tv/aactab.c the TV runs, and mini/mp4.c to find the
- * audio track, with the heap stood in for. It decodes an MP4's sound into
- * raw s16le stereo; test/host/aaccmp.py holds that up against
- * `ffmpeg -i FILE -f s16le -ac 2 -`. AAC is decoded in floating point, so the
- * test is the signal-to-noise ratio, not equal bytes.
+/* The TV's AAC-LC decoder on the host. aaccmp.py compares it with ffmpeg.
  *
  *   aactest FILE.mp4 OUT.raw
  *   aactest --imdct            (the transform against its definition)
  *
- * Build (see aaccmp.py, which does it):
- *   cc -O2 -DAAC_SELFTEST -I test/host/shim -o aactest test/host/aactest.c tv/aac.c tv/aactab.c mini/mp4.c -lm
- */
+ * Build (aaccmp.py does this for you):
+ *   cc -O2 -DAAC_SELFTEST -I test/host/shim -o aactest test/host/aactest.c tv/aac.c tv/aactab.c mini/mp4.c -lm */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

@@ -1,15 +1,5 @@
-/* ===========================================================================
- *  BoltPython  -  kernel/boltpy.c
- *  A freestanding, integer-only Python-3 subset interpreter for BoltOS.
- *
- *  Pipeline:  source -> lexer (INDENT/DEDENT aware) -> recursive-descent parser
- *             -> AST -> tree-walking evaluator.  All interpreter memory comes
- *             from an arena backed by kmalloc(); the whole arena is released
- *             when a program (or REPL session) ends, so there is no GC.
- *
- *  No floating point (the kernel disables SSE/x87): ints are 64-bit and `/`
- *  behaves like floor division `//`.  See include/boltpy.h for the surface.
- * ===========================================================================*/
+/* BoltPy: an integer-only subset of Python 3.
+ * Lexer (with INDENT/DEDENT), recursive-descent parser, interpreter. */
 #include <stdint.h>
 #include <stddef.h>
 #include "boltpy.h"

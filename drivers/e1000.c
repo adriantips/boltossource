@@ -8,13 +8,7 @@
 #include "interrupts.h"
 #include "kprintf.h"
 
-/* ===========================================================================
- *  Intel e1000 (82540EM) driver -- the NIC QEMU exposes with `-device e1000`
- *  (and its default `-net nic`). Legacy descriptor rings, INTx interrupt.
- *
- *  This is the first real consumer of the P0 (PCI BAR/bus-master) and P1 (DMA)
- *  layers and validates the whole data path under QEMU before any WiFi work.
- * ===========================================================================*/
+/* Intel e1000 (82540EM), the NIC QEMU gives you by default. Legacy descriptor rings, INTx. */
 #define E1000_VENDOR 0x8086
 #define E1000_DEV_82540EM 0x100E    /* QEMU default */
 
@@ -148,7 +142,7 @@ static void rx_init(void) {
     ew(REG_RDT, RX_DESCS - 1);
     dev.rx_cur = 0;
     /* Multicast has to be accepted, not just broadcast. IPv4 gets away without
-     * it -- ARP and DHCP are broadcast -- but every part of IPv6 that finds
+     * it (ARP and DHCP are broadcast) but every part of IPv6 that finds
      * anything is multicast: router advertisements to ff02::1, neighbour
      * solicitations to a solicited-node group. Without this the NIC discarded
      * all of them before the stack saw a single one, and the machine sat there
@@ -180,9 +174,9 @@ static void tx_init(void) {
     ew(REG_TIPG, 0x0060200A);
 }
 
-/* Hands each received frame up the stack. Reached from two places now -- the
+/* Hands each received frame up the stack. Reached from two places now: the
  * poll every blocking wait in the network stack performs, and the receive
- * interrupt -- so the two have to be kept out of each other: an interrupt
+ * interrupt, so the two have to be kept out of each other: an interrupt
  * arriving while a poll is halfway through the ring would walk the same
  * descriptors and deliver a frame twice. Whichever is already draining takes
  * the new ones as well, since it loops until the ring is empty, so the loser

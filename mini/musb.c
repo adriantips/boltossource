@@ -1,27 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/musb.c
- *
- *  The Orange Pi Zero3's USB-C socket, as a USB *device*: plugged into a
- *  Mac, the Pi shows up as a CDC Ethernet adapter called "BoltOS Mini". macOS
- *  drives CDC-ECM with its own driver, so nothing is installed on the Mac;
- *  the network on top (DHCP, VNC, the web page) is netsvc.c's.
- *
- *  The controller is Allwinner's Mentor Graphics MUSB, at 0x05100000, with
- *  Allwinner's own register layout (the same block U-Boot uses for DFU two
- *  seconds earlier). Everything is polled from the main loop:
- *
- *    ep0      control: enumeration, and the two CDC requests macOS sends
- *    ep1 IN   bulk, frames to the Mac (512-byte packets, double-buffered)
- *    ep2 OUT  bulk, frames from the Mac
- *    ep3 IN   interrupt, the "cable connected, 480 Mbit/s" notifications
- *
- *  An Ethernet frame is a run of full packets ended by a short one (or a
- *  zero-length one when the frame is an exact multiple of 512).
- *
- *  The register sequence follows U-Boot's sunxi glue (drivers/usb/musb-new/
- *  sunxi.c) and its PHY driver for the H616 (phy-sun4i-usb.c), including the
- *  H616 quirk where PHY0 only works once PHY2 has been powered up.
- * ===========================================================================*/
+/* The USB-C port as a USB device. On a Mac the Pi shows up as an Ethernet adapter. */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"
@@ -233,7 +210,7 @@ static void ep0_send_chunk(void) {
     if (n < 0) n = 0;
     fifo_write(0, u.ep0_buf + u.ep0_off, n);
     u.ep0_off += n;
-    /* The last packet ends the data stage -- unless it was a full one and
+    /* The last packet ends the data stage, unless it was a full one and
      * the host asked for more than we have, when a zero-length one must
      * follow to say "that was all". */
     int last = u.ep0_off >= u.ep0_len && !(n == 64 && u.ep0_zlp);

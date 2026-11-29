@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""Write the package list boltos.dev serves at /pkg/index.json, which the
-Packages app on BoltOS Mini reads (mini/pkg.c). One entry per built .bpk:
-what its pkg.conf says about it, its size and SHA-256, and where it is.
+"""Writes /pkg/index.json for boltos.dev, one entry per built .bpk.
 
     pkgindex.py OUT.json BUILD_PKG_DIR mini/pkg
 """

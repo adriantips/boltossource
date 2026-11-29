@@ -1,5 +1,4 @@
-/* BoltOS Mini - mini/dl.h: one big file over HTTPS, a piece at a time
- * (mini/dl.c). Runs on the boot core, from the main loop. */
+/* One big file over HTTPS, a piece at a time (mini/dl.c). Boot core, main loop. */
 #pragma once
 #include <stdint.h>
 

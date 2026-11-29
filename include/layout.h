@@ -2,18 +2,7 @@
 #include <stdint.h>
 #include "dom.h"
 
-/* ===========================================================================
- *  BoltLayout -- a CSS cascade + box-model layout engine over the BoltDOM tree.
- *
- *  The legacy renderer (app_browser layout()) is a single-column word wrapper:
- *  no boxes, no margins/padding/borders, no widths, no real cascade. This engine
- *  builds, from a DOM tree + a stylesheet:
- *    1. a CSSOM rule set (selector + declarations + specificity),
- *    2. a computed style per element (cascade + inheritance + inline style),
- *    3. a box/layout tree, and runs block + inline layout (reflow) into a
- *       viewport width, producing real x/y/w/h geometry.
- *  Integer-only (no FPU); text is measured on the 8px bitmap grid (8*scale).
- * ===========================================================================*/
+/* BoltLayout: CSS cascade plus block, inline, flex and grid layout over the BoltDOM tree. */
 
 enum { DISP_INLINE = 0, DISP_BLOCK, DISP_INLINE_BLOCK, DISP_LIST_ITEM, DISP_FLEX, DISP_GRID, DISP_NONE };
 #define GRID_MAX_COLS 12

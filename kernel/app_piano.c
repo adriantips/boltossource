@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_piano.c
- *  Piano window: a multi-octave keyboard played through the PC speaker driver.
- *  Click a key (or use the home-row keys) to sound a note; the note auto-stops
- *  a short time later, polled from the window tick. White and black keys each
- *  register client-local hot rects, black keys tested first as they sit on top.
- *  Zoom out (the [-] button or the '-' key) widens the view to show more
- *  octaves at once; zoom in ([+] / '=') narrows back toward a single octave.
- * ===========================================================================*/
+/* Piano, played through the PC speaker. The neighbours will love it. */
 #include <stdint.h>
 #include "gui.h"
 #include "pcspk.h"

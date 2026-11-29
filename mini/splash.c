@@ -1,23 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/splash.c
- *
- *  The five seconds between the firmware handing over and the desktop: the
- *  BoltOS mark, the one on boltos.dev, drawing itself on a flat dark field
- *  (kernel/boltmark.c). The two arcs of the ring sweep round into place, the
- *  bolt drops through the gap between them with a front in the accent colour,
- *  a single thin ripple goes out from the ring where it lands, and the name
- *  and a hairline progress bar come up underneath. Everything else in the
- *  kernel carries on bringing the machine up behind it; any key or click
- *  skips the wait.
- *
- *  Flat, like the rest of Mini: no blur, no glow, no gradients.
- *
- *  The bar is time, not work: boot itself is done in a few hundred
- *  milliseconds long before the five are up, so the fill is a smoothstep
- *  across the five seconds rather than a mirror of some fraction of init.
- *  It reaches the end exactly as the splash stops, never before and never
- *  after.
- * =========================================================================*/
+/* The splash: the BoltOS mark drawing itself while the board wakes up. */
 #include <stdint.h>
 #include "mini.h"
 #include "ui.h"                        /* S(), th (for the accent only)     */

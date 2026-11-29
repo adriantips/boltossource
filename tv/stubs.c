@@ -1,17 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/stubs.c
- *
- *  The shared kernel code was written for the desktop, and in a handful of
- *  places it reaches for something the TV kernel does not have: a filesystem
- *  to keep a config file in, a process table, a crash log on disk, the
- *  compositor. Each of those is answered here, once, with what a television
- *  should do instead -- usually "nothing, and say so on the serial port".
- *
- *  The list is short because build-tv.sh's source list was chosen by link
- *  closure: start from what the TV needs, and cut every edge that leads back
- *  into the desktop. If a new shared file grows one more of these, the link
- *  fails and names it, which is the point.
- * ===========================================================================*/
+/* Places where shared desktop code reaches for something the TV doesn't have. */
 #include <stdint.h>
 #include "kprintf.h"
 #include "serial.h"

@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
-"""Software: installing something without opening a terminal.
-
-`pkg install` is a reasonable thing to ask of a developer and an unreasonable
-thing to ask of anybody else, and installing software is the one administrative
-task a person using a machine cannot avoid.
-
-The assertion worth making is not that the window draws -- it is that a click
-in it drives the *real* package manager: the same index, the same install path,
-the same database the command reads. So this clicks the button, then goes to a
-Terminal and asks `pkg` what happened.
-
-The window is maximised first so its geometry is a fact rather than a guess:
-the compositor cascades new windows, so their position depends on how many were
-registered before them.
-"""
+"""Software: installing a package without touching a terminal."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -49,7 +35,7 @@ def main():
 
         # Click the first row's button and let the deferred job run. Whether it
         # says Install or Remove depends on what the catalogue happens to list
-        # first, and the test should not care -- what matters is that a click
+        # first, and the test should not care, what matters is that a click
         # reaches the package manager and the package manager reports back.
         x, y = row_button(0)
         vm.clear()

@@ -1,26 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  Screen recording.
- *
- *  shot.py and shot_uefi.py record a BoltOS session by asking QEMU for frames.
- *  That is a way to film a virtual machine; it is not something the operating
- *  system can do, and on real hardware there was nothing to ask.
- *
- *  So: sample the panel from the compositor's own loop, keep only the
- *  rectangle that changed since the last sample, and write the lot as an
- *  animated PNG. APNG rather than a video codec because the machine already
- *  has a PNG encoder and does not have an H.264 one, because the first frame
- *  of an APNG is a valid still image for anything that cannot play it, and
- *  because every browser -- including the one in this OS -- plays the rest.
- *
- *  Honest limits, which `rec status` also prints: the encoder runs on the
- *  compositor's thread, so a recording makes the desktop slower while it is
- *  running, and the frame rate is a request rather than a promise. Frame
- *  durations are measured rather than assumed, so the result plays back at the
- *  speed the machine actually managed instead of the speed it was asked for.
- * ========================================================================= */
+/* Screen recording: sample the panel from the compositor loop, keep the changed
+ * rectangle, write an APNG. Stops itself at REC_MAX_BYTES. */
 
 #define REC_MAX_BYTES  (8u * 1024 * 1024)   /* stop before the heap notices */
 #define REC_MAX_FRAMES 1800

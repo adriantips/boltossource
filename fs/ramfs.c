@@ -182,18 +182,8 @@ void fs_init(void) {
     }
 }
 
-/* ---------------------------------------------------------------------------
- *  Permissions. One check, used by the shell, the VFS and the GUI alike.
- *
- *  root (uid 0, which is also what sudo reports) bypasses the check, as it does
- *  everywhere. Otherwise owner bits apply to the owner, group bits to members of
- *  the owning group, and other bits to everyone else -- the standard rule,
- *  because a surprising permission model is a broken one.
- *
- *  Nodes loaded from an image written before permissions existed have mode 0.
- *  Those are treated as unowned and allowed, so upgrading an install does not
- *  lock the user out of their own files; the first chmod gives them real bits.
- * ------------------------------------------------------------------------- */
+/* Permissions: one check for the shell, the VFS and the GUI. Standard owner/group/other
+ * bits, root skips it, and old mode-0 nodes are treated as unowned. */
 int fs_may(fs_node *n, int want) {
     if (!n) return 0;
     if (n->mode == 0) return 1;                  /* pre-permissions node */
@@ -491,38 +481,8 @@ static int count_rec(fs_node *n) {
 }
 int fs_count_nodes(void) { return root_ ? count_rec(root_) - 1 : 0; }
 
-/* ==========================================================================
- *  Persistence  -  BoltFS on-disk image (serialised tree on a real disk).
- *
- *  The tree is small enough to serialise whole, so BoltFS commits by rewriting
- *  the image rather than by patching it. What it does NOT do any more is
- *  rewrite it in place: that made every single mutation a window in which a
- *  power cut left a half-written image and destroyed the entire filesystem.
- *
- *  Instead the partition holds TWO blob slots and a mirrored superblock, and a
- *  commit is a shadow-page swap:
- *
- *      base+0   superblock A          (primary)
- *      base+1   superblock B          (mirror)
- *      base+2   slot 0                (half the remaining sectors)
- *      base+2+H slot 1                (the other half)
- *
- *    1. serialise the tree into the slot that is NOT live
- *    2. write it, then FLUSH the device cache
- *    3. write superblock A with generation+1 naming the new slot, FLUSH
- *    4. write superblock B identically, FLUSH
- *
- *  Whatever instant the power fails, a mount finds a consistent tree: before
- *  step 3 the live superblock still names the old, untouched slot; after it,
- *  the new slot is complete because step 2's flush already returned. A torn
- *  superblock A fails its checksum and the mount falls back to B. This gives
- *  the atomicity a write-ahead log would, without a log -- the whole-image
- *  rewrite already IS the redo record.
- *
- *  The superblock also carries a `clean` flag, cleared on mount and set only by
- *  fs_shutdown(). Finding it clear at mount means the last run ended badly, and
- *  the mount runs a consistency check before trusting the image.
- * ==========================================================================*/
+/* BoltFS on disk. A commit writes the whole tree into the slot that isn't live, flushes,
+ * then flips the superblock generation, so a power cut leaves the old or the new image. */
 #define BFS_MAGIC1  "BOLTFS1"          /* v1: single in-place image (legacy) */
 #define BFS_MAGIC2  "BOLTFS2"          /* v2: A/B slots + mirrored superblock */
 #define BFS_NOPAR   0xFFFFFFFFu
@@ -711,7 +671,7 @@ static int fs_commit(int clean) {
 
     /* Barrier. Without it a caching disk may still be holding the blob when the
      * superblock naming it lands, and a power cut in between would leave a
-     * superblock pointing at garbage -- the exact failure this design exists to
+     * superblock pointing at garbage: the exact failure this design exists to
      * prevent. */
     if (blk_flush(g_disk) != 0) goto io_fail;
 
@@ -890,14 +850,8 @@ static int load_v1(void) {
     return rc;
 }
 
-/* ==========================================================================
- *  fsck  -  validate the on-disk image without trusting any of it.
- *
- *  Runs automatically at mount after an unclean shutdown, and on demand from
- *  the `fsck` shell command. It re-reads both superblocks and walks the live
- *  blob record by record, checking exactly the invariants rebuild() relies on,
- *  so anything it passes is safe to mount.
- * ==========================================================================*/
+/* fsck: check the on-disk image without trusting any of it. Runs after an unclean
+ * shutdown, or whenever you ask. */
 static void chk_note(fs_check_report *r, const char *msg) {
     if (r->nissue < FS_CHECK_MAX_ISSUES) {
         strncpy(r->issue[r->nissue], msg, FS_CHECK_ISSUE_LEN - 1);
@@ -967,7 +921,7 @@ int fs_check(int repair, fs_check_report *rep) {
     node_free_tree(tree);
     rep->structure_ok = 1;
 
-    /* Repair here means: re-establish the invariants a healthy image has --
+    /* Repair here means: re-establish the invariants a healthy image has:
      * both superblocks valid, agreeing, and marked clean. The in-RAM tree is
      * authoritative at this point, so a fresh commit is the repair. */
     if (repair && !g_readonly && (rep->nissue > 0 || !sb->clean)) {
@@ -1125,7 +1079,7 @@ void fs_persist_init(void) {
  *  filesystem to the machine you are installing TO.
  *
  *  The result is generation 1, slot 0, marked clean, with both superblocks
- *  written -- exactly what a first boot on the target expects to find.
+ *  written: exactly what a first boot on the target expects to find.
  * ------------------------------------------------------------------------- */
 int fs_export_image(blkdev_t *dev, uint64_t base, uint64_t cap) {
     if (!dev || base > dev->sectors || cap > dev->sectors - base || cap <= BFS_SLOT0) return -1;
@@ -1178,7 +1132,7 @@ int fs_export_image(blkdev_t *dev, uint64_t base, uint64_t cap) {
 
 /* Give up the backing disk: stop autosaving and forget it, leaving the tree
  * live in RAM. The installer calls this when the disk it is about to erase is
- * the one this system is persisting to -- the usual situation when installing
+ * the one this system is persisting to: the usual situation when installing
  * from live media with a single disk attached. Continuing to autosave into a
  * disk being repartitioned underneath us would corrupt both. */
 void fs_persist_detach(void) {

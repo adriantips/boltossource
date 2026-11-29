@@ -7,35 +7,9 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ===========================================================================
- *  BoltMake -- `target: prerequisites` and a recipe, which is the whole idea
- *  and has been since 1976.
- *
- *  Variables (= := +=), $(NAME) and ${NAME}, $@ $< $^, pattern rules with one
- *  %, .PHONY, comments, and a default goal that is the first real target in
- *  the file. Recipes go to sh_run_script(), so a recipe line is an ordinary
- *  BoltShell line: pipes, redirection and shell variables all work in one
- *  without this file knowing anything about them.
- *
- *  ---- why this does not compare timestamps --------------------------------
- *
- *  Every other make decides a target is out of date when a prerequisite is
- *  *newer* than it. That needs a clock that only goes forwards, and this
- *  machine does not have one where it counts: fs_node.mtime is pit ticks since
- *  boot, and it is persisted. So a file edited early in today's session
- *  carries a smaller number than the object built from it last week, and
- *  "newer" reads backwards -- the target looks current and make quietly
- *  declines to rebuild it. Silently not building is the single worst thing a
- *  build tool can do, so this one does not do it.
- *
- *  Instead each target records what its prerequisites looked like -- size and
- *  mtime -- the last time its recipe ran, in a .make.stamp beside the
- *  makefile, and rebuilds when any of them differs. Different, not newer: it
- *  needs no ordering at all, so it survives a reboot, an mtime that goes
- *  backwards, and a file restored from a copy. redo and tup work this way for
- *  the same reason. Delete the stamp file and everything rebuilds once, which
- *  is the worst it can get wrong.
- * ===========================================================================*/
+/* BoltMake. Doesn't compare timestamps: mtime here is ticks since boot, so last week's
+ * object can look newer than today's source. Each target remembers its prerequisites'
+ * size and mtime in .make.stamp and rebuilds when any of them differ. */
 
 #define MK_MAX_VARS    64
 #define MK_MAX_RULES   96
@@ -45,7 +19,7 @@
 #define MK_MAX_DEPTH   16
 #define MK_LINE        512
 
-/* A prerequisite list is MK_MAX_PRE * FS_PATH_MAX -- six kilobytes -- and
+/* A prerequisite list is MK_MAX_PRE * FS_PATH_MAX (six kilobytes) and
  * build() recurses. On a 64 KB kernel stack that is a stack overflow at about
  * nine levels of dependency, which is not deep for a makefile. So each level's
  * list lives on the heap and is allocated the first time that depth is
@@ -59,7 +33,7 @@ typedef struct {
     char *pre[MK_MAX_PRE]; int npre;
     char *cmd[MK_MAX_CMDS]; int ncmd;
     int   phony, pattern, done;
-    int   share_from;                   /* `a b: dep` -- whose recipe is mine */
+    int   share_from;                   /* `a b: dep`, whose recipe is mine */
 } Rule;
 
 typedef struct {
@@ -139,7 +113,7 @@ static void var_set(MK *m, const char *name, const char *value, int append) {
 
 /* $(NAME), ${NAME}, $@, $<, $^ and $$. An unknown name expands to nothing,
  * which is make's rule and is occasionally the reason a recipe runs with an
- * argument missing rather than refusing -- as elsewhere, matching the tool
+ * argument missing rather than refusing, as elsewhere, matching the tool
  * people already know beats being cleverer than it. */
 static void mk_expand(MK *m, const char *in, char *out, int cap,
                       const char *tgt, const char *first, const char *all) {
@@ -163,7 +137,7 @@ static void mk_expand(MK *m, const char *in, char *out, int cap,
             val = var_get(m, name);
         } else {
             /* A bare $x is a one-letter variable in make. Nothing here defines
-             * one, so it disappears -- same as an unknown $(NAME). */
+             * one, so it disappears: same as an unknown $(NAME). */
             if (*p) p++;
         }
         for (const char *v = val; v && *v && o < cap - 1; v++) out[o++] = *v;
@@ -343,7 +317,7 @@ static int parse(MK *m, char *text) {
         while (end > line && mk_space(end[-1])) *--end = 0;
 
         /* A tab means a recipe, as it has always meant. So do leading spaces,
-         * once a rule is open -- which is not how make(1) behaves and is a
+         * once a rule is open, which is not how make(1) behaves and is a
          * deliberate difference. Tabs are awkward to get into a file on this
          * machine: `write` takes no escapes and the interactive shell reads a
          * typed Tab as a completion request, so a makefile written from the
@@ -367,7 +341,7 @@ static int parse(MK *m, char *text) {
         if (!*s || *s == '#') continue;
         cur = 0;
 
-        /* An assignment is an '=' with no ':' before it -- except for ':=',
+        /* An assignment is an '=' with no ':' before it: except for ':=',
          * where the colon is part of the operator. */
         char *eq = strchr(s, '=');
         char *colon = strchr(s, ':');
@@ -591,7 +565,7 @@ static int build(MK *m, const char *target, int depth) {
     if (r) {
         /* Three states, not two. Without the middle one a cycle is not an
          * error, it is a rule that quietly reports success because it is
-         * already being built -- and the recipe then runs against a
+         * already being built, and the recipe then runs against a
          * prerequisite that does not exist yet, which is a much worse message
          * to have to debug than "this depends on itself". */
         if (r->done == 1) {

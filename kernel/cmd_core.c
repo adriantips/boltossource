@@ -7,20 +7,8 @@
 #include "string.h"
 #include <stdio.h>
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_core.c
- *  `core` -- the post-mortem inspector.
- *
- *  A crash report of bare hex addresses is a puzzle. The same report with the
- *  function names in it is a bug you can go and fix, and every piece needed to
- *  turn one into the other is already on the machine: the trap frame and the
- *  stack are in the dump, and the program's own .symtab is in the file it was
- *  loaded from.
- *
- *  So `core show` walks the saved frame chain, resolves every return address
- *  through elf_symbolize(), and prints the stack next to it. Nothing here
- *  touches the live machine -- it reads two files.
- * ===========================================================================*/
+/* core: list the dumps in /var/crash and turn one into a named backtrace with the
+ * program's own .symtab. */
 
 static void usage(void) {
     kprintf("usage: core [list | show FILE | rm FILE|all]\n"

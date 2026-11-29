@@ -1,13 +1,4 @@
-/* ===========================================================================
- *  ob_window.c  --  NetSurf desktop/browser_window.c + desktop/browser_history.c
- *
- *  The browser_window: the per-tab state machine that ties a URL to a rendered
- *  content, owns the scroll offset and the back/forward history list, and turns
- *  user gestures (typed address, link click, scroll, nav buttons) into
- *  navigations. browser_window_navigate runs the fetch -> create -> reformat
- *  pipeline, exactly as NetSurf's core does (minus the async scheduler: BoltOS
- *  fetches synchronously on the GUI thread).
- * ===========================================================================*/
+/* The browser window state machine, plus back/forward history. */
 #include "oldbrowser.h"
 #include "string.h"
 #include "kheap.h"

@@ -8,7 +8,7 @@
  *   AES-128 / AES-256      FIPS 197 (forward cipher only, GCM never decrypts
  *                          block-by-block so there's no inverse cipher here)
  *   AES-*-GCM              NIST SP 800-38D
- *   X25519                 RFC 7748 -- field arithmetic lifted from TweetNaCl
+ *   X25519                 RFC 7748: field arithmetic lifted from TweetNaCl
  *                          (public domain), which is why the variable names
  *                          are one letter and mean nothing out of context
  */
@@ -101,13 +101,7 @@ void hmac_sha256(const uint8_t *key, uint32_t klen,
     sha256_init(&c); sha256_update(&c, opad, 64); sha256_update(&c, inner, 32); sha256_final(&c, out);
 }
 
-/* =========================== PBKDF2-HMAC-SHA256 ========================== *
- *  RFC 8018. Turning a password -- short, low-entropy and chosen by a person
- *  -- into a key, at a cost that has to be paid again for every guess. The
- *  account table uses it to store a password (kernel/users.c) and the vault
- *  uses it to derive one (kernel/vault.c); they had better be the same
- *  function, and this is it.
- * ------------------------------------------------------------------------- */
+/* PBKDF2-HMAC-SHA256 (RFC 8018): makes every password guess cost real work. */
 void pbkdf2_sha256(const void *pw, uint32_t pwlen,
                    const uint8_t *salt, uint32_t saltlen,
                    uint32_t rounds, uint8_t *out, uint32_t outlen) {
@@ -245,7 +239,7 @@ void aes256_encrypt(const aes256_ctx *c, const uint8_t in[16], uint8_t out[16]) 
 
 /* =========================== AES-128-GCM ================================ */
 /* GF(2^128) multiply, blocks big-endian, reduction poly per SP 800-38D. */
-/* Naive bit-by-bit multiply -- not constant-time-hardened beyond "no branch on
+/* Naive bit-by-bit multiply, not constant-time-hardened beyond "no branch on
  * secret data in the obvious place", and definitely not the table-driven kind
  * a real TLS stack would use. Nobody has fed this enough traffic on real
  * hardware for it to matter yet. */
@@ -492,7 +486,7 @@ static void car25519(gf o) {
         o[(i+1) * (i < 15)] += c - 1 + 37 * (c - 1) * (i == 15);
         /* Shifted as unsigned. c comes from an arithmetic right shift of a
          * limb that A() and Z() are free to leave negative, and `c << 16` on a
-         * negative value is undefined behaviour -- not theoretical: every
+         * negative value is undefined behaviour, not theoretical: every
          * X25519 key exchange the machine does runs through here, and the
          * fuzzer's very first TLS input trapped on it. Two's complement is
          * what was meant and what the unsigned form guarantees. */
@@ -567,19 +561,8 @@ void x25519(uint8_t out[32], const uint8_t scalar[32], const uint8_t point[32]) 
     pack25519(out, a);
 }
 
-/* =========================== CSPRNG ======================================
- *  A SHA-256 DRBG, because the places that need randomness here are places
- *  where a predictable value is fatal rather than merely untidy: an ECDSA
- *  nonce that repeats hands over the private key, and a guessable host key or
- *  ephemeral scalar hands over the session.
- *
- *  The pool is seeded from the best hardware source the CPU admits to --
- *  RDSEED, then RDRAND (CPUID leaf 7 EBX bit 18, leaf 1 ECX bit 30) -- mixed
- *  with the timestamp counter and the tick count so that a machine whose CPU
- *  offers neither still gets something that varies per boot. Output is
- *  SHA-256(pool || counter), and the pool is re-hashed forward after every
- *  block, so seeing output does not reveal the state that produced it.
- * ========================================================================= */
+/* CSPRNG: a SHA-256 DRBG seeded from RDSEED/RDRAND, the TSC and the tick count.
+ * A repeated ECDSA nonce leaks the private key, so this one actually matters. */
 static uint8_t  rnd_pool[32];
 static uint64_t rnd_ctr;
 static int      rnd_ready;
@@ -607,8 +590,8 @@ static void cpuid_(uint32_t leaf, uint32_t sub, uint32_t r[4]) {
 }
 
 /* 1 if a 64-bit hardware random word was produced. RDSEED/RDRAND can legitimately
- * fail when the entropy pool is drained, hence the retries and the honest
- * failure return -- silently substituting a constant would be the worst
+ * fail when the entropy pool is drained, hence the retries and the plain
+ * failure return: silently substituting a constant would be the worst
  * possible answer here. */
 static int hw_random(uint64_t *out) {
     uint32_t r[4];

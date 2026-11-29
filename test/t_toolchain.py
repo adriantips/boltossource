@@ -1,33 +1,5 @@
 #!/usr/bin/env python3
-"""as -c, cc -c, ar and ld: a program that did not fit in one file.
-
-`as` could already turn text typed on BoltOS into a program, and `cc -N` a C
-file. Both could only do it one file at a time, with every name resolvable
-inside that file -- which is the difference between a compiler and a toolchain.
-This covers the four pieces that close the gap: objects with holes in them,
-archives to keep objects in, a linker that fills the holes, and a C compiler
-that will stop one step short of a program and leave the names open.
-
-The host half is where the real checking happens, because an object format is
-only right if a reader that was not written alongside it agrees:
-
-  * GNU readelf parses our objects, with the relocations and symbols we meant
-  * LLVM's ld.lld *links* our objects into a working program -- the strongest
-    single statement that the format is the real one and not a lookalike
-  * BoltLD links NASM's objects, which use R_X86_64_32S where ours use PC32,
-    so the other relocation path is exercised by a foreign producer
-  * where every resolved reference ended up is compared against where lld
-    put it, since the two lay the sections out differently on purpose
-  * GNU ar reads our archives and we read GNU ar's, long member names included
-  * two C files compiled separately link into one program, with the call, the
-    shared variable and the single entry point all landing where nm says
-
-The QEMU half then does the whole thing on the machine itself, from typing the
-source to running the program, because none of the above proves the commands
-are wired up.
-
-    python test/t_toolchain.py --host-only     # no QEMU, a few seconds
-"""
+"""as -c, cc -c, ar and ld: build a program from several objects, checked with binutils."""
 import os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
@@ -38,7 +10,7 @@ OUT = Path(ROOT) / "test" / "out"
 MSYS = Path(r"C:\msys64")
 
 # A program in two pieces. main calls into lib, and reads two things out of
-# lib's .data -- so a call, a RIP-relative load and a 64-bit fetch all have to
+# lib's .data, so a call, a RIP-relative load and a 64-bit fetch all have to
 # survive being resolved by somebody other than the assembler.
 MAIN_ASM = """bits 64
 section .text
@@ -117,7 +89,7 @@ _start:
     syscall
 """
 
-# A real SHT_NOBITS section, which only NASM produces here -- BoltAS spells
+# A real SHT_NOBITS section, which only NASM produces here: BoltAS spells
 # `resb` into .data. The linker has to put it after everything with contents so
 # the segment can declare more memory than it carries.
 BSS_ASM = """bits 64
@@ -134,7 +106,7 @@ buf: resq 1
 """
 
 # The same split, in C. main.c names `answer` without defining it, shares a
-# file-scope variable, and is the only unit with main() -- so it is the only
+# file-scope variable, and is the only unit with main(), so it is the only
 # one that may carry _start.
 MAIN_C = """int answer(int);
 int counter;

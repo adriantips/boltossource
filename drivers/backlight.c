@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  drivers/backlight.c
- *  Brightness, and the seam a real backlight driver would arrive through.
- *
- *  There is one provider today and it is not hardware: the compositor's blit
- *  scales every pixel by the level on its way to VRAM. It costs three table
- *  lookups a pixel and nothing at all at 100%, which is where it sits unless
- *  somebody asks for something else.
- * ========================================================================= */
+/* Brightness. For now it's a software dimmer; a real backlight driver can plug in here. */
 #include "backlight.h"
 #include "framebuffer.h"
 

@@ -1,20 +1,5 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/engine.c
- *
- *  Netflix, Prime Video, Disney+ and HBO Max only play inside a real
- *  browser with a licensed DRM module (Widevine), and no small operating
- *  system gets one. So they play in a real Firefox on another computer on
- *  the network -- the BoltOS Web Engine, webengine/boltweb.py, the one
- *  BoltOS Mini's Browser uses -- and this is its other end: the page comes
- *  here as H.264 and its sound as PCM, and the pointer, the keys and the
- *  wheel go back.
- *
- *  One TCP connection, port 7310, messages of a type byte, a 32-bit length
- *  and a body (webengine/boltweb.py has the list). The connection is held
- *  by a kernel thread of its own, which reads it, queues the frames, writes
- *  the sound into the audio ring, and sends what the shell has queued. The
- *  shell decodes (mini/h264.c, the decoder YouTube uses) and draws.
- * ===========================================================================*/
+/* Netflix and friends need a browser with Widevine, so they run in Firefox on another
+ * computer and get streamed here. */
 #include <stdint.h>
 #include "tv.h"
 #include "engine.h"

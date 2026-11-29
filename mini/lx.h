@@ -1,26 +1,5 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/lx.h
- *
- *  Running an unmodified Linux program -- an aarch64 ELF built against musl,
- *  static or dynamic -- on one of the spare cores, without a Linux kernel.
- *
- *  The program runs at EL0 under a page table of its own that opens the two
- *  big RAM windows to it and nothing else. Its `svc #0` lands in Mini's
- *  vectors on that core, and lx_sys.c answers it as Linux would: memory
- *  (mmap/brk out of the windows), files, time, a framebuffer, an input
- *  device and UDP sockets. Anything it does wrong -- a bad pointer, an
- *  instruction it shouldn't run -- ends the program, never Mini.
- *
- *  Files: read-only "lx packs" in the card's store (mini/tools/mklxpak.py),
- *  unioned at "/", with every write landing in a folder on the card's FAT32
- *  partition (lx_config.rw) that shadows the packs. /dev/fb0 is a
- *  framebuffer the app shows; /dev/input/event0 is the keyboard and mouse
- *  as Linux evdev events (input.c's raw ring).
- *
- *  The two sides, as in rt.h: the boot core calls lx_start, then lx_poll
- *  every loop -- it does the card reads, the FAT writes and the network the
- *  program asks for, and drains what it printed -- and lx_stop to end it.
- * ===========================================================================*/
+/* Running an unmodified aarch64 Linux program (musl, static or dynamic) on a spare core,
+ * with no Linux anywhere. */
 #pragma once
 #include <stdint.h>
 

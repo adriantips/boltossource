@@ -1,37 +1,27 @@
 #!/usr/bin/env python3
 """Talk to an Orange Pi Zero3 running BoltOS Mini, over its USB-C cable.
 
-While BoltOS Mini runs, the Pi is a network adapter on the Mac at 10.77.0.1:
+While Mini runs, the Pi is at 10.77.0.1:
 
-    pi.py screen         set the Pi's clock from the Mac's, then open its
-                         screen in Screen Sharing
-    pi.py time           just set the clock
-    pi.py shot [FILE]    save a screenshot (PNG if Pillow is there, else BMP)
-    pi.py log            print BoltOS's log (or, if BoltOS is not running,
-                         the one the last run left in RAM, through U-Boot)
+    pi.py screen         sync the clock, then open Screen Sharing
+    pi.py time           just sync the clock
+    pi.py shot [FILE]    screenshot (PNG with Pillow, else BMP)
+    pi.py log            Mini's log (or the last run's, through U-Boot)
     pi.py reboot         restart the Pi
-    pi.py firmware FILE  write FILE (BoltBoot, or any eGON boot image) to the
-                         card's boot area, 8 KiB in; the files on the card
-                         stay as they are (development kernels only)
+    pi.py firmware FILE  write a boot image to the card's boot area (dev kernels only)
 
-Every time the Pi starts, U-Boot spends two seconds as a USB DFU device before
-it boots the kernel on the card. In that window this tool can also:
+In U-Boot's two-second DFU window at power-on:
 
-    pi.py boot KERNEL    run KERNEL instead of the card's (RAM only, nothing
-                         on the card changes) -- the development loop
-    pi.py install KERNEL write KERNEL to the card as BOLTOS.BIN, then boot it
+    pi.py boot KERNEL    run KERNEL from RAM, card untouched
+    pi.py install KERNEL write KERNEL to the card as BOLTOS.BIN and boot it
 
-Both restart a running BoltOS first, so a new kernel goes over without
-anybody touching the Pi.
+With no card in, the boot ROM sits in FEL mode:
 
-With no card in it at power-on, the H618's boot ROM waits on USB-C in its
-FEL mode instead, and these talk to the ROM itself (mini/boot/, BoltBoot):
-
-    pi.py fel                       which chip, which die
+    pi.py fel                       which chip
     pi.py fel run boltboot.bin      run boot0 in SRAM and print its report
-    pi.py fel read ADDR LEN [FILE]  read memory (hex dump, or into FILE)
- The DFU commands need pyusb and libusb
-(build/.tools/env has both; see MINI.md); the others need only Python.
+    pi.py fel read ADDR LEN [FILE]  read memory
+
+DFU and FEL need pyusb and libusb (both in build/.tools/env).
 """
 import argparse, os, struct, sys, time, urllib.request
 
@@ -316,7 +306,7 @@ class Fel:
         return struct.unpack("<I", self.read(addr, 4))[0]
 
     def icache_flush(self):
-        # ICIALLU; DSB; ISB; BX LR -- so code just written is what runs.
+        # ICIALLU; DSB; ISB; BX LR, so code just written is what runs.
         self.write(THUNK, struct.pack("<4I", 0xEE070F15, 0xF57FF04F, 0xF57FF06F, 0xE12FFF1E))
         self.exec(THUNK)
 

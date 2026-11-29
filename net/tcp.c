@@ -6,21 +6,8 @@
 #include "kheap.h"
 #include "string.h"
 
-/* ===========================================================================
- *  Minimal active-open TCP client. Just enough to fetch an HTTP page: the
- *  three-way handshake, in-order receive with cumulative ACKs, a single-flight
- *  data send (the request), and an orderly FIN close. Blocking and poll-driven
- *  -- every wait spins netif_poll_all()+hlt, exactly like arp_resolve()/ping --
- *  so RX is serviced on this thread while we wait. No retransmit queue, no
- *  congestion control, no out-of-order reassembly: a basic browser over slirp
- *  doesn't need them, and we keep transfers short and bounded by timeouts.
- *
- *  Both families come through here. A connection holds a `netaddr` rather than
- *  a uint32_t, and exactly two things below the state machine care which one
- *  it is: the pseudo-header the checksum covers, and which of ip_output /
- *  ip6_output_from carries the segment. Everything else -- the handshake, the
- *  sequence arithmetic, the receive ring, the close -- never asks.
- * ===========================================================================*/
+/* TCP: handshake, in-order receive, cumulative ACKs, FIN close, and passive open.
+ * Blocking and poll-driven. No retransmit queue or congestion control; short transfers only. */
 
 enum { CLOSED, LISTEN, SYN_SENT, SYN_RCVD, ESTABLISHED, CLOSE_WAIT, FIN_WAIT, DONE };
 
@@ -51,8 +38,8 @@ static uint16_t next_port = 49152;
 static uint32_t isn_seed;
 
 /* Ports we answer a SYN on. A listener is just a port number: the connection it
- * produces is an ordinary tcp_conn, so everything downstream -- send, recv,
- * close -- is the code that already existed for the client side. */
+ * produces is an ordinary tcp_conn, so everything downstream: send, recv,
+ * close: is the code that already existed for the client side. */
 static uint16_t listeners[MAX_LISTEN];
 
 /* How long an unfinished, unclaimed connection may sit in the table before the
@@ -62,7 +49,7 @@ static uint16_t listeners[MAX_LISTEN];
 
 /* Free a connection without the FIN exchange. tcp_close() does the polite
  * version; this one is for the paths that cannot afford to pump the network
- * stack -- notably reap_stale(), which runs from inside tcp_input(). */
+ * stack: notably reap_stale(), which runs from inside tcp_input(). */
 static void drop_conn(struct tcp_conn *c) {
     for (int i = 0; i < MAX_CONNS; i++) if (conns[i] == c) conns[i] = 0;
     if (c->rx) kfree(c->rx);
@@ -166,7 +153,7 @@ static void tcp_input_at(struct netif *nif, const netaddr *src,
             netaddr_equal(&conns[i]->peer, src)) { c = conns[i]; break; }
 
     /* No connection yet: a bare SYN to a listening port opens one. This is the
-     * passive-open half of the handshake -- the client side has always been
+     * passive-open half of the handshake: the client side has always been
      * here, but without this the machine could only ever make connections, not
      * take them, which is what a server (ssh, a file share) needs. */
     if (!c) {
@@ -258,7 +245,7 @@ void tcp_input(struct netif *nif, uint32_t src_ip, const uint8_t *pkt, uint16_t 
 void tcp_input6(struct netif *nif, const ip6_addr *src6, const ip6_addr *dst6,
                 const uint8_t *pkt, uint16_t len) {
     /* Checked before anything in the segment is believed, the same rule
-     * icmp6.c follows -- over v6 nothing underneath has verified the
+     * icmp6.c follows: over v6 nothing underneath has verified the
      * addresses this segment claims to be between. */
     if (ip6_checksum(src6, dst6, IPPROTO_TCP, pkt, len) != 0) return;
     netaddr src = netaddr_v6(src6);
@@ -294,7 +281,7 @@ struct tcp_conn *tcp_connect_addr(const netaddr *dst, uint16_t dport, uint32_t t
     c->peer       = *dst;
     c->peer_port  = dport;
     c->local_port = next_port++; if (next_port == 0) next_port = 49152;
-    /* Knuth's multiplicative hash of the tick count, not a CSPRNG -- the ISN
+    /* Knuth's multiplicative hash of the tick count, not a CSPRNG: the ISN
      * only needs to not collide with a recently-closed connection here, not
      * resist blind off-path spoofing. Worth revisiting if this ever listens
      * on anything but a QEMU NAT. */
@@ -375,8 +362,8 @@ void tcp_unlisten(uint16_t port) {
     for (int i = 0; i < MAX_LISTEN; i++) if (listeners[i] == port) listeners[i] = 0;
 
     /* Drop connections that arrived on this port and were never accepted.
-     * Nothing else can reach them once the listener is gone -- tcp_accept only
-     * looks at live listeners -- so without this each one holds its 64 KiB
+     * Nothing else can reach them once the listener is gone: tcp_accept only
+     * looks at live listeners, so without this each one holds its 64 KiB
      * receive ring for the rest of the boot, and a port that is opened and
      * closed repeatedly leaks the heap away. */
     for (int i = 0; i < MAX_CONNS; i++) {
@@ -452,7 +439,7 @@ int tcp_recv(struct tcp_conn *c, void *buf, uint32_t cap, uint32_t timeout_ms) {
             /* The ring had filled and the peer was told so: say it has
              * room again, now that a quarter of it is free. Without this
              * the sender waits for its persist timer, which backs off
-             * every time -- a long download slowed to a few KB/s. */
+             * every time: a long download slowed to a few KB/s. */
             if (c->state == ESTABLISHED && rx_space(c) >= c->adv_win + RXBUF / 4) tcp_xmit(c, TCP_ACK, 0, 0);
             return (int)n;
         }

@@ -8,32 +8,7 @@
 #include <stdio.h>
 #include <limits.h>
 
-/* ===========================================================================
- *  BoltOS  -  kernel/shscript.c
- *  The shell becomes a language.
- *
- *  BoltShell could run a command, and a list of commands separated by `;`, and
- *  pipe one into another. It could not ask a question about the answer. That
- *  is the difference between a shell you type at and a shell you can automate
- *  with, and on a machine meant for development it is the difference between
- *  doing a job once and doing it every time.
- *
- *  What is here is the small, familiar core: variables and `$` expansion,
- *  `if`/`then`/`elif`/`else`/`fi`, `while` and `for` loops with `break` and
- *  `continue`, functions, positional parameters, `$?`, and `test` so a
- *  condition has something to be about.
- *
- *  The parse is deliberately simple, and it is what makes the same text work
- *  typed at the prompt and stored in a file: a script is split into *segments*
- *  at every `;` and newline (quotes respected), so
- *
- *      if test -f /etc/motd; then cat /etc/motd; fi
- *
- *  and the same thing written over five lines produce exactly the same list of
- *  segments, and one statement machine runs both. Keywords like `then` and
- *  `do` end up as segments of their own, which is why they need the `;` before
- *  them that every shell has always wanted.
- * ===========================================================================*/
+/* The shell as a language: variables, if/elif/else, while, for, functions, and sh FILE. */
 
 #define MAXSEG    512        /* segments in one script                        */
 #define VAR_MAX   48
@@ -97,7 +72,7 @@ static int step(void) {
 /* Positional parameters, one frame per script or function call.
  *
  * A frame keeps its own copy of the words. They arrive as pointers into the
- * tokenizer's buffer, which the very next command overwrites -- so borrowing
+ * tokenizer's buffer, which the very next command overwrites, so borrowing
  * them meant `$1` read whatever the last command line happened to leave
  * behind, which is the sort of bug that looks like the shell forgetting. */
 #define ARG_MAX_LEN 96
@@ -139,7 +114,7 @@ static int isname(char c) {
 /* ---------------------------------------------------------- arithmetic ----
  *  `$((...))`. A shell without it can write a loop it cannot get out of: the
  *  counter has nothing to increment it. Integers only, with the precedence
- *  everyone expects, and a division by zero yields 0 rather than trapping --
+ *  everyone expects, and a division by zero yields 0 rather than trapping:
  *  a script is not worth a fault.
  * ------------------------------------------------------------------------ */
 static long ar_expr(const char **p);
@@ -228,7 +203,7 @@ static long ar_expr(const char **p) {
 }
 
 /* One $-reference at *p (which points at the '$'), appended to out at *o.
- * Factored out because the tokenizer expands as it goes -- it has to know
+ * Factored out because the tokenizer expands as it goes: it has to know
  * which characters were inside single quotes, and only it does. */
 void sh_expand_at(const char **p, char *out, int cap, int *o) {
     const char *in = *p + 1;                  /* past the '$' */
@@ -337,8 +312,8 @@ static const char *kw_rest(const char *seg, const char *kw) {
 
 /* Add one segment, splitting a leading keyword off first.
  *
- * `then`, `do` and `else` are written with the command right after them --
- * `if C; then echo yes; fi` -- so they arrive glued to the first command of
+ * `then`, `do` and `else` are written with the command right after them:
+ * `if C; then echo yes; fi`, so they arrive glued to the first command of
  * their body. Cutting them apart here is what lets the statement machine see
  * one uniform list where every keyword is a segment of its own, whether the
  * script was written on one line or on five. */
@@ -371,7 +346,7 @@ static int split(char *text, char **seg, int max) {
         char c = *p;
         /* A comment runs to the newline, even when it contains semicolons.
          * Blanking it out in place (rather than skipping it) keeps every
-         * later offset into `text` valid -- getting this wrong once turned
+         * later offset into `text` valid: getting this wrong once turned
          * a `#` inside a later quoted string into part of the comment. */
         if (!quote && c == '#' && (p == start || p[-1] == ' ' || p[-1] == '\t')) {
             while (*p && *p != '\n') *p++ = ' ';
@@ -677,7 +652,7 @@ int sh_run_script(const char *text, int argc, char **argv) {
 }
 
 /* ------------------------------------------------------------- builtins ---- */
-/* `test` / `[` -- the thing a condition is about. */
+/* `test` / `[`: the thing a condition is about. */
 int cmd_test(int argc, char **argv) {
     /* `[ ... ]` is `test ...` with a closing bracket that must be last. */
     if (!strcmp(argv[0], "[")) {
@@ -739,7 +714,7 @@ int cmd_unset(int argc, char **argv) {
     return 0;
 }
 
-/* `sh FILE [args]` -- run a script. Also `source` / `.`, which are the same
+/* `sh FILE [args]`: run a script. Also `source` / `.`, which are the same
  * thing here: there are no subshells, so a script already sees and keeps the
  * variables of the session that started it. */
 int cmd_sh(int argc, char **argv) {
@@ -759,7 +734,7 @@ int cmd_sh(int argc, char **argv) {
     if (f->data && f->size) memcpy(text, f->data, f->size);
     text[f->size] = 0;
 
-    /* A leading #! line is a comment to us -- there is one shell. */
+    /* A leading #! line is a comment to us: there is one shell. */
     int rc = sh_run_script(text, argc - 1, argv + 1);
     kfree(text);
     return rc;

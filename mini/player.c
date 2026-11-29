@@ -1,23 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/player.c
- *
- *  YouTube, played on the Pi. A watch page asks YouTube's player API what
- *  the video is and where it lives, as YouTube's Android app does -- that
- *  client is handed plain stream URLs, with no signature to work out. Of
- *  what it offers, format 18 is the one to play: 360p H.264 with AAC in one
- *  MP4 whose index is at the front, so it streams.
- *
- *  The file arrives over one kept-alive TLS connection, a megabyte range at
- *  a time, into a 384 MiB window of RAM above the heap at the file's own
- *  offsets; a bitmap of 64 KiB blocks says what is there. mini/mp4.c reads
- *  the index and mini/h264.c decodes -- on the Pi's second core, which does
- *  nothing else, into a ring of RGB pictures; this core fetches and shows
- *  each picture when the video's clock reaches it. (With one core, as under
- *  QEMU, the decoding happens here, between frames.) If the next frame's
- *  bytes haven't come yet, the clock waits ("Buffering").
- *
- *  There is no sound: Mini has no audio output yet. The picture plays.
- * ===========================================================================*/
+/* YouTube on the Pi: ask the player API where the video is, then fetch and decode it. */
 #include <stdint.h>
 #include "mini.h"
 #include "web.h"

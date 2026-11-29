@@ -1,23 +1,5 @@
 #!/usr/bin/env python3
-"""Screenshots: the OS can hand you a picture of itself.
-
-Until now the only way to get one was shot.py, on the host, through QEMU's
-monitor -- a way to photograph a virtual machine, not a feature of an operating
-system. F12 did write a file, but an uncompressed BMP of the compositor's
-backbuffer: 2.3 MB a frame, and blank whenever a ring-3 program owned the panel.
-
-Two layers, because they fail differently:
-
-  * The encoder, compiled on the host and decoded by Python's own zlib. An
-    encoder read back only by its own decoder can be wrong in matching pairs
-    and nobody ever finds out. Exact pixels, on flat, gradient, noise, 1x1 and
-    shapes longer than the 32 KiB window.
-  * The OS, in QEMU: `screenshot` writes a real PNG of the right size into the
-    signed-in user's Pictures, the file is a valid PNG, and BoltOS's own
-    decoder opens it.
-
-Run just the encoder tests with `python test/t_shot.py --host-only`.
-"""
+"""Screenshots: the PNG the OS writes decodes to the right pixels."""
 import binascii
 import os
 from pathlib import Path

@@ -9,51 +9,8 @@
 #include "kprintf.h"
 #include "timeout.h"
 
-/* ===========================================================================
- *  Intel High Definition Audio (HDA) controller + codec driver.
- *
- *  This is what a machine made after about 2005 actually has; AC'97 is the
- *  fallback for older boards and for QEMU's -device AC97. HDA splits the job
- *  in two, and both halves have to be brought up before a sample reaches a
- *  speaker:
- *
- *    the controller  -- a PCI device with MMIO registers, a set of DMA stream
- *                       engines, and a command/response ring pair (CORB/RIRB)
- *                       for talking to the codecs on its serial link.
- *    the codec       -- a graph of widgets (converters, mixers, selectors, pin
- *                       complexes). Nothing is wired up by default: you have to
- *                       walk the graph, find a route from an output pin back to
- *                       a digital-to-analogue converter, select that route at
- *                       every fork, unmute every amplifier along it, and switch
- *                       the pin's output driver on.
- *
- *  That walk is the reason this file is not just "write a BDL, set RUN". A pin
- *  on one machine reaches its DAC directly; on the next there is a selector and
- *  two mixers in between, and picking the wrong branch gives you silence with
- *  every register looking correct.
- *
- *  Commands go through CORB/RIRB, with the immediate-command registers as a
- *  fallback -- some controllers (and some emulations) implement only one of the
- *  two well, and a codec we cannot talk to is a codec we must not claim.
- *
- *  Playback is polled, not interrupt-driven, to match the AC'97 path and the
- *  push/poll contract in audio.h. The one wrinkle is that an HDA stream buffer
- *  is *cyclic*: it does not stop at the end, it wraps and plays again. So every
- *  buffer is submitted as two descriptors -- the caller's PCM, then a permanent
- *  block of silence -- and the engine is stopped while it is grinding through
- *  the silence. Without that pad, the gap between the buffer draining and the
- *  caller noticing would be filled with a replay of the chunk just played.
- *
- *  Capture is the same graph walk with the arrows reversed, plus one thing that
- *  is genuinely different: the cyclic buffer that is a nuisance on the output
- *  side is exactly what you want on the input side. The engine runs
- *  continuously and a reader takes whatever appeared between the position it
- *  last saw and the current one, so nothing is started and stopped per chunk.
- *  What that costs is that a reader who goes away for longer than the ring
- *  holds loses the oldest samples -- the right failure for a level meter and
- *  the wrong one for a recording, which is why the recorder is the half that
- *  has to keep up.
- * ===========================================================================*/
+/* Intel HD Audio: the controller (MMIO, DMA streams, CORB/RIRB) and the codec, which is
+ * a graph of widgets we walk to find a working path from a converter to a pin. */
 
 /* --- controller registers (BAR0) ---------------------------------------- */
 #define REG_GCAP        0x00   /* 16: stream counts, 64-bit capability       */
@@ -188,7 +145,7 @@ static struct {
     int      path_n;
     uint32_t data_bytes;           /* real PCM in the buffer now playing      */
 
-    /* the input half -- zero throughout on a codec with no route in */
+    /* the input half: zero throughout on a codec with no route in */
     uint32_t isd;                  /* input stream descriptor base offset     */
     uint16_t adc, in_pin;
     uint16_t gain_nid;             /* which widget holds the capture gain     */
@@ -204,14 +161,14 @@ static struct {
 } h;
 
 /* Was a `pause` loop with a guessed 200 iterations per microsecond, which is
- * off by more than 10x in both directions depending on the part -- and every
+ * off by more than 10x in both directions depending on the part, and every
  * bounded wait below is counted in these. delay_us() is measured. */
 static void udelay(uint32_t us) { delay_us(us); }
 
 /* --- talking to a codec -------------------------------------------------- */
 
 /* Both command paths take the same 32-bit word: codec address, node, then the
- * verb shifted up by 8 -- which puts a 12-bit verb at bits 19:8 with an 8-bit
+ * verb shifted up by 8, which puts a 12-bit verb at bits 19:8 with an 8-bit
  * payload below it, and a 4-bit verb at 19:16 with a 16-bit payload. The verb
  * constants above are written the way the spec numbers them, so one expression
  * covers both encodings. */
@@ -231,7 +188,7 @@ static int corb_send(uint32_t word, uint32_t *resp) {
             /* Acknowledge the response before the next command goes out. A
              * controller stops fetching from the CORB once RINTCNT responses
              * are sitting unacknowledged, and it will not start again until
-             * this status bit is cleared -- so a driver that never writes here
+             * this status bit is cleared, so a driver that never writes here
              * gets exactly RINTCNT commands answered and then silence. Which
              * looks precisely like a codec that has stopped responding. */
             mmio_write8(h.mm, REG_RIRBSTS, 0x05);   /* RINTFL | overrun, RW1C */
@@ -303,7 +260,7 @@ static int conn_list(uint16_t nid, uint16_t *out, int max) {
 
 /* Amp capabilities, honouring the widget's "override" bit: without it the
  * widget inherits the function group's defaults, and reading its own parameter
- * gives zero -- which would look exactly like "this widget has no amplifier". */
+ * gives zero, which would look exactly like "this widget has no amplifier". */
 static uint32_t amp_cap(uint16_t nid, int input) {
     uint32_t wcap = param(nid, P_AUDIO_CAP);
     if (!(wcap & (uint32_t)(input ? WCAP_IN_AMP : WCAP_OUT_AMP))) return 0;
@@ -324,7 +281,7 @@ static void set_out_gain(uint16_t nid, int pct) {
 
 /* Set one input of a widget to `pct` of its range. A mixer sums its inputs, so
  * the route through it is chosen by unmuting the one we want rather than by
- * selecting it -- and on the capture side the same register is the microphone's
+ * selecting it, and on the capture side the same register is the microphone's
  * gain knob, which is why this takes a percentage rather than just opening. */
 static void set_in_gain(uint16_t nid, int idx, int pct) {
     uint32_t cap = amp_cap(nid, 1);
@@ -396,7 +353,7 @@ static const char *in_pin_label(uint32_t cfg) {
 }
 
 /* How much we want a given input pin. A microphone beats a line input beats
- * anything else, and a digital pin is not a candidate at all -- we ask for
+ * anything else, and a digital pin is not a candidate at all: we ask for
  * analogue PCM and nothing downstream can convert. */
 static int in_pin_score(uint16_t nid) {
     if (param(nid, P_AUDIO_CAP) & WCAP_DIGITAL) return 0;
@@ -412,7 +369,7 @@ static int in_pin_score(uint16_t nid) {
 }
 
 /* Backwards from an ADC looking for an input pin, recording the branch taken at
- * every fork. Same shape and the same depth limit as trace_dac() -- a codec
+ * every fork. Same shape and the same depth limit as trace_dac(): a codec
  * with a cycle in its connection lists must not take the kernel down. */
 static uint16_t trace_in_pin(uint16_t nid, int depth) {
     if (depth > 4) return 0;
@@ -441,7 +398,7 @@ static uint16_t trace_in_pin(uint16_t nid, int depth) {
  * route it settles on and leaves h.adc/h.in_pin non-zero if there is one.
  *
  * A codec with no microphone jack is the normal case on a server and on most
- * emulated machines, so this failing is not a failure -- capture is simply
+ * emulated machines, so this failing is not a failure: capture is simply
  * absent, and audio_capture_ok() says so rather than the whole probe refusing
  * a controller that plays perfectly well. */
 static void find_input(uint16_t w0, uint16_t wc) {
@@ -581,7 +538,7 @@ static int claim_codec(uint8_t cad) {
 
 /* Reset one stream descriptor: stop it, assert SRST, wait for it to read back,
  * drop SRST, wait again. Parameterised because the input and output engines are
- * the same register block at two offsets -- two copies of this is how one of
+ * the same register block at two offsets: two copies of this is how one of
  * them ends up with a fix the other never got. */
 static void sd_reset(uint32_t base) {
     mmio_write8(h.mm, base + SD_CTL, 0);

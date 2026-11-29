@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/ui.c
- *
- *  The few things every TV screen is built from: liquid glass, the focus
- *  highlight, a slider, a switch, a spinner. The glass is the desktop's own
- *  material (kernel/gfx.c) -- a blurred, tinted copy of what is behind it,
- *  with light caught along the top rim -- re-captured every frame, because
- *  what is behind it here is a film.
- * ===========================================================================*/
+/* The TV's building blocks: glass, focus highlight, slider, switch, spinner. */
 #include <stdint.h>
 #include "tv.h"
 #include "string.h"
@@ -40,7 +32,7 @@ void ui_rim(int x, int y, int w, int h, int r, int alpha) {
 /* Near-opaque, deliberately: gfx_shadow leaves the area under an object
  * unpainted except in its rounded corners, so anything see-through drawn on
  * a shadow shows four darker squares. The light pill with dark type is the
- * television convention anyway -- it reads from across the room. */
+ * television convention anyway: it reads from across the room. */
 void ui_focus(int x, int y, int w, int h, int r, int alpha) {
     if (alpha <= 0) return;
     gfx_shadow(x, y, w, h, r, S(30), S(10), 0, 80 * alpha / 255);
@@ -99,7 +91,7 @@ float ui_ease(float cur, float target, uint64_t dt, int ms) {
 }
 
 /* Scrims: black fading to nothing, so text over a bright film stays legible.
- * Smoothstep falloff -- a linear ramp shows its edge. */
+ * Smoothstep falloff: a linear ramp shows its edge. */
 static int smooth(int i, int n, int a) {
     int t = 256 - i * 256 / (n ? n : 1);            /* 256 at the edge, 0 inside */
     return a * ((t * t * (768 - 2 * t)) >> 16) / 256;
@@ -134,7 +126,7 @@ void fmt_time(char *out, int cap, int h, int m) {
 }
 
 /* Text with its caps centred on cy, aligned left/centre/right of x, with an
- * alpha -- font.h's text_l/c/r have no alpha, and everything on a TV fades. */
+ * alpha: font.h's text_l/c/r have no alpha, and everything on a TV fades. */
 int ui_text(int face, int px, int x, int cy, const char *s, uint32_t color, int alpha, int align) {
     if (!s || !s[0] || alpha <= 0) return 0;
     int w = font_width(face, px, s, -1);
@@ -180,7 +172,7 @@ int ui_wrap(int face, int px, int x, int top, int w, int line_h, int max_lines,
 }
 
 /* A soft round light (or shade): a small radial sprite, built once per
- * colour and stretched bilinearly -- a gradient survives any amount of
+ * colour and stretched bilinearly: a gradient survives any amount of
  * stretching, and a stack of full-size translucent circles would cost
  * millions of blends a frame. */
 #define GS 96

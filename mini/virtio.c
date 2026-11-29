@@ -1,13 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/virtio.c
- *
- *  QEMU's virt board, standing in for the Pi on the Mac: a virtio network
- *  card (where the Pi has its USB-C link), and virtio keyboard and tablet
- *  devices (where the Pi has its USB keyboard). All three sit on virtio-mmio
- *  transports at 0x0A000000 + n * 0x200; both the legacy (version 1) and the
- *  modern (version 2) register layouts are handled, since which one QEMU
- *  offers depends on its settings.
- * ===========================================================================*/
+/* QEMU's virt board standing in for the Pi: virtio net, keyboard and tablet. */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"
@@ -226,8 +217,8 @@ static void vin_init(uintptr_t base) {
 
 /* ---- a disk ------------------------------------------------------------------------
  *  QEMU's stand-in for the Pi's microSD card (sdcard.c sends us its sectors):
- *  one request at a time, three descriptors -- the header, the data, the
- *  status byte -- and wait for it.                                          */
+ *  one request at a time, three descriptors: the header, the data, the
+ *  status byte, and wait for it.                                          */
 static struct { uintptr_t base; struct vq q; uint64_t sectors; int live; } vblk;
 
 static void vblk_init(uintptr_t base) {

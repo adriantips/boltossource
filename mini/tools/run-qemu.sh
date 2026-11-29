@@ -1,22 +1,11 @@
 #!/usr/bin/env bash
-# ===========================================================================
-#  Run BoltOS Mini in QEMU on this Mac: the same kernel the Pi runs, on
-#  QEMU's `virt` board. Its screen opens in a window (ramfb), and the VNC
-#  server inside is reachable exactly as the Pi's is, on localhost instead:
+# Runs BoltOS Mini in QEMU on this Mac, same kernel as the Pi.
 #
-#      bash mini/tools/run-qemu.sh             window + serial log here
-#      bash mini/tools/run-qemu.sh --headless  no window; VNC only
-#      open vnc://localhost:5901               (password: boltos)
-#      http://localhost:8080                   the web page
-#
-#  -accel hvf runs it on the M-series cores directly; without it (or on an
-#  Intel Mac) QEMU emulates the A53, which is slower but fine.
-#
-#      bash mini/tools/run-qemu.sh --virt      with EL2 and a GICv2 that has
-#                                             the virtualisation extensions,
-#                                             as on the Pi: Firefox's machine
-#                                             (mini/vm.c) runs (emulated, slowly)
-# ===========================================================================
+#     bash mini/tools/run-qemu.sh             window + serial log here
+#     bash mini/tools/run-qemu.sh --headless  VNC only
+#     bash mini/tools/run-qemu.sh --virt      EL2 + GICv2 like the Pi, so the Firefox VM runs
+#     open vnc://localhost:5901               (password: boltos)
+#     http://localhost:8080                   the dev page
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 QEMU="${QEMU:-$ROOT/build/.tools/qemu/bin/qemu-system-aarch64}"

@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/vmctx.h
- *
- *  One virtual CPU's registers, as the EL2 stub (arch/hyp.S) and the VM
- *  (vm.c) both see them: an array of 64-bit words, these the indices. The
- *  guest's half is everything EL1 and EL0 can see; the host's half is what
- *  BoltOS needs back when the guest stops: the registers a C function
- *  keeps, its stack, its MMU and vectors, and the FP/SIMD file.
- * ===========================================================================*/
+/* One virtual CPU's registers, as both hyp.S and vm.c see them. */
 #pragma once
 
 #define CTX_X          0            /* x0..x30                                   */

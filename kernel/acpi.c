@@ -161,8 +161,8 @@ int acpi_pm_profile(void) {
  *   12 <pkglen> 04 <a> <b> ...
  * where <a>/<b> are either a BytePrefix (0x0A v) or a constant op (Zero, One,
  * or a small integer). This is pattern-matching on AML rather than executing
- * it, which is enough for the sleep types -- they are constants in every
- * firmware there is -- and is emphatically not enough for a battery, which is
+ * it, which is enough for the sleep types: they are constants in every
+ * firmware there is, and is emphatically not enough for a battery, which is
  * why include/power.h says what it says. */
 static void parse_sstates(const struct fadt *f) {
     /* The 64-bit X_DSDT field only exists in the extended (ACPI 2.0+) FADT.
@@ -211,14 +211,14 @@ void acpi_pm1_ports(uint16_t *a, uint16_t *b) {
 }
 
 /* Where to leave the address the firmware jumps to on wake. NULL if the FADT
- * does not point at a FACS this machine can find -- which means no S3, and it
+ * does not point at a FACS this machine can find, which means no S3, and it
  * is better to say so than to sleep with nowhere to come back to. */
 int acpi_set_waking_vector(uint32_t phys) {
     if (!g_facs) return -1;
     struct facs *f = (struct facs *)(uintptr_t)g_facs;
     f->firmware_waking_vector = phys;
     /* The 64-bit vector takes precedence when it is non-zero, and it means a
-     * *protected-mode* entry with no paging -- a different trampoline than the
+     * *protected-mode* entry with no paging: a different trampoline than the
      * one that exists. Zero it so the real-mode vector above is the one used. */
     if (f->length >= 32 && f->version >= 1) f->x_firmware_waking_vector = 0;
     return 0;

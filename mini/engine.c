@@ -1,33 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/engine.c
- *
- *  The web as Firefox draws it. A page today is megabytes of JavaScript
- *  written for a JIT, CSS as Firefox and Chrome do it, and video through
- *  Media Source Extensions -- a browser engine's worth, and more than a
- *  1 GHz A53 with a gigabyte will ever run well. So a real Firefox runs on
- *  a bigger machine (webengine/: a Linux VM on the Mac, set up to look like
- *  Firefox on Windows), and this is its other end: the page arrives as
- *  H.264, and the pointer, the wheel and the keys go back.
- *
- *  One TCP connection, port 7310, messages of a type byte, a 32-bit length
- *  and a body (webengine/boltweb.py has the list). This core reads it in
- *  the main loop: the page's address and title, Firefox's pointer, and the
- *  frames, which go into a queue for the decoding core.
- *
- *  Core 1 decodes (mini/h264.c, the same decoder YouTube uses) and compares
- *  each picture with the one before in 16x16 tiles: only the tiles that
- *  changed are turned into RGB, and the box around them is what this core
- *  copies to the screen and VNC sends on. A caret blinking costs one tile;
- *  a video playing in the page costs its own rectangle. The engine sends
- *  nothing while the page stands still, and a frame is acknowledged once
- *  it is on screen, so the engine never has more than two on the way: a
- *  slow moment here means fewer frames, never older ones.
- *
- *  The heap is this core's alone, so everything core 1 touches is
- *  allocated here first -- the queue, the pictures, the decoder's buffers
- *  (h264_prealloc) -- and the decoder is opened and closed here, with core
- *  1 paused, when the stream's parameter sets change.
- * ===========================================================================*/
+/* The web as Firefox draws it, streamed from the BoltOS Web Engine on another computer. */
 #include <stdint.h>
 #include "ui.h"
 #include "engine.h"

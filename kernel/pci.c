@@ -6,12 +6,7 @@
 #include "apic.h"
 #include "kprintf.h"
 
-/* ===========================================================================
- *  PCI configuration space (mechanism #1) + BAR decode / MMIO mapping.
- *
- *  Config access is the classic 0xCF8 (address) / 0xCFC (data) port pair.
- *  Reads/writes narrower than 32 bits operate on the containing aligned dword.
- * ===========================================================================*/
+/* PCI config space (mechanism #1, ports 0xCF8/0xCFC), BAR decoding and MMIO mapping. */
 #define PCI_ADDR 0xCF8
 #define PCI_DATA 0xCFC
 
@@ -119,7 +114,7 @@ const char *pci_class_name(uint8_t cls) {
 /* ---------------------------------------------------------------------------
  *  Vendor names.
  *
- *  There is no pci.ids here and there is not going to be one -- it is a
+ *  There is no pci.ids here and there is not going to be one: it is a
  *  megabyte of text to name twenty devices. This is the list that actually
  *  turns up in a PC or a QEMU guest. Anything else is left as its hex id,
  *  which is what you would paste into a search engine anyway.
@@ -174,14 +169,8 @@ int pci_find_by_class(uint8_t cls, uint8_t subclass, struct pci_dev *out) {
     return 0;
 }
 
-/* ===========================================================================
- *  BAR decode + MMIO map
- *
- *  Command register (offset 0x04): bit0 I/O space, bit1 memory space, bit2 bus
- *  master. We clear I/O+memory decode while probing the BAR size (write all-ones,
- *  read back the writable mask) so a transient address never aliases live MMIO,
- *  then restore the original command word.
- * ===========================================================================*/
+/* BAR decode and MMIO mapping. Decoding is switched off while we size a BAR, so a
+ * half-written address can't hit anything. */
 #define PCI_CMD        0x04
 #define PCI_CMD_IO     0x0001
 #define PCI_CMD_MEM    0x0002
@@ -242,19 +231,8 @@ int pci_bar(const struct pci_dev *d, int idx, struct pci_bar *out) {
     return 0;
 }
 
-/* Device MMIO above the direct map, handed out from MMIO_BASE upwards.
- *
- * This used to be `if (bar->phys >= 4 GiB) return 0;` with a TODO under it, and
- * the TODO was the bug: UEFI firmware assigns 64-bit BARs out of a window far
- * above 4 GiB, so on that boot path the xHCI controller could not be mapped --
- * and a controller that cannot be mapped is a machine with no USB. No disk, and
- * no keyboard, on a machine whose keyboard is USB, which is every machine now.
- *
- * Mapped uncached (PCD|PWT), which the direct-mapped ones below still are not.
- * MMIO the CPU may cache is MMIO whose writes land when the line happens to be
- * evicted rather than when they are made, and whose reads may not happen at
- * all. The low path gets away with it because QEMU does not model caching and
- * the drivers that use it were all written against QEMU. */
+/* MMIO for BARs above the direct map, handed out from MMIO_BASE up and mapped uncached.
+ * UEFI loves putting the xHCI up there, and unmapped xHCI means no keyboard. */
 static uint64_t mmio_next = MMIO_BASE;
 
 static volatile void *mmio_map(uint64_t phys, uint64_t size) {
@@ -300,21 +278,8 @@ uint8_t pci_interrupt_line(const struct pci_dev *d) {
     return pci_cfg_read8(d->bus, d->slot, d->func, PCI_INTLINE);
 }
 
-/* ===========================================================================
- *  Message-Signalled Interrupts (MSI / MSI-X)
- *
- *  Lets a PCI device deliver an interrupt by *writing* a memory message to the
- *  local APIC, instead of asserting a shared INTx pin (which would need ACPI
- *  _PRT routing BoltOS doesn't parse). The composed (address,data) targets the
- *  boot CPU + the given IDT vector, edge/fixed (apic_msi_compose).
- *
- *  MSI-X is preferred (QEMU's nvme + qemu-xhci expose it): its vector table
- *  lives in an MMIO BAR; we program table entry 0 and unmask it. MSI is the
- *  fallback: the address/data go straight into config space. One vector only,
- *  which matches BoltOS's single-interrupter-per-controller use.
- *
- *  Returns 0 on success, -1 if the device has neither capability.
- * ===========================================================================*/
+/* MSI and MSI-X: the device writes a message to the local APIC instead of pulling a shared
+ * INTx pin. MSI-X is preferred; entry 0 targets the boot CPU. */
 #define PCI_STATUS    0x06
 #define PCI_CAP_PTR   0x34
 #define CAP_ID_MSI    0x05
@@ -377,32 +342,8 @@ int pci_msi_enable(const struct pci_dev *d, uint8_t vector) {
     return -1;
 }
 
-/* ===========================================================================
- *  Configuration space across a suspend.
- *
- *  S3 keeps the RAM and resets everything else, and "everything else" includes
- *  every PCI device's configuration space: the BAR assignments, the bus-master
- *  bit, the interrupt line, the MSI capability. The firmware does not put them
- *  back -- SeaBIOS jumps to the OS's waking vector long before it would do any
- *  PCI enumeration -- so on the way back every device is sitting at address
- *  zero with its decoders off.
- *
- *  The symptom is worth describing because it is so unhelpful. Reads from an
- *  unassigned BAR return all-ones, so a driver that checks a status register
- *  sees every bit set: NVMe reported CSTS.CFS, "controller fatal status", and
- *  a controller that had never been touched looked like one that had failed.
- *
- *  The fix is the one every OS uses and it is not clever: copy the first 64
- *  bytes of each device's configuration space before sleeping, write them back
- *  afterwards. Header type 0 is the only layout here (no bridges to walk), and
- *  64 bytes covers the command register, all six BARs, the interrupt line and
- *  the capability pointer -- everything a driver's own resume then builds on.
- *
- *  The command register is written LAST, deliberately. It is what switches the
- *  device's memory and I/O decoders on, and switching them on before the BARs
- *  say where they decode is a device answering at whatever address it had at
- *  power-on, which on a busy machine is somebody else's.
- * ===========================================================================*/
+/* PCI config space across S3. Firmware doesn't restore it, so every device wakes up at
+ * address zero with decoding off. Save it before sleeping, put it back first thing after. */
 
 #define PCI_SAVE_MAX   32
 #define PCI_SAVE_WORDS 16          /* 64 bytes: header type 0 up to the caps */

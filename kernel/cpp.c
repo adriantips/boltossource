@@ -6,21 +6,8 @@
 #include "string.h"
 #include <stdio.h>
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cpp.c
- *  The C preprocessor. See include/cpp.h for what it supports and why.
- *
- *  Structure: a growable output buffer, a macro table, a conditional stack,
- *  and one recursive routine that processes a file line by line. #include
- *  recurses into it with the included file's own directory, so a header can
- *  include its neighbours the way C programmers expect.
- *
- *  Macro expansion is done on the text of each line before it is emitted, with
- *  a per-expansion "currently expanding" mark on each macro so that a macro
- *  mentioning its own name expands once and then stops rather than looping for
- *  ever. That is the rule real preprocessors use, and without it a perfectly
- *  ordinary `#define getc getc` hangs the machine.
- * ===========================================================================*/
+/* The C preprocessor (see include/cpp.h). A macro table, a conditional stack, and one
+ * recursive routine that walks a file line by line. */
 
 #define MAX_MACROS     512
 #define MAX_PARAMS     16
@@ -165,7 +152,7 @@ static void expand(const char *in, obuf *out, int depth) {
     if (depth > 16) { ob_puts(out, in); return; }
     const char *p = in;
     while (*p) {
-        /* String and character literals pass through untouched -- a macro name
+        /* String and character literals pass through untouched: a macro name
          * inside "quotes" is text, not a macro. */
         if (*p == '"' || *p == '\'') {
             char q = *p;
@@ -555,7 +542,7 @@ static void process(cppctx *c, const char *src, const char *path, int depth) {
             ncond--;
             emitting = ncond ? cond[ncond - 1].emit : 1;
         } else if (!emitting) {
-            /* Everything else inside a false branch is skipped entirely --
+            /* Everything else inside a false branch is skipped entirely:
              * including #include and #error, which is the whole point of
              * conditional compilation. */
         } else if (IS("include")) {

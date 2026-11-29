@@ -109,7 +109,7 @@ void ip6_format(const ip6_addr *a, char *out) {
     uint16_t w[8];
     for (int i = 0; i < 8; i++) w[i] = (uint16_t)((a->b[i * 2] << 8) | a->b[i * 2 + 1]);
 
-    /* The longest run of zero words becomes "::", ties going to the first --
+    /* The longest run of zero words becomes "::", ties going to the first,
      * which is what RFC 5952 asks for, and what makes two printings of the
      * same address compare equal. */
     int best = -1, bestlen = 0, run = -1, runlen = 0;
@@ -123,7 +123,7 @@ void ip6_format(const ip6_addr *a, char *out) {
 
     /* The gap writes both of its colons and then steps over the run. A word
      * writes a separator only when the last character is not already one,
-     * which is what keeps "::1" from coming out as ":::1" -- and "::" itself
+     * which is what keeps "::1" from coming out as ":::1", and "::" itself
      * from coming out as ":::", which is what it did. */
     static const char hex[] = "0123456789abcdef";
     int o = 0, i = 0;
@@ -241,7 +241,7 @@ int ip6_output_from(struct netif *nif, const ip6_addr *src, const ip6_addr *dst,
                     uint8_t hop_limit) {
     if (!nif || IP6_HDR_LEN + len > sizeof(pkt6)) return -1;
 
-    /* Outbound filtering, the same check ip_output does -- and the reason a
+    /* Outbound filtering, the same check ip_output does, and the reason a
      * BLOCK rule means something on this side too. Only the rules that name
      * no address can apply; fw_check6 says why. Neighbour Discovery is
      * ICMPv6, so it never reaches this and cannot be firewalled into a

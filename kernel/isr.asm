@@ -1,8 +1,4 @@
-; ============================================================================
-;  BoltOS  -  ISR stubs for all 256 IDT vectors.
-;  Each stub normalises the stack to [err_code][int_no] then funnels into
-;  isr_common, which saves registers and calls the C dispatcher isr_handler.
-; ============================================================================
+; ISR stubs for all 256 vectors. Each one lines up the stack and jumps to isr_common.
 [BITS 64]
 
 extern isr_handler

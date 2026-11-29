@@ -6,13 +6,7 @@
 #include "kheap.h"
 #include "string.h"
 
-/* ===========================================================================
- *  Dispatch between the decoders. See sound.h for why this exists.
- *
- *  Nearly every function here is three lines and a switch. The one with an
- *  opinion is snd_open(), which decides what a file is -- and the order it
- *  asks in is the whole of that opinion. See the comment on it.
- * ===========================================================================*/
+/* Picks the decoder for a file by looking at its bytes (see sound.h). */
 
 #define MAX_FILE (64u * 1024 * 1024)
 
@@ -33,7 +27,7 @@ static char *put_num(char *at, char *end, uint32_t v) {
 }
 
 /* Read the whole file. Both decoders work from the bytes in place, so this is
- * the only copy that exists -- which is also why the buffer belongs to snd_t
+ * the only copy that exists, which is also why the buffer belongs to snd_t
  * and not to the caller. */
 static int slurp(const char *path, uint8_t **buf, uint32_t *len, const char **err) {
     *buf = 0;
@@ -77,10 +71,10 @@ int snd_open(const char *path, snd_t *s, const char **err) {
     if (wav_open(s->bytes, s->len, &s->wav, &why) == 0) { s->kind = SND_WAV; return 0; }
 
     /* Sniffing an MP3 means scanning for frame headers, which is a guess, so a
-     * failure to open one is not the end of the question -- it used to be. The
+     * failure to open one is not the end of the question: it used to be. The
      * reason it stopped: ordinary PCM contains byte pairs that look like frame
      * syncs, two of five real WAVs on this machine scanned as MP3s, and a guess
-     * that returns "not a sound file" for a file that is plainly a sound file
+     * that returns "not a sound file" for a file that is obviously a sound file
      * is worse than one that is merely wrong about the format. Nothing is
      * decided here until a decoder has actually accepted the bytes. */
     if (mp3_sniff(s->bytes, s->len)) {

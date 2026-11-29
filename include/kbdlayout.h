@@ -1,48 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltOS  -  include/kbdlayout.h
- *  Which character a key produces, which is not the same question as which
- *  key it is.
- *
- *  drivers/keyboard.c had two 128-byte tables baked into it, unshifted and
- *  shifted, US only. That is fine until somebody sits down at a German
- *  keyboard and finds that Z types Y, that the key marked ä types an
- *  apostrophe, and that there is no way at all to type the @ printed on the Q
- *  key -- because it needs AltGr, and AltGr was being treated as Alt.
- *
- *  So a layout is data: three levels per scancode (plain, shifted, AltGr) plus
- *  a dead-key table, and the driver looks the key up instead of knowing what
- *  it means.
- *
- *  --- AltGr ---------------------------------------------------------------
- *  The right Alt key on a non-US keyboard is not Alt. It is a third-level
- *  shift, and on German, French, Spanish and Italian layouts it is the only
- *  way to type @, the currency signs and the bracket family. The PS/2 driver
- *  was folding it into Alt, so AltGr+Q fired whatever Alt+Q was bound to and
- *  produced nothing. It is a separate modifier now.
- *
- *  --- Dead keys -----------------------------------------------------------
- *  On most European layouts an accent is not a character, it is a *pending
- *  modification*: press ´ and nothing appears, then press e and you get é.
- *  Press ´ then space and you get a literal ´; press ´ then z, which has no
- *  accented form, and you get both characters, which is what every other
- *  system does and what people expect.
- *
- *  This is the "input method groundwork" part, and it is groundwork rather
- *  than an input method: it composes one dead key with one letter, which
- *  covers every Latin-script layout and none of the CJK ones.
- *
- *  --- The honest limit ----------------------------------------------------
- *  Everything here is Latin-1 (ISO 8859-1) bytes, because that is what this
- *  machine's text path carries: the console, the editors, the clipboard and
- *  the filesystem all move `char`, not code points. So the layouts are the
- *  ones Latin-1 can spell. Polish, Czech, Turkish, Greek and Cyrillic need
- *  UTF-8 through all of that first, which is a real piece of work and a
- *  different one. `kbd` says so rather than offering a layout that would type
- *  blanks.
- * ========================================================================= */
+/* Keyboard layouts: three levels per scancode (plain, shift, AltGr) plus dead keys.
+ * Each layout is written as its differences from US. */
 
 #define KBD_MAX_LAYOUTS 8
 #define KBD_TABLE_SZ    128        /* scancode set 1, make codes only */
@@ -55,7 +15,7 @@ typedef struct {
 } kbd_dead_t;
 
 typedef struct {
-    const char *name;        /* "de" -- the on-disk spelling              */
+    const char *name;        /* "de": the on-disk spelling              */
     const char *label;       /* "German (QWERTZ)"                          */
     const uint8_t *plain;    /* scancode -> byte, 128 entries              */
     const uint8_t *shift;

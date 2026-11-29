@@ -1,35 +1,5 @@
 #!/usr/bin/env python3
-"""`as`: text typed on BoltOS becomes machine code in a file BoltOS runs.
-
-Everything the machine could build until now came back as bytecode with an
-interpreter in front of it. This assembles x86-64 into an ordinary ELF64 --
-the same format the SDK's build helper produces on a host, loaded by the same
-kernel/elf.c -- and then runs it.
-
-Three programs, chosen for what they prove rather than for looking impressive:
-
-  hello   the data section, a RIP-relative [label], and a write syscall, so
-          the program reaches its own data without any relocation
-  sum     a loop with a conditional jump backwards, exiting with the answer,
-          so the label arithmetic in both directions is real
-  tiny    nothing but an immediate and an exit, the smallest thing that can
-          still be wrong
-  split   .text, then .data, then .text again -- the data label only lands
-          correctly if the sizing pass knew the final length of .text
-
-and one that must fail: an instruction the assembler does not know has to be
-named, with its line, rather than assembled into whatever was nearest.
-
-Running a program only proves the instructions it happened to execute. An
-assembler either emits the bytes the processor decodes as what you wrote or it
-emits different ones, and the two look identical from outside until something
-jumps into the wrong place. So the host half holds NASM up against it: the same
-instruction to both, byte for byte, across every operand shape the encoder
-knows. That is the half that catches a wrong REX prefix or a ModRM field taken
-from the wrong operand, neither of which a working program would notice.
-
-    python test/t_asm.py --host-only     # no QEMU, a few seconds
-"""
+"""as: assemble on BoltOS, run the result, and byte-compare against NASM on the host."""
 import os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
@@ -71,7 +41,7 @@ EXACT = [
 # Where BoltAS declines the shorter encoding NASM prefers. That is the whole
 # reason its passes agree: an instruction that changed length once a constant
 # turned out to be small would move every label after it. NASM has no spelling
-# that forces most of these, so the expected bytes are written out -- each
+# that forces most of these, so the expected bytes are written out: each
 # checked against NASM using an operand too large for the short form, which is
 # the same encoding path with a different immediate.
 LONGFORM = [
@@ -265,7 +235,7 @@ def qemu_tests():
         # whose e_ident is not 7F 45 4C 46 with ELFCLASS64 before it maps a
         # single page, so `run` reaching _start means the header is real. What
         # is worth confirming separately is that the file on disk is the whole
-        # image -- .text lives at offset 0x1000, so a truncated write would
+        # image: .text lives at offset 0x1000, so a truncated write would
         # still load and would still be wrong.
         out = vm.run("meta /a/hello", timeout=30)
         size = 0

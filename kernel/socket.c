@@ -6,16 +6,8 @@
 #include "kheap.h"
 #include "string.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/socket.c
- *  Stream sockets, exposed through the VFS. See include/socket.h for why.
- *
- *  Until now the network stack was reachable only from ring 0 -- the browser
- *  got at it through SYS_HTTPGET, a syscall that fetches one URL and knows what
- *  HTTP is. That is a hole in the platform rather than in the browser: a ring-3
- *  program could not speak any other protocol, so nothing that talks to a
- *  server could be written for BoltOS at all.
- * ===========================================================================*/
+/* Stream sockets through the VFS (see include/socket.h), so ring-3 programs can speak
+ * any protocol, not just HTTP. */
 
 #define PRIVILEGED_PORT 1024
 

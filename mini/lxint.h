@@ -1,10 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/lxint.h
- *
- *  What the Linux layer's files share (lx.c, lx_sys.c, lx_fs.c, lx_dev.c,
- *  lx_net.c). Everything here but the mailbox and the output ring is touched
- *  only by the program's core while it runs.
- * ===========================================================================*/
+/* What the Linux layer's files share with each other. */
 #pragma once
 #include <stdint.h>
 #include <stddef.h>

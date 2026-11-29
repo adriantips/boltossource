@@ -1,27 +1,4 @@
-/* ===========================================================================
- *  BoltOS Local AI  -  engine.c
- *
- *  The model in RAM, and the Pi's other cores running it.
- *
- *  The GGUF file is read off the SD card into the high window of RAM (512
- *  MiB, the one the video player streams into; a video that starts takes it
- *  back and the model is unloaded). The low window (382 MiB) holds what the
- *  model works in: the tokenizer's tables, the cache of keys and values,
- *  the vectors. Reading happens a couple of megabytes per main-loop turn,
- *  so the screen keeps moving.
- *
- *  A request -- tokens to read, maybe a reply to write -- goes to core 3,
- *  the leader, as one pool job. The leader takes cores 1 and 2 as helpers
- *  for as long as the request lasts, and splits every matrix product and
- *  every attention step with them; core 0 stays with the screen and the
- *  network, and picks up the reply's tokens as they come. A helper whose
- *  core the video player asks for (core_wanted) finishes the step it is on
- *  and leaves at the next one.
- *
- *  What the cores share: the boot core writes the request, then bumps a
- *  sequence number; each helper has a line it reads (its task) and a line
- *  it writes (that it finished), never the same one.
- * ===========================================================================*/
+/* The model in RAM and the Pi's other cores running it. */
 #include "ai.h"
 #include "kheap.h"
 #include "kprintf.h"

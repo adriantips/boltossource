@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  ob_hotlist.c  --  NetSurf desktop/hotlist.c (bookmarks)
- *
- *  The hotlist: a flat list of bookmarked (url, title) pairs, loaded from and
- *  written back to the BoltOS filesystem so bookmarks survive reboots. NetSurf
- *  stores a richer tree; we keep the same public surface (add / remove / has /
- *  enumerate) at a flat granularity, which is all the framebuffer toolbar needs.
- * ===========================================================================*/
+/* Bookmarks, saved to the filesystem. */
 #include "oldbrowser.h"
 #include "string.h"
 #include "fs.h"

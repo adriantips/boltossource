@@ -5,34 +5,8 @@
 #include "string.h"
 #include "kprintf.h"
 
-/* ===========================================================================
- *  USB mass storage: bulk-only transport (BOT) carrying SCSI.
- *
- *  Every USB stick, every external drive, and every phone that offers itself
- *  as a disk speaks this. The protocol is three transfers and no state:
- *
- *      out   31-byte Command Block Wrapper -- a tag, a length, a direction,
- *            and a SCSI command block stuffed in the back of it
- *      in/out the data, if the command has any
- *      in    13-byte Command Status Wrapper -- the same tag back, how much
- *            data did not move, and pass/fail
- *
- *  That is genuinely all of it, and it is the reason mass storage was the
- *  first USB class anybody implemented. The parts that are not obvious:
- *
- *  A device that does not like a command does not answer it -- it HALTS the
- *  pipe. Every transfer after that fails until the halt is cleared on both
- *  the controller and the device, and a driver that does not know this reads
- *  one bad sector and then reports the disk as gone. So a failed data stage
- *  clears the halt and still goes on to read the status, because the status is
- *  what says *why*.
- *
- *  And the tag matters. It is there so a status can be matched to the command
- *  it belongs to, and a device that answers with somebody else's tag has lost
- *  sync badly enough that the only honest response is a full reset.
- *
- *  Nothing here knows what a TRB is; see include/usb.h.
- * ===========================================================================*/
+/* USB mass storage: bulk-only transport carrying SCSI. A 31-byte command wrapper out,
+ * the data, a 13-byte status wrapper back. That's the whole protocol. */
 
 #define CBW_SIG   0x43425355u      /* "USBC" */
 #define CSW_SIG   0x53425355u      /* "USBS" */
@@ -158,7 +132,7 @@ static int bot_command(stor_t *s, const uint8_t *cdb, uint8_t cdb_len,
 }
 
 /* Ask why the last command failed, and throw the answer away apart from the
- * sense key -- which is the one byte that distinguishes "no medium" from
+ * sense key, which is the one byte that distinguishes "no medium" from
  * "not ready yet" from "you asked for a sector that is not there". */
 static int sense_key(stor_t *s) {
     uint8_t cdb[6] = { SCSI_REQUEST_SENSE, 0, 0, 0, 18, 0 };
@@ -168,7 +142,7 @@ static int sense_key(stor_t *s) {
     return sense[2] & 0x0F;
 }
 
-/* A freshly attached device is often not ready for the first second or so --
+/* A freshly attached device is often not ready for the first second or so:
  * spinning up, or simply deciding it exists. The spec's answer is to ask
  * repeatedly, and a driver that asks once reports half the drives in the world
  * as empty. */
@@ -214,7 +188,7 @@ static int stor_write(blkdev_t *b, uint64_t lba, uint32_t count, const void *buf
 }
 /* No flush. SYNCHRONIZE CACHE (0x35) exists, but a large fraction of USB
  * bridges answer it with a stall, and a barrier that fails is worse than one
- * that is honestly absent -- blk_flush() treats a null hook as "this device
+ * that is simply absent: blk_flush() treats a null hook as "this device
  * needs none". TODO: issue it, and treat a stall as success, once there is a
  * real stick here to find out which of those two cases is more common. */
 
@@ -226,7 +200,7 @@ void usbstor_attach(const usb_bulk_t *p) {
     s->block_size = BLK_SECTOR;
 
     /* How many logical units. We only ever use the first, but asking is what
-     * tells a device that does not support the request to stall EP0 -- which
+     * tells a device that does not support the request to stall EP0, which
      * has to be cleared before anything else is tried. */
     uint8_t maxlun = 0;
     if (usb_control(&s->pipe, 0xA1, 0xFE, 0, s->pipe.iface, &maxlun, 1) != 0)

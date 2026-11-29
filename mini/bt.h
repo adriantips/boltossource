@@ -1,4 +1,4 @@
-/* BoltOS Mini - mini/bt.h: Bluetooth on the UWE5622 (mini/bt.c). */
+/* Bluetooth on the UWE5622 (mini/bt.c). */
 #pragma once
 #include <stdint.h>
 

@@ -1,19 +1,5 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/cc.c
- *
- *  C and C++, the front end (cc.h): tokens, the preprocessor, and a parser
- *  that types every expression as it reads it. Conversions are made into
- *  casts here, pointer arithmetic is scaled here, a reference is a pointer
- *  that's dereferenced where it's used, and every variable gets its place:
- *  a frame offset for a local, an address for a global. cc_eval.c then has
- *  nothing to decide but what to do.
- *
- *  Templates are kept as the tokens they were written with; using one with
- *  some types reads those tokens again with the types in place, once per
- *  set of types. The bits of the C++ library that are easiest written in
- *  C++ (stack, queue, priority_queue, the exceptions) come from a prelude
- *  read before the program.
- * ===========================================================================*/
+/* C and C++ for the Code app, the front end: tokens, preprocessor, and a parser that types
+ * every expression as it goes. */
 #include <stdint.h>
 #include <stdarg.h>
 #include "cc.h"

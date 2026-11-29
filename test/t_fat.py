@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""FAT32: injected I/O failures against the real driver, then a real volume.
-
-The host half compiles fs/fat32.c against a disk that can fail a read, fail a
-write, tear a sector in half and lose power, and asserts on what is left. The
-QEMU half writes to the actual FAT32 volume on the AHCI disk and reboots to see
-that it is still there -- which is the path the installer uses to put
-BOOTX64.EFI on an EFI system partition, so it had better work on real hardware.
-
-    python test/t_fat.py --host-only     # no QEMU, ~2 seconds
-"""
+"""FAT32: injected I/O failures on the host, then a real volume in QEMU."""
 import os
 import shutil
 import subprocess
@@ -43,7 +34,7 @@ def shell(vm, line, expect=None, timeout=60):
 
 def qemu_tests():
     # The FAT volume lives on the AHCI disk, which the default device set does
-    # not attach -- and its controller has to be on the command line before the
+    # not attach, and its controller has to be on the command line before the
     # disk that plugs into it, so both go in `extra` rather than data_disks.
     fat = os.path.join(ROOT, "iso", "disk-fat.img")
     if not os.path.exists(fat):

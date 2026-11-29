@@ -1,15 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_calc.c
- *  Calculator window, laid out like the one on every phone: the running
- *  expression small above the number, round keys, orange operators. The
- *  arithmetic is fixed-point -- every value an int64 scaled by 1000, giving
- *  3 decimal places -- which dates from when the kernel had no FPU state
- *  saving and is still exactly right for a four-function calculator.
- *
- *  Input comes from both the mouse (each button registers a client-local hot
- *  rect while drawing; the click handler hit-tests them) and the keyboard
- *  (digits, . + - * / , Enter/=, Backspace, Esc/c).
- * ===========================================================================*/
+/* Calculator. Phone-style layout, fixed-point math, no floats harmed. */
 #include <stdint.h>
 #include "gui.h"
 #include "gfx.h"

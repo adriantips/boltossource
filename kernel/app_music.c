@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_music.c
- *  Music: a tiny chiptune player. Ships a few public-domain melodies, synthesises
- *  them to 16-bit/48 kHz square-wave PCM on the fly (integer only, no FPU), and
- *  streams them to the AC'97 codec WITHOUT blocking the desktop: each ~1 s batch
- *  is pushed with audio_play_async, and the window tick() pushes the next batch
- *  once the DMA engine drains (audio_busy() == 0). A bar visualiser animates while
- *  it plays. Needs a real PCM device (QEMU -device AC97); otherwise it says so.
- * ===========================================================================*/
+/* Music: a little chiptune player that synthesises square waves on the fly. */
 #include <stdint.h>
 #include "gui.h"
 #include "audio.h"
@@ -67,7 +59,7 @@ static void synth_note(int freq, int frames, int off) {
     }
     int half = SR / (freq * 2); if (half < 1) half = 1;
     int amp = 6500, lvl = amp, cnt = 0;
-    /* hack: a bare square wave pops at every note boundary without this ramp --
+    /* hack: a bare square wave pops at every note boundary without this ramp:
      * found out the hard way with headphones on */
     int atk = frames / 16; if (atk < 1) atk = 1;
     for (int i = 0; i < frames; i++) {

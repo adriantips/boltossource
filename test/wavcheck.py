@@ -1,22 +1,5 @@
 #!/usr/bin/env python3
-"""Reading back what the guest actually played.
-
-QEMU's `wav` audio backend writes everything a guest sends to its sound card
-into a file, which is the only way from outside the machine to tell real audio
-from a driver that merely accepted every register write. These helpers turn that
-file into the two things worth asserting: how much audio there was, and what
-frequency it carried.
-
-The frequency measure counts sign changes rather than running an FFT. A sine or
-a square wave crosses zero exactly twice per cycle, so the count is the answer,
-and unlike a peak-picking measure it cannot be fooled by amplitude -- which
-matters, because the whole point is to catch an amplifier left muted or a
-converter programmed at the wrong rate.
-
-Note that the backend records only while a stream is *running*. Silence between
-two plays is not written, so two sounds played a minute apart land next to each
-other in the file; use freq_windows() rather than looking for gaps.
-"""
+"""Read back what the guest actually played, from QEMU's wav backend."""
 import os
 import struct
 

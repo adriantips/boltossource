@@ -1,19 +1,4 @@
-/* ===========================================================================
- *  BoltOS Local AI  -  mcp.c
- *
- *  Web search, from Exa's hosted MCP server (https://mcp.exa.ai/mcp). MCP
- *  is JSON-RPC over HTTPS; the server answers a tools/call without the
- *  initialize handshake, so a search is one POST:
- *
- *      {"method":"tools/call","params":{"name":"web_search_exa",
- *                                       "arguments":{"query":..,"numResults":3}}}
- *
- *  The answer comes as a server-sent event ("data: {...}") whose result is
- *  text: for each page a Title, a URL and Highlights, pages apart by
- *  "---". Those become hits, the highlights cut to a few hundred
- *  characters -- a small model reads every one of them, a token at a time.
- *  No API key: Exa's free tier.
- * ===========================================================================*/
+/* Web search through Exa's hosted MCP server (JSON-RPC over HTTPS). */
 #include "ai.h"
 #include "web.h"
 #include "kheap.h"

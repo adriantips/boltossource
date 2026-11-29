@@ -359,7 +359,7 @@ void wpa_prf(const uint8_t *key, uint32_t klen, const char *label,
     if (llen + 1 + dlen + 1 > sizeof buf) {
         /* Returning quietly would leave a key's worth of stack garbage in out,
          * and the caller would encrypt with it. Callers here pass about 76
-         * bytes, so this is a "cannot happen" -- which is exactly the kind
+         * bytes, so this is a "cannot happen", which is exactly the kind
          * that does. */
         memset(out, 0, outlen);
         return;
@@ -399,7 +399,7 @@ void wpa_ptk(const uint8_t pmk[WPA_PMK_LEN], const uint8_t aa[6], const uint8_t 
 }
 
 /* =============================== EAPOL ================================== */
-/* The MIC covers the frame with its own MIC field zeroed, so this copies -- a
+/* The MIC covers the frame with its own MIC field zeroed, so this copies: a
  * caller handing us a frame it is about to send would otherwise have to zero,
  * compute, and put back, and the receive side must not modify what it verifies
  * at all. 200 bytes on the stack is cheaper than getting that wrong. */

@@ -1,13 +1,4 @@
-/* sdk/hello.c -- a third-party BoltOS program.
- *
- * Nothing in here is privileged and nothing in here is built into the kernel.
- * It is compiled outside BoltOS with sdk/build.sh, carried onto a machine by
- * whatever means (`download`, `pkg install`, a copy into /bin) and started
- * with `run` -- the path SDK.md describes, which is the path any program that
- * did not ship with the OS has to take.
- *
- *     sdk/build.sh -o build/sdkhello sdk/hello.c
- */
+/* A third-party BoltOS program. Nothing special in here, which is the point. */
 #include "ulibc.h"
 #include "stdio.h"
 #include "stdlib.h"
@@ -15,7 +6,7 @@
 #include "math.h"
 
 int main(int argc, char **argv) {
-    /* The ABI check the SDK asks for: say so plainly rather than failing in
+    /* The ABI check the SDK asks for: say so clearly rather than failing in
      * whatever way an unimplemented syscall happens to fail. */
     int abi = bolt_abi();
     printf("sdkhello: BoltOS ABI %d (built against %d)\n", abi, BOLT_ABI_VERSION);

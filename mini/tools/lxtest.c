@@ -1,18 +1,9 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/tools/lxtest.c
+/* A Linux test program for Mini's Linux layer. Prints a line per check and a total.
  *
- *  A Linux program that exercises Mini's Linux layer (mini/lx*.c): built
- *  for aarch64 musl twice, static-pie and dynamic, packed with
- *  mini/tools/mklxpak.py, and run with GET /lx?run=/test/lxtest. It prints
- *  one line per check and "lxtest: N ok, M failed" at the end.
+ *     gcc -O2 -static-pie -o lxtest-static lxtest.c   (Alpine, aarch64)
+ *     gcc -O2 -o lxtest lxtest.c
  *
- *      gcc -O2 -static-pie -o lxtest-static lxtest.c   (Alpine, aarch64)
- *      gcc -O2 -o lxtest lxtest.c
- *
- *  Argument "crash" ends it with a NULL write, to see Mini survive that;
- *  "net HOST" looks HOST up (musl's resolver: UDP to /etc/resolv.conf's
- *  server) and asks an NTP server the time over UDP.
- * ===========================================================================*/
+ * "crash" ends with a NULL write (Mini should survive it); "net HOST" tries DNS and NTP. */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>

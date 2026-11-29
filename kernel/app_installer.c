@@ -1,15 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_installer.c
- *  The graphical installer: pick a disk, choose the account you will sign in
- *  with, confirm, watch the progress bar. Front-end only -- every byte written
- *  goes through kernel/install.c, the same code the `install` shell command
- *  drives, so the two can never drift apart.
- *
- *  The install itself is a single long synchronous call. It runs from the
- *  window's tick callback, one stage per tick, so the compositor gets a frame
- *  in between and the progress bar actually moves instead of the desktop
- *  freezing for the duration.
- * ===========================================================================*/
+/* The installer's window. The actual writing happens in kernel/install.c. */
 #include <stdint.h>
 #include "gui.h"
 #include "install.h"
@@ -294,7 +283,7 @@ static void advance(void) {
 }
 
 /* The install runs from the tick, one call, on the tick AFTER the running page
- * has been painted once -- so the user sees "Installing..." rather than a
+ * has been painted once, so the user sees "Installing..." rather than a
  * desktop that appears to hang while the disk is written. */
 static void inst_tick(window_t *w) {
     (void)w;
@@ -302,7 +291,7 @@ static void inst_tick(window_t *w) {
     if (!run_started) { run_started = 1; gui_request_redraw(); return; }
     if (run_started == 1) {
         run_started = 2;
-        install_run(&req);          /* still one long blocking call under the hood --
+        install_run(&req);          /* still one long blocking call under the hood:
                                       * the two-tick dance above only buys the redraw
                                       * before it, not a responsive progress bar during */
         page = PG_DONE;

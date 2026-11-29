@@ -1,19 +1,7 @@
 #pragma once
 
-/* ===========================================================================
- *  BoltCC's bytecode, as something other than BoltCC can read it.
- *
- *  The opcodes and the instruction layout used to live inside kernel/boltcc.c,
- *  where only the VM could see them. They are here because there is now a
- *  second consumer -- kernel/ccnative.c, which turns the same bytecode into
- *  x86-64 instead of interpreting it -- and an IR with two backends is an
- *  interface whether or not anyone writes it down.
- *
- *  This is the compiler's private IR, not a stable format: it is versioned by
- *  being in the same tree as both of its consumers, and nothing outside the
- *  kernel should build against it. include/syscall.h is the interface for
- *  programs; this one is for the compiler.
- * ===========================================================================*/
+/* BoltCC's bytecode, shared by the VM and the native backend (kernel/ccnative.c).
+ * Private to the compiler, not a stable format. */
 
 #include <stdint.h>
 
@@ -61,6 +49,6 @@ typedef struct {
 
 /* Emit NASM-syntax x86-64 for `p`, as a kmalloc'd NUL-terminated string the
  * caller kfree()s. Returns 0 and fills `err` when the program uses something
- * the native backend does not implement -- naming it, because "cannot compile
+ * the native backend does not implement: naming it, because "cannot compile
  * this" with no subject is a message you cannot act on. */
 char *ccnative_emit(const CCProgram *p, char *err, uint32_t errcap);

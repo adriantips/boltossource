@@ -1,29 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/net.c
- *
- *  A small IPv4 stack for a small machine on a short wire. The wire is
- *  usually a USB cable to a Mac -- a link with a sub-millisecond round trip
- *  that never loses a packet unless something is broken -- and what runs
- *  over it is a VNC server pushing a screen at tens of megabits. So:
- *
- *    ARP      answers for our address, and learns every sender it hears.
- *    IPv4     no fragments, no options, no routing beyond "on link or gw".
- *    ICMP     echo, so `ping 10.77.0.1` works from the Mac.
- *    UDP      a port table; DHCP and mDNS live on it (netsvc.c).
- *    TCP      passive and active open. A served connection has a 256 KiB
- *             send ring (a client's has 32 KiB) and sends as much of it as
- *             the peer's window allows, without waiting for each ACK; loss
- *             is repaired go-back-N from the oldest unacknowledged byte, on
- *             a timeout or three duplicate ACKs. The receive side takes
- *             in-order data into a 64 KiB ring and ACKs it at once.
- *
- *  With Ethernet there are two links: the Mac's, 10.77.0.0/24 with no
- *  router, and the LAN's, whose router DHCP names. net_route() picks the
- *  link whose subnet holds the address, else the one with a router.
- *
- *  Everything is driven from net_poll() and net_rx(): there are no threads
- *  and no blocking calls, so a service checks its connections each loop.
- * ===========================================================================*/
+/* A small IPv4 stack for a small machine on a short wire (usually a USB cable to a Mac). */
 #include <stdint.h>
 #include "mini.h"
 #include "kheap.h"

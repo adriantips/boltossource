@@ -1,15 +1,7 @@
 #pragma once
 #include <stdint.h>
-/* ===========================================================================
- *  oldbrowser/ns_html.h -- HTML rendering on the REAL NetSurf core.
- *
- *  ns_html_build() parses HTML with libdom (via the real hubbub binding),
- *  cascades + selects styles with libcss (ns_select.c handler over the libdom
- *  tree), then runs a block+inline layout that consumes the genuine libcss
- *  computed styles and produces a flat display list painted with the BoltOS
- *  framebuffer primitives. This is the libdom+libcss render path wired into the
- *  browser, replacing the from-scratch kernel/dom.c + kernel/layout.c path.
- * ===========================================================================*/
+/* HTML rendering on the real NetSurf libraries: libdom parses, libcss styles, then
+ * BoltOS's layout engine lays it out. */
 typedef struct ns_page ns_page;
 
 /* Parse + style + lay out `html` into `width` px. Writes the document <title>

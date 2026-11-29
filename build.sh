@@ -7,8 +7,8 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
 # The toolchain: msys2's on Windows (works from msys2, Git Bash and WSL), or
-# anywhere else the one build-tv.sh uses -- build/.tools/env from TV.md's
-# micromamba line, or $BOLTOS_TOOLS -- with LLVM's own tools in place of
+# anywhere else the one build-tv.sh uses: build/.tools/env from TV.md's
+# micromamba line, or $BOLTOS_TOOLS: with LLVM's own tools in place of
 # mingw's: llvm-dlltool makes the kernel32 import library the two Windows
 # programs below link against.
 M=/c/msys64; [ -d "$M" ] || M=/mnt/c/msys64
@@ -55,7 +55,7 @@ CFLAGS=(--target=x86_64-elf -ffreestanding -fno-pic -fno-pie
 # and the ISO step then reports what to install.
 py_candidates() {
     local c
-    # NB: not the `py` launcher -- it re-dispatches on the script's shebang, so
+    # NB: not the `py` launcher: it re-dispatches on the script's shebang, so
     # `py -c "import pycdlib"` can succeed while `py mkhpfs.py` picks a
     # different interpreter that lacks it.
     for c in python3 python; do command -v "$c" 2>/dev/null; done
@@ -102,7 +102,7 @@ echo "      BoltOS $BOLT_VERSION, build id: $BOLT_BUILD_ID"
 echo "[1/6] boot chain (stage1 + stage2 + BOOTX64.EFI)"
 # The whole boot chain is built BEFORE the kernel now, and embedded into the
 # kernel image as blobs. That is what lets `install` write a bootable BoltOS
-# onto another disk from inside BoltOS -- the running system carries its own
+# onto another disk from inside BoltOS: the running system carries its own
 # bootloader. It is only possible because stage2 no longer needs the kernel's
 # size baked in: it reads the boot header at LBA 33 (include/boot.h) instead.
 "$NASM" -f bin boot/stage1.asm -o build/stage1.bin
@@ -162,7 +162,7 @@ echo "[2b2/6] RING-3 engines: JS interpreter + web browser (DOM+layout+JS) -> EL
 # The browser, DOM/layout engine and JS interpreter, compiled into userland ELFs
 # and run in RING 3. kernel/{js,dom,layout,font8x8}.c are the SAME sources the
 # kernel uses, but here built with the user flags (-Iuser first, so kheap.h is
-# the malloc shim) and linked against ulibc -- no part runs in ring 0. They reach
+# the malloc shim) and linked against ulibc: no part runs in ring 0. They reach
 # the framebuffer / keyboard / network only through syscalls.
 "$CLANG" "${UCFLAGS[@]}" libc/string_ext.c -o build/u_string_ext.o
 "$CLANG" "${UCFLAGS[@]}" kernel/js.c        -o build/u_js.o
@@ -174,28 +174,28 @@ echo "[2b2/6] RING-3 engines: JS interpreter + web browser (DOM+layout+JS) -> EL
 "$CLANG" "${UCFLAGS[@]}" user/js_main.c      -o build/u_js_main.o
 "$CLANG" "${UCFLAGS[@]}" user/browser_main.c -o build/u_browser_main.o
 UCORE=(build/u_ulibc.o build/u_stdlib.o build/u_libm.o build/u_string.o build/u_string_ext.o)
-# /bin/js -- the JavaScript interpreter as a ring-3 program
+# /bin/js: the JavaScript interpreter as a ring-3 program
 "$LLD" -m elf_x86_64 -T user/user.ld -no-pie -o build/js.elf \
        build/u_crt0.o build/u_js_main.o build/u_js.o "${UCORE[@]}"
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 js.elf js_blob.o )
-# /bin/browser -- the web browser (DOM + layout + JS) as a ring-3 program
+# /bin/browser: the web browser (DOM + layout + JS) as a ring-3 program
 "$LLD" -m elf_x86_64 -T user/user.ld -no-pie -o build/browser.elf \
        build/u_crt0.o build/u_browser_main.o build/u_js.o build/u_dom.o \
        build/u_layout.o build/u_font8x8.o "${UCORE[@]}"
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 browser.elf browser_blob.o )
-# /bin/crashme -- faults on purpose, so per-process fault isolation can be shown
+# /bin/crashme: faults on purpose, so per-process fault isolation can be shown
 # and regression tested (`crash ring3`). Tiny; links only the user core.
 "$LLD" -m elf_x86_64 -T user/user.ld -no-pie -o build/crashme.elf \
        build/u_crt0.o build/u_crashme.o "${UCORE[@]}"
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 crashme.elf crashme_blob.o )
-# /bin/netget -- fetches a URL over a ring-3 socket, so the socket syscalls are
+# /bin/netget: fetches a URL over a ring-3 socket, so the socket syscalls are
 # exercised by a real user program rather than only from the kernel.
 "$LLD" -m elf_x86_64 -T user/user.ld -no-pie -o build/netget.elf build/u_crt0.o build/u_netget.o "${UCORE[@]}"
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 netget.elf netget_blob.o )
 
 echo "[2b3/6] boltcraft -> ELF64 -> embed blob"
 # The voxel sandbox under boltcraft/. It is a third-party program in every way
-# that matters -- built against the published headers, talking to the kernel
+# that matters: built against the published headers, talking to the kernel
 # only through the syscalls in SDK.md, and the kernel links not one line of it.
 # It is shipped in the image anyway, because a game you can only get by running
 # an HTTP server on another machine and typing a `download` line is a game
@@ -265,7 +265,7 @@ SRCS=(
 )
 # The freestanding C library. Built with -fno-math-errno/-fno-trapping-math so the
 # compiler lowers __builtin_sqrt &c. to bare SSE instructions instead of an
-# errno-aware library call -- otherwise `double sqrt(x){return __builtin_sqrt(x);}`
+# errno-aware library call: otherwise `double sqrt(x){return __builtin_sqrt(x);}`
 # tail-calls itself into an infinite loop.
 LIBC_SRCS=(
     libc/string.c libc/string_ext.c libc/malloc.c libc/printf.c libc/scanf.c
@@ -351,9 +351,9 @@ KOBJS+=(build/font_ttf.o)
 
 echo "[3d1/6] the UI fonts (Inter + DejaVu Sans Mono -> .bfnt outlines -> blobs)"
 # The desktop draws text from outlines (kernel/font.c). mkuifont.py instances
-# Inter's variable font at the weights the UI uses -- Inter is one file with
+# Inter's variable font at the weights the UI uses: Inter is one file with
 # every weight in it as deltas, which the kernel has no business applying at
-# boot -- flattens accented letters, and resolves the kerning between the 256
+# boot: flattens accented letters, and resolves the kerning between the 256
 # characters the kernel can type. ~60 KB a weight.
 UIFONTS=(
     "font_r:assets/fonts/Inter.ttf:wght=400:opsz=14"
@@ -422,12 +422,12 @@ LIBCSS=vendor/libcss-0.9.2
 LIBDOM=vendor/libdom-0.4.1
 # Public (namespaced) include dirs are safe to share: every header lives under a
 # library prefix (parserutils/..., libcss/..., dom/...) so they never collide.
-# The PRIVATE src/ trees are NOT safe to share -- libparserutils, libhubbub and
+# The PRIVATE src/ trees are NOT safe to share: libparserutils, libhubbub and
 # libcss each ship a "utils/utils.h", so a quoted #include "utils/utils.h"
 # resolves to whichever src/ comes first on -I. The fix: every library is
 # compiled with its OWN src/ prepended, ahead of the shared public set, so each
 # picks up its own internal headers. (This mirrors upstream's per-library build.)
-# NB: libdom's bindings/ dir is deliberately NOT on the include path -- it ships
+# NB: libdom's bindings/ dir is deliberately NOT on the include path: it ships
 # its own <hubbub/errors.h>/<hubbub/parser.h> that would shadow libhubbub's; the
 # binding TU instead reaches them as quoted includes relative to its own dir.
 NS_PUB=(-Iinclude -Inetsurf
@@ -445,7 +445,7 @@ NSCFLAGS_BASE=(--target=x86_64-elf -ffreestanding -fno-stack-protector -fno-pic 
           # hook (treebuilder.c prints each insertion-mode name unless NDEBUG).
           -DNDEBUG
           # libcss's stylesheet.h tags struct css_rule with a trailing `_ALIGNED`
-          # macro that 0.9.2 ships undefined -- under old GCC's -fcommon it merged
+          # macro that 0.9.2 ships undefined: under old GCC's -fcommon it merged
           # as a tentative definition, but modern clang (-fno-common) emits a
           # strong global per TU => "duplicate symbol _ALIGNED" at link. Defining
           # it empty turns `} _ALIGNED;` back into a pure struct type definition.
@@ -463,7 +463,7 @@ ns_cc() {
     done
 }
 
-# libwapcaplet (string interning) -- single TU, no private headers needed.
+# libwapcaplet (string interning): single TU, no private headers needed.
 ns_cc "" netsurf/libwapcaplet/src/libwapcaplet.c
 
 # libparserutils (buffers, charset codecs, input streams).
@@ -501,12 +501,12 @@ ns_cc netsurf/libhubbub/src "${HB_SRCS[@]}"
 # line per property from properties.gen and writes autogenerated_<prop>.c into
 # the properties dir. Upstream drives this from its Makefile; we replicate it so
 # the css__parse_* symbols the parser dispatch table references actually exist.
-# (css_property_parser_gen.c is a HOST program -- stdio FILE* -- so it is built
+# (css_property_parser_gen.c is a HOST program (stdio FILE*) so it is built
 # with the native compiler and never linked into the kernel.)
 CSSPROPDIR=$LIBCSS/src/parse/properties
 echo "      generating libcss property parsers (autogenerated_*.c)"
 "$CLANG" -O2 -w -o build/gen_parser.exe "$CSSPROPDIR/css_property_parser_gen.c"
-# Read properties.gen DIRECTLY (a plain file redirect -- no pipeline, no process
+# Read properties.gen DIRECTLY (a plain file redirect: no pipeline, no process
 # substitution) and extract the property name with pure-shell expansion. Earlier
 # revisions piped grep|sed|sort into `while read`, but msys2's fork()/pipe
 # emulation intermittently truncated that pipeline to a single line, leaving most
@@ -528,14 +528,14 @@ if [ "$gen_n" -lt 100 ]; then
 fi
 
 # libcss (CSS lexer + parser + computed-style selection). The whole src/ tree
-# except css_property_parser_gen.c, which is the HOST generator above -- never
+# except css_property_parser_gen.c, which is the HOST generator above: never
 # compiled into the kernel. The autogenerated_*.c just produced ARE picked up.
 CSS_SRCS=( $(find $LIBCSS/src -name '*.c' ! -name 'css_property_parser_gen.c') )
 [ "${#CSS_SRCS[@]}" -ge 180 ] || { echo "ERROR: libcss scan truncated (${#CSS_SRCS[@]})"; exit 1; }
 ns_cc $LIBCSS/src "${CSS_SRCS[@]}"
 
 # libdom (W3C DOM core/events/html + the hubbub binding that turns a libhubbub
-# parse into a real DOM tree -- this IS NetSurf's genuine HTML->DOM path). The
+# parse into a real DOM tree: this IS NetSurf's genuine HTML->DOM path). The
 # whole src/ tree compiles cleanly; the binding TU is built separately because it
 # lives outside src/ and pulls its private headers ("parser.h"/"utils.h") as
 # quoted includes relative to bindings/hubbub/.
@@ -569,7 +569,7 @@ echo "[5/6] assemble disk image"
 # Disk layout (mirrored exactly by the `install` command):
 #   LBA 0      stage1 (MBR)
 #   LBA 1..32  stage2
-#   LBA 33     BoltOS boot header -- tells stage2 where the kernel is and how
+#   LBA 33     BoltOS boot header: tells stage2 where the kernel is and how
 #              many sectors to load, so stage2 itself is kernel-independent
 #   LBA 34..   kernel.bin
 IMG=iso/os.img

@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_sheets.c
- *  Sheets: a spreadsheet. A 26 x 100 grid of text cells with a formula engine
- *  (=A1+B2, SUM/AVG/MIN/MAX/COUNT over ranges, + - * / and parentheses). All
- *  arithmetic is fixed-point int64 scaled by 1000 -- no hardware float, matching
- *  the rest of the kernel. Saves to /sheet.csv (standard CSV with quoting) and
- *  reloads on boot; the FS autosaves to disk so a workbook survives reboots.
- * ===========================================================================*/
+/* Sheets: a small spreadsheet with formulas (SUM, AVG, MIN, MAX, COUNT). */
 #include <stdint.h>
 #include "gui.h"
 #include "fs.h"
@@ -185,7 +178,7 @@ static int looks_numeric(const char *t) {
 static int64_t eval_cell(int r, int c, int depth) {
     /* depth also bounds recursion through parse_expr/parse_factor, so this is
      * doing double duty as a circular-reference guard and a kernel-stack
-     * guard -- 40 is a guess with no real headroom measurement behind it,
+     * guard: 40 is a guess with no real headroom measurement behind it,
      * just "clearly enough for any spreadsheet a human would type by hand,
      * clearly short of the stack running out first" */
     if (depth > 40) { eval_err = 1; return 0; }

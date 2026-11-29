@@ -1,16 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/notify.c
- *  The notification store behind the desktop's toasts and notification centre.
- *
- *  A ring of NOTE_MAX entries in .bss. No allocation, so a notification cannot
- *  fail to be posted for want of memory -- which matters, because the things
- *  most worth telling somebody about (a failed commit, a disk gone read-only,
- *  the heap at 90%) are exactly the moments when allocation is a bad bet.
- *
- *  Everything is mirrored into the kernel log. A notification that only exists
- *  on a screen nobody is looking at is no use to a headless run, a serial
- *  console or `dmesg` after the fact.
- * ===========================================================================*/
+/* Notifications: a fixed ring in .bss, so posting one can't fail. */
 #include "notify.h"
 #include "kprintf.h"
 #include "string.h"

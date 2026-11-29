@@ -1,30 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/wifi.c
- *
- *  Wi-Fi, on the UWE5622 (wcn.c). Its firmware is a "full MAC": it scans,
- *  joins and encrypts by itself, and talks to us in commands, events and
- *  Ethernet frames -- the protocol of Unisoc's Linux driver (sprdwl). What
- *  it leaves to the host is the WPA2 handshake: the four EAPOL-Key messages
- *  arrive as ordinary frames, net/wpa.c (the desktop's) does the keys, and
- *  the keys go back to the firmware with a command.
- *
- *    out, channel 8    commands: a 12-byte header (type, id, length, time)
- *    in,  channel 22   responses and events, behind the same header
- *    out, channel 10   frames: 3 bytes, an 11-byte descriptor, the frame
- *    in,  channel 24   frames: a 28-byte descriptor, the frame at its offset
- *
- *  Sending frames takes credits, which the firmware hands out in every
- *  received frame's descriptor and in "flow control" events.
- *
- *  Starting it: API versions, the RF calibration (built from Orange Pi's
- *  .ini by mini/tools/mkwifiini.py), the firmware's details (our MAC address
- *  among them), then a station interface. The link is "wlan0" to mini/net.c,
- *  and inet.c runs DHCP on it like on any other.
- *
- *  Off for good: the Zero3's Wi-Fi antenna is gone, so Mini is online by
- *  Ethernet only. Nothing starts Wi-Fi any more (no start at boot, no page
- *  in Settings); the code stays for the development endpoint /wifi?up.
- * ===========================================================================*/
+/* Wi-Fi on the UWE5622. The firmware does the heavy lifting; we send it commands. */
 #include <stdint.h>
 #include "mini.h"
 #include "wcn.h"

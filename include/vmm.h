@@ -27,8 +27,8 @@ uint64_t vmm_get_phys(uint64_t pml4_phys, uint64_t virt);  /* 0 if not mapped   
  * free for user pages. Returns the PML4 physical address, 0 on failure. */
 uint64_t vmm_new_address_space(void);
 
-/* Free every frame the low (user) half of an address space owns -- the data
- * pages and the page tables that map them -- and then the PML4 itself. The
+/* Free every frame the low (user) half of an address space owns: the data
+ * pages and the page tables that map them, and then the PML4 itself. The
  * shared kernel entries (256, 257, 511) are left alone: they belong to the
  * kernel PML4, and freeing one would unmap the kernel from every other process.
  *

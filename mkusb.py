@@ -1,33 +1,16 @@
 #!/usr/bin/env python3
-"""Build iso/boltusb.img -- a USB stick that boots on legacy BIOS *and* on UEFI.
-
-iso/os.img is the minimal thing QEMU needs: stage1, stage2, a boot header and a
-raw kernel, with no partition table at all. That is fine for `-drive file=...`
-and it is the wrong shape for a physical stick. Real firmware decides how to
-present a USB device by looking at its MBR, and a disk whose partition table is
-64 zero bytes gets treated inconsistently -- some boards emulate it as a floppy,
-some refuse it, and the ones that do boot it hand INT 13h a geometry they
-invented. And a machine with no CSM at all cannot boot it under any reading.
-
-So this lays out a stick the way the `install` command lays out a hard disk:
+"""Build iso/boltusb.img, a USB stick that boots on both BIOS and UEFI.
 
     LBA 0           stage1 + a real MBR partition table
     LBA 1..32       stage2
-    LBA 33          BoltOS boot header (v2, carries the kernel's sum32)
-    LBA 34..        kernel.bin, raw, in the gap before the first partition
-    1 MiB-aligned   partition 1: FAT32 EFI system partition, active
-                      /EFI/BOOT/BOOTX64.EFI   <- what UEFI firmware runs
-                      /kernel.bin             <- what BOOTX64.EFI then loads
-    1 MiB-aligned   partition 2: empty BoltFS partition, for `install`
+    LBA 33          boot header (v2, with the kernel's sum32)
+    LBA 34..        kernel.bin, raw
+    partition 1     FAT32 ESP: /EFI/BOOT/BOOTX64.EFI and /kernel.bin
+    partition 2     empty BoltFS, for install
 
-Both paths end at the same kernel: legacy firmware runs stage1 out of the MBR
-and stage2 pulls the raw copy in over INT 13h, while UEFI firmware ignores all
-of that, finds the ESP, and runs BOOTX64.EFI, which reads its own copy through
-the firmware's file protocol. The kernel is stored twice on purpose -- the raw
-one cannot be seen by firmware, and the FAT one cannot be seen by stage2.
+Yes, the kernel is on there twice: stage2 can't read FAT and UEFI can't see the raw copy.
 
-    mkusb.py OUT stage1.bin stage2.bin kernel.bin BOOTX64.EFI [--esp-mb N]
-                                                              [--data-mb N]
+    mkusb.py OUT stage1.bin stage2.bin kernel.bin BOOTX64.EFI [--esp-mb N] [--data-mb N]
 """
 import argparse, os, struct, sys
 
@@ -298,7 +281,7 @@ def main(argv):
     # build_esp lays down contiguously, so both firmware paths load the same
     # bytes and the image carries one kernel rather than two. The cost is that
     # the stick stops booting legacy BIOS if something rewrites kernel.bin in
-    # place and the file moves -- acceptable for an image you flash and leave.
+    # place and the file moves: acceptable for an image you flash and leave.
     ap.add_argument("--shared-kernel", action="store_true")
     a = ap.parse_args(argv[1:])
 

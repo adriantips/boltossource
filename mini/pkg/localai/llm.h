@@ -1,16 +1,4 @@
-/* ===========================================================================
- *  BoltOS Local AI  -  llm.h
- *
- *  A language model, run on the CPU: a GGUF file (as Hugging Face hosts
- *  them) already in memory, its tokenizer, and the transformer of the
- *  Llama family -- Qwen2/2.5, Qwen3 and Llama/SmolLM2 -- with weights in
- *  F32, F16, Q8_0, Q4_0, Q4_1 or Q6_K.
- *
- *  Nothing here knows about BoltOS: memory comes from an arena the caller
- *  hands over, and work is split across cores through a callback, so the
- *  same files build into the package and into a test program on a Mac
- *  (test/llmtest.c), where they are checked against a reference.
- * ===========================================================================*/
+/* A language model on the CPU: a GGUF file, its tokenizer, and the transformer. */
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
@@ -61,7 +49,7 @@ llm_t *llm_open(const uint8_t *file, uint64_t len, arena_t *a, int ctx, char *er
 extern int llm_keys_f16;
 /* The same for a file too big for one window of RAM: [0, lo_len) at lo
  * (the header in it), the rest at hi, where hi[0] is the file's byte
- * x & ~511 -- x from llm_split_point. */
+ * x & ~511: x from llm_split_point. */
 llm_t *llm_open_split(const uint8_t *lo, uint64_t lo_len, const uint8_t *hi, uint64_t x, uint64_t len,
                       arena_t *a, int ctx, char *err, int cap);
 uint64_t llm_split_point(const uint8_t *head, uint64_t have, uint64_t total, uint64_t max_hi);

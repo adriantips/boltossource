@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Scheduler: processes are reaped, memory comes back, and kill works.
-
-Running and killing processes used to leak a 64 KiB kernel stack plus an entire
-page-table tree and every data page, every time -- so a machine that launched
-programs all day slowly ran out of memory. This runs a program twenty times and
-checks free memory is essentially where it started.
-"""
+"""The scheduler reaps processes, memory comes back, and kill works."""
 import os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -57,7 +51,7 @@ def main():
         after = free_kib(vm)
         lost = before - after
         # Each leaked process would cost 64 KiB of stack plus its page tables
-        # and pages -- well over 100 KiB. Twenty of them would be megabytes.
+        # and pages: well over 100 KiB. Twenty of them would be megabytes.
         print("  free memory: %d kB before, %d kB after %d processes (delta %d kB)"
               % (before, after, RUNS, lost))
         assert lost < 512, \

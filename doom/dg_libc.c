@@ -1,14 +1,4 @@
-/* ===========================================================================
- *  dg_libc.c  -  a tiny freestanding C library for the BoltOS DOOM port.
- *
- *  DOOM was written against a hosted libc; BoltOS's kernel is freestanding.
- *  This file supplies the slice of <stdio.h>/<stdlib.h>/<string.h>/<math.h>
- *  the engine actually touches, on top of the kernel's heap and serial log.
- *
- *  Files live in RAM: the shareware IWAD is registered as a read-only blob and
- *  any file DOOM opens for writing (savegames, default.cfg) becomes a growable
- *  in-memory file. No real disk is involved.
- * ===========================================================================*/
+/* Just enough libc for DOOM to feel at home in a freestanding kernel. */
 #include <stdint.h>
 #include <stddef.h>
 #include <stdarg.h>

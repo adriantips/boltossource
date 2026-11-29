@@ -1,14 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  Generic network-interface abstraction.
- *
- *  A driver fills in a struct netif (MAC, send op, optional poll op) and calls
- *  netif_register(). Received frames go up via netif_rx(), which hands them to
- *  the input handler registered by the protocol stack (P3). This is the single
- *  seam every link driver -- wired NIC today, 802.11 later -- sits behind.
- * ===========================================================================*/
+/* Network interfaces: a driver fills in a struct netif and calls netif_register().
+ * Frames go up through netif_rx(). */
 #define ETH_ALEN   6
 #define NETIF_MTU  1500
 #define ETH_FRAME_MAX 1522     /* 14 hdr + 1500 payload + 4 FCS + slack */

@@ -1,10 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/app_notes.c
- *
- *  A page to type on, kept on the SD card as /Notes/notes.txt: saved a
- *  moment after typing stops, and when Notes is left. With no card it stays
- *  in memory until the Pi restarts, and says so.
- * ===========================================================================*/
+/* Notes, saved to /Notes/notes.txt a moment after you stop typing. */
 #include <stdint.h>
 #include "ui.h"
 #include "fs.h"

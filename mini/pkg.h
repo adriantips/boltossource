@@ -1,21 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/pkg.h
- *
- *  Packages: apps that aren't in the kernel. The Packages app lists what
- *  boltos.dev offers (https://boltos.dev/pkg/index.json), downloads one over
- *  the network, checks its SHA-256, keeps it on the SD card (store.c) and
- *  loads it -- then, and at every start after, its app joins the bar.
- *
- *  A package is a .bpk file (mini/tools/mkpkg.py makes one from an ELF):
- *  a header, the image (code and data, linked at 0), the places in it that
- *  hold an address of its own (moved by where it's loaded), and the places
- *  that hold a kernel function or variable, by name. The kernel fills those
- *  from its export table (exports.c), so a package calls gfx_fill or
- *  tls_connect_addr as the kernel's own apps do -- with the same headers.
- *  A name the kernel doesn't export stops the load, with a message.
- *
- *  The image's entry is pkg_main, which returns a pkg_info_t.
- * ===========================================================================*/
+/* Packages: apps that aren't built into the kernel. Format and loader interface. */
 #pragma once
 #include <stdint.h>
 #include "ui.h"

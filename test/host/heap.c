@@ -1,11 +1,4 @@
-/* Drive the real kernel heap. Only the physical memory under it is
- * substituted: mm/kheap.c is the allocator that ships.
- *
- * The property worth testing is not that kmalloc returns memory -- anything
- * does that once. It is that the heap comes back: that a workload which takes
- * and releases memory in the orders real code uses leaves it able to satisfy
- * the same large allocation afterwards that it could before. The allocator
- * this replaced could not, and nothing in the OS would have said so. */
+/* Drive the real kernel heap (mm/kheap.c) with fake physical memory under it. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,7 +7,7 @@
 
 /* kheap.c takes its window from the PMM and converts the physical base of
  * that window to a virtual address. Here the window is a plain host
- * allocation, so P2V is shadowed to point at it -- mm.h is included first so
+ * allocation, so P2V is shadowed to point at it: mm.h is included first so
  * its own definition is in place and complete before being replaced. The PMM
  * hands back 18 MiB, not the 16 the heap used to hard-code, so a heap that
  * still assumed its old address would fall over here rather than at boot. */
@@ -98,7 +91,7 @@ static void no_slow_death(void) {
 
     /* Churn: a long run of takes and releases of assorted sizes, the shape of
      * a machine that has been on all day. Between rounds the heap must still
-     * be able to hand out a big contiguous buffer -- a compositor backbuffer,
+     * be able to hand out a big contiguous buffer: a compositor backbuffer,
      * a decoded image, a downloaded page. */
     uint32_t rng = 12345;
     for (int round = 0; round < 200; round++) {

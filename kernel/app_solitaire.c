@@ -1,24 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_solitaire.c
- *  Klondike. The one that shipped with every copy of Windows for thirty years
- *  and taught an entire generation to use a mouse.
- *
- *  Two decisions worth writing down.
- *
- *  Click to pick up, click to put down -- not drag and drop. The window
- *  manager hands an app `click` and `drag`, and nothing at all when the button
- *  comes back up (see window_t in gui.h). A drop needs a release, so a
- *  drag-and-drop version would have to guess at one from the tick, and a
- *  solitaire that sometimes drops a card in the wrong pile is worse than one
- *  that never tries. Double-click still does the obvious thing and flies a
- *  card to its foundation.
- *
- *  The whole game state is one struct of bytes and the draw is a pure function
- *  of it. That is not tidiness for its own sake: undo is then a memcpy, and
- *  undo is the difference between this and a cruel game, because Klondike
- *  deals you unwinnable hands and turning a card you should not have turned is
- *  how most of them are lost.
- * ===========================================================================*/
+/* Klondike solitaire. Click to pick a card up, click to put it down. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"
@@ -30,7 +10,7 @@
 #include "string.h"
 
 /* A card is suit*13 + rank, rank 0 = ace. Suits are ordered clubs, diamonds,
- * hearts, spades, so (suit & 1) is not the colour -- red is 1 and 2. */
+ * hearts, spades, so (suit & 1) is not the colour: red is 1 and 2. */
 enum { CLUB = 0, DIAMOND, HEART, SPADE };
 #define SUIT(c)  ((c) / 13)
 #define RANK(c)  ((c) % 13)
@@ -94,8 +74,8 @@ static int can_stack_tab(uint8_t card, uint8_t onto) {
     if (onto == NOCARD) return RANK(card) == 12;             /* only a king */
     return RED(card) != RED(onto) && RANK(card) + 1 == RANK(onto);
 }
-/* Foundation f belongs to suit f. It does not have to -- any ace could claim
- * any empty one and the game plays identically -- but the empty ones are drawn
+/* Foundation f belongs to suit f. It does not have to: any ace could claim
+ * any empty one and the game plays identically, but the empty ones are drawn
  * with a ghost pip, and a hint that tells you where the hearts go had better be
  * telling the truth. The first version let the first ace take slot 0 and the
  * pips underneath were decoration. */
@@ -140,7 +120,7 @@ static void deal(void) {
 }
 
 /* Turn the stock over, honouring draw-1 / draw-3. An empty stock recycles the
- * waste -- unlimited passes, which is the version everybody actually plays. */
+ * waste: unlimited passes, which is the version everybody actually plays. */
 static void draw_stock(void) {
     snapshot();
     if (S.g.nstock == 0) {
@@ -508,7 +488,7 @@ static void do_undo(void) {
 static void do_auto(void) {
     if (!auto_finishable()) { strlcpy(S.status, "Turn everything face up first.", sizeof S.status); return; }
     /* Put down whatever was held first. Every drop_on path already refuses a
-     * held_idx that is out of range, so this is belt and braces -- but "a card
+     * held_idx that is out of range, so this is belt and braces, but "a card
      * is highlighted and clicking anywhere does nothing" is a miserable thing
      * to debug from a screenshot. */
     S.held_src = SRC_NONE;
@@ -540,7 +520,7 @@ static void sol_click(window_t *w, int lx, int ly) {
     int src = hit(lx, ly, &pile, &idx);
 
     /* Double-click: the WM does not report one, so time two clicks on the same
-     * card. 500ms, which is what Windows has defaulted to for thirty years --
+     * card. 500ms, which is what Windows has defaulted to for thirty years:
      * 400 was mine and it was noticeably mean on a slow compositor, where the
      * two clicks are a frame apart rather than a millisecond. */
     uint64_t now = pit_ticks();

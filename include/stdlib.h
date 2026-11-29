@@ -1,11 +1,7 @@
 #pragma once
 #include <stddef.h>
 
-/* ===========================================================================
- *  <stdlib.h> -- BoltOS freestanding C library
- *    malloc family  -> libc/malloc.c   (size-prefixed wrapper over kmalloc)
- *    conversions/sort/rand/exit -> libc/stdlib.c
- * ===========================================================================*/
+/* <stdlib.h> for the freestanding libc: malloc.c and stdlib.c. */
 
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1

@@ -1,27 +1,7 @@
 #!/usr/bin/env bash
-# ===========================================================================
-#  BoltOS Web Engine  -  webengine/provision.sh
-#
-#  Run as root inside the engine's Debian VM (vm.sh setup does it). Installs
-#  Firefox from Mozilla's own repository, an X server with no screen (Xvfb),
-#  the Python pieces the engine uses, and the fonts Windows has, then starts
-#  the engine as a service. Safe to run again.
-#
-#  The fonts are what makes a page look like it does on Windows:
-#    - Microsoft's core web fonts, the real ones (Arial, Times New Roman,
-#      Courier New, Verdana, Georgia, Trebuchet MS, Comic Sans, Impact,
-#      Webdings), through Debian's ttf-mscorefonts-installer
-#    - Selawik, Microsoft's open stand-in for Segoe UI, with Segoe UI's widths
-#    - Cascadia Mono for Consolas, Carlito for Calibri, Caladea for Cambria
-#    - Noto for emoji and for Chinese, Japanese and Korean
-#  fonts.conf maps the Windows names onto them.
-#
-#  PulseAudio is for the sound BoltOS TV plays (Netflix and the rest): the
-#  engine starts one with a sink that goes nowhere and sends what reaches it.
-#  DRM video needs Widevine, which Firefox downloads by itself on x86-64
-#  Linux. On arm64 (the Mac's VM) Google ships none for Firefox: those
-#  services need an x86-64 machine (or VM) for the engine.
-# ===========================================================================
+# Sets up the engine's Debian VM (run as root; vm.sh setup does it): Firefox, Xvfb,
+# PulseAudio, the engine service, and fonts so pages look like they do on Windows.
+# Safe to run again. DRM needs Widevine, which means an x86-64 machine.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 SRC=/opt/boltweb

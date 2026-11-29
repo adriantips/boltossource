@@ -1,20 +1,8 @@
 #!/usr/bin/env bash
-# ===========================================================================
-#  BoltOS Mini  -  mini/firefox/build.sh
+# Builds Mini's Firefox machine: a Linux kernel and a squashfs root with Debian,
+# Firefox and cage. Runs as root inside the engine VM (make-image.sh does that).
 #
-#  Builds what BoltOS Mini runs as its Firefox machine (mini/vm.c): a Linux
-#  kernel with everything built in that a virtio-mmio guest on BoltOS needs,
-#  and a read-only root filesystem -- Debian, Firefox from Mozilla, cage (a
-#  Wayland compositor that shows one window, full screen) and Windows'
-#  fonts' open stand-ins -- as squashfs.
-#
-#  Runs as root on an arm64 Debian (the engine VM: make-image.sh starts it,
-#  copies this folder in and runs this). Writes to /opt/boltfx/out:
-#      Image          the kernel, uncompressed
-#      root.sqfs      the root filesystem
-#
-#      sudo bash build.sh kernel | root | all
-# ===========================================================================
+#     sudo bash build.sh kernel | root | all     -> /opt/boltfx/out/{Image,root.sqfs}
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK=/opt/boltfx

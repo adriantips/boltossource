@@ -1,18 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/lx_dev.c
- *
- *  The devices a Linux program finds under /dev (lx.h):
- *    fb0            a framebuffer: 32-bit XRGB, two screens tall so the
- *                   program can draw one half while the app shows the other.
- *                   FBIOPAN_DISPLAY's yoffset says which half is finished;
- *                   the app copies it out (lx_fb_frame) and says so
- *                   (lx_fb_done), and the next pan waits for that, briefly,
- *                   so a half is never drawn into while it is being shown.
- *    input/event0   the keyboard and mouse together, Linux input_event
- *                   records from input.c's raw ring
- *    tty, console   KDSETMODE and friends say yes; writes go to the output
- *    null, zero, urandom, random
- * ===========================================================================*/
+/* The /dev a Linux program sees: fb0, input, and a few friends. */
 #include <stdint.h>
 #include "mini.h"
 #include "lxint.h"
@@ -53,7 +39,7 @@ void lx_fb_done(uint32_t seq) {
 }
 
 static void fb_pan(uint32_t yoffset) {
-    /* The app takes frame n before n+1 goes up -- at most 40 ms, so a game
+    /* The app takes frame n before n+1 goes up: at most 40 ms, so a game
      * with nobody looking (the app not in front) only slows down. */
     uint32_t s = FB.seq;
     uint64_t end = lx_now_ns() + 40000000ull;

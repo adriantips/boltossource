@@ -4,23 +4,8 @@
 #include "font.h"
 #include "icons.h"
 
-/* ===========================================================================
- *  BoltOS  -  include/ui.h
- *
- *  The controls apps are built from: buttons, toggles, sliders, segmented
- *  pickers, cards, sidebars, text fields, list rows. Immediate mode, because
- *  that is how every app here already worked: you call these while drawing,
- *  each interactive one records a hit rectangle under an id you choose, and
- *  the click handler asks ui_hit() which id was under the pointer. The table
- *  is rebuilt every draw, so it can never disagree with what is on screen.
- *
- *  Coordinates are desktop coordinates, like everything else a draw callback
- *  sees; the table stores them relative to the client origin passed to
- *  ui_begin(), because that is what click callbacks are given.
- *
- *  Hover needs the window to redraw as the pointer moves: set
- *  win->track_hover = 1 for an app built on these.
- * ===========================================================================*/
+/* The control kit: buttons, toggles, sliders, fields, list rows. Immediate mode: draw a
+ * control, it records a hit box, the click handler asks ui_hit() what was under the pointer. */
 
 #define UI_MAXHOT 160
 

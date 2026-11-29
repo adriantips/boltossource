@@ -1,46 +1,6 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_media.c
- *  Media: the player for sound that came off a disk.
- *
- *  `play FILE` proved the decoder works, but it plays a track the way a test
- *  does -- it holds the thread that called it until the last sample is gone. A
- *  media player is the opposite: it has to keep a codec fed while the machine
- *  gets on with everything else, and let you stop, seek and skip in the middle
- *  of doing it.
- *
- *  So the streaming does not live in the window. media_pump() is called at the
- *  top of the compositor's main loop, for two reasons. The first is that a
- *  window's tick() runs at 6.6 Hz, and a codec that has drained its buffer and
- *  is waiting up to 150 ms for the next one is a codec you can hear waiting;
- *  the main loop wakes on every timer interrupt, so the handover costs about a
- *  millisecond and the HDA driver's trailing block of silence covers it. The
- *  second is that music you can only hear while its window has focus is not
- *  music anybody would put on. Being above every early-out in that loop, it
- *  keeps playing while the window is minimised or on another desktop, while the
- *  session is locked, and while a ring-3 program owns the panel.
- *
- *  Half a second of audio is handed over at a time, decoded straight out of
- *  the file's own bytes (the decoders convert as they read), so a track is
- *  never held twice and a seek is a move of a cursor rather than a re-decode.
- *
- *  That half second is not decoded in one go, though, and MP3 is why. A WAV
- *  costs a multiply a sample and could be converted in a single pass of the
- *  loop without anyone noticing; an MPEG frame costs a Huffman decode, an
- *  IMDCT and a polyphase synthesis, and twenty of them in one pass is a
- *  dropped frame of compositing you can see. So the buffer is filled one
- *  decoder step at a time -- about 26 ms of audio per pass of a loop that runs
- *  every millisecond -- while the codec is still playing the last one, and
- *  handed over whole when it drains.
- *
- *  The level meter is drawn from the samples that were actually submitted, not
- *  from a random number generator: each chunk is measured in sixteen slices on
- *  the way to the device, and the display walks through them at the rate the
- *  device is consuming them. A silent passage shows silence.
- *
- *  One codec, one stream: starting a file stops the Music app's synthesiser and
- *  vice versa, because the alternative is two programs fighting over one DMA
- *  engine and both sounding broken.
- * ===========================================================================*/
+/* Media player for WAV and MP3.
+ * media_pump() runs from the compositor loop, so the music keeps going while the
+ * window is minimised, on another desktop, or behind the lock screen. */
 #include <stdint.h>
 #include "gui.h"
 #include "gfx.h"
@@ -63,32 +23,8 @@
 #define PLMAX         64
 #define SEEK_STEP_MS  5000u
 
-/* How much audio one pass of the compositor's loop may decode.
- *
- * This used to be "one decoder step", which for MP3 is one MPEG frame: 1152
- * samples, 26 ms. Sustaining real time on 26 ms a pass needs 38 passes a
- * second, and a software compositor doing a full redraw under emulation manages
- * about 19 -- so a track played at half speed no matter how fast the decoder
- * was, and the decoder is 187 times real time. A WAV never showed it because
- * wav_read fills the whole request in one call, 500 ms of it, and needs two
- * passes a second: the same code, a nineteenfold difference in the pass rate it
- * demands, decided by the format.
- *
- * So the budget is work rather than a step count. At 19 passes a second this is
- * 2.8 s of audio a second; where the loop runs faster it simply finishes
- * sooner, and no single pass ever decodes the whole half-second buffer.
- *
- * It is a ceiling and not a pacing rule, and the difference is not tested.
- * The refill lands in the three or four passes after each submit rather than
- * being spread over the nine or ten the device takes to drain, so the work
- * arrives in bursts. At under a millisecond a pass that should be invisible --
- * but nothing in the suite plays a track *while* working the compositor: the
- * six tests that boot with an audio device are all audio tests that leave the
- * desktop alone, and the ones that drag windows and switch desktops boot with
- * no audio device at all. So a green suite is evidence this breaks nothing, and
- * no evidence at all about a hitch under load. If one ever turns up, pacing the
- * refill against how much of the chunk has already played is the fix, and it is
- * about six lines. */
+/* How much audio one pass of the compositor loop may decode. One MP3 frame per pass was
+ * too little (the loop only runs ~19 times a second under emulation), so decode ahead. */
 #define AHEAD_MS      150u
 #define AHEAD_FRAMES  (AUDIO_RATE / 1000u * AHEAD_MS)
 
@@ -174,7 +110,7 @@ static void utoa_small(uint32_t v, char *out) {
 static void release_device(void) {
     audio_stop();
     chunk_frames = 0;
-    /* Whatever was staged was decoded for a position we are about to leave --
+    /* Whatever was staged was decoded for a position we are about to leave:
      * every caller of this either pauses (and rewinds to what was audible) or
      * seeks. Keeping it would play half a second of the old place first. */
     fill = 0;
@@ -189,7 +125,7 @@ static void drop_track(void) {
     name[0] = 0;
     /* The level history is deliberately not cleared. It is a rolling window of
      * what came out of the speakers, and the speakers do not stop between one
-     * track and the next -- blanking it at every track change would leave the
+     * track and the next: blanking it at every track change would leave the
      * meter empty for a second each time, which is a display of the software's
      * bookkeeping rather than of the sound. */
 }
@@ -287,7 +223,7 @@ void media_pump(void) {
         decode_ahead();          /* the next buffer, a slice at a time */
         /* A stream engine that never reports itself drained would otherwise
          * park the track forever, silently. Wait the length of the buffer it
-         * was given plus half a second, then move on regardless -- the same
+         * was given plus half a second, then move on regardless: the same
          * deadline audio_play_pcm() uses, for the same reason. */
         uint32_t span = chunk_frames / (AUDIO_RATE / 1000u);
         if (pit_ticks() - chunk_tick < (uint64_t)span + 500u) return;
@@ -295,7 +231,7 @@ void media_pump(void) {
     if (!push_chunk() && !prime_chunk()) track_finished();
 }
 
-/* Hand the codec back -- to the Music app, or to a blocking `play`. Cheap when
+/* Hand the codec back: to the Music app, or to a blocking `play`. Cheap when
  * nothing is streaming, because it is called before every buffer such a caller
  * submits. */
 void media_halt(void) {
@@ -372,7 +308,7 @@ static void open_path(const char *path, int focus) {
     if (idx >= 0) {
         load_index(idx);
     } else {
-        /* Not a name the folder scan turned up -- an unusual extension, or a
+        /* Not a name the folder scan turned up: an unusual extension, or a
          * path in a directory we cannot list. Play it anyway, on its own. */
         if (open_file(path) == 0) {
             pl_n = 0; pl_cur = -1;
@@ -385,7 +321,7 @@ static void open_path(const char *path, int focus) {
     gui_redraw_window(win);
 }
 
-/* Opened from the desktop -- a double-click in File Explorer -- so the player
+/* Opened from the desktop (a double-click in File Explorer) so the player
  * comes to the front and takes the keyboard, which is what was asked for. */
 void media_open_path(const char *path) { open_path(path, 1); }
 
@@ -564,7 +500,7 @@ static void media_draw(window_t *w, int cx, int cy, int cw, int ch) {
     if (!have && problem[0]) {
         text_wrap(tx, y + 36, tw, problem, FONT_REGULAR, 12, 16, 2, COL_BAD);
     } else if (have) {
-        /* Whatever the file turned out to be, in its own words -- the two
+        /* Whatever the file turned out to be, in its own words: the two
          * formats have nothing in common to tabulate (an MP3 has no bit depth
          * and a WAV has no bitrate), so each names itself. */
         strlcat(sub, snd_describe(&trk), sizeof sub);
@@ -725,7 +661,7 @@ static void media_key(window_t *w, char c) {
 
 /* Where to look the first time somebody opens the player. The app is built
  * before anyone has signed in, so it cannot know whose Music folder to show
- * until it is opened -- and an empty Music folder is a worse first impression
+ * until it is opened, and an empty Music folder is a worse first impression
  * than the two sounds the system ships, so it only wins if it has something in
  * it. */
 static void pick_start_folder(void) {

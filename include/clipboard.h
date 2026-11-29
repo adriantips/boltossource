@@ -1,23 +1,7 @@
 #pragma once
 #include <stdint.h>
-/* ===========================================================================
- *  BoltOS system clipboard.
- *
- *  It used to hold text and nothing else, which meant that copying a picture
- *  or a file was not a thing the machine could do: Paint could not hand a
- *  drawing to Photos, and File Explorer's Ctrl+C did nothing at all. A
- *  clipboard that only carries one kind of thing is a text buffer.
- *
- *  So it is typed. One item at a time, of one of three kinds, and every reader
- *  asks what kind it is before taking it. Text stays exactly as it was -- the
- *  existing clip_set / clip_get / clip_len call sites are unchanged, and set
- *  the kind to CLIP_TEXT as a side effect.
- *
- *  Files are carried as their paths, newline-separated, which is deliberate:
- *  it means the file list is *also* text, so pasting into Notes gives you the
- *  paths and pasting into File Explorer copies the files. Nothing has to know
- *  about both representations.
- * ===========================================================================*/
+/* The system clipboard: one item, which is text, an image or a list of files.
+ * Readers check the kind before taking it. */
 #define CLIP_CAP       16384
 #define CLIP_IMG_MAX   (4096 * 4096)     /* pixels; a cap, not an expectation */
 
@@ -53,7 +37,7 @@ int         clip_file_at(int i, char *out, uint32_t cap);
  *  ring, newest first, and the Clipboard History app puts any of them back.
  *
  *  Text costs nothing to keep. Images do not, so the ring holds a byte budget
- *  for them and evicts the oldest image when a new one will not fit -- a
+ *  for them and evicts the oldest image when a new one will not fit: a
  *  screenshot is three megabytes and sixteen of those is a third of the heap.
  *  Pinned entries are exempt from every kind of eviction, including Clear,
  *  which is the whole reason to pin one.

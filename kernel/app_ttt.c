@@ -1,10 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_ttt.c
- *  Tic-Tac-Toe vs an unbeatable AI. You are X; the computer is O and plays a
- *  full minimax search (3x3 is tiny, so it explores the whole game tree every
- *  move and never loses). Click an empty square to play; the AI replies. A
- *  running tally of wins/losses/draws sits at the bottom.
- * ===========================================================================*/
+/* Tic-Tac-Toe against a full minimax search. The best you can get is a draw. */
 #include <stdint.h>
 #include "gui.h"
 #include "string.h"

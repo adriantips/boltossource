@@ -1,22 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/numfmt.c
- *
- *  Floating-point numbers to text and back, exactly: what Python's repr()
- *  and C's printf("%f") must print and what "0.1" must read as. libc's
- *  printf on the desktop gets close with doubles; a program printing
- *  0.1 + 0.2 has to see 0.30000000000000004, so this works with the exact
- *  value in big integers instead.
- *
- *  To text: Steele & White's / Burger & Dybvig's digit generation. The
- *  number is r/s with r and s integers (and m+, m- the distances to its
- *  neighbours), scaled by a power of ten into [0.1, 1); each step takes a
- *  digit off r*10/s. "Shortest" stops at the first digits that read back as
- *  the same double; "fixed" takes a count of digits and rounds half-even.
- *
- *  From text: the closest double to the decimal, by making a guess and
- *  then comparing the decimal against the half-way points next to it,
- *  exactly, until it's the right one.
- * ===========================================================================*/
+/* Floats to text and back, exactly. 0.1 prints as 0.1, like it should. */
 #include <stdint.h>
 #include "rt.h"
 #include "string.h"

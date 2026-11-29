@@ -2,13 +2,8 @@
 #include <stdint.h>
 #include "gui.h"
 
-/* ===========================================================================
- *  BoltOS  -  include/settings.h
- *  Desktop settings model: theme preset, accent, wallpaper, virtual
- *  resolution and aspect ratio. The Settings app edits g_settings then calls
- *  settings_apply(), which retints the live theme (g_theme) and asks the GUI
- *  to relayout the logical desktop / letterbox and re-render the wallpaper.
- * ===========================================================================*/
+/* The settings model: theme, accent, wallpaper, resolution. Edit g_settings, then call
+ * settings_apply() to retint and relayout. */
 
 /* wallpaper rendering styles */
 enum { WALL_GRADIENT = 0, WALL_SOLID, WALL_GLOW, WALL_GRID, WALL_COUNT };
@@ -61,7 +56,7 @@ void        settings_aspect_ratio(int i, int *num, int *den);  /* auto -> 0,0 */
  *  by this, and the compositor's frame is scaled back up to fill the screen.
  *  Everything drawn gets bigger, including every app's fixed pixel layout,
  *  without any app being told. Index 0 is Auto, which decides from the panel
- *  size it is given -- the only thing the machine knows, since no panel tells
+ *  size it is given: the only thing the machine knows, since no panel tells
  *  anybody its physical width.                                                */
 int         settings_scale_count(void);
 const char *settings_scale_name(int i);

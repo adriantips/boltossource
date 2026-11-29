@@ -1,10 +1,4 @@
-; ============================================================================
-;  BoltOS  -  ring-3 user program (position-independent blob).
-;  Lives in the kernel image as data; the kernel copies these bytes into a
-;  USER-mapped page and enters ring 3 at the copy. Only RIP-relative refs,
-;  immediates, relative jumps and `syscall` are used, so it runs unchanged at
-;  whatever virtual address it is mapped to. Loops: write "U\n", yield, delay.
-; ============================================================================
+; A tiny ring-3 program, stored in the kernel image and copied to a user page to run.
 [BITS 64]
 
 section .rodata

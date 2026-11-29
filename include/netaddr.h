@@ -6,8 +6,8 @@
  *
  * The v4 half of this stack carries addresses as a uint32_t in host order and
  * the v6 half carries sixteen bytes in wire order. Neither of those is going
- * to change -- a uint32_t is the natural thing for v4 arithmetic and byte
- * swapping sixteen bytes would be pure ceremony -- so this is the seam where
+ * to change: a uint32_t is the natural thing for v4 arithmetic and byte
+ * swapping sixteen bytes would be pure ceremony, so this is the seam where
  * the two meet, not a third representation imposed on both. Anything that
  * takes a peer (a TCP connection, a UDP datagram, the resolver, http, tls,
  * ssh) takes one of these; everything below still takes its own family's form.
@@ -34,7 +34,7 @@ int  netaddr_equal(const netaddr *a, const netaddr *b);
 /* 0.0.0.0 or ::, i.e. nothing to send to. */
 int  netaddr_is_unspecified(const netaddr *a);
 
-/* "10.0.2.2", "::1", "fe80::1" -- whichever it looks like. 1 on success.
+/* "10.0.2.2", "::1", "fe80::1": whichever it looks like. 1 on success.
  * A bare v6 address is recognised by the colon, which no v4 literal has. */
 int  netaddr_parse(const char *s, netaddr *out);
 void netaddr_format(const netaddr *a, char *out);   /* out: NETADDR_STRLEN */

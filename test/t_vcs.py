@@ -1,20 +1,5 @@
 #!/usr/bin/env python3
-"""BoltVCS: a project's history, kept on the machine that has the project.
-
-Writing software is mostly trying something, finding out it was wrong, and
-getting back what worked. Without version control BoltOS could do the first two
-and not the third: `snapshot` copies the whole filesystem, which is not a
-project's history -- it cannot say what changed, or why, or put one directory
-back without putting everything back.
-
-The round trip checked here is the whole of what that costs to be useful:
-
-    init -> add -> commit -> change a file -> status says so -> diff shows the
-    line -> commit again -> log has both -> checkout the first one -> the file
-    is what it was
-
-plus a branch, and the refusal to record a commit that changes nothing.
-"""
+"""vcs: init, commit, diff, checkout, branch, and the history survives a reboot."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM

@@ -1,18 +1,9 @@
 #!/usr/bin/env python3
-"""Generate the system sounds BoltOS ships in /usr/share/sounds.
+"""Generate the system sounds in /usr/share/sounds. Two different formats on purpose,
+so playback exercises every conversion kernel/wav.c does.
 
-They are plain tones with a short fade at each end -- honest about what they
-are, and deliberately in two different shapes. A sound file on a real disk is
-almost never in the format the codec wants, so between them these two exercise
-every conversion kernel/wav.c has to do:
-
-    chime.wav   22050 Hz, mono, 8-bit unsigned   -> resample up, mono to
-                                                    stereo, unsigned to signed
-    blip.wav    44100 Hz, stereo, 16-bit signed  -> resample up only
-
-The fade matters: a tone that starts and stops at full amplitude puts a step
-into the waveform, and a step is a click. Twenty milliseconds is enough to
-remove it and short enough that the tone still reads as instant.
+    chime.wav   22050 Hz, mono, 8-bit unsigned
+    blip.wav    44100 Hz, stereo, 16-bit signed
 
     mkwav.py OUTDIR
 """

@@ -3,44 +3,9 @@
 #include "kheap.h"
 #include "string.h"
 
-/* ===========================================================================
- *  BoltCC's second backend: the same bytecode, as x86-64 instead of as
- *  something the VM steps through.
- *
- *  It emits NASM text rather than machine code, and `as` assembles it. That is
- *  a slower route than encoding directly and it is the right one twice over:
- *  the assembler is a program on this machine that now has a real consumer
- *  rather than a demonstration, and `cc -S` falls out for free -- when native
- *  code does the wrong thing you can read what it was asked to do, which is
- *  the difference between a backend you can fix and one you can only distrust.
- *
- *  The translation is deliberately literal. BoltCC's bytecode is a stack
- *  machine, so the machine stack *is* the operand stack: every instruction
- *  pops its operands off it, pushes its result back, and leaves nothing in a
- *  register between instructions. Nothing is kept in a register across an
- *  opcode boundary, so there is no register allocator, no liveness, and no
- *  class of bug where two values believe they own rcx. The code is perhaps
- *  four times longer than it needs to be, and it is code whose correctness you
- *  can check by reading one opcode's worth at a time.
- *
- *  A frame is the ordinary one: rbp saved, locals below it at [rbp-8*(n+1)],
- *  arguments read out of the caller's pushes at [rbp+16] and up. The caller
- *  drops the arguments after the call, because the callee copied them into its
- *  own slots and the operand stack has to come back to where it was.
- *
- *  ---- what this does not compile ------------------------------------------
- *
- *  Every value here is a plain 64-bit integer. The VM's values carry a tag and
- *  this backend has nowhere to put one, so everything the tag exists for --
- *  strings as values, arrays, structs, the builtin library -- is refused by
- *  name in check_supported() rather than compiled into something that would
- *  run and be wrong. String *literals* work, as pointers into .data, because a
- *  literal handed to printf or puts never needs to be told apart from an
- *  integer at runtime: the format string already says which it is.
- *
- *  That is a real subset and it is the honest one. `cc` without -N still runs
- *  the whole language on the VM, and says so when -N cannot take a program.
- * ===========================================================================*/
+/* BoltCC's native backend: the same bytecode, emitted as NASM text for `as` to assemble.
+ * The stack machine maps straight onto the machine stack, so no register allocator.
+ * Integers only; arrays, structs and the builtins are refused by name. */
 
 #define MAX_STRS 256
 
@@ -171,7 +136,7 @@ static const char *unsupported_op(int op) {
 /* A string literal is a pointer here and an integer everywhere else, and
  * nothing at runtime can tell the two apart. That is fine for a literal handed
  * straight to printf or puts, where the format says what it is, and wrong for
- * one that gets stored, concatenated, indexed or returned -- so those are
+ * one that gets stored, concatenated, indexed or returned, so those are
  * refused. Scanning forward linearly misses paths a branch could take; it
  * catches every way a program actually writes these, and the cost of the miss
  * is an error at `as` time rather than a wrong answer at run time. */
@@ -435,7 +400,7 @@ static void emit_prologue(NE *e, const CCFunc *f) {
     op2(e, "mov", "rbp", "rsp");
     if (f->nlocals > 0) op2n(e, "sub", "rsp", 8L * f->nlocals);
     /* Arguments were pushed left to right, so the last one sits nearest the
-     * return address. Copy each into its slot, then zero the rest -- the VM
+     * return address. Copy each into its slot, then zero the rest: the VM
      * gave every frame zeroed locals and a program is allowed to notice. */
     for (int i = 0; i < f->nparams; i++) {
         op2slot(e, "mov", "rax", "rbp", 16L + 8L * (f->nparams - 1 - i));
@@ -480,7 +445,7 @@ static void emit_instr(NE *e, int pc) {
     case OP_MUL:  pop2(e); op2(e, "imul", "rax", "rcx"); push_rax(e); break;
     /* A divide by zero faults here rather than raising the VM's error. The
      * process dies with a core dump naming the instruction, which on this
-     * machine is a thing you can actually read back -- see `core`. */
+     * machine is a thing you can actually read back: see `core`. */
     case OP_DIV:  pop2(e); op0(e, "cqo"); op1(e, "idiv", "rcx"); push_rax(e); break;
     case OP_MOD:  pop2(e); op0(e, "cqo"); op1(e, "idiv", "rcx");
                   op2(e, "mov", "rax", "rdx"); push_rax(e); break;
@@ -541,7 +506,7 @@ static void emit_instr(NE *e, int pc) {
         if (argc < 1) { ne_fail(e, "printf with no format string", 0); break; }
         /* The pushes put the format deepest and the last argument on top, so
          * the format is argc-1 slots up and the varargs run downwards from
-         * there -- which is the order __printf walks them in. */
+         * there, which is the order __printf walks them in. */
         op2slot(e, "mov", "rdi", "rsp", 8L * (argc - 1));
         if (argc >= 2) put(e, "    lea rsi, [rsp+"), putl(e, 8L * (argc - 2)), put(e, "]\n");
         else           op2n(e, "mov", "rsi", 0);
@@ -594,7 +559,7 @@ char *ccnative_emit(const CCProgram *p, char *err, uint32_t errcap) {
         put(e, "section .text\n");
 
         /* Every name this object needs and does not have. NASM wants them
-         * declared before use and so does BoltAS -- and declaring them is the
+         * declared before use and so does BoltAS, and declaring them is the
          * only difference between a program and one piece of one. */
         for (int i = 0; i < p->nfunc; i++)
             if (p->funcs[i].external) { put(e, "extern "); put(e, p->funcs[i].name); put(e, "\n"); }
@@ -628,7 +593,7 @@ char *ccnative_emit(const CCProgram *p, char *err, uint32_t errcap) {
             if (f) {
                 /* The C name sits immediately in front of the pc label, so a
                  * call from another object and a call from this one arrive at
-                 * the same instruction -- in front of the prologue, which both
+                 * the same instruction: in front of the prologue, which both
                  * of them have to run. */
                 if (p->module && f->name) { put(e, f->name); put(e, ":\n"); }
                 label_pc(e, "F", pc, ":\n");

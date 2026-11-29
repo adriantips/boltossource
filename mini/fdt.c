@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/fdt.c
- *
- *  Just enough of a flattened-device-tree reader to tell the machines apart
- *  and size RAM: walk the structure block, find a node by path (a component
- *  matches "name" or "name@unit"), return a property. Everything Mini drives
- *  sits at an address it already knows; the tree is consulted, not obeyed.
- * ===========================================================================*/
+/* Just enough device tree reading to tell the machines apart and size the RAM. */
 #include <stdint.h>
 #include "mini.h"
 #include "string.h"

@@ -1,21 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/gui_login.c
- *
- *  Sign-in and lock screen, and the startup in front of them at boot.
- *
- *  The same screen serves both, because they ask the same question and must
- *  be equally hard to get past. The difference is only what happens behind
- *  it: signing in starts a session, unlocking resumes one, so the lock screen
- *  keeps the account fixed and never offers to switch it.
- *
- *  The lock arms on Ctrl+Alt+L and on idle. Idle is measured from the last
- *  key or mouse event, so a machine left alone in an office does not stay
- *  open.
- *
- *  It draws straight into the backbuffer, full screen, only when something
- *  on it changed: a key, the minute, a shake. Unlocking fades it out over the
- *  live desktop, which gui.c composites underneath while that runs.
- * ===========================================================================*/
+/* Sign-in and lock screen, plus the startup animation in front of them. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui_int.h"

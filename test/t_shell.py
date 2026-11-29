@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
-"""The shell you actually type at: history, completion, and a caret that moves.
-
-Nothing here adds a capability. Retyping a command in full, with no mistakes,
-was simply the most repeated piece of work on the machine, and a system meant
-to be lived in every day should not ask for it. Checked:
-
-  * Up recalls the last command, Down comes back to what was being typed
-  * Tab completes a command name, and a path, and lists the choices when there
-    is more than one
-  * Left/Home/End move the caret, and a character typed in the middle of the
-    line goes in the middle of the line
-  * the history is still there after a reboot
-"""
+"""The shell you type at: history, tab completion, a caret that moves."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM

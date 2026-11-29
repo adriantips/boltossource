@@ -8,36 +8,15 @@
 #include "string.h"
 #include <stdio.h>
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_vcs.c
- *  BoltVCS: local version control.
+/* BoltVCS: local version control.
  *
- *  A machine you can write software on is not one you can only write software
- *  on once. Without history there is no way to try something, see that it was
- *  wrong and get back what worked -- which is most of what writing software
- *  actually consists of. `snapshot` already copied the whole filesystem, but a
- *  whole-machine snapshot is not a project's history: it cannot say what
- *  changed, or why, or restore one directory without restoring everything.
+ *   .bvcs/objects/<hash>   file contents by FNV-1a hash, stored once
+ *   .bvcs/commits/<n>      parent, branch, author, time, message, and every file
+ *   .bvcs/refs/<branch>    the commit a branch points at
+ *   .bvcs/HEAD             the checked-out branch
+ *   .bvcs/index            what `add` staged
  *
- *  The model is the one everybody already knows, kept to what it needs:
- *
- *      .bvcs/objects/<hash>   file contents, addressed by their FNV-1a hash,
- *                             so an unchanged file is stored once no matter
- *                             how many commits mention it
- *      .bvcs/commits/<n>      a commit: parent, branch, author, time, message
- *                             and the (hash, size, path) of every file in it
- *      .bvcs/refs/<branch>    the commit a branch points at
- *      .bvcs/HEAD             the branch that is checked out
- *      .bvcs/index            what `add` has staged for the next commit
- *
- *  Commits are numbered rather than named by hash. A content hash buys
- *  distributed identity, and nothing here is distributed; a number you can type
- *  is worth more than one you cannot.
- *
- *  The repository lives in the filesystem, so it is committed to disk by the
- *  same atomic mechanism as everything else and survives a power cut with the
- *  rest of the tree.
- * ===========================================================================*/
+ * Commits are numbered, not hashed. Nothing here is distributed, and you can type a number. */
 
 #define VCS_DIR   ".bvcs"
 #define MAXENT    64            /* files per commit                          */
@@ -402,7 +381,7 @@ static void diff_text(const uint8_t *a, uint32_t alen, const uint8_t *b, uint32_
     int m = ta - lo, n = tb - lo;
     if (m == 0 && n == 0) { kfree(la); kfree(lb); return; }
 
-    /* LCS length table over the changed middle only. Still O(m*n) uint16_t's --
+    /* LCS length table over the changed middle only. Still O(m*n) uint16_t's:
      * fine at MAXDIFF=800 (~1.2MB worst case), not something to raise casually. */
     uint16_t *L = (uint16_t *)kmalloc((uint64_t)(m + 1) * (n + 1) * sizeof(uint16_t));
     if (!L) { kprintf("  (out of memory)\n"); kfree(la); kfree(lb); return; }

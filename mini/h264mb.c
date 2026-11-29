@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/h264mb.c
- *
- *  Slice data: every macroblock's syntax (7.3.5), from CAVLC (9.2) or CABAC
- *  (9.3), turned into what h264pred.c needs -- intra modes, motion vectors
- *  and reference indices (8.4.1), and dequantised residuals (8.5) -- and
- *  then reconstructed.
- * ===========================================================================*/
+/* H.264 slice data: every macroblock's syntax from CAVLC or CABAC. */
 #include <stdint.h>
 #include "h264int.h"
 #include "string.h"

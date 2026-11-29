@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/h264dbk.c
- *
- *  The loop filter (8.7), run over the whole picture once its slices are
- *  decoded: per macroblock, the vertical edges left to right, then the
- *  horizontal ones top to bottom, each 4-sample segment as strong as its
- *  boundary strength says.
- * ===========================================================================*/
+/* The H.264 loop filter (8.7), run once a picture's slices are decoded. */
 #include <stdint.h>
 #include "h264int.h"
 

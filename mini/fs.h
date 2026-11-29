@@ -1,8 +1,4 @@
-/* BoltOS Mini - mini/fs.h: files and folders on the microSD card's FAT32
- * partition (mini/fs.c). Everything here runs on the boot core.
- *
- * Paths are absolute, '/'-separated and case-insensitive, as FAT's are:
- * "/Code/hello.py". Names keep the case they were given and may be long. */
+/* Files and folders on the SD card's FAT32 partition. Boot core only, absolute paths. */
 #pragma once
 #include <stdint.h>
 

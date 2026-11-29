@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/exports.c
- *
- *  What a package may use of the kernel, by name (pkg.h). The loader fills
- *  a package's references to these with their addresses; anything not on
- *  this list stops the load, and mkpkg.py refuses to make a package that
- *  needs something missing. Adding a name is safe; removing one or
- *  changing what it means breaks the packages that use it.
- * ===========================================================================*/
+/* The kernel functions a package is allowed to call, by name. */
 #include <stdint.h>
 #include "mini.h"
 #include "ui.h"

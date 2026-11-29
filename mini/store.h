@@ -1,5 +1,4 @@
-/* BoltOS Mini - mini/store.h: files on the microSD card, past its
- * partitions (mini/store.c). Everything here runs on the boot core. */
+/* Files on the SD card past its partitions (mini/store.c). Boot core only. */
 #pragma once
 #include <stdint.h>
 

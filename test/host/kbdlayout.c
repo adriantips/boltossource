@@ -1,24 +1,4 @@
-/* kernel/kbdlayout.c on the host, where every layout can be typed at once.
- *
- * A keyboard layout is a table, and a table with one entry in the wrong place
- * is the most quietly annoying bug an OS can ship: everything works, and then
- * one key on one layout does the wrong thing, and the person it happens to
- * assumes they are holding it wrong. Booting a VM and typing at it can check a
- * handful of keys on one layout in about a minute. This checks every key on
- * every layout in about a millisecond, which is the difference between
- * "probably fine" and "checked".
- *
- * The oracle is what is printed on the key caps. Each layout below lists the
- * characters its top letter row produces, the punctuation people actually
- * reach for, and the third level -- and those are facts about real keyboards
- * that can be looked up rather than derived, which is exactly what a test
- * wants.
- *
- * The scancode numbering is the trap this was written after walking into: the
- * digit row starts at 0x02, so the key marked '3' is scancode 0x04. Half the
- * layouts had their digit-row overrides one place out, which produced a
- * keyboard that was wrong in exactly one spot per layout.
- */
+/* Every key of every keyboard layout, checked against what's printed on real keycaps. */
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
@@ -29,7 +9,7 @@
 /* The filesystem and the log, stubbed. kbd_layout_save()/load() are the only
  * things here that touch either, and what they do with a file is checked in
  * QEMU by test/t_kbd.py, where there is a real one. On the host they are asked
- * to do nothing and must not crash doing it -- a load() that faults on a
+ * to do nothing and must not crash doing it: a load() that faults on a
  * missing file would take the boot down on a fresh install. */
 fs_node *fs_lookup(const char *path) { (void)path; return 0; }
 fs_node *fs_create(const char *path, int is_dir) { (void)path; (void)is_dir; return 0; }

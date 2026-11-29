@@ -1,22 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/emac.c
- *
- *  The Zero3's Ethernet socket: the H618's EMAC0 (a sun8i "EMAC", the same
- *  block as the H6's and the A64's) wired over RGMII to a Motorcomm YT8531C
- *  gigabit PHY at MDIO address 1. This is how the Pi reaches the internet on
- *  its own, without the Mac.
- *
- *  The EMAC moves frames through two rings of descriptors in the uncached
- *  DMA pool, each with a 2 KiB buffer: receive polls the ring's own bits,
- *  transmit copies a frame into the next free slot and kicks the DMA. The
- *  PHY is polled twice a second; when its link comes up the EMAC is set to
- *  the speed it negotiated, and DHCP (netsvc.c) asks the router for an
- *  address.
- *
- *  The clock delays are the device tree's: "rgmii-rxid", so the PHY delays
- *  receive (1.95 ns) and the EMAC delays transmit (0.7 ns, the syscon's
- *  ETXDC = 7). The PHY drives the 125 MHz clock out.
- * ===========================================================================*/
+/* The Zero3's Ethernet: the H618's EMAC0 over RGMII to a Motorcomm PHY. */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"

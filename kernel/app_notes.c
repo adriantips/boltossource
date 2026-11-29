@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_notes.c
- *  Notepad: a plain-text editor backed by the filesystem. Edits a flat text
- *  buffer with a movable caret (arrow keys / Home / End / Del, courtesy of the
- *  extended-key support in the PS/2 driver), and saves to /notes.txt with the
- *  Save button on the toolbar. The file is loaded back on boot, and because the
- *  FS autosaves to disk, notes survive reboots.
- * ===========================================================================*/
+/* Notepad. Type things, save them. */
 #include <stdint.h>
 #include "gui.h"
 #include "fs.h"

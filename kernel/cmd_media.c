@@ -7,19 +7,7 @@
 #include "string.h"
 #include "stdlib.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_media.c
- *  `media` -- the player's transport, from a prompt.
- *
- *  The buttons are how anybody will actually use it. The command exists for the
- *  same three reasons `desk` and `screenshot` do: a session over SSH has no
- *  seek bar to drag, a script may want to put a sound on, and a test that has
- *  to synthesise a click at the right pixel to check anything is a test that
- *  mostly checks the mouse driver.
- *
- *  It drives exactly the same state the window does -- there is one player, and
- *  this is a second set of controls on it, not a second copy of it.
- * ===========================================================================*/
+/* media: the player's controls, from a prompt. Same state as the window. */
 
 static void fmt_time(uint32_t ms, char *out) {
     uint32_t s = ms / 1000, m = s / 60;
@@ -66,7 +54,7 @@ static void print_status(void) {
     /* Order matters here in a way that is not obvious: test/t_media.py waits
      * for the Device line as its end-of-output marker and reads the fields out
      * of what it has. A field added *after* Device would be printed after that
-     * test had already stopped reading -- which passes locally and fails under
+     * test had already stopped reading, which passes locally and fails under
      * load, in somebody else's test. New fields go above it. */
     kprintf("Track   : %s\n", t[0] ? t : "(none)");
     if (media_format()[0]) kprintf("Format  : %s\n", media_format());

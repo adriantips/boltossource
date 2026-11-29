@@ -1,13 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/home.c
- *
- *  What you see when the set comes on: a film, edge to edge, and very little
- *  else. A slim pane of liquid glass down the left holds the apps -- each
- *  one its icon and its name -- and the name of the thing and the time sit
- *  quietly in the top corner. The film is the point; everything else should
- *  stay out of its way. Leave the remote alone for a while and even the pane
- *  fades, leaving a window rather than a menu.
- * ===========================================================================*/
+/* The home screen: a film, edge to edge, and the apps in a glass pane on the left. */
 #include <stdint.h>
 #include "tv.h"
 #include "string.h"
@@ -203,7 +194,7 @@ static void draw_sidebar(int alpha, int slide) {
 }
 
 /* The startup. The set comes on to black; the BoltOS mark draws itself in
- * the middle of it -- the two arcs of the ring sweep slowly round into place,
+ * the middle of it: the two arcs of the ring sweep slowly round into place,
  * the bolt strikes down through the gap and the whole mark blooms with light
  * where it lands, a band of light crosses it, and the name fades up small
  * underneath. Then it lifts: the mark drifts towards you and fades as the

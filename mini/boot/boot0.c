@@ -1,15 +1,4 @@
-/* ===========================================================================
- *  BoltBoot  -  mini/boot/boot0.c
- *
- *  boot0's main, at EL3 in SRAM:
- *
- *    clocks at safe speeds -> the PMIC's CPU and DRAM rails -> CPU to
- *    1008 MHz -> DRAM trained and sized -> a quick, non-destructive check
- *
- *  Over FEL (the flag pi.py sets in the header) it then goes back to the
- *  boot ROM, and the Mac reads the report. On the card it will load boot1
- *  (step 4 of the plan); for now it says so with the LEDs.
- * ===========================================================================*/
+/* boot0's main, at EL3: clocks, PMIC rails, CPU to 1008 MHz, DRAM, a quick check. */
 #include "hw.h"
 #include "boot0.h"
 #include "buildid.h"

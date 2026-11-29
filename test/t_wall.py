@@ -1,21 +1,5 @@
 #!/usr/bin/env python3
-"""The desktop wallpaper, and the part of it that is easy to get wrong.
-
-Shipping a picture is the trivial half. The half worth a test is that BoltOS
-ships one render per resolution and swaps between them when the mode changes,
-because the compositor stretches the wallpaper with a nearest-neighbour
-sampler: hand it the 1024x768 render on a 4K panel and every ridgeline turns
-into a staircase. Nothing about that failure is visible in a log, so this reads
-pixels off the panel and compares them against the file that should be on it.
-
-It also pins the two rules around the swap:
-
-  * a fresh machine with no saved choice comes up with the render cut for the
-    mode it booted in, not a gradient and not a 640px thumbnail;
-  * the swap follows the filename convention (<stem>-<W>x<H>.jpg) and so only
-    ever moves within a shipped set -- a photo the user picked themselves has
-    no siblings and must be left exactly where it is.
-"""
+"""Wallpapers: the right render gets picked for each resolution."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -26,7 +10,7 @@ WALLDIR = os.path.join(ROOT, "assets", "wallpapers")
 
 # Settings opens at (90, 50) with a 220px sidebar, so the client starts at
 # (90, 82) and the page at x = 90 + 220 + 28. The rows are laid out in
-# app_settings.c -- if that layout moves, these are the lines to fix, and the
+# app_settings.c, if that layout moves, these are the lines to fix, and the
 # symptom will be a resolution that never changed rather than anything about
 # wallpapers.
 SIDEBAR_DISPLAY = (90 + 10 + 60, 82 + 84 + 38 + 17)      # second sidebar item
@@ -82,7 +66,7 @@ def main():
 
         # No choice made on a fresh disk, so the boot mode picks the file.
         # Asked of `display`, which reports what is on the panel. This used to
-        # cat /home/.wallpaper, but the boot restore no longer writes that --
+        # cat /home/.wallpaper, but the boot restore no longer writes that:
         # and the test disks still carry one naming the mountain from before
         # the glass desktop, which is exactly the stale preference the restore
         # now ignores.
@@ -91,9 +75,9 @@ def main():
             "a fresh machine did not come up on the 1024x768 render:\n" + out[-800:]
         print("  ok: a machine with no saved choice gets the render for its mode")
 
-        # And it is genuinely on the panel. The sample is far right and low,
+        # And it really is on the panel. The sample is far right and low,
         # clear of the icon grid and above the tray, where only wallpaper can
-        # be -- and clear of the Terminal's shadow too. Windows cast a soft one
+        # be, and clear of the Terminal's shadow too. Windows cast a soft one
         # now that reaches 64px past their edge, and the box this used to use
         # (768,380)-(1008,560) caught enough of it to read 13% dark.
         vm.screenshot("wall-1024x768")

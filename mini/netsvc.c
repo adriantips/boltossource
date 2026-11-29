@@ -1,24 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/netsvc.c
- *
- *  What runs on the network, so that a Mac at the other end of a USB cable
- *  needs nothing installed to use the Pi:
- *
- *    DHCP server   the Mac's new "BoltOS Mini" network adapter asks for an
- *                  address and gets 10.77.0.2. No router is offered, so the
- *                  Mac keeps using its Wi-Fi for the internet.
- *    mDNS          answers for boltos.local, and advertises the screen as
- *                  _rfb._tcp -- which is what puts "BoltOS Mini" in Finder's
- *                  Network list with a Share Screen button.
- *    VNC (5900)    the screen itself (vnc.c).
- *    HTTP (80)     a page that says how to connect and sets the Pi's clock
- *                  from the Mac's; and the small endpoints pi.py uses:
- *                  /time, /reboot, /log, /screen.bmp; and for measuring
- *                  speed, /perf, /bench and /anim (MINI.md, "How fast").
- *
- *  Under QEMU the same services run on the virtio card, which QEMU's DHCP
- *  makes 10.0.2.15 and its port forwards localhost:5901 and :8080 on the Mac.
- * ===========================================================================*/
+/* Services on the USB link, so the Mac needs nothing installed: DHCP, mDNS and friends. */
 #include <stdint.h>
 #include "mini.h"
 #include "fs.h"
@@ -369,7 +349,7 @@ static void up_finish(const char *msg) {
 /* ---- the card's boot area (POST /firmware, pi.py firmware) -----------------
  *  What the H618's boot ROM runs sits 8 KiB into the card, in front of the
  *  FAT partition at 1 MiB: BoltBoot (mini/boot/), or U-Boot before it. This
- *  writes a new one there -- only an image the ROM would accept (eGON magic,
+ *  writes a new one there: only an image the ROM would accept (eGON magic,
  *  a length that is a multiple of 512, the right sum), only sectors 16-2047,
  *  then reads it all back. The files on the card are never touched.        */
 int sd_read(uint64_t lba, void *buf, uint32_t n);
@@ -532,7 +512,7 @@ static void http_handle(int i) {
         if (up_begin(i, path) == 0) return;
         http_text(c, 503, "busy, or no Content-Length\n");
     } else if (!strncmp(path, "/regs?", 6)) {
-        /* Development: read-only MMIO words, /regs?a=0x3001000&n=64 -- to see
+        /* Development: read-only MMIO words, /regs?a=0x3001000&n=64: to see
          * what the firmware left in a block. The SoC's register space only,
          * 4 KiB at most; a block with its bus clock off can still hang. */
         const char *pa = strstr(path, "a="), *pn = strstr(path, "n=");

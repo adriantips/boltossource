@@ -1,22 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/font.c
- *
- *  Text. Outlines come from the .bfnt blobs mkuifont.py builds out of Inter
- *  and DejaVu Sans Mono; each glyph is rasterised the first time it is asked
- *  for at a given size and kept in a cache keyed on face, size, subpixel
- *  phase and colour polarity.
- *
- *  The rasteriser accumulates the exact signed area each edge covers in each
- *  pixel and then integrates across the row -- the font-rs / stb_truetype v2
- *  method. It is the reason small text looks like text and not like the 4x4
- *  supersampled smear kernel/ttf.c produces: every pixel gets the true
- *  fraction of it the glyph covers, not one of seventeen levels.
- *
- *  The legacy entry points the apps use (g_text, g_char and friends) live
- *  here too. g_text is proportional Inter now; g_char stays monospace,
- *  because the terminal and the editor lay text out on a grid of 8px cells
- *  and want every glyph to fill one.
- * ===========================================================================*/
+/* Text. Glyphs are rasterised from Inter and DejaVu Sans Mono on first use, then cached. */
 #include <stdint.h>
 #include "font.h"
 #include "gfx.h"
@@ -509,11 +491,8 @@ int text_wrap(int x, int top, int w, const char *s, int face, int px, int line_h
     return lines;
 }
 
-/* ===========================================================================
- *  The legacy text API (include/gui.h). Every app draws with these, and they
- *  keep their old geometry: y is the top of a 16 px line (x scale), and the
- *  baseline sits 12 px below it, where the 8x16 bitmap face had it.
- * ===========================================================================*/
+/* The legacy text API from gui.h. Keeps the old geometry: y is the top of a 16 px line
+ * and the baseline sits 12 px below. */
 extern const unsigned char font8x8_basic[128][8];
 extern const unsigned char font8x8_latin1[128][8];
 
@@ -529,7 +508,7 @@ int g_get_font(void) { return g_face; }
 int g_font_height(int scale) { return (g_face == FONT_RETRO ? 8 : 16) * scale; }
 /* Two pixels under the baseline. The browser had 8 * scale + 1 written in,
  * which is right for the 8x8 face and straight through the x-height of
- * every other one -- links came out struck through. */
+ * every other one: links came out struck through. */
 int g_underline_y(int scale) { return g_face == FONT_RETRO ? 8 * scale + 1 : 12 * scale + 2; }
 
 static int legacy_retro(void) { return g_face == FONT_RETRO || !fonts_ok; }

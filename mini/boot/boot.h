@@ -1,28 +1,5 @@
-/* ===========================================================================
- *  BoltBoot  -  mini/boot/boot.h
- *
- *  BoltOS Mini's own firmware for the Orange Pi Zero3 (Allwinner H618): what
- *  the boot ROM runs off the card, in place of U-Boot and TF-A.
- *
- *    boot0   in SRAM. The boot ROM loads it 8 KiB into the card (or the Mac
- *            hands it over USB, in the ROM's FEL mode), runs it in AArch32;
- *            it switches the core to AArch64 at EL3, sets up the clocks, the
- *            power chip and the DRAM, and reads boot1 off the card.
- *    boot1   in DRAM (later steps): the EL3 monitor that stays, and the boot
- *            manager that loads BOLTOS.BIN.
- *
- *  SRAM, as the boot ROM leaves it (0x20000..0x53BFF, 207 KiB):
- *
- *    0x20000  the eGON header, the AArch32 stubs, the FEL stash   (4 KiB)
- *    0x21000  left alone: the ROM's FEL mode keeps its stacks here (4 KiB)
- *    0x22000  boot0's AArch64 code and data
- *    0x50000  boot0's report: a log the Mac reads back over FEL   (4 KiB)
- *    0x52A00  top of boot0's stack
- *    0x53A00  a scratch spot for the Mac's little FEL helpers     (512 B)
- *
- *  Shared by the AArch32 stub (start32.S), the AArch64 code and, by its
- *  numbers, mini/tools/mkboot.py and mini/tools/pi.py.
- * ===========================================================================*/
+/* BoltBoot: Mini's own firmware for the Zero3, to replace U-Boot and TF-A someday.
+ * boot0 runs in SRAM and brings up clocks, power and DRAM. boot1 isn't written yet. */
 #pragma once
 
 #define SRAM_BASE          0x00020000

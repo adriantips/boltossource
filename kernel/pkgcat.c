@@ -1,20 +1,8 @@
 #include <stdint.h>
 #include "pkg.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/pkgcat.c
- *  The catalogue that ships with the system.
- *
- *  Small on purpose. A curated set is worth more than a long one here: each of
- *  these adds something the machine could not do a moment before, and between
- *  them they exercise every part of the package format -- a script, headers a
- *  BoltCC program can `#include`, and a whole project with dependencies that
- *  `build` picks up and runs the moment it is installed.
- *
- *  Everything here is written into /var/lib/pkg/repo as real .pkg files the
- *  first time a repository is needed, so `pkg update` and `pkg install` go
- *  through exactly the same code they would for a package fetched over HTTP.
- * ===========================================================================*/
+/* The built-in package catalogue. Small on purpose, and written out as a real repository
+ * the first time it's needed so it goes through the same code as everything else. */
 
 /* --------------------------------------------------------------- scripts -- */
 static const pkgfile_t F_HELLO[] = {
@@ -80,7 +68,7 @@ static const pkgfile_t F_MATHX[] = {
 
 /* ------------------------------------------------------- a whole project --- */
 /* Installing this leaves a project on disk that `build` compiles and runs
- * without another thing being typed -- which is the point of a package manager
+ * without another thing being typed, which is the point of a package manager
  * on a machine you develop on. */
 static const pkgfile_t F_CPROJECT[] = {
     { "/home/Documents/newproj/build.txt",

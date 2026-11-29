@@ -8,30 +8,8 @@
 #include "string.h"
 #include <stdio.h>
 
-/* ===========================================================================
- *  BoltOS  -  kernel/ccbuild.c
- *  Resolving a build target, and turning it into a translation unit.
- *
- *  Everything that builds C on BoltOS goes through here: `cc` (an explicit
- *  file list), `build` (a project directory) and the Code app's Run button.
- *  They differ only in where the file list comes from, and it matters that
- *  they do not differ in anything else -- a project that builds on the desktop
- *  and fails in the shell would be a bug nobody could find.
- *
- *  The build file is deliberately small. It is a list, not a language: there
- *  are no rules, no variables and no recipes, because BoltCC compiles a whole
- *  program in one pass and there is nothing for a dependency graph to skip.
- *  `make` belongs with separate compilation, and arrives with it.
- *
- *      # build.txt
- *      target hello            a target begins; everything until the next one
- *        src main.c util.c     sources, relative to the project directory
- *        include inc           an -I directory
- *        define DEBUG=1        a -D macro
- *
- *  Lines before the first `target` form a target named after the directory, so
- *  a one-target project is just `src main.c util.c`.
- * ===========================================================================*/
+/* Resolving a build target into one translation unit. cc, build and the Code app's Run
+ * button all go through here, so they can't disagree. */
 
 /* ------------------------------------------------------------- utilities --- */
 static void sset(char *dst, uint32_t cap, const char *src) {

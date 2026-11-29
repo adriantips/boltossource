@@ -30,8 +30,8 @@ static volatile int   g_ap_ack    = 0;  /* handshake for the AP currently bootin
 /* Re-point GS at this CPU's per-CPU block.
  *
  * Needed by the S3 resume path, and needed for a reason that is easy to miss:
- * loading the GS *selector* in long mode -- which gdt_init() does, along with
- * every other segment register -- sets GS_BASE from the descriptor, which is
+ * loading the GS *selector* in long mode, which gdt_init() does, along with
+ * every other segment register: sets GS_BASE from the descriptor, which is
  * zero. So any code that reloads the segments has silently thrown away the
  * MSR, and the next thing to read gs:0 faults. It is not a resume problem; it
  * is a "reloading the GDT does this" problem that resume is the first caller

@@ -7,27 +7,8 @@
 #include "kheap.h"
 #include "string.h"
 
-/* ===========================================================================
- *  BoltLD. See include/link.h for what it is; this is how.
- *
- *  Three walks over the inputs and no more:
- *
- *    1. parse     each object's section table, symbol table and relocations
- *                 are located and bounds-checked, once, up front
- *    2. lay out   every allocatable section is given an offset in the merged
- *                 .text or the merged .data, and then every symbol an address
- *    3. patch     each relocation writes one field
- *
- *  Archives sit in front of that: a member is parsed only to ask whether it
- *  defines something still missing, and only joins the link if it does.
- *
- *  Everything is bounded and nothing recurses -- this runs in the kernel with
- *  a kernel's stack, so a malformed object has to come back as a message
- *  rather than as a fault. Every offset out of a file is checked against that
- *  file's length before it is dereferenced, which is why there are so many
- *  variations on `if (off > len || size > len - off)`; it reads as noise and
- *  it is the only thing standing between a bad .o and a page fault in ring 0.
- * ===========================================================================*/
+/* BoltLD (see include/link.h). Three walks and no recursion: parse and bounds-check,
+ * lay out and resolve, patch. Archive members join only if they define a missing name. */
 
 #define MAX_UNITS   48
 #define MAX_SEC     48
@@ -39,7 +20,7 @@
 enum { CLS_NONE = -1, CLS_TEXT = 0, CLS_DATA = 1 };
 
 typedef struct {
-    char            label[96];      /* "libc.a(printf.o)" -- what errors say */
+    char            label[96];      /* "libc.a(printf.o)", what errors say */
     const uint8_t  *img;
     uint32_t        len;
 
@@ -76,7 +57,7 @@ typedef struct {
     int     failed;
 } LD;
 
-/* A null `l` means the caller is only probing -- `member_wanted` parses a
+/* A null `l` means the caller is only probing: `member_wanted` parses a
  * member to see what it defines and must not turn a member it decides against
  * into a link failure. */
 static void lfail(LD *l, const char *msg, const char *what) {
@@ -116,7 +97,7 @@ static int unit_parse(LD *l, Unit *u, const char *label,
         return -1;
     }
     if (eh->e_type != ET_REL) {
-        /* The mistake this catches is `ld hello hello2.o` -- a program where an
+        /* The mistake this catches is `ld hello hello2.o`: a program where an
          * object was meant. Saying which it is beats "bad magic". */
         lfail(l, eh->e_type == ET_EXEC
                  ? "already a program, not something to link:"
@@ -193,7 +174,7 @@ static Global *global_find(LD *l, const char *name) {
 }
 
 /* Publish every global this unit defines. A second definition of the same name
- * is an error rather than a silent winner -- a linker that picks one is a
+ * is an error rather than a silent winner: a linker that picks one is a
  * linker you debug by disassembling. */
 static void publish(LD *l, int ui) {
     Unit *u = &l->units[ui];
@@ -523,7 +504,7 @@ uint8_t *ld_link(const ld_input_t *in, int nin, const char *entry,
                 if (l->failed) break;
                 if (v < -2147483648LL || v > 2147483647LL) {
                     /* Only reachable with a >2GB image, which this machine
-                     * cannot allocate -- kept because "the branch went
+                     * cannot allocate: kept because "the branch went
                      * somewhere else" is a far worse way to find out. */
                     lfail(l, "a reference is too far away to encode, in", u->label);
                     break;

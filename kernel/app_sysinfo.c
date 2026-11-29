@@ -1,9 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_sysinfo.c
- *  System Info / About: a live dashboard summarising the machine - CPU brand,
- *  memory use, the persistent disk, network address, display size, uptime, and
- *  task/service counts. Read-only; refreshed from the window tick.
- * ===========================================================================*/
+/* System Info: CPU, memory, disk, network, display and uptime at a glance. */
 #include <stdint.h>
 #include "gui.h"
 #include "gfx.h"

@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Boot menu: the default entry, and safe mode picked by pressing 2.
-
-The menu itself renders on the BIOS/firmware console, not on COM1, so what is
-asserted here is the *effect* of the choice: the kernel prints its boot mode and
-safe mode leaves the network, audio and desktop down.
-"""
+"""Boot menu: the default entry, and safe mode by pressing 2."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -37,7 +32,7 @@ def test_safe_mode():
         vm.expect_absent("Launching desktop")
         vm.expect_absent("KERNEL PANIC")
 
-        # The text shell is live and usable -- that is the whole point of the
+        # The text shell is live and usable, that is the whole point of the
         # mode, so prove a command actually runs.
         vm.type("version\n")
         vm.expect("BoltOS", timeout=30)

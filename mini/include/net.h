@@ -3,7 +3,7 @@
 #include "netaddr.h"
 
 /* BoltOS Mini: the desktop's net.h as far as net/http.c and net/tls.c use
- * it -- blocking TCP and DNS -- answered by mini/netcompat.c on Mini's own
+ * it (blocking TCP and DNS) answered by mini/netcompat.c on Mini's own
  * stack. The names are mapped so they never meet Mini's tcp_* (minet.h). */
 static inline uint16_t htons(uint16_t x) { return (uint16_t)((x << 8) | (x >> 8)); }
 static inline uint16_t ntohs(uint16_t x) { return htons(x); }

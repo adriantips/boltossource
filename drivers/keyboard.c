@@ -25,7 +25,7 @@ static char ext_map(uint8_t sc) {
 /* The scancode -> character tables used to be two 128-byte arrays right here,
  * US only. They are kernel/kbdlayout.c now, because which character a key
  * produces is a property of the keyboard in front of the person and not of the
- * driver -- and because a third level was needed for AltGr, which cannot be
+ * driver, and because a third level was needed for AltGr, which cannot be
  * expressed as "shifted or not" at all. `map()` and `shiftmap()` become one
  * lookup taking a level. */
 static char layout_char(uint8_t sc, int level) {
@@ -39,7 +39,7 @@ static volatile char    rb[RBSZ];
 static volatile uint8_t rhead, rtail;
 static volatile int     shift;
 static volatile int     ctrl;            /* either Ctrl key held */
-static volatile int     alt;             /* LEFT Alt only -- see altgr */
+static volatile int     alt;             /* LEFT Alt only: see altgr */
 /* The right Alt key on a non-US keyboard is not Alt. It is a third-level shift
  * and on German, French, Spanish and Italian layouts it is the only way to
  * type @, the braces and the currency signs. It used to be folded into `alt`,
@@ -66,7 +66,7 @@ static char shift_nav(char e) {
 }
 /* Ctrl+letter -> editing shortcut control byte, or 0 to swallow the combo.
  * Ctrl+Alt+L used to be special-cased here. It is an ordinary entry in the
- * shortcut table now, matched before this is reached -- which is also what
+ * shortcut table now, matched before this is reached, which is also what
  * makes it rebindable without the lock screen becoming unreachable. */
 static char ctrl_shortcut(char c) {
     if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
@@ -86,7 +86,7 @@ static char ctrl_shortcut(char c) {
  *  register: writing a command byte to a controller whose input buffer is
  *  still full is a command that goes nowhere and a config byte that stays
  *  whatever it was. Bounded, because a controller that never clears its
- *  status should not stop the boot -- the machine already survives having no
+ *  status should not stop the boot: the machine already survives having no
  *  keyboard, and it does not survive hanging here.
  * ------------------------------------------------------------------------*/
 /* 20 ms. The 8042 answers in microseconds when it is there at all; the point
@@ -127,7 +127,7 @@ void kbd_raw_enable(int on) { raw_on = on ? 1 : 0; krhead = krtail = 0; }
 
 /* Held-key state. Indexed by scancode with bit7 standing in for the extended
  * page, so 0x48 (numeric 8) and 0xC8 (cursor up) are different keys. Kept up to
- * date whether or not anyone enabled the raw tap -- it costs one store per
+ * date whether or not anyone enabled the raw tap: it costs one store per
  * interrupt and it means two games can both ask what is held without fighting
  * over a queue that only survives being read once. */
 static volatile uint8_t kdown[256];
@@ -174,7 +174,7 @@ int kbd_raw_get(void) {
 
 /* What the shortcut table matches against. Shift is a modifier here rather
  * than a different character, so Win+Shift+Left is (WIN|SHIFT, Left) and not
- * some separate key -- otherwise every chord would need naming twice. */
+ * some separate key: otherwise every chord would need naming twice. */
 static uint8_t cur_mods(void) {
     return (uint8_t)((ctrl ? KMOD_CTRL : 0) | (shift ? KMOD_SHIFT : 0) |
                      (alt ? KMOD_ALT : 0) | (win ? KMOD_WIN : 0));
@@ -247,7 +247,7 @@ static void on_key(struct registers *r) {
         return;
     }
     /* AltGr wins over Shift where a layout defines a third level, and falls
-     * back to the shifted character where it does not -- so AltGr+Shift+7 on a
+     * back to the shifted character where it does not, so AltGr+Shift+7 on a
      * layout with nothing there still types a '/' rather than nothing. */
     char c = 0;
     if (altgr) c = layout_char(sc, 2);
@@ -263,7 +263,7 @@ static void on_key(struct registers *r) {
     /* Dead keys. An accent is not a character on most European layouts, it is
      * a pending modification: press it, nothing appears, then the next letter
      * comes out accented. A pair that does not combine emits both, which is
-     * what every other system does and what people expect -- and pressing the
+     * what every other system does and what people expect, and pressing the
      * accent twice gives the literal accent, which is how you type one. */
     uint8_t u = (uint8_t)c;
     if (dead_pending) {
@@ -309,19 +309,8 @@ static int ps2_keyboard;                 /* ...and something answered ECHO     *
 int kbd_ps2_present(void)  { return ps2_present; }
 int kbd_ps2_keyboard(void) { return ps2_keyboard; }
 
-/* Is there a keyboard on the port, or only a controller?
- *
- * These are different facts and the boot log used to print the first one while
- * claiming the second. On a machine whose keyboard is USB the 8042 is still
- * there -- it is part of the chipset -- and it answers its config read with the
- * port empty, so the log said "[ok] PS/2 keyboard" on a machine that could not
- * be typed on. That is a comforting thing to read while hunting a dead
- * keyboard, and it cost an evening.
- *
- * 0xEE is ECHO: a keyboard replies 0xEE, an empty port replies nothing. This is
- * for the log only. The IRQ, the ring and the config byte are set up either
- * way, because a keyboard that ignores ECHO -- some KVM switches do -- still
- * has to work. */
+/* Is there an actual keyboard on the 8042, or just the controller? ECHO (0xEE) tells us.
+ * USB-keyboard machines still have the 8042, and it used to fool the boot log. */
 static int kbd_echo(void) {
     for (int i = 0; i < 16 && (inb(0x64) & 1); i++) inb(0x60);
     if (ctl_wait_write() != 0) return 0;
@@ -351,20 +340,8 @@ int keyboard_init(void) {
      * there is a filesystem to read it from. */
     kbd_layout_set(0);
 
-    /* Drain the 8042 before installing the handler, and again after.
-     *
-     * A byte left in the controller by the firmware or the boot menu produced
-     * its interrupt at a moment when there was nothing to take it, and the
-     * 8042 will not raise another until that byte is read. One `inb` used to
-     * be enough for the single byte the boot menu leaves; it is not enough for
-     * somebody who taps a few keys while the machine is starting, and the
-     * consequence was not a lost keystroke -- it was a keyboard that never
-     * worked again until the next reboot. Which is a thing people do.
-     *
-     * So: loop, and consult the status register (bit 0 = output buffer full)
-     * rather than reading blind. Bounded, because a controller that always
-     * claims to have a byte should not stop the boot. Draining once more after
-     * irq_install closes the window between the two. */
+    /* Drain the 8042 before and after installing the handler. A leftover byte means no more
+     * interrupts, ever, and the keyboard stays dead until reboot. */
     for (int i = 0; i < 64 && (inb(0x64) & 1); i++) inb(0x60);
     irq_install(1, on_key);
     for (int i = 0; i < 64 && (inb(0x64) & 1); i++) inb(0x60);
@@ -372,7 +349,7 @@ int keyboard_init(void) {
     /* Turn our own interrupt on, rather than assuming the firmware did.
      *
      * It always had. Every BIOS on earth enables the keyboard port and its
-     * IRQ before handing over, so this driver never bothered -- until S3
+     * IRQ before handing over, so this driver never bothered, until S3
      * resume, where the firmware jumps straight to the waking vector without
      * re-initialising anything, and the machine came back with a working
      * everything and a dead keyboard. A driver that depends on a bit it never
@@ -384,7 +361,7 @@ int keyboard_init(void) {
 
     /* Drain again before asking for the config byte. A byte left in the output
      * buffer is the byte ctl_read() will hand back, and then the config byte
-     * written down is whatever a keyboard happened to say -- which is how this
+     * written down is whatever a keyboard happened to say, which is how this
      * produced a controller with translation switched off, and a keyboard
      * sending scancode set 2 into a driver whose tables are set 1. The symptom
      * was wonderful: 'a' arrived as 0x1C, and index 0x1C of the set-1 table is

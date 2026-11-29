@@ -1,20 +1,4 @@
-/* ===========================================================================
- *  BoltOS Local AI  -  llm.c
- *
- *  The model: its GGUF file read in place, and the transformer run over it.
- *  Every layer is the same few steps --
- *
- *      x += Wo . attention(rope(Wq . norm(x)), rope(Wk . norm(x)), Wv . norm(x))
- *      x += Wdown . (silu(Wgate . norm(x)) * (Wup . norm(x)))
- *
- *  -- with Qwen2's biases on q, k and v, and Qwen3's norms on each head of q
- *  and k. Keys and values are kept for every position, in half precision.
- *
- *  A prompt goes through four tokens at a time, so each row of weights,
- *  once unpacked, serves four; a reply comes one token at a time. Every
- *  product of a weight matrix and the vector(s) is split by rows over the
- *  cores (par), and so is attention, by heads.
- * ===========================================================================*/
+/* The transformer, run straight over the GGUF file in memory. */
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
@@ -131,8 +115,8 @@ static void kv_str(const uint8_t *f, uint64_t len, const char *key, char *out, i
     memcpy(out, v + 8, l); out[l] = 0;
 }
 
-/* Where the file is: all of it at lo, or -- when it's bigger than either
- * window of RAM -- [0, lo_len) at lo and the rest at hi, hi holding the
+/* Where the file is: all of it at lo, or, when it's bigger than either
+ * window of RAM: [0, lo_len) at lo and the rest at hi, hi holding the
  * file from x0 on. A tensor that starts before x is in lo. */
 typedef struct { const uint8_t *lo; uint64_t lo_len; const uint8_t *hi; uint64_t x, x0, len; } fmap_t;
 static fmap_t FM;
@@ -380,7 +364,7 @@ static void repack_part(void *arg, int part, int nparts) {
 
 /* Q6_K's six-bit weights cost an A53 more to unpack than to multiply: the
  * output matrix (the biggest one, read for every token) goes to Q8_0
- * instead, which is finer than Q6_K, so nothing is lost -- if there's room
+ * instead, which is finer than Q6_K, so nothing is lost, if there's room
  * for it, a third more bytes, in the arena. */
 typedef struct { const gtensor_t *src; uint8_t *dst; } rq_t;
 static void requant_part(void *arg, int part, int nparts) {

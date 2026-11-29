@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  BoltBoot  -  mini/boot/start0.S                                (AArch64)
- *
- *  boot0 as the core sees it after start32.S's warm reset: AArch64, EL3,
- *  MMU and caches off, at BOOT0_ENTRY64. The 4 KiB 32-bit blob comes first
- *  (it is what the ROM jumped into), then the 4 KiB the ROM's FEL mode keeps
- *  its stacks in, left as zeros and never written, then this.
- * ===========================================================================*/
+/* boot0's AArch64 entry at EL3, after start32.S's warm reset. */
 #include "boot.h"
 
     .section .text.head, "ax"

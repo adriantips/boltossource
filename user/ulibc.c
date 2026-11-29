@@ -44,7 +44,7 @@ long http_get_u(const char *url, char *buf, unsigned long cap, int *status)
                                     { return __syscall(SYS_HTTPGET, (long)url, (long)buf, (long)cap, (long)status, 0); }
 
 /* Sockets. The returned descriptor is an ordinary fd, so read()/write()/close()
- * above are what you use on it -- there is no send()/recv() here because there
+ * above are what you use on it: there is no send()/recv() here because there
  * would be nothing for them to do that write()/read() do not already do. */
 int socket(int domain, int type)    { return (int)__syscall(SYS_SOCKET, domain, type, 0, 0, 0); }
 int connect_ip(int fd, uint32_t ip, uint16_t port, uint32_t timeout_ms)
@@ -56,7 +56,7 @@ int resolve_host(const char *name, uint32_t *ip_out)
                                     { return (int)__syscall(SYS_RESOLVE, (long)name, (long)ip_out, 0, 0, 0); }
 
 /* IPv6: sixteen bytes by pointer, because they do not fit in the register an
- * argument travels in. Otherwise identical -- the fd that comes back is the
+ * argument travels in. Otherwise identical: the fd that comes back is the
  * same kind of fd. */
 int connect_ip6(int fd, const uint8_t addr[16], uint16_t port, uint32_t timeout_ms)
                                     { return (int)__syscall(SYS_CONNECT6, fd, (long)addr, port, (long)timeout_ms, 0); }

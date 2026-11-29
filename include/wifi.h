@@ -2,23 +2,8 @@
 #include <stdint.h>
 #include "netif.h"
 
-/* ===========================================================================
- *  IEEE 802.11: the MAC frame formats, the radio seam a driver binds to, and
- *  the station that joins a network through it.
- *
- *  Three layers, and the split matters:
- *
- *    net/wifi.c      frame format only -- no hardware, no state. Beacons in,
- *                    scan rows out; Ethernet in, 802.11 out.
- *    net/wifi_sta.c  the station: scan, authenticate, associate, run the WPA2
- *                    handshake in net/wpa.c, then carry Ethernet frames.
- *    a radio driver  registers a struct wifi_radio and does nothing else. It
- *                    transmits the bytes it is given and calls wifi_rx() with
- *                    the bytes it receives.
- *
- *  Everything above the radio is chip-independent, so a new card is a driver
- *  and not a Wi-Fi stack. drivers/wifi_sim.c is one such driver.
- * ===========================================================================*/
+/* 802.11 in three layers: net/wifi.c (frame formats), net/wifi_sta.c (scan, join, WPA2),
+ * and a radio driver that only sends and receives bytes. */
 #define IEEE80211_ADDR_LEN 6
 
 /* Frame Control (little-endian on the wire): bits 0-1 version, 2-3 type,
@@ -78,7 +63,7 @@ struct llc_snap {
 #define LLC_SNAP_AA 0xAA                   /* dsap==ssap==0xAA, control==0x03 */
 
 /* What a beacon's RSN element says the network wants. AKM_NONE with privacy
- * set means WEP, which nothing here will join -- it is not security and
+ * set means WEP, which nothing here will join: it is not security and
  * pretending otherwise on a status line would be worse than refusing. */
 enum wifi_akm { WIFI_AKM_NONE = 0, WIFI_AKM_PSK, WIFI_AKM_PSK_SHA256, WIFI_AKM_SAE };
 
@@ -145,20 +130,13 @@ int ieee80211_eth_to_data(const uint8_t *eth, uint16_t ethlen,
                           const uint8_t bssid[6], uint16_t seq, int tods,
                           uint8_t *out, uint16_t out_cap);
 
-/* The ethertype an 802.11 data frame carries, without converting it -- so the
+/* The ethertype an 802.11 data frame carries, without converting it, so the
  * EAPOL frames of the handshake can be picked out before the key exists that
  * would let the rest be decrypted. Returns 0 if there is no LLC/SNAP header. */
 uint16_t ieee80211_snap_ethertype(const uint8_t *frame, uint16_t len, uint32_t hdrlen);
 
-/* =======================================================================
- *  The radio seam.
- *
- *  A driver fills one of these in and calls wifi_radio_register(). Everything
- *  it has to do is here: tune, transmit, and hand received frames up. There is
- *  no scan op, no association op and no key op, because those are 802.11 and
- *  not silicon -- net/wifi_sta.c does them out of management frames, so a new
- *  chip costs a driver rather than a stack.
- * =======================================================================*/
+/* The radio seam. A driver tunes, transmits and hands frames up. Scanning, joining and
+ * keys are 802.11's job, so they live in the station, not here. */
 #define WIFI_FRAME_MAX 2048
 
 struct wifi_radio;
@@ -200,7 +178,7 @@ const struct wifi_bss *wifi_scan_get(int i);
 
 /* Join `ssid`. `psk` is the passphrase, or 0/"" for an open network. Blocks
  * until associated and keyed, or until `timeout_ms` runs out. Returns 0, or
- * one of the negative codes below -- the caller wants to tell the difference
+ * one of the negative codes below: the caller wants to tell the difference
  * between a wrong password and a network that is not there. */
 #define WIFI_ENORADIO   -1
 #define WIFI_ENOTFOUND  -2
@@ -224,15 +202,8 @@ void wifi_sta_poll(void);
  * Called once during boot, after the link drivers are probed. */
 void wifi_autoconnect(void);
 
-/* =======================================================================
- *  The built-in radio (drivers/wifi_sim.c).
- *
- *  There is no 802.11 device in QEMU and no Wi-Fi card in the development
- *  machine, so this is the radio the stack above is actually run against: an
- *  access point in the kernel, bridged to the wired interface, speaking real
- *  802.11 frames and real WPA2. Off unless asked for -- `wifi radio on`, or
- *  `simradio 1` in /etc/network.conf.
- * =======================================================================*/
+/* The built-in radio (drivers/wifi_sim.c): an access point in the kernel, bridged to the
+ * wired interface, so the station has something to talk to. */
 int         wifi_sim_start(const char *ssid, const char *psk);
 void        wifi_sim_stop(void);
 int         wifi_sim_running(void);

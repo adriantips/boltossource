@@ -1,9 +1,4 @@
-/* ===========================================================================
- *  BoltJS built-ins -- included at the tail of kernel/js.c (shares its statics).
- *  Member access (.length, properties, DOM fields) and method dispatch for
- *  strings, arrays, and the host singletons console / Math / document / JSON,
- *  plus the global functions a page script reaches for.
- * ===========================================================================*/
+/* BoltJS built-ins. Included at the end of kernel/js.c, so it shares its statics. */
 
 #define JS_TARGET_DOC ((js_dom_node)(uintptr_t)1)   /* sentinel: document/window */
 static JVal wrap_dom(Interp *I, js_dom_node d) {
@@ -33,18 +28,8 @@ static int str_index_of(const char *hay, const char *needle, int from) {
     return -1;
 }
 
-/* ===========================================================================
- *  Promises + fetch().  The engine is synchronous, so fetch() performs the HTTP
- *  GET inline and immediately *settles* the promise; .then/.catch reactions are
- *  deferred onto a microtask FIFO that the VM drains after each turn (script
- *  eval, timer pump, event dispatch).  This gives correct ordering ("then runs
- *  after the current script finishes") without a real event loop.
- *
- *  A promise is a K_OBJ with htag H_PROMISE and hidden props:
- *    __state  0 pending / 1 fulfilled / 2 rejected
- *    __value  the result (or rejection reason)
- *    __rxs    array of pending reaction records {f,r,p} (handlers + result promise)
- * ===========================================================================*/
+/* Promises and fetch(). fetch settles right away (the engine is synchronous) and .then
+ * callbacks go on a microtask queue that drains after each turn. */
 static int  js_prom_state(JObj *p){ JVal v; return obj_get(p,"__state",&v)?(int)v.u.num:0; }
 static JVal js_prom_value(JObj *p){ JVal v; return obj_get(p,"__value",&v)?v:jundef(); }
 

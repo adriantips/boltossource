@@ -1,40 +1,21 @@
 #!/usr/bin/env bash
-# ===========================================================================
-#  Publish a new version of BoltOS as an update.
+# Publish a new version of BoltOS as an update.
 #
-#    bash release.sh mini                  the Orange Pi edition
-#    bash release.sh tv                    the television edition
-#    bash release.sh desktop               the desktop
+#   bash release.sh mini | tv | desktop
 #
-#  Each edition keeps its version in a file (mini/VERSION, tv/VERSION,
-#  kernel/VERSION). This raises it -- the last number, unless told otherwise
-#  -- builds the edition, and puts on boltos.dev:
+# Bumps the edition's VERSION file, builds it, and uploads to boltos.dev:
+#   /update/<edition>-<version>.bin, /update/<edition>.json, /update/<edition>-history.json
 #
-#    /update/<edition>-<version>.bin    the kernel
-#    /update/<edition>.json             which version is the newest, its size,
-#                                       SHA-256, kind and what's new in it
-#    /update/<edition>-history.json     every release so far, newest first
+# Options:
+#   --big                 never installs by itself
+#   --notes "a\nb"        what's new (default: commit subjects since the last release)
+#   --version X.Y.Z       set the version instead of bumping it
+#   --minor, --major      bump the middle or first number
+#   --channel NAME        publish as NAME.json (a test channel)
+#   --site                then rebuild and deploy boltos.dev too
+#   --dry-run             build and describe, upload nothing
 #
-#  Every BoltOS asks for its .json when it starts and every few hours. A
-#  quick update installs itself at the next start when automatic updates
-#  are on; a big one waits until someone presses Update.
-#
-#  Options:
-#    --big                 a big update: never installs by itself
-#    --notes "a\nb"        what's new, a line each (default: the subjects of
-#                          the edition's commits since the last release)
-#    --version X.Y.Z       this version, instead of the next one
-#    --minor, --major      raise the middle or first number instead
-#    --channel NAME        publish as NAME.json instead of <edition>.json
-#                          (a test channel nobody's machine asks for)
-#    --site                then build and deploy boltos.dev, so the images it
-#                          offers for download are this version too
-#    --dry-run             build and write the description, upload nothing
-#
-#  The bucket is boltos-packages (website/wrangler.jsonc); uploads go
-#  through wrangler, which has to be logged in to the Cloudflare account.
-#  Afterwards, commit the VERSION file the script changed.
-# ===========================================================================
+# Uploads go through wrangler. Commit the VERSION file afterwards.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"

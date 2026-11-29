@@ -4,7 +4,7 @@
 /* Memory-mapped I/O accessors. Device registers must be touched with explicit
  * width and never cached/reordered by the compiler, hence volatile + a compiler
  * barrier. (On real hardware the BAR pages should also be mapped uncached; under
- * QEMU caching is not modelled so the direct map suffices — see pci_map_bar.) */
+ * QEMU caching is not modelled so the direct map suffices; see pci_map_bar.) */
 
 static inline uint32_t mmio_read32(volatile void *base, uint32_t off) {
     uint32_t v = *(volatile uint32_t *)((volatile uint8_t *)base + off);

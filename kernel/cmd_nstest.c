@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  kernel/cmd_nstest.c -- `nstest`: exercise the real upstream NetSurf support
- *  libraries now compiled into BoltOS against the freestanding libc. Grows one
- *  library at a time as the port climbs the dependency stack.
- *
- *  Compiled with the NetSurf include path (see build.sh NS_SRCS) so it can pull
- *  the genuine library headers; still links the kernel console (kprintf).
- * ===========================================================================*/
+/* nstest: smoke tests for the NetSurf libraries compiled into the kernel. */
 #include <stdint.h>
 #include <string.h>
 #include "commands.h"
@@ -170,7 +163,7 @@ static int test_libhubbub(void) {
 
 /* ---- real DOM (libdom) + real CSS (libcss) + real selection end-to-end ---- */
 
-/* libcss url resolver: trivial -- treat rel as already absolute. */
+/* libcss url resolver: trivial: treat rel as already absolute. */
 static css_error nst_resolve_url(void *pw, const char *base,
                                  lwc_string *rel, lwc_string **abs) {
     (void)pw; (void)base;
@@ -222,7 +215,7 @@ static int test_libdom_libcss(void) {
 
     /* --- parse real HTML into a real libdom tree via the hubbub binding --- */
     /* title (RCDATA) + style (RAWTEXT/CDATA) exercise libhubbub's close-tag
-     * matching -- the path that the BoltOS strncpy fix repairs. If RCDATA/
+     * matching: the path that the BoltOS strncpy fix repairs. If RCDATA/
      * RAWTEXT close tags don't match, <title>/<style> swallow the document and
      * <body> ends up empty. */
     const char *html =

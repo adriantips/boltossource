@@ -1,21 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltOS notifications
- *
- *  gui_toast() showed one message, bottom-right, for two and a half seconds,
- *  and then it was gone. Anything that happened while you were looking at
- *  another part of the screen -- a download finishing, a commit failing, the
- *  battery getting low -- happened silently as far as you were concerned.
- *  A notification that cannot be read late is not a notification, it is an
- *  animation.
- *
- *  So notifications are kept. This is the store: a fixed ring in .bss, no
- *  allocation and no failure path, posted to from anywhere in the kernel
- *  (including before the GUI exists) and read back by the notification centre,
- *  the `notify` command, and whatever comes next.
- * ===========================================================================*/
+/* Notifications that stick around after the toast is gone. A fixed ring in .bss, so
+ * anything can post from anywhere and it can't fail. */
 
 enum { NOTE_INFO = 0, NOTE_SUCCESS, NOTE_WARN, NOTE_ERROR };
 
@@ -36,7 +23,7 @@ typedef struct {
 
 /* Post one. Returns its id (0 only if text is empty). `source` may be NULL,
  * which is recorded as "System". Safe to call from any context that can
- * kprintf -- notifications are mirrored into the kernel log so a headless run
+ * kprintf: notifications are mirrored into the kernel log so a headless run
  * and `dmesg` see them too. */
 uint32_t notify_post(int level, const char *source, const char *text);
 

@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
-"""Virtual desktops: four of them, and a window is only on one.
-
-The assertion that matters is not that the pips draw. It is that a window on
-another desktop is genuinely gone -- not painted, and not reachable. A
-compositor that merely skips drawing a window still delivers its clicks and
-keystrokes, and the bug that produces is invisible until somebody types a
-password into a window they cannot see.
-
-So this drives the real thing: open a Terminal, move it between desktops from
-the shell, switch away with Win+1, type, and prove the typing went nowhere.
-"""
+"""Virtual desktops: a window on another desktop can't be clicked or typed into."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM

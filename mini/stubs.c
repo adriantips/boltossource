@@ -1,9 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/stubs.c
- *
- *  Where the shared code reaches for something Mini does not have, and the
- *  answer is "nothing" -- the same job tv/stubs.c does for the TV kernel.
- * ===========================================================================*/
+/* Where shared code asks for something Mini doesn't have, and the answer is no. */
 #include <stdint.h>
 #include "mini.h"
 #include "stdio.h"
@@ -29,7 +24,7 @@ int ungetc(int c, FILE *f) { (void)c; (void)f; return -1; }
 
 /* ---- not every build has every part ---------------------------------------------
  *  Weak, so a kernel without one of these still links and boots, and says
- *  plainly that the part is missing. The real ones replace them.            */
+ *  clearly that the part is missing. The real ones replace them.            */
 __attribute__((weak)) int  musb_init(void) { return -1; }
 __attribute__((weak)) void musb_poll(void) { }
 __attribute__((weak)) int  musb_configured(void) { return 0; }

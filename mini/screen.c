@@ -1,21 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/screen.c
- *
- *  The screen is two buffers. The shell draws into `back`; screen_present()
- *  copies what changed into `front`, which is what is shown: QEMU scans it
- *  out of guest RAM through ramfb, and the VNC server sends it to the Mac.
- *  With no panel on the Pi yet, front is the screen as far as anybody can
- *  tell.
- *
- *  Present works in 16x16 tiles. A tile whose pixels are the same in both
- *  buffers is left alone; one that changed is copied and stamped with the
- *  new g_front_gen in g_tile_gen. The VNC server reads those stamps to know
- *  what each viewer still needs, so nothing compares whole frames twice.
- *
- *  A USB mouse's arrow lives only in front, composited over back's
- *  pixels: moving it touches a few tiles and never asks the shell for a
- *  frame (see the pointer, below).
- * ===========================================================================*/
+/* Two buffers: the shell draws into back, and screen_present() copies what changed to front. */
 #include <stdint.h>
 #include "mini.h"
 #include "kheap.h"
@@ -31,18 +14,8 @@ uint32_t *g_tile_gen;
 
 static void front_flush(int x, int y, int w, int h);
 
-/* ---- the pointer ---------------------------------------------------------------------- *
- *  The arrow is a sprite: drawn once on black and once on white, which
- *  gives each pixel's colour times alpha (spr_p) and how much of what is
- *  under it shows through (spr_t, per channel). On screen a pixel under it
- *  is spr_p + back * spr_t / 255, worked out from `back`, which always holds
- *  the picture without the arrow.
- *
- *  So front never holds the picture without the arrow where the arrow is:
- *  on a monitor the display engine reads front straight out of RAM, and
- *  anything written there, even for a moment, can be shown. And a move is
- *  flushed out of the cache only while the display isn't reading those rows
- *  (hdmi_beam_near), so the arrow isn't torn in half.                      */
+/* The pointer is a sprite drawn over `back` on the way to `front`, so front never shows
+ * the frame without the arrow (the display reads front directly). */
 #define PTR_MAX 64
 static struct { int px, py, x, y, w, h, shown; } ptr;  /* where it is drawn now   */
 static int ptr_want, ptr_want_x, ptr_want_y, ptr_pending;

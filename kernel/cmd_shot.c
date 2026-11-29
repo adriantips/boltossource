@@ -8,10 +8,7 @@
 #include "string.h"
 #include "fs.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_shot.c
- *  `screenshot` -- the same capture Print Screen does, from a terminal.
- * ===========================================================================*/
+/* screenshot: the same capture as Print Screen, from a terminal. */
 
 int cmd_screenshot(int argc, char **argv) {
     const char *path = 0;

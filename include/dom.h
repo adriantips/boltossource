@@ -1,17 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltDOM -- a real HTML Document Object Model tree.
- *
- *  The legacy html.c flattens HTML into a linear run list; that cannot support
- *  querySelector, mutations, the event system, or a proper CSS cascade with
- *  descendant combinators, because none of those exist without a parent/child
- *  tree. BoltDOM builds the actual tree: a tokenizer + tree builder with
- *  implicit-close rules, attribute lists, and a CSS-subset selector engine
- *  (type/.class/#id/universal, descendant ' ' and child '>' combinators, selector
- *  lists). Everything is bump-allocated and freed wholesale with the document.
- * ===========================================================================*/
+/* BoltDOM: a real DOM tree, so querySelector, mutations, events and a proper cascade work. */
 
 enum { DOM_ELEMENT = 0, DOM_TEXT };
 

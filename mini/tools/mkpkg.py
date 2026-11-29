@@ -1,22 +1,11 @@
 #!/usr/bin/env python3
-"""Make a BoltOS Mini package (.bpk) from a package linked as an AArch64
-shared object at address 0 (mini/pkg.h describes the format).
-
-The image is every PT_LOAD segment laid out at its address. Each dynamic
-relocation becomes one of two things:
-
-  * an address of the package's own (R_AARCH64_RELATIVE, or a symbol the
-    package defines): the offset goes in the list the loader adds the load
-    address to, and the value relative to 0 goes in the image;
-  * a kernel symbol (a symbol the package uses but doesn't define): the
-    offset and the name go in the import list, the addend in the image.
-
-Anything else is refused, and so is an import that isn't in the kernel's
-export table (--exports mini/exports.c), so a package that would not load
-is never made.
+"""Make a BoltOS Mini package (.bpk) from an AArch64 shared object linked at 0.
 
     mkpkg.py IN.so OUT.bpk --id localai --name "BoltOS Local AI" --version 1.0.0
              --exports mini/exports.c
+
+Relocations become either "add the load address here" or a named kernel import.
+Anything else, or an import the kernel doesn't export, is an error.
 """
 import argparse, re, struct, sys
 

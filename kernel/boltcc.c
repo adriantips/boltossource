@@ -1,14 +1,5 @@
-/* ===========================================================================
- *  BoltCC  -  a freestanding C-family compiler + bytecode VM  (see boltcc.h)
- *
- *  Pipeline:  source -> lexer -> recursive-descent parser -> AST -> stack
- *  bytecode -> VM.  Three front-end dialects (C / C++ / C#) share one parser
- *  core; the differences are the entry-point name, the print intrinsics
- *  (printf vs std::cout vs Console.WriteLine) and which wrapper keywords
- *  (using / namespace / class / access modifiers) are skipped.
- *
- *  Values are 64-bit ints and strings only (no FPU in the kernel build).
- * ===========================================================================*/
+/* BoltCC: a small C / C++ / C# compiler.
+ * source -> lexer -> parser -> AST -> stack bytecode -> VM. */
 #include <stdint.h>
 #include "boltcc.h"
 #include "ccir.h"
@@ -74,25 +65,8 @@ typedef struct {
 enum { B_LEN, B_STR, B_INT, B_ABS, B_MIN, B_MAX, B_CHR, B_ORD,
        B_POW, B_SQRT, B_GCD, B_UPPER, B_LOWER, B_SUBSTR };
 
-/* --------------------------------------------------------------- structs --- *
- *  A struct type is a name and an ordered list of field names, and that is all
- *  of it. The rest of this compiler is untyped -- parse_type() reads a type
- *  specifier and throws it away, and a value carries its kind at runtime -- so
- *  a struct is a block of Vals in the arena with the names on the side, and a
- *  field access is a lookup of a name in that list.
- *
- *  A field lookup is therefore a linear scan of at most STRUCT_FIELDS names per
- *  access rather than a compile-time offset. That is the price of not having a
- *  type checker, it is paid at the same place the VM already pays for
- *  everything else, and it is what makes the feature a few hundred lines
- *  instead of a rewrite.
- *
- *  Structs are references, like arrays: `f(p)` passes the struct and not a
- *  copy. In C that is what passing a pointer does, and it is *not* what passing
- *  a struct by value does -- so a function that modifies its argument's fields
- *  modifies the caller's struct. That difference is real and is documented
- *  rather than hidden.
- * --------------------------------------------------------------------------*/
+/* Structs: a name and an ordered list of field names. The compiler is untyped, so a field
+ * access is a name lookup at runtime. */
 #define MAX_STRUCTS   32
 #define STRUCT_FIELDS 32
 
@@ -104,7 +78,7 @@ typedef struct {
 
 /* ------------------------------------------------------------- VM values --- */
 /* t: 0 int, 1 string, 2 array. An array keeps its element count in `i` and
- * points `s` at a block of Vals in the runtime arena -- reusing the two
+ * points `s` at a block of Vals in the runtime arena: reusing the two
  * fields rather than widening Val, which every (Val){a,b,c} literal in here
  * would otherwise have to be rewritten for. Arrays are references, so
  * passing one to a function passes the array and not a copy, exactly as a C
@@ -318,7 +292,7 @@ static int struct_find(const char *name) {
 }
 
 /* Is `name` a field of any struct declared so far? The parser has no types, so
- * `a.b` cannot be resolved by looking at what `a` is -- but it can be told
+ * `a.b` cannot be resolved by looking at what `a` is, but it can be told
  * apart from `s.Length` by asking whether anything declared a field called b.
  * A program with a field named Length keeps the built-in meaning, which is
  * stated in the manual rather than guessed at here. */
@@ -346,7 +320,7 @@ static int is_type_kw(Tok *t) {
     return 0;
 }
 
-/* `struct NAME { type field; ... }` -- the fields in order, and nothing else.
+/* `struct NAME { type field; ... }`: the fields in order, and nothing else.
  * The type is registered before its body is read, so a field can refer to the
  * struct being defined: that is what a linked list is made of. */
 static int parse_struct_body(const char *name) {
@@ -377,7 +351,7 @@ static int parse_struct_body(const char *name) {
 }
 
 /* Consume a (possibly compound) type specifier. Returns the struct type it
- * names, or -1 -- which is all of a type this compiler has ever needed, since
+ * names, or -1, which is all of a type this compiler has ever needed, since
  * every value carries its own kind at runtime. */
 static int parse_type(void) {
     int stype = -1;
@@ -389,7 +363,7 @@ static int parse_type(void) {
         if (nm) adv();
         if (curk() == TK_LBRACE) {
             stype = parse_struct_body(nm);
-            /* `typedef struct {...} Point;` -- the name after the body is
+            /* `typedef struct {...} Point;`: the name after the body is
              * another name for the same shape, registered as one so that
              * `Point p;` finds it the way `struct Point p;` does. */
             if (curk() == TK_ID && C->toks[C->ti + 1].kind == TK_SEMI) {
@@ -421,7 +395,7 @@ static int parse_type(void) {
     while (curk() == TK_STAR || curk() == TK_AMP) { adv(); ptr = 1; }
     while (curk() == TK_LBRACK) { adv(); accept(TK_RBRACK); }    /* array []        */
     /* `struct Point *p;` declares a variable that will hold a reference, not
-     * storage to be allocated -- so the struct type is deliberately dropped. */
+     * storage to be allocated, so the struct type is deliberately dropped. */
     return ptr ? -1 : stype;
 }
 
@@ -484,7 +458,7 @@ static Node *parse_postfix(void) {
             if (curk() != TK_ID) cc_error("expected member name", 0);
             const char *m = cur()->str; adv();
             /* A struct field. `p->f` and `p.f` are the same operation, because
-             * a struct value here is already a reference -- which is also why
+             * a struct value here is already a reference, which is also why
              * the built-in pseudo-members below are only reachable through
              * `.`, where they always were. */
             if (arrow || struct_field_anywhere(m)) {
@@ -517,7 +491,7 @@ static Node *parse_unary(void) {
     if (k == TK_PLUS)  { adv(); return parse_unary(); }
     if (k == TK_TILDE) { adv(); Node *n = node(N_UN); n->op = OP_BXOR; n->a = parse_unary(); return n; }
     /* &x and *p. A struct and an array are already references here, so both
-     * are the identity -- but only on a reference. OP_REF says so at runtime
+     * are the identity, but only on a reference. OP_REF says so at runtime
      * rather than letting `&i` on an integer look as though it worked. */
     if (k == TK_AMP || k == TK_STAR) {
         adv(); Node *n = node(N_UN); n->op = OP_REF; n->a = parse_unary(); return n; }
@@ -626,7 +600,7 @@ static int looks_like_decl(void) {
     if (is_type_kw(cur())) return 1;
     if (id_is(cur(), "struct") || id_is(cur(), "typedef")) return 1;
     if (curk() == TK_ID && C->toks[C->ti + 1].kind == TK_ID) return 1;   /* UserType v */
-    /* `Point *p;` -- a typedef'd struct name followed by a star, which the
+    /* `Point *p;`: a typedef'd struct name followed by a star, which the
      * rule above does not catch because the next token is not an identifier. */
     if (curk() == TK_ID && struct_find(cur()->str) >= 0) return 1;
     return 0;
@@ -746,7 +720,7 @@ static int skip_top_noise(void) {  /* returns 1 if it consumed something */
     if (id_is(cur(), "using")) { while (curk() != TK_SEMI && curk() != TK_EOF) adv(); accept(TK_SEMI); return 1; }
     if (id_is(cur(), "namespace")) { adv(); while (curk()!=TK_LBRACE && curk()!=TK_EOF) adv(); accept(TK_LBRACE); return 1; }
     /* C++ and C# wrap top-level code in a class, and the body is unwrapped by
-     * skipping to the brace and dropping it. `struct` means that there too --
+     * skipping to the brace and dropping it. `struct` means that there too,
      * but in C it declares a record, and swallowing it here is why every
      * `struct Point { ... };` came back as "no such struct: Point". */
     if (id_is(cur(), "class") || (id_is(cur(), "struct") && C->lang != BCC_C)) {
@@ -808,7 +782,7 @@ static void parse_func_or_global(void) {
         f->params = (const char **)ast_alloc(np * (int)sizeof(char *));
         for (int i = 0; i < np; i++) f->params[i] = ps[i];
 
-        /* A prototype -- `int f(int);` with no body -- is what a header is made
+        /* A prototype: `int f(int);` with no body: is what a header is made
          * of. The slot used to be released here, on the grounds that a name
          * declared and never defined should not look like a function with an
          * empty body. It is kept now, marked, because when the output is an
@@ -1076,7 +1050,7 @@ static void gen_stmt(Node *n) {
             if (n->b) gen_expr(n->b); else emit(OP_PUSHI, 0, 0, 0);
             /* `struct Point pts[N];` fills the array with N structs, because
              * an array of uninitialised slots would make pts[0].x a field
-             * access on an integer -- which is true but useless. */
+             * access on an integer, which is true but useless. */
             emit(n->stype >= 0 ? OP_NEWSTRUCTARR : OP_NEWARR, n->stype, 0, 0);
             emit(OP_STOREL, idx, 0, 0);
         } else if (n->stype >= 0) {                  /* `struct Point p;` */
@@ -1247,21 +1221,11 @@ static void vm_backtrace(void) {
 }
 
 /* The debugger needs a shell to read commands from. BoltRT links this same
- * compiler into a standalone Windows executable, where there is none -- so it
+ * compiler into a standalone Windows executable, where there is none, so it
  * is compiled out there, and boltcc_debug() falls back to an ordinary run. */
 #ifndef BOLTCC_NO_DEBUGGER
-/* ============================== DEBUGGER =================================
- *  A source-level debugger for the bytecode VM.
- *
- *  "Build it and run it" is only half of writing software; the other half is
- *  finding out why it did the wrong thing. Every instruction carries the line
- *  it came from and every frame knows its function and call site, so the VM
- *  can stop on a line, show the call stack and print a local by name -- which
- *  is what debugging a program actually consists of.
- *
- *  The hook is called before each instruction. When nothing is armed it is a
- *  single null test, so a normal run pays almost nothing for it.
- * ======================================================================== */
+/* The source-level debugger for the VM. Every instruction knows its line, every frame knows
+ * its function, and the hook is a single null check when no one is debugging. */
 struct dbg_state {
     int    active;              /* a debug session is running               */
     int    stepping;            /* stop at the next new line                */
@@ -1449,7 +1413,7 @@ static void vm_run(int start_ip) {
             /* Two references are equal when they are the same object, which is
              * what comparing two pointers means. A reference is never equal to
              * an integer, so `p == 0` on a struct that exists is false and on
-             * one that was never assigned -- an integer 0 -- is true. */
+             * one that was never assigned (an integer 0) is true. */
             else if (a.t >= 2 && b.t >= 2) eq = (a.s == b.s);
             else eq = 0;
             PUSH(VI(in->op == OP_EQ ? eq : !eq)); break; }
@@ -1665,8 +1629,8 @@ static int boltcc_exec(int lang, const char *src, int debug, char **native_out,
     }
 
     /* preamble: run global initialisers, then call main/Main, then halt.
-     * An object with no main has no preamble at all -- there is nowhere to run
-     * it from -- which is also why a global with an initialiser is refused in
+     * An object with no main has no preamble at all: there is nowhere to run
+     * it from, which is also why a global with an initialiser is refused in
      * one: the code that would assign it would never execute, and a variable
      * silently zero is worse than a compile error. */
     int start = -1;

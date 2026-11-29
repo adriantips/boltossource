@@ -1,18 +1,10 @@
 #!/usr/bin/env bash
-# ===========================================================================
-#  BoltOS Mini  -  mini/firefox/publish.sh
+# Uploads the Firefox machine to boltos.dev. The "current version" list goes up
+# last, so no Mini ever sees a half-uploaded release.
 #
-#  Puts the Firefox machine's files (build/mini/firefox, from make-image.sh)
-#  on boltos.dev, where a Mini's Browser fetches them (mini/fxget.c): the R2
-#  bucket the packages live in, under firefox/<version>/, then the list that
-#  says which version is current, last, so no Mini ever sees a list whose
-#  files aren't all there yet.
+#     bash mini/firefox/publish.sh [--dry-run]
 #
-#      bash mini/firefox/publish.sh [--dry-run]
-#
-#  The image holds no Microsoft fonts (their licence doesn't allow passing
-#  them on); each Mini fetches those itself on its first start.
-# ===========================================================================
+# No Microsoft fonts in the image (their licence says no); each Mini fetches them itself.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/build/mini/firefox"

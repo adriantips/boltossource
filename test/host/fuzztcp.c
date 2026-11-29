@@ -1,25 +1,4 @@
-/* net/tcp.c, with the segments coming from somewhere that does not mean well.
- *
- * A TCP segment is the first thing on the machine that a stranger gets to
- * choose: it arrives before any port is open, before the firewall has a
- * connection to match against, and -- since item 40 added tcp_listen -- before
- * anyone has authenticated to anything. And unlike the v6 path, tcp_input()
- * does not verify a checksum, because the IP layer under it is expected to
- * have; so every byte of a v4 segment reaches the state machine exactly as
- * sent.
- *
- * This is the harness net/tls.c and net/http.c could not share: they need a
- * fake transport, and this needs the real one. What is substituted here is the
- * layer *below* tcp.c -- ip_output keeps what would have gone on the wire, and
- * netif_poll_all hands up the next segment out of the fuzz input, which is
- * exactly the shape of the real thing and is why the blocking client paths run
- * here at all.
- *
- * The other thing that makes them run is the `hlt` handler in main(): tcp.c
- * waits by halting the processor, which is a ring-0 instruction and a fault in
- * a host process. See fz_step_over_hlt.
- *
- * Build and run through test/t_fuzz.py; --list names the targets. */
+/* Fuzz net/tcp.c with segments from someone who doesn't mean well. */
 #include <stdint.h>
 
 #include "fuzz.h"        /* first: it defines the heap everything else uses */
@@ -87,7 +66,7 @@ static const ip6_addr SELF6 = {{ 0xfe,0x80,0,0,0,0,0,0, 0x52,0x54,0,0xff,0xfe,0x
 /* The one-complement sum a v6 pseudo-header needs. Written here rather than
  * linked from net/ip6.c on purpose: this harness *fixes up* the checksum after
  * mutating a segment, because tcp_input6 verifies it and would otherwise drop
- * every input the mutator produced -- a v6 target that only ever tested the
+ * every input the mutator produced: a v6 target that only ever tested the
  * checksum would be worse than none. net/ip6.c's own version is checked by
  * test/host/ip6.c. */
 static uint16_t v6_csum(const ip6_addr *s, const ip6_addr *d, uint8_t proto,
@@ -152,7 +131,7 @@ static int deliver_one(void) {
     feed_pos += n;
 
     /* Half the segments get both ports put back to the pair the harness
-     * listens on. The point is not the first segment -- tcp_input_at() matches
+     * listens on. The point is not the first segment: tcp_input_at() matches
      * a connection on *both* ports and the peer address, so without this a
      * follow-up segment almost never lands on the connection the one before it
      * opened, and the state machine is only ever entered at SYN. Which half is
@@ -219,7 +198,7 @@ static void build_corpus(void) {
     b = seed_bytes[n_seeds]; add_seed(put_seg(b, 40000, 80, 1000, 5000, TCP_SYN | TCP_ACK, 64240, 0, 0));
 
     /* A handshake and a request as one stream, which is what the framing above
-     * turns into three segments -- the only corpus entry that gets a
+     * turns into three segments: the only corpus entry that gets a
      * connection to ESTABLISHED without the mutator's help. */
     b = seed_bytes[n_seeds];
     uint32_t p = put_seg(b, 40001, 80, 7000, 0, TCP_SYN, 64240, 0, 0);
@@ -238,7 +217,7 @@ static void build_corpus(void) {
 
 /* Anything left over from the last input, gone. tcp_close() is the only thing
  * that frees a connection, and it will not pump when the connection is not
- * established -- which after an RST it is not. */
+ * established, which after an RST it is not. */
 static void reap(void) {
     for (;;) {
         netaddr peer; uint16_t pport = 0, lport = 0; const char *st = 0;
@@ -319,7 +298,7 @@ int fz_selftest(void) {
     feed_v6 = 0;
 
     /* Sixteen half-open connections used to be the end of the machine's
-     * ability to accept anything, on any port, until it rebooted -- there is
+     * ability to accept anything, on any port, until it rebooted: there is
      * one table and nothing aged out of it. Sixteen SYNs from sixteen ports,
      * then a seventeenth that has to be ignored, then the same seventeenth
      * after the clock has moved past the stale threshold, which has to be
@@ -349,7 +328,7 @@ int fz_selftest(void) {
  * privileged-instruction fault in a host process, so the choice was to fuzz
  * only the input path or to step over the instruction. `hlt` is one byte and
  * the fault hands over the machine state, so a handler can move RIP past it
- * and carry on -- which turns every wait in tcp.c into a spin and makes the
+ * and carry on, which turns every wait in tcp.c into a spin and makes the
  * whole file, client paths included, runnable here. Windows and Linux deliver
  * that fault by different routes; both are below. */
 #ifdef _WIN32

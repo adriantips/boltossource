@@ -18,23 +18,8 @@
 
 #include "interrupts.h"
 
-/* ===========================================================================
- *  NVMe controller driver (interrupt-driven).
- *
- *  Brings up the admin queue pair, identifies namespace 1, creates one I/O
- *  queue pair, and registers the namespace with the generic block layer.
- *
- *  Completions are delivered by a hardware MSI/MSI-X interrupt: the I/O CQ is
- *  created with IEN=1 (interrupt enable, vector 0) and the controller's MSI-X
- *  vector 0 is routed to an IDT vector (msi_install). The issuing thread halts
- *  (hlt) until the interrupt wakes it, then reads the single outstanding CQE --
- *  it no longer busy-polls the phase bit. If the controller exposes no MSI
- *  capability the driver falls back to polling so it still works everywhere.
- *
- *  Data transfers use a single page-aligned bounce buffer and are chunked to
- *  <= 4 KiB per command, so PRP1 alone describes the transfer (PRP2 unused)
- *  and never crosses a page boundary.
- * ===========================================================================*/
+/* NVMe: admin queue, identify namespace 1, one I/O queue pair. Completions come in on
+ * MSI/MSI-X, so the caller sleeps on hlt instead of spinning. */
 
 /* controller registers (BAR0 offsets) */
 #define REG_CAP    0x00   /* 64-bit capabilities          */
@@ -107,7 +92,7 @@ static void wr64(uint32_t off, uint64_t v) {          /* low then high dword */
 /* Put a queue back to the state alloc_queue() left it in, without allocating
  * anything: the rings are still in RAM and still where the controller is about
  * to be told they are. The completion ring has to be *zeroed*, not merely
- * rewound -- the phase bit is how a driver tells a fresh completion from last
+ * rewound: the phase bit is how a driver tells a fresh completion from last
  * session's, and stale entries with the phase already flipped are read as
  * completions that never happened. */
 static void requeue(struct nvme_queue *q) {
@@ -239,7 +224,7 @@ static int identify_ns(void) {
 }
 
 /* Tell the controller about the I/O queue pair. Separated from allocating it,
- * because a resume has to do the first without the second -- the memory
+ * because a resume has to do the first without the second: the memory
  * survived the sleep and only the controller forgot about it. */
 static int register_io_queues(void) {
     uint32_t cmd[16];
@@ -272,7 +257,7 @@ static int create_io_queues(void) {
  *  Shared by the probe and by the resume, because they are the same sequence:
  *  reset, hand over the admin queue, enable, wait for ready. Having written it
  *  once and then written it again for the resume path, the second copy was
- *  wrong within the hour -- so there is one.
+ *  wrong within the hour, so there is one.
  * ------------------------------------------------------------------------*/
 static int controller_start(void) {
     wr32(REG_CC, 0);                                     /* clear CC.EN */
@@ -324,7 +309,7 @@ static int nvme_blk_resume(blkdev_t *b) {
     if (controller_start() != 0) return -1;
     /* The queue memory is unchanged; the controller simply has to be told
      * about it again. No second allocation, which is what create_io_queues()
-     * would have done -- a megabyte of leaked rings per suspend. */
+     * would have done: a megabyte of leaked rings per suspend. */
     return register_io_queues();
 }
 
@@ -343,7 +328,7 @@ void nvme_init(void) {
     /* Route completions through a hardware MSI/MSI-X interrupt (the preferred
      * path). If the controller exposes no MSI capability, fall back to polling
      * and silence INTx (PCI command bit 10) so an unhandled pin assertion can't
-     * storm the IDT -- the same defence the old polled driver relied on. */
+     * storm the IDT: the same defence the old polled driver relied on. */
     if (pci_msi_enable(&pd, NVME_MSI_VECTOR) == 0) {
         msi_install(NVME_MSI_VECTOR, nvme_irq);
         nv.irq_ok = 1;

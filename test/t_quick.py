@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
-"""Quick settings: brightness that really dims, and one panel with all of it.
-
-Brightness here is a software dimmer -- there is no backlight on a machine with
-no panel -- so it is one of the few desktop features that can be measured
-exactly from outside: ask for 40% and the average pixel on the screen has to be
-about 40% of what it was.
-
-The awkward interaction it creates is the one worth testing twice. Captures are
-taken from VRAM, so a screenshot at 40% would be a dark picture of a screen
-nobody remembers being dark. fb_capture undoes the dim; this proves it by
-taking a screenshot while dimmed, turning the brightness back up, and looking
-at that screenshot through the OS's own image viewer.
-"""
+"""Quick Settings: brightness really dims, and it's all in one panel."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -22,7 +10,7 @@ SCREEN_W, SCREEN_H = 1024, 768
 
 # Quick Settings, from kernel/gui_shell.c. The panel hangs off the tray's
 # right edge (SW - 12) and sits 10px above it, so where it lands does not
-# depend on how wide the clock's text happens to be today -- but where the
+# depend on how wide the clock's text happens to be today, but where the
 # tray's status icons are does, by a few pixels, so the click that opens it
 # aims at a spot inside that group for any plausible clock width.
 QS_W, QS_H = 352, 16 + 2 * 74 + 8 + 2 * 46 + 8 + 48

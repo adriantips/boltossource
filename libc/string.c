@@ -1,7 +1,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/* the handful of primitives the kernel shipped with from day one -- everything
+/* the handful of primitives the kernel shipped with from day one: everything
  * added later for a real libc lives in string_ext.c instead, so this file is
  * just what a freestanding build needs the compiler to be able to call. */
 void *memset(void *d, int c, size_t n) {
@@ -101,7 +101,7 @@ char *strrchr(const char *s, int c) {
 int atoi(const char *s) {
     /* Saturating, the way strtol is specified to be. It used to be a plain
      * v = v*10 + d, which is signed overflow the moment the digits run past
-     * ten of them -- undefined behaviour, and reachable from anywhere a number
+     * ten of them: undefined behaviour, and reachable from anywhere a number
      * arrives from outside: <img width=4888888888888888888> is where the
      * fuzzer found it. */
     int sign = 1;

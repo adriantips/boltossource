@@ -12,25 +12,8 @@
 #include "mouse.h"
 #include "interrupts.h"
 
-/* ===========================================================================
- *  xHCI USB host controller driver.
- *
- *  Brings up the controller (DCBAA, command ring, single-segment event ring,
- *  scratchpad buffers), then for every connected root-hub port: reset it,
- *  Enable Slot, Address Device (BSR=0), and walk EP0 control transfers to read
- *  the device + configuration descriptors. Devices are reported and remembered.
- *
- *  Bring-up (enumeration) runs with interrupts off and finds completions by
- *  polling the event-ring cycle bit -- a bounded, one-time setup sequence. Once
- *  enumeration is done the driver switches HID input to hardware interrupts:
- *  interrupter 0 + USBCMD.INTE are enabled and an MSI/MSI-X vector is routed to
- *  the IDT, so boot keyboard/mouse reports arrive as IRQs (xhci_irq drains the
- *  event ring) instead of being polled from the GUI/shell idle loop. If the
- *  controller has no MSI capability it stays on the polled xhci_poll() path.
- *
- *  This is a faithful subset of the spec: enough to enumerate and classify
- *  HID/mass-storage/hub devices over EP0.
- * ===========================================================================*/
+/* xHCI: bring up the controller, reset each connected port, address the device and read
+ * its descriptors. Enumeration is polled; HID input switches to MSI interrupts afterwards. */
 
 /* --- capability registers (BAR0 + 0) -------------------------------------- */
 #define CAP_CAPLENGTH   0x00   /* byte: operational regs offset    */
@@ -69,26 +52,13 @@
 /* write-1-to-clear status change bits we must preserve-mask when writing */
 #define PORTSC_RW1CS    (0x00FE0000u)   /* CSC..CEC change bits */
 
-/* Every bit that *does something* when a 1 is written to it, and which must
- * therefore be zero in a read-modify-write of PORTSC.
- *
- * PED is the one that mattered. It reads 1 on an enabled port and writing 1
- * back does not mean "stay enabled" -- it means *disable this port*. A
- * SuperSpeed port trains its link and enables itself the moment something is
- * plugged in, with no reset from anybody, so PED read 1 on exactly the ports
- * with a device on them, and the reset below wrote it straight back. The port
- * was disabled by the act of trying to reset it. Every port on the machine
- * reported a connection and not one of them enumerated.
- *
- * PR and WPR start resets, LWS commits a link-state write, and 17..23 are the
- * write-one-to-clear change bits. Everything else -- port power, link state,
- * the wake enables -- has to survive the write, so this is a mask of what to
- * drop rather than a list of what to keep. */
+/* PORTSC bits that do something when written as 1, so a read-modify-write must clear them.
+ * PED is the nasty one: writing back the 1 you read disables the port. */
 #define PORTSC_WMASK    (PORTSC_PED | PORTSC_PR | PORTSC_LWS | \
                          PORTSC_RW1CS | PORTSC_WPR)
 #define portsc_neutral(v)  ((v) & ~PORTSC_WMASK)
 
-/* A device may not be ready to answer until TRSTRCY after its reset ends --
+/* A device may not be ready to answer until TRSTRCY after its reset ends:
  * 10 ms in USB 2.0 7.1.7.5. Enable Slot and Address Device went out the
  * microsecond PRC appeared, which an emulated device answers and a real one
  * does not have to. */
@@ -128,7 +98,7 @@
  * spin count. The difference is not cosmetic: an MMIO read costs a few
  * nanoseconds under an emulator and about a microsecond on a real PCH, so the
  * 5,000,000-iteration loop this driver used to spin was 20 ms in QEMU and half
- * a minute on the metal -- once per root port, on a controller with 24 of them.
+ * a minute on the metal: once per root port, on a controller with 24 of them.
  * The numbers below come from the xHCI 1.1 spec's own limits with slack:
  * 5.4.1 for the halt, 4.22.1 for the ownership handshake, and USB 2.0 10.2.8.1
  * for the 20 ms port reset. */
@@ -173,7 +143,7 @@ struct usbdev {
  * number. `route` is the xHCI Route String: four bits per tier naming the hub
  * port taken at that tier, which is how the controller addresses a packet
  * through up to five hubs. `tt_slot`/`tt_port` name the high-speed hub doing
- * transaction translation for a low- or full-speed device below it -- without
+ * transaction translation for a low- or full-speed device below it: without
  * them the controller has no idea how to reach a 1.5 Mbit keyboard hanging off
  * a 480 Mbit hub, and the device addresses and then answers nothing. */
 struct usbpath {
@@ -354,23 +324,8 @@ static uint32_t mps0_for_speed(uint8_t speed) {
     }
 }
 
-/* ---------------------------------------------------------------------------
- *  Taking the controller away from the firmware (xHCI 1.1, section 4.22.1).
- *
- *  This is the step whose absence is invisible under emulation and fatal on a
- *  real machine. QEMU's xHCI publishes no extended capabilities at all, so a
- *  driver that ignores them enumerates perfectly there. A PC's firmware, on the
- *  other hand, owns the controller when it hands control to the kernel, and
- *  keeps a System Management Interrupt armed on the registers below: every
- *  write the driver makes traps into SMM, which is free to undo it. The symptom
- *  is not an error -- it is a controller that accepts commands and answers
- *  none, so every wait in the driver runs to its limit and the machine looks
- *  hung partway down the boot log.
- *
- *  The handshake: find the USB Legacy Support capability, set the OS-owned
- *  semaphore, wait for the firmware to drop the BIOS-owned one, then disable
- *  every SMI it had armed and clear the events it had pending.
- * ---------------------------------------------------------------------------*/
+/* Take the controller away from the firmware (xHCI 1.1, 4.22.1). QEMU doesn't need this,
+ * real PCs do: the BIOS keeps an SMI armed and quietly undoes our writes. */
 #define XECP_LEGACY     1u
 #define LEGSUP_BIOS_OWN (1u << 16)
 #define LEGSUP_OS_OWN   (1u << 24)
@@ -395,7 +350,7 @@ static void take_ownership(uint32_t hcc1) {
             volatile uint32_t *legctl = (volatile uint32_t *)(cap + 4);
 
             if (!(*legsup & LEGSUP_BIOS_OWN)) {
-                /* Already ours -- but the SMIs below may still be armed. */
+                /* Already ours, but the SMIs below may still be armed. */
                 *legctl = (*legctl & ~LEGCTL_SMI_ENABLES) | LEGCTL_SMI_EVENTS;
                 return;
             }
@@ -434,8 +389,8 @@ static int port_reset(uint32_t p) {
 
     /* A port that is already enabled needs no reset and must not be given one.
      * That is every SuperSpeed port with a device on it: the link trains and
-     * the port enables itself, and a reset here is both unnecessary and -- see
-     * PORTSC_WMASK -- the thing that used to disable it. */
+     * the port enables itself, and a reset here is both unnecessary and: see
+     * PORTSC_WMASK: the thing that used to disable it. */
     if (sc & PORTSC_PED) {
         op_wr(OP_PORTSC(p), portsc_neutral(sc) | (sc & PORTSC_RW1CS));
         delay_us(W_RECOVERY_US);
@@ -543,7 +498,7 @@ static void enumerate_device(const struct usbpath *path) {
         return;
     }
 
-    /* GET_DESCRIPTOR(device) -- the first eight bytes only, to begin with.
+    /* GET_DESCRIPTOR(device): the first eight bytes only, to begin with.
      *
      * Byte 7 is bMaxPacketSize0, and the EP0 context above was built with a
      * guess at it taken from the port speed. That guess is exact for low speed
@@ -597,7 +552,7 @@ static void enumerate_device(const struct usbpath *path) {
      * not for most real ones: a keyboard with a second HID interface for its
      * media keys is 59 bytes, a third takes it past 84, and a wireless
      * receiver carrying a keyboard and a mouse is longer still. Clamping does
-     * not fail -- it truncates, so the endpoint descriptor this driver is
+     * not fail: it truncates, so the endpoint descriptor this driver is
      * looking for is simply not in the buffer, and the device enumerates,
      * prints a line, and never delivers a keystroke. */
     static uint8_t cfg[512];
@@ -656,24 +611,8 @@ static void enumerate_device(const struct usbpath *path) {
         hub_attach(d, tr, path);
 }
 
-/* ===========================================================================
- *  USB HID boot keyboard and mouse.
- *
- *  After a HID device is addressed we SET_CONFIGURATION once, then for every
- *  boot-protocol interface it declares -- and there is usually more than one,
- *  because a wireless receiver presents its keyboard and its mouse as two
- *  interfaces of a single device -- add that interface's interrupt-IN endpoint
- *  via Configure Endpoint, switch it to the boot protocol, and arm a transfer.
- *  Reports are decoded here and pushed into the PS/2 drivers' rings
- *  (kbd_inject, mouse_inject), so nothing above this file has to know which
- *  wire the input arrived on.
- *
- *  Endpoints, not just devices, are what this deals in now. The old code took
- *  the first interrupt-IN endpoint in the whole configuration descriptor and
- *  armed it against the first interface's protocol byte, which on a combined
- *  keyboard-and-mouse receiver means one of the two devices is decoded as the
- *  other and neither works.
- * ===========================================================================*/
+/* USB HID boot keyboards and mice. Reports are decoded here and pushed into the PS/2
+ * drivers' rings, so nothing above knows the keyboard is USB. */
 #define MAX_HID 8
 
 struct hidkbd {
@@ -690,7 +629,7 @@ struct hidkbd {
     volatile int   halted;
     /* Reports this endpoint has delivered. `usb` prints it, which is the
      * difference between "the keyboard was never found" and "the keyboard is
-     * found, armed, and saying nothing" -- two problems that look identical
+     * found, armed, and saying nothing": two problems that look identical
      * from in front of the machine and have nothing in common behind it. */
     volatile uint32_t reports;
 };
@@ -702,7 +641,7 @@ static int nhid;
 /* HID usage id -> PS/2 set-1 scancode, so the raw make/break tap works on a USB
  * keyboard too. Only the keys a game asks about are here; 0 means "no set-1
  * equivalent I care about" and the entry is skipped. The high bit marks the
- * extended (0xE0) page -- cursor up is 0xC8 here and numeric 8 is 0x48, which
+ * extended (0xE0) page: cursor up is 0xC8 here and numeric 8 is 0x48, which
  * is the same distinction the 8042 makes with a prefix byte. */
 static const uint8_t hid_sc[0x68] = {
     [0x04]=0x1E,[0x05]=0x30,[0x06]=0x2E,[0x07]=0x20,[0x08]=0x12,[0x09]=0x21,
@@ -768,7 +707,7 @@ static char hid_translate(uint8_t u, int shift, int ctrl) {
  *
  * The field was left at zero until now. QEMU accepts that; a real controller
  * does not, because zero is out of range for a full-speed interrupt endpoint,
- * and Configure Endpoint comes back with a parameter error -- so the keyboard
+ * and Configure Endpoint comes back with a parameter error, so the keyboard
  * is addressed, printed, and never scheduled. */
 static uint32_t ep_interval(uint8_t speed, uint8_t binterval) {
     if (speed == 3 || speed == 4) {                    /* High / Super */
@@ -916,7 +855,7 @@ static void hid_attach(struct usbdev *d, struct ring *ep0r, const uint8_t *cfg, 
     }
 
     /* Nothing declared itself boot-capable. The protocol byte is only defined
-     * when the subclass is 1, so reading it here is a guess -- but it is a
+     * when the subclass is 1, so reading it here is a guess, but it is a
      * guess in favour of a machine that can be typed on, and a device that
      * says "keyboard" almost always does send the boot layout when asked to.
      * If this is ever wrong the symptom is loud and immediate, which is more
@@ -938,31 +877,8 @@ static void hid_attach(struct usbdev *d, struct ring *ep0r, const uint8_t *cfg, 
                 "keyboard or mouse\n", d->slot, seen, seen == 1 ? "" : "s");
 }
 
-/* ===========================================================================
- *  USB hubs.
- *
- *  Not driving these was the last thing standing between a real machine and a
- *  working keyboard. The machine that prompted it reports six things attached
- *  to its root ports -- audio, a hub, the boot stick, a mouse, a board sensor
- *  -- and the keyboard is not among them, because the keyboard is a Dell one
- *  with a hub built into it and everything behind that hub was invisible. A
- *  monitor's USB ports, a dock and the passthrough socket on another keyboard
- *  are all the same shape of problem, and "plug it in somewhere else" is not an
- *  answer when the hub is inside the keyboard.
- *
- *  A hub is driven entirely over EP0 with the hub class requests: read the hub
- *  descriptor for the port count, switch each port on, wait the descriptor's
- *  own power-good delay, then for every port reporting a connection, reset it
- *  and enumerate whatever answers -- recursively, because hubs plug into hubs.
- *
- *  Two things make this more than a loop. The controller addresses a device
- *  through a *route string*, four bits per tier naming the hub port taken at
- *  each one, so every device below a hub needs its path and not just a port
- *  number. And a low- or full-speed device under a high-speed hub is reached
- *  through that hub's transaction translator, whose slot and port have to be in
- *  the slot context or the device addresses and then never answers again --
- *  which is most keyboards, since a boot keyboard is a 1.5 Mbit device.
- * ===========================================================================*/
+/* USB hubs. Without these, anything behind a hub (keyboards with built-in hubs, monitors,
+ * docks) just doesn't exist. */
 #define HUB_DESC_TYPE      0x29
 #define HUB_PORT_CONNECTION 0
 #define HUB_PORT_ENABLE     1
@@ -1106,7 +1022,7 @@ static void hub_attach(struct usbdev *d, struct ring *ep0, const struct usbpath 
 
 /* Non-blocking peek of the event ring; returns 1 and fills the out-params if
  * an event is pending, else 0. `resid` is the TRB Transfer Length field, which
- * on a completion means the bytes that did NOT move -- the thing you need to
+ * on a completion means the bytes that did NOT move: the thing you need to
  * know how much of a short read actually arrived. */
 static int evt_try(uint32_t *type, uint32_t *cc, uint32_t *resid, uint64_t *ptr) {
     volatile uint32_t *e = xh.evt.trb + xh.evt_deq * 4;
@@ -1124,7 +1040,7 @@ static int evt_try(uint32_t *type, uint32_t *cc, uint32_t *resid, uint64_t *ptr)
 
 /* Does this event point at a TRB inside this ring? Every consumer of the event
  * ring is identified this way now. It used to be that HID was the only one, so
- * any transfer event re-armed every HID endpoint there was -- which worked
+ * any transfer event re-armed every HID endpoint there was, which worked
  * exactly as long as nothing else used a transfer ring, and stopped working
  * the moment a USB disk did. */
 static int ring_owns(const struct ring *r, uint64_t ptr) {
@@ -1179,7 +1095,7 @@ static void xhci_drain(void) {
              * endpoint is halted, and the doorbell below then does nothing at
              * all. Re-arming without looking is how a keyboard works for a
              * while and then stops for good, with nothing said. Flag it and
-             * let the idle loop recover it -- that needs the command ring, and
+             * let the idle loop recover it, that needs the command ring, and
              * the command ring waits for events on the ring being drained
              * right here, which is not something to do inside an interrupt. */
             if (cc != CC_SUCCESS && cc != CC_SHORT_PACKET) {
@@ -1211,8 +1127,8 @@ static void xhci_drain(void) {
                     if (c) kbd_inject(c);
                 }
                 /* Keys that were in the last report and are not in this one are
-                 * releases. Nothing above needs them -- kbd_inject deals in
-                 * characters -- but a game holding W does. */
+                 * releases. Nothing above needs them: kbd_inject deals in
+                 * characters, but a game holding W does. */
                 for (int j = 2; j < 8; j++) {
                     uint8_t u = h->last[j];
                     if (u == 0) continue;
@@ -1236,7 +1152,7 @@ static void xhci_drain(void) {
 /* MSI/MSI-X interrupt handler: a boot keyboard/mouse report (or any other event)
  * arrived. Acknowledge the interrupt (USBSTS.EINT + IMAN.IP are write-1-clear),
  * keeping IE set, then drain the event ring. Acking before draining means an
- * event that lands mid-drain simply re-asserts the MSI -- nothing is lost. */
+ * event that lands mid-drain simply re-asserts the MSI: nothing is lost. */
 static void xhci_irq(struct registers *r) {
     (void)r;
     xh.irqs++;
@@ -1362,23 +1278,8 @@ int xhci_hid_get(int i, struct xhci_hid *out) {
     return 1;
 }
 
-/* ===========================================================================
- *  Bulk transfers, for the mass-storage class driver.
- *
- *  These are synchronous, and they have to share the event ring with an
- *  interrupt handler that is also draining it. The arrangement is: mask
- *  interrupter 0 for the duration, drain the ring ourselves in the wait loop,
- *  then put the mask back. Nothing is lost -- HID events that arrive while we
- *  hold the ring are processed by our own drain, keystrokes included, so the
- *  keyboard keeps working through a disk read.
- *
- *  The one gap, stated because it is real: an MSI already in flight when we
- *  mask can still deliver, and then the handler and this loop are both in
- *  xhci_drain(). The window is a few instructions wide and the consequence is
- *  one event consumed by the wrong one of two functions that both know how to
- *  handle it. Closing it properly wants a lock around the event ring, which is
- *  worth doing the day anything else here runs concurrently.
- * ===========================================================================*/
+/* Bulk transfers for mass storage. Mask the interrupter while we wait and drain the event
+ * ring ourselves, so HID input keeps working through a disk read. */
 
 static void bulk_irq_mask(int off) {
     if (!xh.irq_ok) return;
@@ -1386,7 +1287,7 @@ static void bulk_irq_mask(int off) {
 }
 
 /* Wait for a TRB on this pipe to complete. Returns the completion code, or -1
- * if nothing came back at all -- which is a wedged controller, not a failed
+ * if nothing came back at all, which is a wedged controller, not a failed
  * command, and the caller should say so differently. */
 static int bulk_wait(struct bulkpipe *b) {
     uint64_t deadline = now_us() + W_BULK_US;
@@ -1401,7 +1302,7 @@ static int bulk_wait(struct bulkpipe *b) {
 
 /* Recover a halted endpoint: Reset Endpoint, then point its transfer ring at a
  * known-good TRB, then tell the device to clear its own halt. All three, in
- * that order -- the controller and the device each hold half of the stall, and
+ * that order: the controller and the device each hold half of the stall, and
  * clearing one without the other leaves the pipe dead in a way that looks like
  * a broken cable. */
 static int bulk_unstall(struct bulkpipe *b, int dir_in) {
@@ -1582,8 +1483,8 @@ void xhci_init(void) {
     if (!pci_map_bar(&bar)) {
         /* Worth spelling out, because the consequence is a machine with no
          * keyboard and a log line that used to say four words about it. The
-         * kernel's direct map covers the low 4 GiB, and firmware -- OVMF
-         * especially -- is fond of putting a 64-bit BAR far above that. Then
+         * kernel's direct map covers the low 4 GiB, and firmware: OVMF
+         * especially: is fond of putting a 64-bit BAR far above that. Then
          * there is no USB at all: not the disk, and not the keyboard. */
         xh.why = "BAR0 could not be mapped";
         kprintf("[xhci] BAR0 at 0x%lx is outside the low 4 GiB the kernel maps, "
@@ -1705,7 +1606,7 @@ void xhci_init(void) {
      * reset: empty, and then occupied a moment later. USB 2.0 7.1.7.3 gives a
      * connect 100 ms to debounce, and a SuperSpeed port spends comparable time
      * training its link. Reading PORTSC.CCS in the microsecond after R/S
-     * therefore finds nothing on real silicon -- and everything under an
+     * therefore finds nothing on real silicon, and everything under an
      * emulator, where a port's connect bit is set the instant the device model
      * exists and this wait looks like dead weight. It is the difference
      * between a keyboard and no keyboard. */
@@ -1727,7 +1628,7 @@ void xhci_init(void) {
         kprintf("[xhci] %u ports took %lu ms to enumerate\n",
                 xh.maxports, t_enum / 1000ull);
 
-    /* Enumeration done -- switch HID input from idle-loop polling to hardware
+    /* Enumeration done: switch HID input from idle-loop polling to hardware
      * interrupts. Route an MSI/MSI-X vector to the IDT, enable interrupter 0
      * (IMAN.IE) and the controller's master interrupt (USBCMD.INTE). From here
      * key/mouse reports raise IRQs that xhci_irq services. */

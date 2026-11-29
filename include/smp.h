@@ -1,14 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  Symmetric multiprocessing: bring application processors online.
- *
- *  smp_init() copies the real-mode trampoline to low memory, then walks the
- *  ACPI CPU list and INIT-SIPI-SIPIs every non-boot core into long mode. Each
- *  AP loads the shared GDT/IDT, enables its local APIC, registers a per-CPU
- *  block reachable via the GS base, and parks in an interrupt-driven idle.
- * ===========================================================================*/
+/* SMP: copy the trampoline to low memory, then INIT-SIPI-SIPI every other core into
+ * long mode. */
 
 #define SMP_MAX_CPUS 64
 

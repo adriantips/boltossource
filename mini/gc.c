@@ -1,19 +1,5 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/gc.c
- *
- *  The heap a program from the Code app runs on (rt.h): a "big bag of
- *  pages". Every 4 KiB page holds objects of one size, 16 bytes to 2 KiB,
- *  and bigger objects get runs of whole pages, so any address inside an
- *  object finds its start. That is what lets the collector be conservative:
- *  it marks from the stack, the registers and a few roots, taking every
- *  word that points into the heap as a pointer, and sweeps what's left
- *  into free lists. Nothing is moved and nothing has to say where its
- *  pointers are; text and other pointer-free objects ("leaves") aren't
- *  looked inside.
- *
- *  It is plain C, so the same file runs a Python program on the Mac for
- *  testing (mini/tools/pyhost.c).
- * ===========================================================================*/
+/* The heap Code app programs run on: a big bag of pages, one object size per page,
+ * and a conservative mark-and-sweep collector. */
 #include <stdint.h>
 #include <stddef.h>
 #include "rt.h"

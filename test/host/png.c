@@ -1,10 +1,4 @@
-/* Compile the kernel's PNG encoder on the host and write out a set of images
- * whose exact pixels are known. test/t_shot.py decodes each one with Python's
- * own zlib and asserts pixel equality.
- *
- * The point of doing it this way: an encoder that is only ever read back by
- * its own decoder can be wrong in matching pairs and nobody finds out. The
- * files these produce are checked by code that shares nothing with them. */
+/* The PNG encoder on the host, writing images whose exact pixels we know. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -106,7 +100,7 @@ int main(int argc, char **argv) {
     /* An animation, the shape kernel/record.c produces: one full frame and
      * then rectangles. test/t_rec.py rebuilds it from these same numbers and
      * compares pixel for pixel, so a sub-rectangle written at the wrong offset
-     * -- the classic APNG bug, and invisible in a still -- is caught here. */
+     * (the classic APNG bug, and invisible in a still) is caught here. */
     { int w = 64, h = 48;
       uint32_t *px = malloc((size_t)w * h * 4);
       for (int y = 0; y < h; y++)

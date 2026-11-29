@@ -31,7 +31,7 @@ uint32_t fb_pitch_px(void) { return pitch_px; }
  * ports 0x01CE (index) / 0x01CF (data). Writing XRES/YRES/BPP and re-enabling
  * with the LFB bit gives a real native-resolution linear framebuffer at the
  * same BAR (so the base pointer never moves). No BIOS, no real-mode trip, no
- * upscaling and no letterbox bars -- the panel itself becomes the new size. */
+ * upscaling and no letterbox bars: the panel itself becomes the new size. */
 #define DISPI_INDEX   0x01CE
 #define DISPI_DATA    0x01CF
 #define DI_XRES       1
@@ -92,7 +92,7 @@ void fb_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t color) {
  * wider than the width is handled. 32-bit stores keep it fast in a freestanding
  * build with no SSE memcpy. */
 /* ---- software dimming ---------------------------------------------------- *
- * Three table lookups a pixel, and a branch that skips all of it at 100 --
+ * Three table lookups a pixel, and a branch that skips all of it at 100,
  * which is where it sits unless somebody asks for something else. A multiply
  * per channel per pixel would be the same arithmetic done 786,000 times a
  * frame instead of 256 times per level change. */
@@ -135,7 +135,7 @@ void fb_blit(const uint32_t *src) {
     }
 }
 
-/* Copy one rectangle of the logical desktop out to the panel -- the
+/* Copy one rectangle of the logical desktop out to the panel: the
  * compositor's damage, or the few pixels under the pointer. `src` addresses
  * logical (x, y); the desktop is lw*lh and lands on the panel at (ox, oy,
  * ow, oh), which is a plain copy at 100% and a nearest-neighbour stretch
@@ -187,16 +187,16 @@ void fb_present_rect(const uint32_t *src, int stride, int x, int y, int w, int h
 /* The other direction: read the panel back into a packed fw*fh buffer.
  *
  * A screenshot taken from the compositor's backbuffer would be a picture of
- * what the compositor drew, which is not the same thing as what is on screen
- * -- DOOM and the ring-3 browser own the panel outright, the text console
+ * what the compositor drew, which is not the same thing as what is on screen:
+ * DOOM and the ring-3 browser own the panel outright, the text console
  * never goes through the compositor at all, and the letterbox bars belong to
  * the panel. Reading VRAM is slower than reading the backbuffer, and it is the
  * only version of this that is telling the truth.
  *
  * Alpha is forced opaque: the panel is xRGB and a PNG writer would otherwise
  * see whatever the hardware leaves in the top byte. */
-/* Undoing the software dim is approximate -- at 10% each channel carries four
- * bits of what it started with and the banding shows -- but a screenshot that
+/* Undoing the software dim is approximate: at 10% each channel carries four
+ * bits of what it started with and the banding shows, but a screenshot that
  * is merely a bit posterised beats one that is black. */
 static inline uint32_t undim_ch(uint32_t v) {
     uint32_t r = v * 100u / (uint32_t)dim_pct;

@@ -1,23 +1,5 @@
 #!/usr/bin/env python3
-"""Sockets: BoltOS can take a connection, and a ring-3 program can make one.
-
-Two directions, both new:
-
-  * Inbound. The stack could only ever open connections, never accept them, so
-    nothing could reach the machine -- no way to pull a file off it from a
-    laptop or a phone, and no basis for any service at all. `serve` is an HTTP
-    file server over tcp_listen/tcp_accept, and the host fetches from it through
-    a QEMU port forward. That is a real client the guest has never seen.
-
-  * Outbound from ring 3. The only way out of a user program was SYS_HTTPGET, a
-    syscall that already knows what HTTP is, so a ring-3 program could speak one
-    protocol and nothing else. /bin/netget resolves a name and speaks HTTP over
-    a socket with nothing but socket()/connect()/write()/read().
-
-The guest's filesystem commits are slow enough that keystrokes typed during one
-are dropped, so every command here waits for the prompt to come back before the
-next is sent -- see wait_prompt().
-"""
+"""Sockets: BoltOS accepts connections, and a ring-3 program can open one."""
 import http.server, os, socket, sys, threading, time, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM, _free_port

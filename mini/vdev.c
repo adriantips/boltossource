@@ -1,28 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/vdev.c
- *
- *  The Firefox machine's devices (mini/vm.c is the machine). All virtio
- *  over MMIO, version 2, split rings, so the guest's stock drivers find them
- *  in its device tree:
- *
- *    0  disk     the root file system, read-only (store "fx/root.sqfs")
- *    1  disk     home: Firefox's profile, downloads, the fonts it fetched
- *    2  network  NAT through Mini's own IP stack (net.c): the guest is
- *                10.0.3.2 behind 10.0.3.1, and leaves as the Pi
- *    3  screen   virtio-gpu, 2D: the Browser copies what changed of the
- *                buffer the guest shows straight from the guest's memory,
- *                at most 60 times a second
- *    4  keyboard virtio-input
- *    5  tablet   virtio-input: absolute pointer, three buttons, wheels
- *    6  random   virtio-rng
- *
- *  Two cores share this. A vCPU core answers the guest's register reads
- *  and writes the moment it makes them (vdev_mmio); a write to QueueNotify
- *  just marks the queue. Everything that moves data -- the rings, the card,
- *  the network, the screen -- happens on core 0, in vdev_poll, from the
- *  main loop, which is the only core that may touch the card, the heap's
- *  allocations and the network.
- * ===========================================================================*/
+/* The Firefox machine's devices: virtio over MMIO, so the guest's stock drivers just work. */
 #include <stdint.h>
 #include "mini.h"
 #include "vm.h"

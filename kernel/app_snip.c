@@ -1,23 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_snip.c
- *  Snipping Tool. Grab the screen, cut a rectangle out of it, keep it.
- *
- *  Print Screen already writes a whole-panel PNG into ~/Pictures and that is
- *  the wrong granularity most of the time: what somebody wants is one window,
- *  one error message, one row of a table. So the crop is the feature and the
- *  capture is the easy part.
- *
- *  Windows dims the live screen and lets you drag on it. Doing that here would
- *  mean a compositor mode that hands every mouse event to one app and paints
- *  over everything else -- real work, and for what you get, not obviously
- *  better than capturing first and cropping in the preview, which is what
- *  Snip & Sketch ends up doing anyway once you press the shutter. So: capture,
- *  then drag on the picture. The delay is there because a menu closes the
- *  moment you click New.
- *
- *  It minimises itself before capturing. Without that the first thing every
- *  snip contains is the Snipping Tool.
- * ===========================================================================*/
+/* Snipping Tool: grab the screen, crop it, copy or save it. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"
@@ -48,7 +29,7 @@ static struct {
      * the click and drag callbacks are handed client-local ones, and the first
      * version stored the absolute rect and compared clicks against it. Every
      * click then landed "outside the picture" and the crop could not be
-     * started at all -- on a window at x=250, by exactly 250 pixels. */
+     * started at all: on a window at x=250, by exactly 250 pixels. */
     int       vx, vy, vw, vh;
     int       cw, ch;
     char      status[72];
@@ -93,7 +74,7 @@ static void capture(void) {
 
     /* Ten seconds of gui_pump() as fast as it will go is ten seconds of
      * blitting 786k pixels over and over for a screen that is not changing.
-     * Ten frames a second is plenty to keep the clock honest, and the hlt
+     * Ten frames a second is plenty to keep the clock accurate, and the hlt
      * hands the machine back to everything else in between. */
     if (S.delay) {
         uint64_t until = pit_ticks() + (uint64_t)S.delay * 1000, next = 0;

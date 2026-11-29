@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_files.c
- *  File Explorer: a Windows-style file manager over the RAM filesystem. A left
- *  navigation pane (Quick access / This PC / Recycle Bin), a toolbar with
- *  back/forward/up + a clickable breadcrumb + New folder / Rename / Delete, an
- *  icon grid of the current directory (folders first), inline rename, a built-in
- *  text/hex viewer and a status bar. Items single-click to select, double-click
- *  to open, and drag onto the desktop to drop a shortcut (see gui.c DnD).
- * ===========================================================================*/
+/* File Explorer. */
 #include <stdint.h>
 #include "gui.h"
 #include "fs.h"
@@ -269,7 +261,7 @@ static int      fclip_cut;
 
 /* Copying here also puts the path on the *system* clipboard, so a file copied
  * in File Explorer can be pasted as text into Notes or a Terminal. fclip is
- * kept alongside it because a cut has to remember the node itself -- a move is
+ * kept alongside it because a cut has to remember the node itself: a move is
  * not a path operation. */
 static void publish_selection(files_t *st) {
     if (!st->sel) return;
@@ -366,7 +358,7 @@ static int paste_clip_image(files_t *st) {
     return ok;
 }
 
-/* Paste paths off the system clipboard -- what somebody copied in another
+/* Paste paths off the system clipboard, what somebody copied in another
  * window, or typed with `clip set`. */
 static int paste_clip_files(files_t *st) {
     int n = clip_file_count(), done = 0;

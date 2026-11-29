@@ -1,24 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/rt.h
- *
- *  Running a program from the Code app: Python (py.c), C and C++ (cc.c).
- *  The program runs on one of the spare cores, so the screen, the network
- *  and Stop carry on while it works; nothing it does can hang the boot core.
- *
- *  The two sides:
- *    - the boot core (the app) calls run_start, then run_poll every loop,
- *      reads what the program printed with run_output, answers input() with
- *      run_input, and can run_stop it;
- *    - the program's core calls the rt_* functions: memory, output, input,
- *      files (done for it by the boot core), and rt_check, which a running
- *      interpreter calls often, to stop when asked.
- *
- *  Memory is a region of its own (the low big window when it's free, or a
- *  piece of the kernel heap), never the kernel heap itself, which only the
- *  boot core may touch. In it: a stack of 8 MiB for deep recursion, and a
- *  heap with a garbage collector (rt_alloc), which Python uses for every
- *  object and the C interpreter for its tree and its program's memory.
- * ===========================================================================*/
+/* Running a Code app program on a spare core, so the screen and network keep going. */
 #pragma once
 #include <stdint.h>
 #include <stddef.h>

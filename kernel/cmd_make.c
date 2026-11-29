@@ -5,7 +5,7 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* `make` -- the front of kernel/make.c.
+/* `make`: the front of kernel/make.c.
  *
  * Finds the makefile the way make always has (Makefile, then makefile, in the
  * directory -C named or the current one), collects the goals, and gets out of

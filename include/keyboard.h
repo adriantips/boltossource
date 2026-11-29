@@ -40,7 +40,7 @@
 
 /* Returns 1 if a keyboard answered ECHO on the PS/2 port. Zero is normal on a
  * modern board, where the keyboard is a USB device and reaches this driver
- * through kbd_inject() -- note that the 8042 itself usually still answers there
+ * through kbd_inject(): note that the 8042 itself usually still answers there
  * with nothing plugged into it, which is why these are two separate questions:
  * kbd_ps2_present() is the controller, kbd_ps2_keyboard() is a keyboard. */
 int keyboard_init(void);
@@ -64,33 +64,20 @@ int  kbd_raw_get(void);
  * to be, because the queue has exactly one consumer: DOOM drains every event
  * each pass of the desktop loop and throws away the ones that arrived while it
  * was not focused, so a second game reading kbd_raw_get() would find it empty
- * every time. This is a level, not an edge -- poll it. Code is a scancode with
+ * every time. This is a level, not an edge: poll it. Code is a scancode with
  * 0x200 set for the extended (0xE0) page, the same encoding kbd_raw_get uses.
  * Tracked unconditionally, so it does not depend on who called raw_enable. */
 int  kbd_key_down(int code);
 void kbd_keys_clear(void);      /* forget everything held; call on focus loss */
 
-/* Feed a make/break from a transport that is not the 8042 -- the USB HID path
+/* Feed a make/break from a transport that is not the 8042: the USB HID path
  * in drivers/xhci.c. Without this a USB keyboard produces characters and no
  * key-up at all, which is every keyboard on a machine built after about 2015
  * and the reason DOOM does not respond on real hardware. */
 void kbd_raw_inject(int sc, int pressed, int ext);
 
-/* Is this byte a character somebody meant to type?
- *
- * Every text field in the OS was asking `c >= 32 && c < 127`, in about a dozen
- * places, and every one of them silently dropped everything a non-US keyboard
- * produces -- so a German user naming a file with an umlaut in it got the name
- * without the umlaut and no indication anything had happened. One predicate,
- * so the answer cannot differ between the terminal and the editor.
- *
- * 0x80..0x9F stays out: those are control codes in Latin-1 and no layout
- * produces them, with the single exception of the euro, which lives at 0x80
- * because it postdates the standard and there is nowhere else for it.
- *
- * This does NOT admit the low control bytes -- the key ring also carries
- * navigation codes there, and inserting a KEY_UP into a password field is
- * never what was meant. */
+/* Is this byte something the user meant to type? One check for every text field, so
+ * umlauts stop vanishing in some places and not others. */
 static inline int kbd_is_text(unsigned char c) {
     return (c >= 32 && c < 127) || c == 0x80 || c >= 0xA0;
 }

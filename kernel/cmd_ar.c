@@ -6,13 +6,13 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* `ar` -- a static library, which is a pile of object files and a wrapper.
+/* `ar`: a static library, which is a pile of object files and a wrapper.
  *
  * The key letter comes first and without a dash, the way it has since 1971,
  * because every Makefile in the world is written that way and one that spells
  * it `--replace` would be a library nobody could build. Modifiers after the
  * key (c, s, u, v) are accepted and ignored: there is no symbol index to build
- * or skip here -- see include/ar.h for why.
+ * or skip here: see include/ar.h for why.
  */
 
 #define AR_MAX_MEMBERS 32

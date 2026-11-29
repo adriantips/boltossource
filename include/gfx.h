@@ -1,22 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltOS  -  include/gfx.h
- *
- *  The drawing layer under the desktop. The compositor, the shell and every
- *  app draw through this: a target surface, an origin, a clip, and a set of
- *  primitives that are anti-aliased wherever an edge is not axis-aligned.
- *
- *  Coordinates are always desktop coordinates. A window's draw callback is
- *  handed screen positions and draws at screen positions, but since the
- *  compositor started rendering each window into its own surface the pixels
- *  land in that surface instead: the target's origin is the window's corner,
- *  and gfx subtracts it. No app had to change for that, which was the point.
- *
- *  Colours are 0x00RRGGBB. Where a pixel buffer carries alpha (icons,
- *  decoded images) it is 0xAARRGGBB, straight (not premultiplied).
- * ===========================================================================*/
+/* The drawing layer: a target surface, an origin, a clip, and anti-aliased primitives.
+ * Coordinates are always desktop coordinates. */
 
 typedef struct {
     uint32_t *px;
@@ -29,7 +15,7 @@ typedef struct { int x, y, w, h; } rect_t;
 /* ---- target, origin and clip ------------------------------------------- *
  * gfx_bind points every draw call at `s`, with desktop (ox, oy) landing on
  * its pixel (0, 0). The base clip (bx..bw) is the most anything may touch
- * until the next bind -- the compositor sets it to the damage rectangle it is
+ * until the next bind: the compositor sets it to the damage rectangle it is
  * repainting, or to a window's client area while that window draws. The
  * legacy g_set_clip() intersects with it and g_clear_clip() returns to it,
  * so an app that clears its clip can no longer paint outside its window. */
@@ -46,7 +32,7 @@ int  gfx_clip_hits(int x, int y, int w, int h);     /* does the rect touch the c
  * interface on a transparent canvas over a <video>, so the target carries an
  * alpha channel: 0xAARRGGBB, premultiplied. Every colour drawn is opaque at
  * whatever coverage it is drawn with, so mixing the alpha byte exactly as the
- * colour bytes are mixed is premultiplied "over" -- one extra multiply. The
+ * colour bytes are mixed is premultiplied "over": one extra multiply. The
  * kernel builds leave it undefined and never look at the top byte. */
 #ifdef GFX_ALPHA
 #define GFX_OPAQUE(c) ((uint32_t)(c) | 0xFF000000u)
@@ -82,7 +68,7 @@ void gfx_rrect(int x, int y, int w, int h, int r, uint32_t c, int a);
 void gfx_rrect4(int x, int y, int w, int h, int tl, int tr, int br, int bl, uint32_t c, int a);
 void gfx_rrect_vgrad(int x, int y, int w, int h, int r, uint32_t top, uint32_t bot, int a);
 /* A ring `t` px wide just inside the rounded rect's edge. The two-alpha form
- * fades from a_top at the top edge to a_bot at the bottom -- which is how a
+ * fades from a_top at the top edge to a_bot at the bottom, which is how a
  * glass panel catches the light along its upper rim and not its lower one. */
 void gfx_rrect_stroke(int x, int y, int w, int h, int r, int t, uint32_t c, int a);
 void gfx_rrect_stroke2(int x, int y, int w, int h, int r, uint32_t c, int a_top, int a_bot);
@@ -99,7 +85,7 @@ void gfx_arc(float cx, float cy, float r, float t, float a0, float a1, uint32_t 
  * The soft shadow of a rounded rectangle: (x, y, w, h, r) is the object, the
  * shadow is that shape grown by `spread`, moved down `dy`, blurred by `blur`
  * (roughly CSS box-shadow's blur radius) at `opacity`. Nothing is painted
- * under the object itself -- it is assumed opaque, and painting 300,000
+ * under the object itself: it is assumed opaque, and painting 300,000
  * pixels of shadow that the window then covers was half the cost of a frame. */
 void gfx_shadow(int x, int y, int w, int h, int r, int blur, int dy, int spread, int opacity);
 
@@ -148,7 +134,7 @@ typedef struct {
     int       valid;
     /* The same backdrop stretched back to full size over the panel's own
      * rectangle, built once per capture. Drawing a panel is then a copy of
-     * its rows -- which under TCG is twelve times cheaper than the bilinear
+     * its rows, which under TCG is twelve times cheaper than the bilinear
      * stretch it replaces, and a panel is redrawn far more often than what
      * is behind it changes. */
     uint32_t *full;
@@ -165,6 +151,6 @@ void gfx_backdrop_free(backdrop_t *b);
  * extent, darkened by `dim` (0..255) as the screen over it is. NULL restores
  * the default. */
 void gfx_backdrop_source(const uint32_t *px, int sw, int sh, int dim);
-/* Blur a whole surface into dst (same size) -- the lock screen's background.
+/* Blur a whole surface into dst (same size): the lock screen's background.
  * dst may be the same buffer as src. */
 void gfx_blur_surface(const surface_t *src, surface_t *dst, const glass_t *g);

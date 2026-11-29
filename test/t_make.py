@@ -1,23 +1,5 @@
 #!/usr/bin/env python3
-"""make: the decision, not the build.
-
-What is worth checking about a build tool is whether it runs a recipe it should
-have run and skips one it should not have. Running it is the easy half.
-
-The host half drives kernel/make.c over a filesystem of 64 files in an array
-and a clock that is a variable, so every case is staged exactly and runs in a
-second. One of those cases cannot be staged in QEMU at all without rebooting,
-and it is the reason this make compares stamps rather than ages: file times on
-BoltOS are uptime ticks and they are persisted, so after a reboot a freshly
-edited source carries a *smaller* number than the object built from it last
-week. Every timestamp-comparing make decides that is up to date and silently
-skips it. This one is asked to prove it does not.
-
-The QEMU half then builds a real two-file program with real `as -c` and `ld`
-recipes, which is the thing a person would actually type.
-
-    python test/t_make.py --host-only     # no QEMU, a second
-"""
+"""make: it rebuilds what changed and skips what didn't, even across reboots."""
 import os, shutil, subprocess, sys, time
 from pathlib import Path
 
@@ -140,7 +122,7 @@ def host_tests():
 
     # And two rules that merely look alike are not. The first version of this
     # worked out the sharing afterwards by comparing prerequisite lists, which
-    # cannot tell these apart -- `all` inherited install's recipe and `make`
+    # cannot tell these apart: `all` inherited install's recipe and `make`
     # with no arguments installed things.
     out = drive(exe, "file prog x\n"
                      "file Makefile all: prog\\ninstall: prog\\n    gen installed prog\\n\n"

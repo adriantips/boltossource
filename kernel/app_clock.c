@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_clock.c
- *  Clock: an analog face, the time in big numerals under it, and the date.
- *  Time comes from the CMOS RTC.
- *
- *  This used to place its hands from a 60-entry integer sine table because
- *  the kernel had no floating point. It has had SSE2 for a long time now, and
- *  a hand drawn as a chain of square dots looked exactly like one.
- * ===========================================================================*/
+/* Clock: an analog face, big digits and the date. Time comes from the RTC. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"

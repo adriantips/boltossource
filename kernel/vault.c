@@ -9,32 +9,16 @@
 #include "kprintf.h"
 #include "notify.h"
 
-/* ===========================================================================
- *  BoltVault. See include/vault.h for what a vault is, and for the honest
- *  account of what it protects.
+/* BoltVault (see include/vault.h). The archive on disk:
  *
- *  The archive on disk:
+ *     "BOLTVLT1"      8
+ *     nonce          12     fresh on every seal
+ *     tag            16     AES-256-GCM, with the magic as additional data
+ *     plain_len       4     little-endian
+ *     ciphertext      plain_len
  *
- *      "BOLTVLT1"      8
- *      nonce          12     fresh from the DRBG on every seal
- *      tag            16     AES-256-GCM over the plaintext, with the magic
- *                            as additional data
- *      plain_len       4     little-endian
- *      ciphertext      plain_len
- *
- *  and the plaintext inside it:
- *
- *      "BVA1"          4
- *      count           4
- *      count entries of:  u32 namelen, u32 datalen, u8 is_dir, u8 pad[3],
- *                         name[namelen], data[datalen]
- *
- *  Names are paths relative to the vault directory, so a vault keeps its
- *  subdirectories, and a directory is emitted before anything inside it. The
- *  inner magic is checked after opening: the GCM tag already proves the key
- *  was right, and this proves the archive is one of ours rather than a file
- *  that happened to be sitting at that path.
- * ===========================================================================*/
+ * and inside it: "BVA1", u32 count, then per entry u32 namelen, u32 datalen, u8 is_dir,
+ * u8 pad[3], name, data. Names are relative to the vault, directories come first. */
 
 #define ARCH_MAGIC    "BOLTVLT1"
 #define ARCH_HDR      (8 + 12 + 16 + 4)
@@ -130,9 +114,9 @@ static void archive_path(char *out, uint32_t cap) {
 }
 
 /* ---- configuration ------------------------------------------------------- *
- *  "owner:saltHex:rounds:dir", one line per account. A salt is not a secret --
+ *  "owner:saltHex:rounds:dir", one line per account. A salt is not a secret:
  *  it exists so the work of guessing one password cannot be reused against
- *  another -- so the file only needs to survive, not to hide. Losing it means
+ *  another, so the file only needs to survive, not to hide. Losing it means
  *  no vault on this machine can ever be opened again.
  * ------------------------------------------------------------------------- */
 
@@ -324,7 +308,7 @@ static int seal_to_disk(void) {
      * order turns any failure here into a vault that is simply gone.
      *
      * TODO: this is where the plaintext stops existing, which is later than it
-     * should be -- BoltFS has been committing these files all along. Sealing
+     * should be: BoltFS has been committing these files all along. Sealing
      * them on the way into the image needs a filter in the persistence layer,
      * and that is a change to the one file in this tree I least want to be
      * clever in. */
@@ -397,18 +381,8 @@ static int open_from_disk(void) {
     return 0;
 }
 
-/* Sealing the files is not the same as the disk no longer holding them.
- * BoltFS commits alternate between two slots, so the commit that publishes the
- * sealed archive leaves the previous image -- the one with the plaintext in it
- * -- sitting in the other slot, complete and readable by anyone who takes the
- * disk out. Committing twice more writes both slots with the sealed image.
- *
- * What this does not do is scrub the partition. If the sealed image is shorter
- * than the one it replaced, the bytes past its end are still whatever was
- * there, and a vault that shrank can leave a tail behind. Zeroing the inactive
- * slot outright would also throw away the copy the loader falls back to when
- * the newest image will not check out, which is not a trade to make quietly.
- */
+/* Commit twice more after sealing. BoltFS alternates between two slots, and the other one
+ * still has the plaintext in it. */
 static void overwrite_previous_image(void) {
     if (!fs_persist_active() || fs_persist_readonly()) return;
     fs_sync();

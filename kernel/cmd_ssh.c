@@ -8,16 +8,8 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_ssh.c
- *  `sshd` (run the server) and `sshkey` (show the host key fingerprint).
- *
- *  The server runs in the foreground and stops on a keypress, like `serve`.
- *  This kernel has no daemons, and for a machine you are sitting in front of
- *  while setting it up, a server you can watch running and stop with a key is
- *  more honest than one that disappears into the background with no way to
- *  tell whether it is listening.
- * ===========================================================================*/
+/* sshd (the server, in the foreground until you press a key) and sshkey (the host key
+ * fingerprint). */
 
 int cmd_sshd(int argc, char **argv) {
     uint16_t port = SSH_PORT;
@@ -40,7 +32,7 @@ int cmd_sshd(int argc, char **argv) {
 
 /* `sshkey selftest` signs and verifies with a throwaway key. It exists because
  * a wrong signature and a wrong exchange hash look identical from the client's
- * side -- both come back as "incorrect signature" -- and this tells them apart
+ * side (both come back as "incorrect signature") and this tells them apart
  * without needing a client at all. */
 static int selftest(void) {
     uint8_t priv[32], pub[65], nonce[32], h[32], r[32], sg[32];
@@ -95,7 +87,7 @@ int cmd_sshkey(int argc, char **argv) {
 }
 
 /* ---------------------------------------------------------------------------
- *  `ssh` -- the other direction. The machine can be administered from
+ *  `ssh`: the other direction. The machine can be administered from
  *  somewhere else; this is how it administers somewhere else.
  *
  *      ssh [-p PORT] [-w PASSWORD] [USER@]HOST [COMMAND...]
@@ -145,7 +137,7 @@ int cmd_ssh(int argc, char **argv) {
     i++;
 
     /* The rest of the line is the remote command, put back together with the
-     * single spaces the shell split it on -- any quoting the user typed is
+     * single spaces the shell split it on: any quoting the user typed is
      * long gone by this point, so `ssh host echo "a  b"` arrives as "a b". */
     char command[256];
     command[0] = 0;

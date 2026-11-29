@@ -1,9 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/app_monitor.c
- *
- *  What the Pi is doing, on one screen: processor load over the last two
- *  minutes, memory, the link to the Mac, and what is on the USB ports.
- * ===========================================================================*/
+/* Monitor: CPU load, memory, the link to the Mac and what's on USB. */
 #include <stdint.h>
 #include "ui.h"
 #include "kheap.h"

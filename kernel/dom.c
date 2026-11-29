@@ -1,9 +1,4 @@
-/* ===========================================================================
- *  BoltDOM -- HTML -> Document Object Model tree (see include/dom.h).
- *  Tokenizer + tree builder (implicit-close rules) -> node tree; a CSS-subset
- *  selector engine matches against the tree using parent links, so descendant
- *  and child combinators and real specificity become possible.
- * ===========================================================================*/
+/* BoltDOM: HTML in, DOM tree out, plus the selector engine behind querySelector. */
 #include <stdint.h>
 #include "dom.h"
 #include "string.h"
@@ -12,7 +7,7 @@
 /* ----------------------------- arena ----------------------------------- */
 #define DBLK (64 * 1024)
 #define DMAX (12 * 1024 * 1024)          /* runaway backstop */
-/* _Alignas because mem[] would otherwise sit at offset 12 -- next is 8 bytes,
+/* _Alignas because mem[] would otherwise sit at offset 12: next is 8 bytes,
  * used is 4, and a uint8_t array asks for no padding of its own. Rounding
  * the allocation size up to 8 keeps the offsets aligned relative to a base
  * that was not, so every node in the tree came back 4 mod 8. */
@@ -22,7 +17,7 @@ typedef struct { DBlk *head; uint32_t total; int oom; } DArena;
 static void *da_alloc(DArena *a, uint32_t n) {
     n = (n + 7) & ~7u;
     if (n > DBLK / 2) {
-        /* One big string -- a 200 KB inline script is ordinary now -- gets a
+        /* One big string (a 200 KB inline script is ordinary now) gets a
          * block of its own, behind the one being filled, instead of failing
          * the whole page. */
         if (a->total + n > DMAX) { a->oom = 1; return 0; }
@@ -261,7 +256,7 @@ typedef struct { scomp parts[6]; char comb[6]; int n; } ssel;   /* comb[k]: comb
 /* A pseudo-class or pseudo-element at p (just past the ':'). A page that is
  * never hovered, focused or visited can say so: those never match, nor do
  * pseudo-elements (whose properties would otherwise land on the element
- * itself -- `a:visited { color: grey }` greyed every link). :link is a link
+ * itself: `a:visited { color: grey }` greyed every link). :link is a link
  * with an href, the -child ones are worked out; the rest (:not(), :nth-...,
  * :is()) are ignored, the selector matching as if they weren't there. */
 static const char *parse_pseudo(const char *p, const char *e, scomp *c) {

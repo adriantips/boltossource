@@ -1,17 +1,4 @@
-/* Run the shipping Layer III decoder on the host, so it can be held up against
- * a decoder nobody here wrote.
- *
- * Two jobs. `--selftest` checks the things that have an answer inside the file
- * itself: that every Huffman codeword decodes back to the symbol it was built
- * from, that the synthesis window unfolded from its 257-value prototype matches
- * rows of ISO 11172-3 Table B.3 that were checked by hand, and that a torn or
- * lying file is refused rather than followed. `--native FILE` decodes an MP3 and
- * writes raw signed 16-bit stereo at the file's own sample rate, which is what
- * t_mp3.py diffs against mpg123.
- *
- * Native rate, not 48 kHz, on purpose: comparing across this decoder's
- * resampler would be comparing two things at once, and the resampler is
- * wav.c's, already tested. */
+/* The MP3 decoder on the host, so its output can be diffed against mpg123. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -94,12 +81,12 @@ static void selftest_huffman(void) {
 /* Two rows of Table B.3, typed from the standard, against the window this
  * decoder unfolds from 257 integers. If the fold is wrong every file sounds
  * wrong, and nothing else in the decoder would tell you which half was at
- * fault -- so the table gets to be an independent witness.
+ * fault, so the table gets to be an independent witness.
  *
  * Note which way the table is read: printed entry (row r, column c) is
  * D[32c + r]. Reading it along the rows instead produces a window that passes
  * this check just as happily if the check is written the same wrong way, which
- * is how it survived a first pass -- so the indexing here is the assertion. */
+ * is how it survived a first pass, so the indexing here is the assertion. */
 static void selftest_window(void) {
     static const double row0[16] = {
          0.000000000, -0.000442505,  0.003250122, -0.007003784,
@@ -120,7 +107,7 @@ static void selftest_window(void) {
     if (!fails) printf("  ok: the synthesis window matches Table B.3 rows 0 and 1\n");
 }
 
-/* The synthesis window's squares sum to 64 -- that is how the standard
+/* The synthesis window's squares sum to 64, that is how the standard
  * normalises it, and it is the one statement about all 512 values at once that
  * can be checked without a second filterbank to compare against. Together with
  * the two rows above it says the fold put every value somewhere sensible.
@@ -156,7 +143,7 @@ static void selftest_sniff(void) {
 }
 
 /* Every prefix of a real file, and every file with one byte corrupted, has to
- * either decode or be refused -- never wander off the end of the buffer. The
+ * either decode or be refused: never wander off the end of the buffer. The
  * fuzzers in t_fuzz.py do this properly; this is the cheap version that runs
  * next to the decoder it guards. */
 static void selftest_damage(const uint8_t *file, uint32_t len) {

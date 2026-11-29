@@ -1,28 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/wcn.c
- *
- *  The Orange Pi Zero3's Wi-Fi and Bluetooth: a Unisoc UWE5622 ("Marlin3
- *  Lite") on SDIO (mini/sdio.c). The chip is a Cortex-M with a radio; it
- *  does nothing until the Pi loads its firmware, and then both Wi-Fi
- *  (wifi.c) and Bluetooth (bt.c) talk to that firmware in packets.
- *
- *  Its SDIO function 1 has two windows:
- *    0x0F  "direct": reads and writes land in the chip's memory, at the
- *          address in function 0's registers 0x15C-0x15F
- *    0x20  "packets": a stream of packets, each behind a 4-byte header
- *          that says its type (the channel) and length
- *
- *  Starting it, as Unisoc's Linux driver (uwe5622/unisocwcn) does:
- *    1. the card on the bus; function 1 on, 840-byte blocks
- *    2. its ID at 0x4083C208 (0x2355B00x for this chip)
- *    3. the firmware, written to 0x40500000
- *    4. its CPU out of reset (bit 0 of 0x40088288)
- *    5. a handshake in a struct at 0x405E73B0: it waits for our SDIO
- *       settings, then for Allwinner's "bind" check, then says it's ready.
- *
- *  The chip may sleep only when the host says it may; Mini never does, so
- *  it is always awake and nothing has to wake it first.
- * ===========================================================================*/
+/* The UWE5622 Wi-Fi and Bluetooth chip: firmware loading and the channels to it. */
 #include <stdint.h>
 #include "mini.h"
 #include "sdio.h"

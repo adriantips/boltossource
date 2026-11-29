@@ -1,16 +1,4 @@
-// ===========================================================================
-//  BoltOS Web Engine  -  webengine/user.js
-//
-//  Firefox's preferences for the engine's profile. The aim is that a page
-//  can't tell this Firefox from one on Windows 11 and looks the same in it:
-//  Windows' user agent and platform, Windows' default fonts, Windows 11's
-//  scrollbars, the light theme, and Windows' mouse habits. The rest keeps it
-//  quiet: no first-run pages, no telemetry, no prompts for things BoltOS
-//  doesn't have (notifications, location, a camera).
-//
-//  boltweb.py copies this into the profile at every start, with @VERSION@ set
-//  to the Firefox that is installed.
-// ===========================================================================
+// Firefox prefs for the engine's profile. Pretends to be Firefox on Windows.
 
 // ---- Windows, as far as a page can tell -------------------------------------
 user_pref("general.useragent.override", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:@VERSION@) Gecko/20100101 Firefox/@VERSION@");

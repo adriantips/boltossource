@@ -1,18 +1,4 @@
-/* boltcraft -- a voxel sandbox for BoltOS, built with the SDK in sdk/.
- *
- * Nothing here is special to this program: SYS_FBINFO claims the panel,
- * SYS_FBPRESENT blits a frame, SYS_GETKEY reads the keyboard, and that is the
- * whole of the platform. No window, no toolkit, no GPU.
- *
- * A note on the controls, because they look eccentric until you know why.
- * SYS_GETKEY hands back characters, not key up/down, and the xHCI HID path in
- * drivers/xhci.c drops a scancode that was already down in the last report --
- * so a held key produces exactly one event and there is no way to ask whether
- * W is still pressed. Movement is therefore impulse-based: a tap gives you a
- * short glide that eases out, tapping repeatedly runs, and R latches autorun
- * for when you just want to cross a continent. If your keyboard does repeat,
- * the same model turns into ordinary smooth WASD for free.
- */
+/* boltcraft: a voxel sandbox, built with the SDK like any other third-party program. */
 #include "craft.h"
 
 #define K_UP     0x11
@@ -91,18 +77,8 @@ static uint64_t tsc_hz(void) {
     return 0;
 }
 
-/* CPUID answers 0 to all of the above under QEMU's interpreter, which is
- * exactly where knowing the frame time matters most -- without it the detail
- * setting cannot adapt and the game sits at 1 fps insisting everything is
- * fine. So: fall back to the one millisecond-accurate wait the ABI does
- * publish. SYS_ACCEPT's timeout is counted in PIT ticks by net/tcp.c, so an
- * accept on a port nobody will connect to is a sleep of a known length, and
- * two of different lengths give the rate without the fixed overhead of the
- * call. Costs half a second of startup and needs no network traffic.
- *
- * (First attempt used SYS_CONNECT to a black-hole address, which returns
- * immediately when the stack has no route -- so it measured nothing and
- * claimed a 4 THz CPU.) */
+/* QEMU's interpreter reports no TSC rate, so time an accept() that nobody will answer
+ * (its timeout is in PIT ticks) and work the rate out from that. */
 static uint64_t tsc_hz_by_accept(void) {
     int fd = socket(AF_INET, SOCK_STREAM);
     if (fd < 0) return 0;
@@ -327,8 +303,8 @@ int main(int argc, char **argv) {
         /* Two different numbers on purpose. `raw` is how long the frame really
          * took and is what the fps readout and the detail chooser want; `dt` is
          * clamped, because one 800 ms hitch applied to the physics teleports
-         * you through a wall. Feeding the clamped one to the fps counter --
-         * which is what the first version did -- made a 1 fps machine report a
+         * you through a wall. Feeding the clamped one to the fps counter,
+         * which is what the first version did: made a 1 fps machine report a
          * confident 6 and never step the detail down. */
         float raw = hz ? (float)(now - last) / (float)hz : 1.0f / 30.0f;
         float dt = fclampf(raw, 1.0f / 240.0f, 1.0f / 5.0f);
@@ -339,18 +315,8 @@ int main(int argc, char **argv) {
         if (fps_acc > 0.7f) {
             fps = (float)fps_n / fps_acc; fps_acc = 0.0f; fps_n = 0;
 
-            /* Pick the detail setting by measurement, not by guessing what the
-             * machine is: the same binary runs on a laptop panel and inside
-             * QEMU's interpreter, and those are two orders of magnitude apart.
-             *
-             * The catch is that below some resolution the rays stop being the
-             * expensive part. SYS_FBPRESENT copies the whole panel however
-             * little of it you actually computed, so on a machine with no
-             * virtualisation there is a floor of about 70 ms that no detail
-             * setting can get under -- and a chooser that only watches the
-             * frame rate walks all the way down to 1/8 buying nothing. So a
-             * step that does not pay for itself is taken back, and that is
-             * where it stays. */
+            /* Pick the detail level by measuring frame times. Below some resolution the full-panel
+             * copy in SYS_FBPRESENT is the bottleneck, so stop lowering it there. */
             if (auto_detail == 1 && hz && frames > 3) {
                 int s = render_get_scale();
                 if (was_scale && s > was_scale && fps < was_fps * 1.12f) {
@@ -510,7 +476,7 @@ int main(int argc, char **argv) {
         else onground = 0;
 
         /* Friction. Horizontal damping is a fixed half-life rather than a force
-         * because the input is impulses -- one tap should be one step and then
+         * because the input is impulses: one tap should be one step and then
          * a clean stop, not a slide. */
         float mdecay = 1.0f - fclampf(dt / (fly ? 0.30f : 0.20f), 0.0f, 1.0f);
         vx *= mdecay; vz *= mdecay;

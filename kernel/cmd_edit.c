@@ -9,24 +9,8 @@
 #include "string.h"
 #include <stdio.h>
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_edit.c
- *  `edit` -- a full-screen text editor for the terminal.
- *
- *  The Notes app can edit a file, but only from the desktop. Anything done
- *  from the text shell -- safe mode, a serial console, the recovery shell,
- *  which are exactly the situations where a file needs fixing -- had no way to
- *  change a file at all beyond overwriting it wholesale with `write`. That is
- *  not a text editor; it is a way to lose the rest of the file.
- *
- *  Nano-style rather than modal: no modes to be in the wrong one of, and the
- *  keys are listed on screen, which matters for the one editor on a machine
- *  where there is nothing else to fall back to.
- *
- *  Drawing goes through ANSI escapes (see the CSI handling in kernel/console.c)
- *  rather than a private console call, so the same code paints the framebuffer
- *  console, a serial terminal, and anything else that speaks terminal.
- * ===========================================================================*/
+/* edit: a full-screen, nano-style editor for the terminal. For safe mode, serial and SSH,
+ * where there's no Notes app. */
 
 #define MAXLINES  4096
 #define MAXCOL    1024

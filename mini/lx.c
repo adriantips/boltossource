@@ -1,29 +1,5 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/lx.c
- *
- *  A Linux program on a spare core (lx.h): its memory, loading it, running
- *  it at EL0, its traps, and the mailbox to the boot core.
- *
- *  Memory is both big RAM windows, handed out a 4 KiB page at a time from
- *  a bitmap: mmap, brk, the stack, the program's own files in memory, the
- *  framebuffer and the pack cache all come from there. The windows are
- *  identity-mapped like the rest of RAM, so an address the program sees is
- *  the address Mini sees; the program's core runs on a copy of the page
- *  tables in which only those windows are EL0's (cpu.c, mmu_user_table).
- *
- *  Loading is the kernel's half of exec: the program's PT_LOAD segments, the
- *  interpreter it names (musl's ld.so) if it is dynamic, and a stack with
- *  argv, envp and the auxiliary vector; then an eret to EL0 at the entry.
- *  An `svc #0` there comes back to Mini's vectors on this core (kind 4),
- *  and lx_trap hands it to lx_syscall. Anything else that traps -- a bad
- *  address, an undefined instruction, a fault in a syscall on the program's
- *  behalf -- ends the program with a report, and the core goes back to the
- *  pool. Exits come back the same way: a longjmp to where the job began.
- *
- *  The program's core never touches the card, the network or the kernel
- *  heap: it asks the boot core (lx_request), which answers from lx_poll in
- *  the main loop, as rt.c's programs do. What it prints goes through a ring.
- * ===========================================================================*/
+/* Runs a Linux program on a spare core: memory, loading, EL0, traps, and the mailbox
+ * back to the boot core. */
 #include <stdint.h>
 #include <stdarg.h>
 #include "mini.h"
@@ -752,7 +728,7 @@ int lx_start(const lx_config_t *c) {
     L.cfg.fb_w = c->fb_w; L.cfg.fb_h = c->fb_h;
     L.cfg.cache_mb = c->cache_mb ? c->cache_mb : 64;
     if (!L.cfg.argv[0]) { snprintf(L.msg, sizeof L.msg, "No program given"); L.cleaned = 1; return -1; }
-    /* Both windows of RAM: whoever has them is asked to let go first -- the
+    /* Both windows of RAM: whoever has them is asked to let go first: the
      * high one first, as Local AI gives both back through it. Whoever says
      * no (a running machine) keeps them, and the program doesn't start. */
     for (int w = 1; w >= 0; w--) {

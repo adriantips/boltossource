@@ -109,8 +109,8 @@ int cmd_snapshot(int argc, char **argv) {
     return 0;
 }
 
-/* `vault` lived here as a toy XOR cipher over one file, named honestly as not
- * being a security boundary -- which does not help much when the command is
+/* `vault` lived here as a toy XOR cipher over one file, openly labelled as not
+ * being a security boundary, which does not help much when the command is
  * still called vault and still says "locked". It is now a real encrypted
  * directory: kernel/vault.c and kernel/cmd_vault.c. */
 

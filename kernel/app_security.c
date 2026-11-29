@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_security.c
- *  The Security window: accounts, session locking, and the firewall.
- *
- *  Every control here drives the same code the shell commands drive
- *  (kernel/users.c, net/firewall.c), so the GUI cannot end up with a different
- *  idea of who may do what than the terminal has. Nothing is enforced in this
- *  file -- it only shows and edits.
- * ===========================================================================*/
+/* Security: accounts, the screen lock and the firewall. */
 #include <stdint.h>
 #include "gui.h"
 #include "users.h"
@@ -203,7 +195,7 @@ static void sec_click(window_t *w, int lx, int ly) {
         case K_FW_DEF:fw_set_default(!fw_get_default()); break;
         case K_FW_DEL:
             /* No per-rule delete in the filter, so rebuild the list without
-             * the removed one -- the rule text round-trips through fw_add.
+             * the removed one: the rule text round-trips through fw_add.
              * TODO: this re-tokenizes the same way K_FW_PRESET does below,
              * should be one static helper instead of two copies. */
             {

@@ -1,29 +1,5 @@
-; ===========================================================================
-;  S3 resume trampoline.
-;
-;  When the machine wakes from S3 the firmware does not return to where it was.
-;  RAM survived; nothing else did. The CPU comes up in 16-bit real mode at the
-;  address left in the FACS firmware waking vector, with paging off, long mode
-;  off, no GDT worth the name, and the caches in whatever state the platform
-;  felt like. Everything from there back to running C is this file.
-;
-;  Which makes it the AP trampoline with the serial numbers filed off, and that
-;  is deliberate: kernel/ap_boot.asm climbs the exact same ladder for a
-;  processor woken by a SIPI, it has been debugged, and two subtly different
-;  copies of a real->protected->long mode transition is how you end up with a
-;  machine that boots but will not wake.
-;
-;  Copied to physical 0x9000 by kernel/sleep.c. That address is chosen because
-;  it is below 1 MiB (the vector is a 20-bit real-mode address), identity
-;  mapped, and clear of everything else that wants low memory: the boot sector
-;  at 0x7C00, stage 2 and the AP trampoline at 0x8000, and the EBDA up at
-;  0x9FC00.
-;
-;  Parameter block at phys 0x9F00, filled before sleeping:
-;     +0x00 cr3        (kernel PML4 physical)
-;     +0x08 stack_top  (the resume stack, virtual)
-;     +0x10 entry      (s3_resume64, a 64-bit virtual address)
-; ===========================================================================
+; S3 resume trampoline. The firmware wakes us in real mode with paging off;
+; climb back to long mode on the page tables still in RAM and return into C.
 [BITS 16]
 ORG 0x9000
 
@@ -103,7 +79,7 @@ lm64:
     ; compiler vectorises anything that looks like a memset, so the very first
     ; C function to zero a struct executes an SSE store into a CPU where SSE is
     ; off. That is a #UD, and at this point in a resume there is no IDT for it
-    ; to land in, so it is a triple fault and a reboot -- which is
+    ; to land in, so it is a triple fault and a reboot, which is
     ; indistinguishable from a machine that never woke up.
     ;
     ; Same four instructions as kernel/boot.asm, for exactly the same reason.

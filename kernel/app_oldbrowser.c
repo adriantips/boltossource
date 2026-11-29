@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  app_oldbrowser.c  --  BoltOS window glue for the OldBrowser (NetSurf) port
- *
- *  Registers the OldBrowser desktop window and forwards the compositor's
- *  draw / key / click / scroll / tick callbacks into the NetSurf framebuffer
- *  frontend (oldbrowser/ob_gui.c). All browser state lives in the port; this
- *  file is just the thin BoltOS-side adapter, the same role a platform's
- *  netsurf main() plays.
- * ===========================================================================*/
+/* Window glue for OldBrowser, the NetSurf port in oldbrowser/. */
 #include "gui.h"
 #include "../oldbrowser/oldbrowser.h"
 

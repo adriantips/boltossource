@@ -1,32 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/update.c
- *
- *  New versions of BoltOS Mini, from boltos.dev. release.sh publishes a
- *  kernel and a small description of it:
- *
- *      https://boltos.dev/update/mini.json
- *        { "version": "1.2.0", "kind": "quick", "size": ..., "sha256": "...",
- *          "url": "https://boltos.dev/update/mini-1.2.0.bin", "notes": "..." }
- *
- *  The Pi asks once it's online and its clock is set (HTTPS needs the date),
- *  and every six hours after. What happens then depends on two things:
- *
- *    - A quick update, with automatic updates on (Settings, Updates), found
- *      in the first minutes after a start: it downloads, goes onto the card
- *      and the Pi restarts into it -- before anyone has started anything.
- *    - Anything else -- a big update, automatic updates off, or one found
- *      later on -- waits in Settings, Updates for the Update button, with a
- *      note in the bar. A quick one still installs itself at the next start.
- *
- *  Installing is a download into RAM, a check of its length and SHA-256
- *  against the description's, and fs_install_kernel, which writes the new
- *  BOLTOS.BIN beside the old one, reads it back, and only then switches
- *  the directory entry over: a power cut leaves one kernel or the other.
- *
- *  An update that doesn't take -- the Pi comes back still on the old
- *  version -- isn't tried by itself again, so a bad release can't make the
- *  Pi restart over and over. The Update button still offers it.
- * ===========================================================================*/
+/* Updates for BoltOS Mini from boltos.dev. */
 #include <stdint.h>
 #include "mini.h"
 #include "update.h"

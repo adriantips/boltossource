@@ -11,29 +11,8 @@
  * its ad blocker, which is how one list covers every lookup the set makes. */
 __attribute__((weak)) int dns_blocked(const char *host) { (void)host; return 0; }
 
-/* ===========================================================================
- *  Tiny DNS resolver: one query over UDP/53 to net_dns, blocking until the
- *  reply arrives or we time out. Handles name compression in the answer
- *  section by skipping compressed/literal names; returns the first record of
- *  the type asked for.
- *
- *  A lookup is answered from the cheapest source that can answer it:
- *      1. a literal address          -- no lookup at all, either family
- *      2. /etc/hosts                 -- so a machine can name its own peers,
- *                                       and a local name never leaves the wire
- *      3. the cache, if not expired  -- honours the record's own TTL
- *      4. the wire
- *  Before the cache existed every image on a page re-resolved the same host,
- *  which put a full DNS round trip in front of each one; loading a page over a
- *  slow link spent more time resolving than fetching.
- *
- *  A and AAAA both, now that TCP can reach either. The transport is still v4
- *  in practice: the resolver's own address comes from DHCP, and the Router
- *  Advertisement's RDNSS option is not parsed, so a v6-only machine has
- *  nowhere to send the query. That is the next piece, not this one -- what
- *  this fixes is that a AAAA-only name used to fail on a machine that had a
- *  perfectly good IPv6 address.
- * ===========================================================================*/
+/* DNS resolver: one UDP query, A or AAAA. A literal address, then /etc/hosts, then the
+ * cache, then the wire. */
 
 #define DNS_TYPE_A     1
 #define DNS_TYPE_AAAA 28
@@ -58,8 +37,8 @@ struct dns_entry {
 static struct dns_entry cache[DNS_CACHE_N];
 static int              cache_next;         /* round-robin eviction cursor    */
 
-/* One name can hold one address of each family, so the slot is keyed on both
- * -- otherwise a AAAA answer evicts the A answer for the same host and the
+/* One name can hold one address of each family, so the slot is keyed on both:
+ * otherwise a AAAA answer evicts the A answer for the same host and the
  * next v4 lookup goes back to the wire every time. */
 static int name_eq(const char *a, const char *b) {
     for (; *a && *b; a++, b++) {
@@ -160,7 +139,7 @@ static void dns_recv(const netaddr *src, uint16_t sport, const uint8_t *msg, uin
         uint32_t rdata  = off + 10;
         /* Only the type we asked for. A CNAME chain comes back with the
          * target's records in the same answer section, so following the
-         * chain by hand is unnecessary -- taking the first record of the
+         * chain by hand is unnecessary: taking the first record of the
          * right type does it. */
         int match = (type == DNS_TYPE_A    && dns_want_type == DNS_TYPE_A &&
                      rdlen == 4  && rdata + 4  <= len) ||
@@ -242,7 +221,7 @@ int dns_resolve(const char *host, uint32_t *ip_out, uint32_t timeout_ms) {
 
     if (dns_blocked(host)) return 0;
 
-    /* /etc/hosts, then the cache -- both answer without touching the network,
+    /* /etc/hosts, then the cache: both answer without touching the network,
      * which is also what makes them work when the network is down. */
     uint32_t hip = netcfg_hosts_lookup(host);
     if (hip) { *ip_out = hip; return 1; }

@@ -12,25 +12,8 @@
 #include <stdio.h>
 #include <stdarg.h>
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_serve.c
- *  `serve` -- an HTTP file server, and `netget` -- a ring-3 socket client.
- *
- *  These are the two halves of the passive-open work made usable. Until
- *  tcp_listen/tcp_accept existed the machine could only ever make connections,
- *  never take them, which meant it could browse the web but nothing could reach
- *  it: no way to pull a file off it from a laptop or a phone, and no basis for
- *  any service at all.
- *
- *  The server is deliberately small -- GET only, one connection at a time, no
- *  keep-alive -- because the job is handing files to a browser on the same
- *  network, and every additional feature is another parser exposed to whatever
- *  is on that network.
- *
- *  Paths are resolved through the same fs_may() check everything else uses, so
- *  serving a directory cannot hand out a file the serving user could not read
- *  themselves.
- * ===========================================================================*/
+/* serve: a tiny HTTP file server (GET only, one connection at a time). netget: a ring-3
+ * client that fetches a URL over sockets. */
 
 #define SERVE_DEFAULT_PORT 8080
 #define REQ_MAX            2048
@@ -93,7 +76,7 @@ static void send_status(struct tcp_conn *c, const char *status, const char *body
  * Every append goes through `add`, which clamps rather than trusting snprintf's
  * return value. snprintf reports the length it *would* have written, so adding
  * it straight to the offset walks past the end of the buffer as soon as
- * anything truncates -- and then `buf + n` is out of bounds while `sizeof buf -
+ * anything truncates, and then `buf + n` is out of bounds while `sizeof buf -
  * n` underflows to an enormous size. The lengths here come off the wire (the
  * request path) and off the disk (entry names), so that is reachable, not
  * theoretical. */
@@ -234,7 +217,7 @@ int cmd_serve(int argc, char **argv) {
     return 0;
 }
 
-/* `netget HOST [PATH] [PORT]` -- the client half, in RING 3. Execs /bin/netget,
+/* `netget HOST [PATH] [PORT]`: the client half, in RING 3. Execs /bin/netget,
  * which resolves the name and speaks HTTP over a socket using nothing but the
  * socket syscalls and read/write. */
 int cmd_netget(int argc, char **argv) {
@@ -242,7 +225,7 @@ int cmd_netget(int argc, char **argv) {
     if (argc > PROC_MAX_ARGV) argc = PROC_MAX_ARGV;
 
     /* Hand the program its whole argument vector. argv[0] is the path it was
-     * loaded from, as a program expects -- passing only one operand meant
+     * loaded from, as a program expects: passing only one operand meant
      * `netget HOST PATH PORT` silently ran as `netget HOST`. */
     const char *av[PROC_MAX_ARGV];
     av[0] = "/bin/netget";

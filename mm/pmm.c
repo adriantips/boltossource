@@ -65,7 +65,7 @@ void pmm_init(struct bootinfo *bi) {
     /* ...and reserve everything from address 0 up to the end of the bitmap in
      * one contiguous range: low memory (IVT, bootloader, page tables), the whole
      * kernel image incl. .bss, and the bitmap itself (which sits just past the
-     * kernel). This scales with the kernel size -- a hardcoded 2 MiB low reserve
+     * kernel). This scales with the kernel size: a hardcoded 2 MiB low reserve
      * would let .bss past 2 MiB be handed out once the kernel grows large (e.g.
      * with big embedded blobs), silently corrupting kernel state. */
     uint64_t reserved_top = (bm + bm_bytes + FRAME - 1) & ~(FRAME - 1);

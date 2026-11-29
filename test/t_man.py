@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
-"""`man`: every command says what it takes.
-
-`help` lists 120 commands with a line each, which is enough to remember a name
-and never enough to use one. A command whose arguments you discover by getting
-them wrong is a command you avoid.
-
-The assertion that matters here is coverage: `man -c` reports any command with
-no page, and this test fails if there is one. That is what keeps the manual
-honest as commands are added -- a page is part of adding a command, not a thing
-to be done later.
-"""
+"""man: every command has a page."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM

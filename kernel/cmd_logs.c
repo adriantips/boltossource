@@ -6,20 +6,8 @@
 #include "kprintf.h"
 #include "string.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_logs.c
- *  `logs` -- the kernel log that outlives the boot it was written in.
- *
- *  `dmesg` shows the ring, which is this boot only. klog_persist() has always
- *  written that ring to /var/log/kernel.log on a clean shutdown, and nothing
- *  has ever read it back -- so the log survived the reboot and then had no way
- *  of being seen, which is the same as not surviving it.
- *
- *  There is a second gap this closes. The ring is only persisted at shutdown,
- *  so the boot that goes wrong is exactly the boot whose log is lost. `logs
- *  save` writes it now, which is the thing to run before rebooting a machine
- *  that has just done something inexplicable.
- * ===========================================================================*/
+/* logs: read the kernel log from earlier boots, and save the current one before things
+ * go wrong. */
 
 static void usage(void) {
     kprintf("usage: logs [-n LINES]   the kernel log kept across reboots\n"

@@ -1,5 +1,5 @@
 #pragma once
-/* <setjmp.h> -- non-local jumps (libc/setjmp.S). Stores the callee-saved set
+/* <setjmp.h>: non-local jumps (libc/setjmp.S). Stores the callee-saved set
  * (rbx,rbp,r12-r15), rsp and the return rip. Used by libjpeg/libpng-style error
  * handling in image codecs. 8 x uint64. */
 typedef unsigned long __jmp_buf[8];

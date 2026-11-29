@@ -1,6 +1,6 @@
 #pragma once
 #include <stddef.h>
-/* <time.h> -- BoltOS freestanding C library (libc/time.c). Backed by the RTC. */
+/* <time.h>: BoltOS freestanding C library (libc/time.c). Backed by the RTC. */
 
 typedef long time_t;
 typedef long clock_t;

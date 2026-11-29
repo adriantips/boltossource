@@ -1,32 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/usbhost.c
- *
- *  The Pi's USB-A port (and the two on its header), as a USB *host*, for
- *  keyboards and mice -- including ones behind a hub, which is how the mini
- *  keyboard is plugged in.
- *
- *  Every H618 host port has an EHCI (high speed) and an OHCI (full and low
- *  speed) controller on the same wires. A keyboard is a low- or full-speed
- *  device, so Mini drives OHCI alone and leaves EHCI unconfigured: with its
- *  CONFIGFLAG clear, every port belongs to the OHCI companion, and a USB 2.0
- *  hub simply runs at full speed, passing low-speed keyboards through with
- *  the preamble OHCI adds on its own. One controller type covers it all.
- *
- *  Nothing is interrupt-driven. Enumeration uses control transfers that
- *  wait (with timeouts); keyboards and mice are interrupt endpoints, each
- *  with one transfer in flight, checked every loop. Hubs are polled for
- *  port changes four times a second rather than through their status pipe.
- *
- *  Touchscreens too: the 5" and 7" HDMI LCDs sold for the Raspberry Pi send
- *  touch over their own USB cable as a HID digitizer -- the Windows
- *  multi-touch kind, no boot protocol -- so an interface that isn't a boot
- *  keyboard or mouse has its report descriptor read, and one with a touch
- *  screen (or pen) collection is driven: its first finger goes to
- *  input_touch(), which makes taps, scrolls and drags of it.
- *
- *  Under QEMU the same code drives `-device pci-ohci` (run-qemu.sh --ohci),
- *  with QEMU's own hub, keyboard and mouse behind it.
- * ===========================================================================*/
+/* The USB-A ports as a USB host, for keyboards and mice, hubs included. */
 #include <stdint.h>
 #include "mini.h"
 #include "kprintf.h"
@@ -630,7 +602,7 @@ static void touch_report(intr_t *it, const uint8_t *r, int n) {
 }
 
 /* Every loop: a finger held still, and one whose lift never came (a report
- * lost) -- after 1.5 s of nothing, it has gone. */
+ * lost), after 1.5 s of nothing, it has gone. */
 static void touch_tick(intr_t *it) {
     touch_t *t = &touches[it->touch];
     if (!t->down) return;

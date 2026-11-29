@@ -3,25 +3,9 @@
 
     mkicons.py [OUTDIR]          (default assets/icons)
 
-Two families come out of this:
-
-  * App and system icons, full colour. Every one is drawn here as SVG --
-    the tile shape, the gradients, the glyph -- so the whole set shares one
-    light source, one corner shape and one sheen, which is what makes a set
-    of icons look like a set. Chrome rasterises them (it is the best SVG
-    renderer on this machine by a distance) into one atlas per size.
-  * UI glyphs: the monochrome symbols in the tray, the menus and the window
-    controls. These are Lucide's (ISC licence, see LICENSE-lucide.txt next to
-    the atlases), lifted from the copy the website already depends on, drawn
-    white so the kernel can tint the alpha to any colour.
-
-The order of the app atlas is the ICON_* enum in include/gui.h -- parsed out of
-it, the way mkwall.py reads settings.c -- so an icon added there without a
-drawing here fails loudly instead of showing the wrong picture. The glyph
-order is written to include/glyphs.h.
-
-Run it again after changing a drawing; the atlases are committed, so a normal
-build needs no Chrome.
+App icons are drawn here as SVG and rasterised by Chrome. UI glyphs are Lucide's
+(ISC, see LICENSE-lucide.txt). Atlas order follows ICON_* in include/gui.h.
+The atlases are committed, so a normal build doesn't need Chrome.
 """
 import base64
 import math
@@ -276,7 +260,7 @@ def lucide_glyph(name, x, y, size, color="#fff", sw=2.2, extra=""):
 I = {}
 
 # The BoltOS mark from boltos.dev (website/src/components/site/Logo.tsx): the
-# website's favicon -- the white mark on black -- as a tile. mkmark.py draws
+# website's favicon (the white mark on black) as a tile. mkmark.py draws
 # the same thing straight into the atlases, without Chrome.
 MARK = ('<path d="M61.9 28 A23.8 23.8 0 0 1 46.3 72.1" stroke="#fff" stroke-width="3.6" fill="none"/>'
         '<path d="M38.6 69.5 A23.8 23.8 0 0 1 53.3 25" stroke="#fff" stroke-width="3.6" fill="none"/>'

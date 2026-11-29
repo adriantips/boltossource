@@ -2,23 +2,9 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/* ===========================================================================
- *  BoltOS Mini  -  mini/mini.h
- *
- *  BoltOS for small ARM boards: the Orange Pi Zero3 (Allwinner H618, four
- *  Cortex-A53s, 1 GiB) first, and QEMU's `virt` machine, which runs the very
- *  same kernel image on a Mac so the Pi's screen can be tried without the Pi.
- *
- *  The desktop and TV kernels are x86-64. This one is AArch64, so what it
- *  shares with them is the portable layer -- libc, the glass drawing code,
- *  the fonts, the heap -- and the machine underneath is its own: the boot
- *  path, the MMU, the GIC, the timer, and the drivers for what an H618 has.
- *
- *  There is one thread. kmain sets the machine up and then runs a loop that
- *  polls every device, lets the shell draw a frame when something changed,
- *  and sleeps until the next timer tick. Interrupts only count time. Nothing
- *  on a 1 GHz A53 needs more than that, and nothing can deadlock.
- * ===========================================================================*/
+/* BoltOS Mini: the Orange Pi Zero3 (H618, four A53s, 1 GiB) and QEMU's virt board.
+ * Shares libc, the glass drawing code, the fonts and the heap with the x86 editions;
+ * everything below that is its own. */
 
 /* ---- the board ------------------------------------------------------------ */
 enum { PLAT_UNKNOWN = 0, PLAT_QEMU, PLAT_H618 };
@@ -43,7 +29,7 @@ static inline void     clr32(uintptr_t a, uint32_t m) { w32(a, r32(a) & ~m); }
 
 /* ---- memory --------------------------------------------------------------- *
  *  Physical == virtual: one identity map, 2 MiB blocks. Two blocks are mapped
- *  uncached -- the DMA pool, where USB controllers read their descriptors,
+ *  uncached: the DMA pool, where USB controllers read their descriptors,
  *  and the log window, which must still say what happened after a watchdog
  *  reset has thrown the caches away.                                         */
 #define MINI_HEAP_BASE   0x41000000ull     /* 96 MiB kernel heap               */
@@ -131,8 +117,8 @@ const char *fdt_prop_str(const void *fdt, const char *path, const char *prop);
 const char *fdt_model(const void *fdt);
 
 /* ---- the screen ----------------------------------------------------------- *
- *  The screen is a buffer in RAM. Whoever looks at it -- a VNC viewer on the
- *  Mac, QEMU's window through ramfb, a monitor on the Pi's HDMI port --
+ *  The screen is a buffer in RAM. Whoever looks at it: a VNC viewer on the
+ *  Mac, QEMU's window through ramfb, a monitor on the Pi's HDMI port:
  *  reads `front`. The shell draws into `back` and screen_present() copies
  *  what changed across, so nobody ever sees half a frame.                     */
 #include "gfx.h"

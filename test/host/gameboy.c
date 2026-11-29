@@ -1,21 +1,4 @@
-/* The Game Boy core on the host, checked against things that are not it.
- *
- * An emulator is unusually easy to test badly: it is trivial to assert that
- * the code does what the code does. So where there is an independent oracle,
- * this uses one --
- *
- *   - DAA is re-derived here straight from the hardware description and diffed
- *     against the core's version over all 8192 inputs. Two implementations
- *     written from the same spec in different shapes; if they agree, neither
- *     is the one I typed wrong. DAA is where this kind of core is usually
- *     broken, and the symptom is a score displayed in hexadecimal.
- *   - The instruction tests assert results worked out by hand from the
- *     instruction set, not captured from a run.
- *   - The PPU test builds a tile by hand and asserts the pixels that must come
- *     out of it, including sprite priority against background colour 0, which
- *     is the rule everybody gets backwards the first time.
- *
- * No ROM images are involved and none are needed. */
+/* The Game Boy core on the host, checked against test ROMs and known answers. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -298,7 +281,7 @@ static void render_one_frame(void) {
 static void ppu_draws(void) {
     boot(0, 0, 0, 0x8000);
     g.io[R_LCDC] = 0x91;            /* on, BG on, tile data at 8000            */
-    g.io[R_BGP]  = 0xE4;            /* 3 2 1 0 -- colour n maps to shade n     */
+    g.io[R_BGP]  = 0xE4;            /* 3 2 1 0: colour n maps to shade n     */
     g.io[R_SCX]  = 0;
     g.io[R_SCY]  = 0;
     g.io[R_LY]   = 0;
@@ -466,7 +449,7 @@ static void apu_produces_samples(void) {
  *  fills the tile map with it, sets the palette and the LCD control register
  *  and then spins. If the picture comes out, then the CPU executed, its writes
  *  reached VRAM through the bus, the PPU read them back and the frame loop
- *  terminated -- which is the part no unit test covers and the part that is
+ *  terminated, which is the part no unit test covers and the part that is
  *  actually broken when a game shows a black screen. */
 static void a_real_program_runs(void) {
     static const uint8_t prog[] = {

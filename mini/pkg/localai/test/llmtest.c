@@ -1,12 +1,10 @@
-/* BoltOS Local AI - test/llmtest.c: the engine on a Mac (or any AArch64
- * machine with a C library), against the same GGUF files the Pi gets.
+/* Local AI's engine on a Mac (or any AArch64 box with a libc), on the same GGUF files.
  *
  *   cc -O2 -o llmtest test/llmtest.c llm.c tok.c kern.c -lpthread
- *   ./llmtest MODEL.gguf kern                 kernels vs. the plain C ones
+ *   ./llmtest MODEL.gguf kern                 fast kernels vs the plain C ones
  *   ./llmtest MODEL.gguf tok "some text"      token ids, one per line
- *   ./llmtest MODEL.gguf logits "text"        the top 10 logits after the text
- *   ./llmtest MODEL.gguf chat "question" [N]  a reply, greedy, N tokens at most
- */
+ *   ./llmtest MODEL.gguf logits "text"        top 10 logits after the text
+ *   ./llmtest MODEL.gguf chat "question" [N]  a greedy reply, N tokens max */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

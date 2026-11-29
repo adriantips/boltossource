@@ -1,11 +1,5 @@
-/* Execute the real FAT32 driver against a volatile disk that can fail, tear a
- * sector in half, and lose power. Only the hardware and boot state are
- * substituted; fs/fat32.c and kernel/blk.c are the ones shipping in the OS.
- *
- * What these tests are about is what the disk looks like after a write that
- * did not finish: that a file is always one of its two versions, that a name
- * in a directory always points at something that was really written, and that
- * a read which failed comes back as a failure rather than as a shorter file. */
+/* The real FAT32 driver against a disk that fails reads, fails writes, tears sectors
+ * and loses power. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
@@ -20,7 +14,7 @@ void kprintf(const char *fmt, ...) { (void)fmt; }
 
 /* ---- a disk that can be interrupted -------------------------------------- */
 /* Large enough for fat32_format_at, which refuses anything under 70000
- * sectors -- below that the volume would be a FAT16 in FAT32 clothing. */
+ * sectors: below that the volume would be a FAT16 in FAT32 clothing. */
 #define DISK_SECTORS 82048u
 #define DISK_BYTES   (DISK_SECTORS * BLK_SECTOR)
 
@@ -249,7 +243,7 @@ static void interrupted_writes(void) {
     /* Fail each write and each flush an overwrite performs, in turn, both
      * cleanly and having put part of a sector on the platter, and pull the
      * plug on each one. The nineteen other files are never collateral, and
-     * F17 is always one of its two versions -- never a mixture, never gone,
+     * F17 is always one of its two versions: never a mixture, never gone,
      * and never a directory entry pointing at clusters it does not own. */
     int covered = 0;
     for (int mode = 0; mode < 2; mode++) {
@@ -356,7 +350,7 @@ static void write_failures(void) {
         for (int i = 0; i < n; i++) if (!strcmp(ents[i].name, "SUB")) present = 1;
         assert(b != 0 || present);
         /* Success or failure, a name in the parent has to point at a directory
-         * that was really written -- never at a cluster still holding whatever
+         * that was really written: never at a cluster still holding whatever
          * the disk happened to have in it. A failure that only came from the
          * final flush leaves a whole, usable directory, which is fine; what
          * would not be is a half-made one. */

@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  ob_llcache.c  --  NetSurf content/llcache.c (low-level cache / fetch)
- *
- *  Pulls the raw source for an nsurl over the kernel HTTP/HTTPS stack
- *  (net/http.c), transparently following 3xx redirects (resolving each Location
- *  against the current URL via nsurl_join, exactly as NetSurf's fetch layer
- *  does), and synthesising the about: scheme pages. The high-level cache
- *  (content_create in ob_content.c) consumes whatever bytes this returns.
- * ===========================================================================*/
+/* Fetches a URL's source over the kernel's HTTP stack, following redirects. */
 #include "oldbrowser.h"
 #include "string.h"
 #include "kheap.h"
@@ -18,7 +10,7 @@
 #define OB_MAX_REDIR   6
 
 void ob_log(const char *fmt, ...) {
-    /* minimal logger: %s and %d, prefixed -- utils/log.h analogue */
+    /* minimal logger: %s and %d, prefixed: utils/log.h analogue */
     char buf[256]; uint32_t o = 0;
     va_list ap; va_start(ap, fmt);
     for (const char *f = fmt; *f && o < sizeof(buf) - 1; f++) {

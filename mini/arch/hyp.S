@@ -1,25 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/arch/hyp.S
- *
- *  The hypervisor's own code: all of what runs at EL2. U-Boot starts Mini
- *  at EL2 and Mini drops itself to EL1 (start.S), but first it points EL2's
- *  vectors here. BoltOS stays an EL1 kernel; when it wants to run the
- *  guest (vm.c) it asks this code with `hvc`, the way Linux's KVM does on
- *  a CPU with no VHE, like the A53:
- *
- *    HYP_RUN    BoltOS's EL1 registers out, the guest's in, stage 2 on,
- *               eret into the guest. When the guest traps -- an MMIO
- *               access, a hypercall, a physical interrupt -- its registers
- *               out, BoltOS's back, and the hvc returns why.
- *    HYP_INIT   EL2's own identity map with caches on, so this code and
- *               BoltOS see the same memory through the same caches.
- *    HYP_TLBI   forget a VM's stage-2 translations.
- *    HYP_PING   is there a hypervisor here at all.
- *
- *  It never uses a stack. On the way in, SP_EL2 holds x0 for a moment while
- *  TPIDR_EL2 says which way: 0 is BoltOS calling, anything else is the
- *  context of the guest that was running.
- * ===========================================================================*/
+/* Everything that runs at EL2. Mini keeps EL2 for itself so it can host the Firefox guest. */
 #include "vmctx.h"
 
 .macro SAVE_SYS base

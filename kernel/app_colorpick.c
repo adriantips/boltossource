@@ -1,9 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_colorpick.c
- *  Colour Picker: three R/G/B sliders (drag to set, using the window drag
- *  callback), a live preview swatch, the resulting #RRGGBB hex code, and a row
- *  of preset swatches. Pure integer maths.
- * ===========================================================================*/
+/* Colour Picker: three sliders, a swatch and a hex code. */
 #include <stdint.h>
 #include "gui.h"
 #include "string.h"

@@ -3,13 +3,7 @@
 
     mkwifiini.py wifi_2355b001_1ant.ini wifi_ini.bin
 
-Unisoc's Linux driver (uwe5622/unisocwifi/rf_marlin3.c) reads the .ini at every
-start into `struct wifi_conf_t` and sends it to the firmware in three pieces
-(WIFI_CMD_DOWNLOAD_INI). Mini does the reading here, once, at build time, and
-writes the struct as it lies in memory on an ARM: section 1 (328 bytes),
-section 2 (1464 bytes), then the RF data (the length, then the bytes).
-The parsing follows rf_marlin3.c: a line is a name and numbers, in any of
-decimal, 0x hex and 0-prefixed octal.
+Parses the .ini the way Unisoc's rf_marlin3.c does, once, at build time.
 """
 import struct, sys
 

@@ -1,18 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_network.c
- *  The Network window: the list of networks in range, and what it takes to
- *  join one.
- *
- *  Every control drives net/wifi_sta.c and net/netcfg.c -- the same code the
- *  `wifi` command drives -- so what the desktop believes about the radio and
- *  what a terminal believes cannot come apart. Nothing is decided here; the
- *  window only shows and asks.
- *
- *  Scanning takes a second and a half and joining takes several, and both of
- *  them block. So a click queues the work and the next tick performs it, with
- *  the window already painted saying what it is doing -- the same shape
- *  kernel/app_software.c uses for the package manager, for the same reason.
- * ===========================================================================*/
+/* Network: the Wi-Fi list and the wired settings. Same code as the wifi and ifconfig commands. */
 #include "keyboard.h"
 #include <stdint.h>
 #include "gui.h"
@@ -183,7 +169,7 @@ static void net_draw(window_t *w, int cx, int cy, int cw, int ch) {
 /* ----------------------------------------------------------------- input -- */
 
 /* Which rows are remembered, worked out once rather than by reading
- * /etc/wifi.conf for every row of every frame -- six frames a second times
+ * /etc/wifi.conf for every row of every frame: six frames a second times
  * sixteen rows is a hundred filesystem lookups a second to draw one word. */
 static void refresh_saved(void) {
     int n = wifi_scan_count();
@@ -199,7 +185,7 @@ static void queue(int job, const char *ssid, const char *saying) {
     snprintf(st.status, sizeof st.status, "%s", saying);
     /* The desktop loop checks the tick timer before it composites, so without
      * this the job could finish before the frame that says it started was ever
-     * drawn -- and a five-second join would look like a frozen window. */
+     * drawn, and a five-second join would look like a frozen window. */
     gui_pump();
 }
 

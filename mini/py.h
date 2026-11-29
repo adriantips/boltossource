@@ -1,26 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/py.h
- *
- *  Python, for the Code app: the parts of Python 3 people write programs
- *  with. Integers of any size, floats, strings, lists, tuples, dicts, sets,
- *  functions with defaults, *args and **kwargs, closures, lambdas, classes
- *  with inheritance and the special methods, exceptions with try/except/
- *  finally, comprehensions, f-strings and format(), slicing, with, and the
- *  modules math, random, time, sys, os, string, json and collections. A
- *  program's own .py files next to it import too.
- *
- *  Source is read into tokens (py_lex.c), the tokens into a tree
- *  (py_parse.c), which py_eval.c walks. Names are found by where they are
- *  in the source, not at run time: a function's own names are slots in its
- *  frame, an outer function's are a known number of frames out, and only
- *  module-level names go through a dict. py_obj.c has the objects and
- *  py_lib.c the built-in functions, methods and modules.
- *
- *  Everything lives on rt.c's collected heap. Values are 16 bytes: None,
- *  booleans, integers that fit 64 bits and floats are held in the value;
- *  everything else is a pointer to an object whose first byte says what
- *  it is.
- * ===========================================================================*/
+/* Python for the Code app: big integers, floats, strings, lists, dicts, classes, exceptions. */
 #pragma once
 #include <stdint.h>
 #include <stddef.h>

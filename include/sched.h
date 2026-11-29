@@ -50,6 +50,6 @@ uint64_t sched_idle_ticks(int slot);      /* ticks since it last ran            
 
 /* Slot of a runnable thread that has not been scheduled for `limit` ticks, or
  * -1. Round-robin should never starve anyone, so a hit means a thread is wedged
- * with interrupts disabled -- worth reporting even though the kernel cannot
+ * with interrupts disabled: worth reporting even though the kernel cannot
  * preempt its way out of that. */
 int      sched_starved(uint64_t limit);

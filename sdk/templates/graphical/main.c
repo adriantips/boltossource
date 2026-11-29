@@ -1,13 +1,7 @@
-/* @NAME@ -- a BoltOS program that takes the screen.
+/* @NAME@: a BoltOS program that takes over the screen.
  *
- * SYS_FBINFO claims the panel and pauses the compositor; SYS_FBPRESENT blits
- * one packed xRGB frame; SYS_FBEND hands the desktop back. There is no window
- * and no toolkit -- a program that asks for the framebuffer gets all of it,
- * the way /bin/browser does. Exiting (or faulting) releases it, so a crash in
- * here does not take the desktop with it.
- *
- * `bolt build`, `bolt ship`, then `run @NAME@` over there. Esc or q to quit.
- */
+ * SYS_FBINFO grabs the panel, SYS_FBPRESENT shows a frame, SYS_FBEND gives it back.
+ * Exiting (or crashing) gives it back too. Esc or q quits. */
 #include "ulibc.h"
 #include "stdio.h"
 #include "stdlib.h"

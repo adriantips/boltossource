@@ -1,10 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_snake.c
- *  Snake. The window tick (~6.6 Hz) advances the snake; arrow keys (or WASD)
- *  steer it via the extended-key support in the PS/2 driver. Food placement uses
- *  a small LCG seeded from the PIT. Eat food to grow and score; hitting a wall
- *  or yourself ends the game - any key restarts.
- * ===========================================================================*/
+/* Snake. Eat, grow, don't bite yourself. */
 #include <stdint.h>
 #include "gui.h"
 #include "pit.h"

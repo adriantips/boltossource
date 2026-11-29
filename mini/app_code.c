@@ -1,24 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/app_code.c
- *
- *  Code: an editor for Python, C and C++ that runs what it edits. Files
- *  are kept on the SD card in /Code (fs.c), listed on the left; open ones
- *  are tabs; F5 (or Ctrl+R) saves and runs the one in front on a spare core
- *  (rt.c), its output and its input() at the bottom, and an error's line
- *  marked in the text.
- *
- *  The editing is what's expected of one: syntax colours, line numbers,
- *  selection with Shift or the mouse, undo and redo, copy and paste (shared
- *  with the Mac through Screen Sharing), find and replace, go to line,
- *  indentation that follows the code, comment toggling, moving and copying
- *  lines, and the bracket that matches the one at the cursor. Ctrl and the
- *  Mac's Command key both work for the shortcuts.
- *
- *  A buffer is one array of text; an edit moves the tail along, which at
- *  the sizes programs are is quicker than anything cleverer. Line starts
- *  and where comments and strings carry over lines are worked out again
- *  after each edit, in one pass.
- * ===========================================================================*/
+/* Code: write Python, C or C++ on the Pi and run it. Files live in /Code on the card. */
 #include <stdint.h>
 #include <stdarg.h>
 #include "ui.h"

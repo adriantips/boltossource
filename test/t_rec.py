@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
-"""Screen recording: an animated PNG the OS wrote itself.
-
-Two layers, because they fail differently:
-
-  * The APNG encoder, compiled on the host and rebuilt here frame by frame with
-    Python's own zlib. Every frame after the first is a sub-rectangle, and a
-    rectangle written at the wrong offset is invisible in a still image and
-    ruins the animation -- so this reconstructs the canvas the way a player
-    would and compares pixels.
-  * The OS in QEMU: `rec start`, make the screen change, `rec stop`, and a file
-    in ~/Videos with more than one frame in it.
-
-Run just the encoder half with `python test/t_rec.py --host-only`.
-"""
+"""Screen recording: the APNG encoder on the host, then a real recording."""
 import binascii
 import os
 from pathlib import Path

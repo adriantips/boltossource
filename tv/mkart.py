@@ -3,14 +3,7 @@
 
     mkart.py [OUTDIR]          (default tv/art)
 
-The desktop's mkicons.py has Chrome rasterise SVG; this has no such need.
-Glyphs are Lucide's (ISC, see assets/icons/LICENSE-lucide.txt), read out of
-the copy the website already depends on (website/node_modules/lucide-react),
-flattened to polylines here and stroked with round caps and joins at eight
-times the final size, then filtered down. Tiles are drawn the same way: a
-squircle, a gradient, a sheen along the top, and a white glyph.
-
-Outputs, all committed so a build needs neither Node nor this script:
+Glyphs are Lucide's (ISC, see assets/icons/LICENSE-lucide.txt). Outputs are committed:
 
     tiles-96.png  tiles-192.png    ART_* in tv/tv.h, left to right
     glyphs-32.png glyphs-64.png    GL_* in tv/tv.h, left to right, white
@@ -383,7 +376,7 @@ TILES = [
     ("web",      "#7C6CFF", "#4B2FD8", "globe",            0.54, 1.8, False, None),
     ("shield",   "#3DDC84", "#0E9F7E", "shield-check",     0.54, 1.9, False, None),
     ("settings", "#9A9AA2", "#5B5B63", "settings",         0.56, 1.8, False, None),
-    # The streaming apps: each service's colour and a plain glyph -- nobody's logo.
+    # The streaming apps: each service's colour and a plain glyph: nobody's logo.
     ("youtube",  "#FF4E45", "#D10F0F", "play",             0.46, 2.1, True,  None),
     ("netflix",  "#3A0A0D", "#0B0B0D", "clapperboard",     0.52, 1.9, False, None),
     ("prime",    "#2BB3FF", "#0F68D6", "monitor-play",     0.54, 1.8, False, None),

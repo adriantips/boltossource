@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
-"""Global shortcuts are a table, not code.
-
-Alt+Tab was a synthetic byte invented inside the keyboard driver, Win+D was an
-`if` in the compositor, and Ctrl+Alt+L was a special case in the middle of the
-Ctrl-key handler. Each worked and none could be changed.
-
-The interesting assertions are the ones about a *rebound* chord, because they
-are the ones that could not have passed before: that the new chord fires, that
-the old one stops firing and goes back to being an ordinary keystroke, and that
-the change is still there after a reboot. The rest is the guard rails -- a bare
-letter refused, a duplicate chord refused, and a garbled config file ignored
-rather than taken as a reason to boot without a keyboard.
-"""
+"""Global shortcuts: list, rebind, reset, and the binding survives a reboot."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -135,7 +123,7 @@ def desktop_leg():
         print("  ok: a rebound chord fires")
 
         # And the old chord is an ordinary keystroke again. Win+2 must not
-        # switch desktops -- and the proof is stronger than "nothing happened":
+        # switch desktops, and the proof is stronger than "nothing happened":
         # the '2' should land in the Terminal as a character, so submitting the
         # line asks the shell to run a command called "2".
         vm.key("1", meta=True)

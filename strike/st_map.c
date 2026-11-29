@@ -1,16 +1,4 @@
-/* ===========================================================================
- *  BoltStrike -- the map, and everything that answers a question about it.
- *
- *  The layout is written as 48 rows of text rather than as a table of numbers,
- *  because a map you cannot read is a map nobody will ever edit. It was drawn
- *  by a generator that flood-fills from CT spawn and refuses to emit anything
- *  with a stranded floor cell (the script lives in the commit that added this
- *  file); what is below is its output, checked, not typed.
- *
- *  Shape, not content: two bombsites, a long right-hand corridor, tunnels on
- *  the left and a mid lane through a doorway. Anyone who has played a defusal
- *  map will know where they are. None of the geometry is copied from one.
- * ===========================================================================*/
+/* BoltStrike's map, drawn as 48 rows of text, and everything that asks questions about it. */
 #include <stdint.h>
 #include "strike.h"
 #include "math.h"
@@ -116,14 +104,14 @@ int st_solid(int cx, int cy) {
 
 int st_solid_at(float x, float y) { return st_solid((int)x, (int)y); }
 
-/* Line of sight, by the same grid walk the renderer uses -- which is the point.
+/* Line of sight, by the same grid walk the renderer uses, which is the point.
  * If a bot decides it can see you using arithmetic the wall pass does not
  * agree with, it shoots you through a corner and the game feels broken in a
  * way that is very hard to find from the symptom. */
 int st_los(float x0, float y0, float x1, float y1) {
     /* Walk the pair in a fixed order, whichever way round it was asked. The
      * grid walk accumulates float error differently in each direction, so a
-     * ray that grazes a corner could be blocked one way and clear the other --
+     * ray that grazes a corner could be blocked one way and clear the other,
      * which, in a game, is a bot shooting you through a wall you are hiding
      * behind and no way at all to reproduce it. One comparison buys exact
      * symmetry; found by a host test firing 400 random pairs both ways. */
@@ -220,21 +208,8 @@ int st_flow_step(const uint8_t *field, int cx, int cy, int *nx, int *ny) {
     return 1;
 }
 
-/* The middle of a named area -- but a cell in it, not its centroid.
- *
- * A bombsite with a crate in the middle, or any shape that is not convex, has
- * a centroid that is not part of it. That reads as a rounding detail and is
- * not one: bot_goal() feeds this straight to st_flow_build(), and a goal on a
- * solid cell produces a flow field of 255s, which is a whole team standing in
- * spawn doing nothing for the rest of the round. So: average the cells, then
- * return the nearest cell that is actually in the zone and actually walkable.
- *
- * Two passes over 2,304 cells, which is fine once and was not fine at all when
- * bot_goal() was calling it: the desktop loop wakes on every PIT tick, so every
- * roaming bot was scanning the whole map a thousand times a second and the game
- * crawled from the moment a round went live. The answers only change when the
- * map does, so they are worked out once in st_map_load() and read out of a
- * table after that. */
+/* The middle of a named area, as a cell that's actually in it and walkable. A centroid on a
+ * crate gives the bots a goal they can't reach, and they all just stand in spawn. */
 static void zone_centre_slow(int zone, float *x, float *y) {
     long sx = 0, sy = 0, n = 0;
     for (int cy = 0; cy < ST_H; cy++)

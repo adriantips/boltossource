@@ -1,16 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_mixer.c
- *  The Mixer window: one fader per channel, a mute button under each, and a
- *  meter beside each that shows what is actually coming out.
- *
- *  Vertical faders rather than the horizontal sliders everywhere else in this
- *  desktop, because a mixer with five channels side by side is the one place
- *  the shape earns itself: you can see at a glance that Media is up and System
- *  is down, which is the whole question you open a mixer to answer.
- *
- *  Every control is kernel/mixer.c, which is also what `mixer` drives, so the
- *  window and the prompt cannot disagree. Nothing is cached here.
- * ===========================================================================*/
+/* Mixer: a fader, a mute button and a level meter for each channel. */
 #include <stdint.h>
 #include "gui.h"
 #include "gfx.h"
@@ -26,7 +14,7 @@
 #define FADER_W  16
 #define METER_W  7
 #define MUTE_H   26
-#define BELOW_H  (10 + MUTE_H + 44)   /* button, label, level -- under a fader */
+#define BELOW_H  (10 + MUTE_H + 44)   /* button, label, level: under a fader */
 #define FOOT_H   42
 
 static window_t *win;
@@ -62,7 +50,7 @@ static void draw_meter(int x, int y, int h, int peak, uint32_t col) {
     gfx_rrect(x, y, METER_W, h, 3, THEME_DARK ? 0x000000 : 0x000000, THEME_DARK ? 70 : 18);
     int lit = h * peak / 100;
     if (lit < 1 && peak > 0) lit = 1;
-    /* Filled from the bottom, and red over the top fifth -- a meter that is
+    /* Filled from the bottom, and red over the top fifth: a meter that is
      * one flat colour tells you a level, not whether you are about to clip. */
     for (int i = 0; i < lit; i++) {
         int yy = y + h - 1 - i;
@@ -155,8 +143,8 @@ static void mixer_draw(window_t *w, int cx, int cy, int cw, int ch) {
 /* ----------------------------------------------------------------- input --- */
 
 /* A level change reaches the hardware by two different routes. Reopening the
- * input is the only way to push a new capture gain at the codec -- the ring is
- * where the driver applies it -- and it is cheap enough to do on a drag. */
+ * input is the only way to push a new capture gain at the codec: the ring is
+ * where the driver applies it, and it is cheap enough to do on a drag. */
 static void gain_changed(int c) {
     if (mixer_is_input(c)) {
         if (audio_capture_active()) { audio_capture_close(); audio_capture_open(); }
@@ -223,7 +211,7 @@ static void mixer_drag(window_t *w, int lx, int ly) {
     gui_redraw_window(win);
 }
 
-/* The wheel moves the selected column in fives -- the step the tray slider and
+/* The wheel moves the selected column in fives: the step the tray slider and
  * the Media player both use. The scroll callback is given a delta and nothing
  * else, so it cannot know which column the pointer is over; clicking a column
  * selects it, which is the same gesture you were making anyway. */

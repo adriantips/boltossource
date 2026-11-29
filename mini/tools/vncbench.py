@@ -1,19 +1,10 @@
 #!/usr/bin/env python3
-"""Measure what BoltOS Mini's screen sharing delivers, and check it is right.
+"""Benchmark Mini's screen sharing, and check the pixels are right.
 
     vncbench.py [HOST[:PORT]] [--enc zrle|hextile|raw] [--seconds 5]
                 [--anim 0|1|none] [--verify]
 
-It logs in like Screen Sharing, asks for the given encoding (Screen Sharing
-itself takes zlib, with --depth32), and keeps one
-incremental update request outstanding, as viewers do. With --anim it asks
-the Pi (GET /anim) to change its screen every frame for the run -- mode 0
-flips between Home and each app, mode 1 moves Home's selection -- and then
-prints the updates per second and bytes that came back, next to the Pi's
-own /perf counters.
-
---verify decodes every update into a picture and, at the end, compares it
-with /screen.bmp pixel by pixel.
+--anim makes the Pi redraw every frame; --verify compares the result with /screen.bmp.
 """
 import argparse, os, socket, struct, sys, threading, time, urllib.request, zlib
 

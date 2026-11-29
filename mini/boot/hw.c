@@ -1,13 +1,4 @@
-/* ===========================================================================
- *  BoltBoot  -  mini/boot/hw.c
- *
- *  GPIO, the LEDs, UART0 and the report log (hw.h).
- *
- *  The report sits in SRAM at BOOT0_REPORT: "BRPT", the length, then the
- *  text. Over FEL the Mac reads it back after boot0 returns; on a card boot
- *  nobody reads it, but UART0 (the 3-pin header by the Ethernet jack,
- *  115200 8N1) gets the same lines.
- * ===========================================================================*/
+/* GPIO, LEDs, UART0 and the report the Mac reads back over FEL. */
 #include <stdarg.h>
 #include "hw.h"
 

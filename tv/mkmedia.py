@@ -3,28 +3,9 @@
 
     mkmedia.py SRC_DIR [OUT_DIR]      (default OUT_DIR: tv/media)
 
-SRC_DIR holds the originals, downloaded from Pexels under the Pexels licence
-(free to use and modify, no attribution required -- they are credited anyway,
-on screen and below). They are 3840x2160 H.264, which nothing in this kernel
-can decode, and 150 to 640 MB each, which nothing in this repository should
-carry. What comes out is what the kernel plays:
-
-  NAME.m1v   MPEG-1 video elementary stream, 1920x1080, 24 fps, ~6 Mbit/s.
-             MPEG-1 because a decoder for it is a few thousand lines
-             (vendor/pl_mpeg) and a decoder for H.264 is a project. 1080p
-             because that is what the TV shell composites at; a 4K panel gets
-             it doubled, as every television's own menus are.
-  NAME.jpg   480x270 still of the first frame, for the channel guide.
-
-Every film is a seamless loop. The last LOOP_FADE seconds of the window are
-cross-faded into its first LOOP_FADE seconds and those are then cut off the
-front, so the final frame leads straight back into the first. A television
-that is left on for an evening shows the same ten seconds a great many times,
-and a jump cut every ten seconds is what you would notice first.
-
-Re-run after changing the table; the outputs are committed, the originals are
-not. To rebuild from scratch, download the 3840x2160 file of each Pexels id in
-the table (pexels.com/video/ID) into SRC_DIR as NAME.mp4.
+The originals are from Pexels (Pexels licence; credited anyway, on screen and below).
+Out comes NAME.m1v (1080p MPEG-1, seamlessly looped) and NAME.jpg for the guide.
+To rebuild, download each Pexels id in the table into SRC_DIR as NAME.mp4.
 """
 import os
 import subprocess

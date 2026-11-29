@@ -1,17 +1,9 @@
 #!/usr/bin/env python3
-"""Paint the default wallpaper: ribbons of light on a deep field.
+"""Paint the default wallpaper: ribbons of light on a dark field.
 
     mkaurora.py OUT.png [--light] [--size 3840x2160] [--seed N]
 
-Glass is only as good as what is behind it. Blur a grey photograph and you
-get a grey panel; blur colour and you get something that looks like glass.
-So the default wallpaper is colour on purpose: a few broad bands of light,
-each a soft gaussian across its width with a brighter fold along one edge,
-added together on a dark gradient, then grained so the JPEG cut by mkwall.py
-does not band.
-
-The output is the 4K master; mkwall.py turns it into the per-resolution set
-the kernel embeds:
+Glass blur needs colour behind it to look like anything. Then:
 
     python mkaurora.py assets/wallpapers/aurora.png
     python mkwall.py assets/wallpapers/aurora.png assets/wallpapers

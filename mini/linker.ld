@@ -1,4 +1,4 @@
-/* BoltOS Mini: one image, linked where both loaders put it -- RAM base
+/* BoltOS Mini: one image, linked where both loaders put it: RAM base
  * (0x40000000 on the Orange Pi and on QEMU virt) plus the 2 MiB text_offset
  * in the Image header. Physical == virtual. */
 ENTRY(_start)

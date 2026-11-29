@@ -1,22 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  BoltOS  -  include/ccbuild.h
- *  Build targets: what "a project" means to BoltOS.
- *
- *  `cc a.c b.c` was already a multi-file build, but the file list lived on the
- *  command line, which means it lives in the head of whoever typed it. A
- *  project is that list written down: a `build.txt` beside the sources naming
- *  one or more targets, each with its sources, include directories and macros.
- *  The IDE, the `build` command and `cc` itself all resolve a target through
- *  this one module, so a project built from the desktop and the same project
- *  built from the shell are the same build.
- *
- *  A directory with no build file still has a target -- every source file in
- *  it, in the dialect of the first one. The common case should not need a
- *  file to describe it.
- * ===========================================================================*/
+/* Build targets: a build.txt naming targets, sources, includes and macros. cc, build and
+ * the IDE all resolve targets through here. */
 
 #define CCB_MAX_SRC   32
 #define CCB_MAX_INC    8

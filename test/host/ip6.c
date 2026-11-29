@@ -1,18 +1,4 @@
-/* The IPv6 address text forms, the checksum, and UDP over IPv6, against the
- * real net/ip6.c, net/netaddr.c and net/udp.c.
- *
- * These are pure functions over sixteen bytes and one datagram buffer, so they
- * do not need a machine to run -- and they are exactly the kind of code where
- * a case that never comes up in QEMU is wrong for years. "::" printing as
- * ":::" and "fe80:::1" parsing as fe80::1 were both found here rather than on
- * the wire.
- *
- * UDP is here for a blunter reason: nothing on the machine sends a v6 datagram
- * yet. TCP over v6 has test/t_tcp6.py to prove it on a wire between two real
- * machines, but the resolver -- the only thing that speaks UDP -- still asks a
- * v4 server, because nothing parses the RDNSS option out of a Router
- * Advertisement. So the checksum this builds and the one it verifies are
- * checked here, byte for byte, rather than shipped unrun. */
+/* IPv6 address text, checksums and UDP over IPv6, against the real net code. */
 #include <stdio.h>
 #include <assert.h>
 #include <stdint.h>
@@ -73,7 +59,7 @@ int  fw_check6(int dir, uint8_t proto, uint16_t port) {
 }
 /* net_parse_ipv4 lives in net/eth.c next to eth_send, and pulling that in
  * would drag the whole link layer along. What is under test here is which
- * branch netaddr_parse takes, not the dotted-quad scanner -- every ifconfig
+ * branch netaddr_parse takes, not the dotted-quad scanner: every ifconfig
  * on the machine exercises that one. */
 uint32_t net_parse_ipv4(const char *s, int *ok) {
     uint32_t b[4] = {0,0,0,0};
@@ -308,7 +294,7 @@ static void udp6_send(void) {
     const struct udp_hdr *u = (const struct udp_hdr *)(tx_pkt + IP6_HDR_LEN);
     assert(ntohs(u->src_port) == 5353 && ntohs(u->dst_port) == 53);
     assert(ntohs(u->len) == plen);
-    /* Mandatory over v6 -- zero would mean "not computed", and a receiver is
+    /* Mandatory over v6: zero would mean "not computed", and a receiver is
      * required to drop that. */
     assert(u->checksum != 0);
 
@@ -368,7 +354,7 @@ static void udp6_receive(void) {
     assert(netaddr_is_v6(&rx_from) && ip6_equal(&rx_from.v6, &from));
 
     /* One flipped bit in the payload, and it does not arrive. Over v4 this
-     * datagram would be delivered -- there is a header checksum underneath
+     * datagram would be delivered: there is a header checksum underneath
      * and the UDP one is optional. Over v6 there is neither. */
     pkt[IP6_HDR_LEN + 9] ^= 0x01;
     ip6_input((struct netif *)&nif, pkt, n, 0);

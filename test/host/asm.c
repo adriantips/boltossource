@@ -1,16 +1,5 @@
-/* Encode instructions with the real assembler so something else can check the
- * bytes. kernel/asm.c is the one that ships; only the heap under it and the
- * three string routines it calls are substituted.
- *
- * An assembler is not a component you can test by asking whether it succeeded.
- * It either emits the bytes the processor decodes as the instruction you wrote
- * or it emits different ones, and both of those look identical from the
- * outside until something jumps into the wrong place. The only cheap oracle for
- * that is another assembler, so this prints hex and test/t_asm.py holds the
- * answer sheet -- NASM itself -- up against it.
- *
- * Reads one instruction per line on stdin. Prints, per line, either the hex of
- * the .text that instruction assembled to or `ERR <message>`. */
+/* Run the real assembler (kernel/asm.c) on the host so t_asm.py can check its bytes
+ * against NASM. One instruction per line on stdin; prints hex or `ERR <message>`. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

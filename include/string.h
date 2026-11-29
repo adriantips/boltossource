@@ -1,11 +1,8 @@
 #pragma once
 #include <stddef.h>
 
-/* ===========================================================================
- *  <string.h> -- BoltOS freestanding C library (libc/string.c, libc/string_ext.c)
- *  A real, standards-shaped string/memory surface so portable C (NetSurf and
- *  its support libraries) compiles unmodified against the kernel.
- * ===========================================================================*/
+/* <string.h> for the freestanding libc, complete enough that NetSurf's libraries compile
+ * unmodified. */
 
 /* --- memory --- */
 void  *memset(void *d, int c, size_t n);

@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""`edit`: the terminal text editor actually edits, and saves what it shows.
-
-Before this, the only way to change a file from the text shell was `write`,
-which replaces the whole thing -- so on a serial console, in safe mode or in the
-recovery shell, exactly where a file most often needs a one-line fix, there was
-no way to make one without retyping the file.
-
-The checks are deliberately about the file on disk rather than about what the
-screen looked like. A full-screen editor over a serial line produces pages of
-repainted text; what matters is that the bytes that end up in the file are the
-ones the editor was showing.
-"""
+"""edit, the terminal editor, edits and saves."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM

@@ -6,7 +6,7 @@
 #include "string.h"
 
 /* ---------------------------------------------------------------------------
- *  `vault` -- the encrypted directory, from the prompt.
+ *  `vault`: the encrypted directory, from the prompt.
  *
  *  Every subcommand that needs a password takes it either as an argument or by
  *  prompting, the same way `passwd` does: the argument form is what scripts and

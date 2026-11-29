@@ -1,19 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/stream.c
- *
- *  Netflix, Prime Video, Disney+ and HBO Max. Each is its own website,
- *  played in a real Firefox on a computer on the network (tv/engine.c has
- *  why, webengine/ is that Firefox), and shown here full screen: the page
- *  at 1280x720, which is the most any of them gives Firefox on Linux anyway,
- *  drawn up to the panel.
- *
- *  A remote has no pointer, so it brings one: the arrows move it -- faster
- *  the longer they're held -- and OK clicks. Channel +/- scroll. Back goes
- *  back a page, and out of the app from its first. Two keys change what the
- *  rest do: Info ('i') turns the arrows and OK into arrow keys and Enter, for
- *  a player's own keys and menus; Tab hands a keyboard to the page, for
- *  typing a search or a password, until Esc. A mouse just works.
- * ===========================================================================*/
+/* Netflix, Prime Video, Disney+ and HBO Max, streamed from Firefox on another computer. */
 #include <stdint.h>
 #include "tv.h"
 #include "engine.h"

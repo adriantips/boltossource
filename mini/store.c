@@ -1,23 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/store.c
- *
- *  Files on the microSD card: what Packages installs (an app, a language
- *  model) and keeps across restarts and power cuts. The card's partitions
- *  -- U-Boot in front, the FAT partition with BOLTOS.BIN -- are left alone:
- *  the store starts past the last of them, at 256 MiB or later, in space a
- *  card image never uses.
- *
- *      base + 0      directory, copy A (a header sector, 32 sectors of entries)
- *      base + 64     directory, copy B
- *      base + 2048   files, each one run of sectors, 1 MiB aligned
- *
- *  A change writes the copy that isn't current, with the generation one
- *  higher, so a power cut mid-write leaves the other copy to fall back on.
- *  A file is written in order from its start; `written` says how far it
- *  got, so an interrupted download carries on from there.
- *
- *  The store is made the first time something is installed, not at boot.
- * ===========================================================================*/
+/* Files on the card that need to survive restarts and power cuts (packages, models). */
 #include <stdint.h>
 #include "mini.h"
 #include "store.h"

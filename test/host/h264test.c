@@ -1,12 +1,4 @@
-/* BoltOS Mini's H.264 decoder on the host, against ffmpeg.
- *
- * The same mini/h264*.c and mini/mp4.c the Pi runs, with the heap stood in
- * for. It decodes an MP4's video into raw I420; test/host/h264cmp.py holds
- * that up against `ffmpeg -f rawvideo -pix_fmt yuv420p`, frame by frame --
- * H.264 decoding is exact, so every byte must match.
- *
- *   h264test FILE.mp4 OUT.yuv [FRAMES]
- */
+/* Mini's H.264 decoder on the host, compared frame by frame with ffmpeg. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

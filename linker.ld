@@ -1,7 +1,4 @@
-/* BoltOS kernel link script. Higher-half kernel: linked at virtual
- * 0xFFFFFFFF80100000, loaded (LMA) at physical 1 MiB. ld --oformat binary
- * lays the image out by LMA, so the flat binary still starts at phys 0x100000.
- * .text.boot (the _start stub) must come first so its LMA == load address. */
+/* Kernel link script. Linked at 0xFFFFFFFF80100000, loaded at 1 MiB. */
 ENTRY(_start)
 
 KERNEL_VBASE = 0xFFFFFFFF80000000;

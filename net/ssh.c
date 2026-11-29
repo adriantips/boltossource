@@ -14,20 +14,8 @@
 #include "kprintf.h"
 #include <stdio.h>
 
-/* SSH-2, server and client. See include/ssh.h for the algorithm choices.
- *
- * Layering follows the RFCs: binary packet protocol (4253), then user auth
- * (4252), then connection-protocol channels (4254). Everything here blocks
- * and polls, same as the rest of the stack -- a wait spins netif_poll_all()
- * exactly like tcp_recv does.
- *
- * The shell a session gets is the real one: shell_exec_line() with kputc
- * redirected into the channel via console_set_sink(), the same hook the GUI
- * terminal uses. No command needs to know it's being run over the network.
- *
- * No publickey auth -- password only, same as the account table itself only
- * knows passwords. Would want to fix that before this ever faced the internet
- * for real. */
+/* SSH-2 server and client (choices in include/ssh.h). Packets (RFC 4253), auth (4252),
+ * channels (4254). A session runs the real shell with kputc redirected into the channel. */
 
 #define SSH_VERSION_STR   "SSH-2.0-BoltOS_1.0"
 #define MAXPKT            35000
@@ -436,7 +424,7 @@ static int name_in_list(const uint8_t *list, uint32_t len, const char *name) {
     return 0;
 }
 
-/* Check the peer offered everything we insist on, and say which one failed --
+/* Check the peer offered everything we insist on, and say which one failed:
  * "no matching cipher" is a diagnosable message, a dropped connection is not. */
 static int check_kexinit(const uint8_t *p, uint32_t len, const char **why) {
     rdr r; rd_init(&r, p, len);
@@ -530,9 +518,9 @@ static int server_kex(ssh_conn *s, const buf *my_kexinit, const uint8_t *peer_ke
     buf_free(&h);
 
     /* Sign with the host key. ECDSA signs the digest of its message, and the
-     * message here is H -- so what gets signed is SHA-256(H), not H. Signing H
+     * message here is H, so what gets signed is SHA-256(H), not H. Signing H
      * directly produces a signature that verifies fine against itself and is
-     * rejected by every real client, which is a genuinely confusing failure.
+     * rejected by every real client, which is a really confusing failure.
      *
      * A fresh nonce every time, and a retry if the arithmetic rejects one,
      * because a repeated nonce would publish the private key. */
@@ -604,7 +592,7 @@ static int send_auth_failure(ssh_conn *s) {
 
 /* Returns 0 once a user has authenticated, with the name in `user_out` and the
  * uid in `uid_out`. Adopting that identity is the caller's job, so that it can
- * also put the previous one back -- see serve_one(). */
+ * also put the previous one back: see serve_one(). */
 static int server_auth(ssh_conn *s, char *user_out, uint32_t cap, int *uid_out) {
     /* SSH_MSG_SERVICE_REQUEST for ssh-userauth comes first. */
     if (pkt_recv(s, IOTIMEOUT) != 0) return -1;
@@ -663,7 +651,7 @@ static int server_auth(ssh_conn *s, char *user_out, uint32_t cap, int *uid_out) 
 
 /* ========================== server: the session ========================== */
 /* Output from a command is captured with console_set_sink and buffered, then
- * sent as one CHANNEL_DATA -- a packet per character would work but would put
+ * sent as one CHANNEL_DATA: a packet per character would work but would put
  * an encrypt and a MAC behind every byte of a directory listing. */
 static buf     *sink_target;
 static uint32_t sink_dropped;
@@ -718,7 +706,7 @@ static int run_command(ssh_conn *s, uint32_t peer_ch, char *line) {
 
 /* Close a channel the way a client expects: an exit status first, then EOF,
  * then CLOSE. Without the status the client has no idea how the command ended
- * and reports 255 -- indistinguishable from the connection having failed. */
+ * and reports 255: indistinguishable from the connection having failed. */
 static void close_channel(ssh_conn *s, uint32_t peer_ch, uint32_t status) {
     buf o; buf_init(&o, 64);
     put_u8(&o, MSG_CHANNEL_REQUEST);
@@ -821,7 +809,7 @@ static int server_session(ssh_conn *s, const char *user) {
             } else if (!strcmp(req, "shell")) {
                 ok = 1; shell_started = 1;
             } else if (!strcmp(req, "exec")) {
-                /* One command, then the channel closes -- what scp-style and
+                /* One command, then the channel closes, what scp-style and
                  * scripted use looks like, and what the test drives. */
                 char cmd[512]; rd_cstr(&r, cmd, sizeof cmd);
                 ok = 1;
@@ -891,7 +879,7 @@ static int server_session(ssh_conn *s, const char *user) {
             break;
 
         default: {
-            /* Anything we do not implement gets an honest UNIMPLEMENTED rather
+            /* Anything we do not implement gets a proper UNIMPLEMENTED rather
              * than silence, so the peer can decide what to do about it. */
             buf o; buf_init(&o, 16);
             put_u8(&o, MSG_UNIMPLEMENTED);
@@ -949,7 +937,7 @@ static int serve_one(struct tcp_conn *tc, const netaddr *peer) {
         kprintf("sshd: %s authenticated\n", user);
 
         /* The identity is process-wide, and sshd runs on the console's own
-         * thread -- so the session has to hand it back afterwards. Without
+         * thread, so the session has to hand it back afterwards. Without
          * this, whoever signed in over SSH would still be the current user at
          * the console once the server stopped: an unprivileged user could
          * start sshd, have someone log in as root, and inherit root. */
@@ -999,19 +987,8 @@ int ssh_server_run(uint16_t port) {
 }
 
 
-/* ============================== client =================================== *
- *  The other half. Everything above this -- the packet protocol, the key
- *  derivation, the buffers -- is written from neither end's point of view, so
- *  the client is the same machinery with the roles swapped: it sends the first
- *  KEXINIT, it verifies a signature instead of making one, and it reads what
- *  the server writes with the keys the server writes with.
- *
- *  The part a server does not have is deciding whether to trust the other end.
- *  A host key is checked against /etc/ssh/known_hosts, and a key that has
- *  changed for a host already in there stops the connection outright rather
- *  than asking: the question "the host key changed, continue?" has exactly one
- *  safe answer and asking it teaches people to press y.
- * ------------------------------------------------------------------------- */
+/* The client: the same machinery with the roles swapped. Host keys are checked against
+ * /etc/ssh/known_hosts, and a changed key is refused, not asked about. */
 
 #define MSG_USERAUTH_BANNER   53
 #define MSG_CHANNEL_EXTENDED_DATA 95
@@ -1027,9 +1004,9 @@ static void blob_fingerprint(const uint8_t *blob, uint32_t len, char *out, uint3
     snprintf(out, cap, "SHA256:%s", b);
 }
 
-/* An mpint as it arrives -- possibly with a leading zero the sender added to
+/* An mpint as it arrives: possibly with a leading zero the sender added to
  * keep it positive, possibly shorter than 32 bytes because leading zeros are
- * not sent -- into the fixed 32 bytes p256 wants. */
+ * not sent: into the fixed 32 bytes p256 wants. */
 static int mpint_to_32(const uint8_t *p, uint32_t n, uint8_t out[32]) {
     while (n && p[0] == 0) { p++; n--; }
     if (n > 32) return -1;
@@ -1039,8 +1016,8 @@ static int mpint_to_32(const uint8_t *p, uint32_t n, uint8_t out[32]) {
 }
 
 /* ---- known hosts -------------------------------------------------------- *
- *  "host fingerprint" a line, which is not OpenSSH's format -- that stores the
- *  whole key -- but is what this can compare and what a person can read. */
+ *  "host fingerprint" a line, which is not OpenSSH's format, that stores the
+ *  whole key, but is what this can compare and what a person can read. */
 static int known_hosts_find(const char *host, char *fp_out, uint32_t cap) {
     fs_node *f = fs_lookup(SSH_KNOWN_HOSTS);
     if (!f || !f->data) return 0;
@@ -1164,7 +1141,7 @@ static int client_kex(ssh_conn *s, const buf *my_kexinit,
 
     buf kmp; buf_init(&kmp, 64); put_mpint(&kmp, K, 32);
     buf h; buf_init(&h, 1024);
-    put_cstr(&h, SSH_VERSION_STR);                /* V_C -- ours, we are the client */
+    put_cstr(&h, SSH_VERSION_STR);                /* V_C: ours, we are the client */
     put_cstr(&h, s->peer_version);                /* V_S */
     put_str(&h, my_kexinit->b, my_kexinit->len);  /* I_C */
     put_str(&h, peer_kexinit, peer_kexinit_len);  /* I_S */

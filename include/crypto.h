@@ -1,12 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  Freestanding crypto primitives backing the TLS 1.2 client (net/tls.c):
- *  SHA-256, HMAC-SHA256, AES-128, AES-128-GCM and X25519. Pure integer code --
- *  no SSE/x87, no libc beyond mem*. Not constant-time-hardened; this is a hobby
- *  OS, and the TLS layer skips certificate verification anyway.
- * ===========================================================================*/
+/* Crypto for TLS, SSH and friends: SHA-256, HMAC, AES-GCM, X25519, PBKDF2 and a DRBG.
+ * Plain integer code. Not constant-time hardened (hobby OS, be gentle). */
 
 /* ---- SHA-256 ----------------------------------------------------------- */
 typedef struct {
@@ -102,7 +98,7 @@ int  p256_ecdsa_verify(const uint8_t *hash, uint32_t hlen,
 /* --- CSPRNG (net/crypto.c) ------------------------------------------------
  * SHA-256 DRBG seeded from RDSEED/RDRAND where the CPU offers them, mixed with
  * the timestamp counter. Use this, not rand(), anywhere a predictable value
- * would be a security failure rather than merely a dull one -- ECDSA nonces,
+ * would be a security failure rather than merely a dull one: ECDSA nonces,
  * host and ephemeral keys, cookies. */
 void crypto_rand_bytes(void *out, uint32_t n);
 void crypto_rand_stir(const void *extra, uint32_t len);   /* fold in more entropy */

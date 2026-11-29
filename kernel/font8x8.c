@@ -1,7 +1,4 @@
-/* Two bitmap fonts ship side by side; the GUI picks one at runtime (see
- * g_set_font in gui.c). Both store one byte per row, bit 0 = leftmost pixel.
- *   - font8x8_basic : 8x8 retro font (public domain "font8x8_basic")
- *   - font_8x16     : 8x16 Arial-style font, the default GUI face          */
+/* The two old-school bitmap fonts, 8x8 and 8x16. One byte per row, bit 0 on the left. */
 
 /* ---- 8x8 retro font (basic Latin) -------------------------------------- */
 const unsigned char font8x8_basic[128][8] = {

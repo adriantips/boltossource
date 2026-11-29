@@ -1,10 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_memory.c
- *  Memory / concentration game. A 4x4 board of face-down cards hides 8 pairs of
- *  coloured letters. Flip two: a match stays revealed, otherwise both flip back
- *  after a short delay (timed from the window tick). Clear all pairs to win.
- *  Cards are shuffled with a PIT-seeded LCG.
- * ===========================================================================*/
+/* Memory: flip two cards, find the pairs. */
 #include <stdint.h>
 #include "gui.h"
 #include "pit.h"

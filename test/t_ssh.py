@@ -1,25 +1,5 @@
 #!/usr/bin/env python3
-"""SSH: a real OpenSSH client logs in and runs commands on BoltOS.
-
-This is deliberately tested against the actual `ssh` binary rather than against
-a second BoltOS. An implementation can be self-consistent and still wrong in
-every way that matters -- a mis-encoded exchange hash verifies perfectly against
-your own verifier -- and only a peer that was written from the RFCs can tell you
-so. OpenSSH negotiating curve25519-sha256 / ecdsa-sha2-nistp256 / aes128-ctr /
-hmac-sha2-256 with this server, then accepting the host key signature, is the
-whole claim.
-
-What it checks:
-  * the host key is generated once and persists, and the fingerprint the guest
-    prints is the one the client sees
-  * a password login against the real account table succeeds
-  * a wrong password is refused
-  * `ssh host command` runs the real shell and returns its output and exit status
-  * an unprivileged account cannot bind port 22
-
-Skips (rather than fails) where there is no `ssh` on the host, since the rest of
-the suite must still run on a machine without one.
-"""
+"""SSH: a real OpenSSH client logs in to BoltOS and runs commands."""
 import os, re, shutil, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM, _free_port
@@ -102,7 +82,7 @@ def main():
         fingerprint = m.group(1)
         print("  ok: host key generated and stored (%s)" % fingerprint[:24] + "...")
 
-        # It must be the same one on the next call -- a key regenerated per boot
+        # It must be the same one on the next call: a key regenerated per boot
         # would make every connection warn, which trains users to ignore the
         # warning that matters.
         again = run(vm, "sshkey")
@@ -136,7 +116,7 @@ def main():
 
         # Write a file over SSH now; it is checked from the console further
         # down, once the server has stopped. The console and the SSH session
-        # share one terminal -- sshd stops on any keypress -- so console
+        # share one terminal (sshd stops on any keypress) so console
         # commands cannot be typed while it is listening.
         r = ssh(hostport, "root", "root", "write /ssh-made-this hello-over-ssh")
         assert r.returncode == 0, "write over ssh failed: " + r.stderr[-300:]

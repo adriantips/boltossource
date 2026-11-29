@@ -9,15 +9,7 @@
 #include "string.h"
 #include "fs.h"
 
-/* ===========================================================================
- *  BoltOS  -  kernel/cmd_rec.c
- *  `rec` -- screen recording from a prompt.
- *
- *  Ctrl+Print Screen is how anyone will start one. This exists because a
- *  recording made to show somebody a bug usually wants to start *before* the
- *  thing you are about to type, and because a test cannot press Ctrl+PrtSc and
- *  then read anything back about what it produced.
- * ========================================================================= */
+/* rec: screen recording from a prompt. */
 
 static void status(void) {
     if (!rec_active()) { kprintf("rec: not recording\n"); return; }

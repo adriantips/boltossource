@@ -1,12 +1,4 @@
-/*
- * libc/math.c -- double math on SSE2 (the kernel keeps SSE; only x87 is off).
- *
- * __builtin_{fabs,copysign,sqrt} lower to single SSE instructions, so they are
- * safe to lean on. floor/ceil/trunc/round are written with integer casts rather
- * than __builtin_floor (which would emit a call to floor() -- SSE4.1 roundsd is
- * not in the x86-64 baseline -- and recurse). Transcendentals use range
- * reduction + series; browser-grade precision, not libm-grade.
- */
+/* Double math on SSE2. x87 stays off. */
 #include <stdint.h>
 #include "math.h"
 

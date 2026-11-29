@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Desktop smoke test: sign in, then open apps and confirm they draw.
-
-The compositor has no way to report success over serial, so this test's real
-assertion is negative -- nothing panics, the GUI keeps running, and the frames
-it produces are not blank. Screenshots land in test/out/ for eyeballing.
-"""
+"""Desktop smoke test: sign in, open apps, check they draw."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
@@ -17,7 +12,7 @@ def ppm_is_interesting(path, min_colors=24):
     """A blank or single-colour frame means the compositor never painted."""
     with open(path, "rb") as fh:
         data = fh.read()
-    # P6 header: magic, width, height, maxval -- then binary RGB triples.
+    # P6 header: magic, width, height, maxval, then binary RGB triples.
     parts = data.split(b"\n", 3)
     if len(parts) < 4 or not parts[0].startswith(b"P6"):
         return False

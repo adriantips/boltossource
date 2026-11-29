@@ -1,23 +1,11 @@
 #!/usr/bin/env bash
-# ===========================================================================
-#  Rebuild mini/firmware/u-boot-sunxi-with-spl.bin on a Mac: U-Boot 2026.07
-#  for the Orange Pi Zero3, with ARM Trusted Firmware 2.15 inside it and
-#  uboot-mini.config's changes on top (the DFU window, the watchdog, the
-#  boot command). The result is committed, so this is only needed to change
-#  the firmware.
+# Rebuilds mini/firmware/u-boot-sunxi-with-spl.bin on a Mac: U-Boot 2026.07 with
+# TF-A 2.15 and uboot-mini.config on top. The result is committed, so you only
+# need this to change the firmware.
 #
-#    bash mini/firmware/build-uboot.sh
+#   bash mini/firmware/build-uboot.sh
 #
-#  It downloads the two source tarballs and Arm's aarch64-none-elf GCC into
-#  build/mini-fw/, and wants build/.tools/env (TV.md) plus these conda-forge
-#  packages in it: make bison flex dtc swig setuptools pyelftools bash.
-#
-#  Three things macOS needs that Linux does not, all passed on the command
-#  line below rather than patched into U-Boot's tree, except the first:
-#    - pylibfdt's swig file still calls two Python 2 C functions
-#    - Python extensions link with -undefined dynamic_lookup on macOS
-#    - U-Boot's host tools rely on C "common" symbols (-fcommon)
-# ===========================================================================
+# Needs build/.tools/env (TV.md) plus: make bison flex dtc swig setuptools pyelftools bash.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 W="$ROOT/build/mini-fw"

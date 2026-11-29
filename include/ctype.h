@@ -1,5 +1,5 @@
 #pragma once
-/* <ctype.h> -- C locale classification, branch-free inline (no table needed). */
+/* <ctype.h>: C locale classification, branch-free inline (no table needed). */
 static inline int isascii(int c){ return (unsigned)c < 128; }
 static inline int isdigit(int c){ return c>='0'&&c<='9'; }
 static inline int isxdigit(int c){ return (c>='0'&&c<='9')||(c>='a'&&c<='f')||(c>='A'&&c<='F'); }

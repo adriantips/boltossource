@@ -1,8 +1,4 @@
-/* ===========================================================================
- *  libc/setjmp.S -- non-local jumps for x86-64 System V.
- *  jmp_buf layout (8 x uint64): rbx rbp r12 r13 r14 r15 rsp rip
- *  Used by image codecs (libjpeg/libpng-style error escapes).
- * ===========================================================================*/
+/* setjmp/longjmp for x86-64. jmp_buf: rbx rbp r12 r13 r14 r15 rsp rip. */
     .intel_syntax noprefix
     .text
     .globl setjmp

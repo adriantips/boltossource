@@ -2,8 +2,8 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/* The ABI itself -- syscall numbers, the argument registers, PROT_*, and the
- * shape of struct user_fbinfo -- comes from the kernel's own header rather than
+/* The ABI itself: syscall numbers, the argument registers, PROT_*, and the
+ * shape of struct user_fbinfo: comes from the kernel's own header rather than
  * being copied here. Two lists that must agree are one list too many, and the
  * SDK exists precisely so a third-party program reads the same definitions the
  * kernel was built from. */

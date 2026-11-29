@@ -1,13 +1,4 @@
-/* ===========================================================================
- *  ob_gui.c  --  NetSurf frontends/framebuffer/gui.c (the framebuffer frontend)
- *
- *  Assembles the classic NetSurf chrome on top of a browser_window: a toolbar
- *  of Back / Forward / Reload / Stop / Home buttons, an address entry, a
- *  bookmark toggle and an animated throbber, plus the content viewport with a
- *  scrollbar and a status bar. The BoltOS window callbacks in
- *  kernel/app_oldbrowser.c funnel straight into the ob_gui_* entry points here,
- *  which is the role NetSurf's framebuffer gui.c plays between fbtk and core.
- * ===========================================================================*/
+/* The classic NetSurf chrome: toolbar, address bar, throbber, status bar. */
 #include "oldbrowser.h"
 #include "string.h"
 #include "gui.h"

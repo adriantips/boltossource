@@ -1,19 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_devmgr.c
- *  Device Manager: every piece of hardware the kernel found, grouped the way
- *  somebody looking for a missing driver would group it.
- *
- *  `lspci` already dumps the bus, and Sysinfo already summarises the machine.
- *  Neither answers the question you actually have at 2am, which is "is the
- *  network card there at all, and did anything claim it". So this is a tree:
- *  categories collapsed by default, a device under each, and a properties
- *  pane with the vendor/device pair, where it sits on the bus, its IRQ and
- *  its BARs -- the four things you need before you can even start guessing.
- *
- *  The tree is rebuilt from a real PCI rescan on open and on Refresh, not
- *  cached from boot: hot-plugging a USB stick should show up here without a
- *  reboot, and it does, because blk_count() grows.
- * ===========================================================================*/
+/* Device Manager: everything on the PCI bus, grouped the way you'd go looking for it. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui.h"
@@ -30,7 +15,7 @@
 #define ROW_H     20
 #define HEAD_H    42
 
-/* Categories, in the order Windows lists them -- which is roughly "the thing
+/* Categories, in the order Windows lists them, which is roughly "the thing
  * you are looking for is near the top". */
 enum {
     CAT_CPU = 0, CAT_DISK, CAT_STORAGE, CAT_DISPLAY, CAT_NET, CAT_AUDIO,
@@ -78,7 +63,7 @@ static struct {
      *
      * pci_bar() sizes a BAR the only way a BAR can be sized: it clears the
      * device's MEM/IO decode bits, writes all-ones, reads the mask back and
-     * puts everything as it was. That is a window -- short, but real -- in
+     * puts everything as it was. That is a window (short, but real) in
      * which the device does not answer its own registers, and the first
      * version of this ran it from the draw callback, so selecting the xHCI
      * controller meant flickering its decode off ten times a second
@@ -145,8 +130,8 @@ static const char *pci_kind(const struct pci_dev *d) {
 }
 
 /* Does the kernel actually drive this, or is it just sitting on the bus? The
- * honest answer is a lookup table of what has a driver compiled in, and it
- * being a table is the point -- add a driver, add a line. */
+ * best answer is a lookup table of what has a driver compiled in, and it
+ * being a table is the point: add a driver, add a line. */
 static int pci_has_driver(const struct pci_dev *d) {
     if (d->class == 0x01 && (d->subclass == 0x01 || d->subclass == 0x06 || d->subclass == 0x08)) return 1;
     if (d->class == 0x02) return 1;
@@ -289,7 +274,7 @@ static void devmgr_draw(window_t *w, int cx, int cy, int cw, int ch) {
     g_text(cx + cw - bw - 24 - g_text_width(cnt, 1), cy + 14, cnt, COL_TEXT_DIM, 1);
     g_hline(cx + 10, cy + HEAD_H - 6, cw - 20, COL_PANEL_3);
 
-    /* The properties pane goes under the tree when the window is narrow --
+    /* The properties pane goes under the tree when the window is narrow:
      * side by side below ~560px leaves neither half readable. */
     int stacked = cw < 560;
     int tree_w  = stacked ? cw : (cw * 3) / 5;

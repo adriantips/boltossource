@@ -1,18 +1,4 @@
-/* ===========================================================================
- *  BoltStrike -- the noise.
- *
- *  Sixteen sounds, all synthesised at startup out of noise, a couple of sine
- *  tones and an envelope. That is not a compromise forced by the platform --
- *  the platform plays WAVs perfectly well -- it is that the sounds this game
- *  would otherwise want are somebody else's recordings, and a gunshot is one
- *  of the easiest things in the world to fake: a bright noise burst, a low
- *  thump under it, and a decay that is shorter than you think.
- *
- *  Mixing is eight voices into one buffer, pushed a chunk at a time whenever
- *  the codec has drained. There is no callback and no audio thread -- this is
- *  polled from the same desktop loop as everything else, which is why the
- *  chunk is 42 ms and not 5.
- * ===========================================================================*/
+/* Sixteen sounds, all synthesised at startup from noise, sines and envelopes. */
 #include <stdint.h>
 #include "strike.h"
 #include "audio.h"
@@ -80,7 +66,7 @@ static void gen_tone(int16_t *out, int len, float f0, float f1, float decay, flo
     }
 }
 
-/* A short filtered click. Footsteps, magazine, bolt -- all the same shape with
+/* A short filtered click. Footsteps, magazine, bolt: all the same shape with
  * different filters, which is also true of the real ones. */
 static void gen_click(int16_t *out, int len, float bright, float decay, float amp) {
     lp_t f = { 0 };

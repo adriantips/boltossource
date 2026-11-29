@@ -1,21 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  Global keyboard shortcuts.
- *
- *  The desktop's shortcuts were spelled out in the code: Alt+Tab was baked
- *  into the keyboard driver as a synthetic byte, Win+D was an `if` in the
- *  compositor, Ctrl+Alt+L was a special case inside ctrl_shortcut(). All of
- *  them worked and none of them could be changed, which is a problem for
- *  anybody whose keyboard, layout or habits disagree -- and a bigger one for
- *  anybody whose hardware puts Super somewhere unreachable.
- *
- *  So the bindings are data. One table of named actions, each with a chord;
- *  the keyboard driver asks this table before it decides what a keypress
- *  means, and the compositor is handed an action rather than a keycode.
- *  `keys` edits them and /etc/keys.conf keeps them.
- * ========================================================================= */
+/* Global shortcuts as data: a table of named actions, each with a chord, loaded from
+ * /etc/keys.conf. */
 
 /* Modifier bits. Left and right are not distinguished: nobody has ever wanted
  * a shortcut that fires on one Shift and not the other. */
@@ -54,18 +41,8 @@ enum {
     ACT_COUNT
 };
 
-/* Actions used to be delivered as bytes 0xC0 and up in the ordinary key ring,
- * on the reasoning that nothing else produced them.
- *
- * Then the keyboard learned layouts, and 0xC0..0xD4 turned out to be exactly
- * A-grave through O-circumflex -- so on a French keyboard, typing É was
- * indistinguishable from pressing the screenshot shortcut. There is no room
- * above Latin-1 to move them to, because the ring carries bytes.
- *
- * So actions have their own ring now (kbd_action_get in keyboard.h), the way
- * raw scancodes already did, and the character ring carries only characters.
- * The macros are gone rather than redefined: a compile error at every call
- * site is what you want when the thing being read moves. */
+/* Actions get their own ring. They used to be bytes 0xC0 and up, which on a French
+ * keyboard made typing É the same as pressing the screenshot shortcut. Oops. */
 
 typedef struct { uint8_t mods, key; } keybind_t;
 

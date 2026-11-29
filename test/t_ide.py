@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""The Code app: open it from the desktop, and build something in it.
-
-`build` is checked headlessly in t_project.py -- this checks the other half of
-the same claim: that the IDE draws its project tree, tabs and editor, and that
-pressing Run compiles and runs inside the compositor thread without taking the
-desktop down with it. A compiler crash in a GUI callback is the failure mode
-that matters here, because it would kill every window, not just this one.
-
-The Run button is found by its colour rather than by arithmetic on the window
-geometry, so the test does not have to be re-derived every time the toolbar
-moves.
-"""
+"""The Code app: open it on the desktop and build something."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM

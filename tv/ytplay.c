@@ -1,27 +1,4 @@
-/* ===========================================================================
- *  BoltOS TV  -  tv/ytplay.c
- *
- *  YouTube, played on the TV: search, then a video with its picture and its
- *  sound. The way in is BoltOS Mini's (mini/player.c): a watch is asked of
- *  YouTube's player API as YouTube's Android app asks, which is handed plain
- *  stream URLs, and of what it offers format 18 is the one to play -- 360p
- *  H.264 and AAC sound in one MP4 whose index is at the front, so it streams.
- *
- *  Nothing here waits on the network on the shell's thread. The search, the
- *  player API and the video's bytes all go through tv/netsvc.c's thread, as
- *  jobs (netsvc_call): the file comes over one kept-alive TLS connection, a
- *  megabyte range at a time, into a window of RAM at the file's own offsets,
- *  with a bitmap of 64 KiB blocks saying what is there. Each job fetches for
- *  a couple of seconds and returns, so a thumbnail asked for meanwhile gets
- *  its turn.
- *
- *  The shell's loop does the rest: mini/mp4.c reads the index, mini/h264.c
- *  decodes pictures into a small ring of RGB frames, tv/aac.c the sound,
- *  which is taken from the file's 44.1 kHz to the codec's 48 kHz and kept a
- *  quarter of a second ahead in the audio ring (drivers/audio.c). The sound
- *  is the clock: a picture is shown when the audio that goes with it is
- *  being heard. With no sound device the clock is the wall's.
- * ===========================================================================*/
+/* YouTube playback on the TV, picture and sound. */
 #include <stdint.h>
 #include "tv.h"
 #include "yt.h"

@@ -1,24 +1,11 @@
 #!/usr/bin/env python3
-"""The shell as a language: variables, conditions, loops, functions.
-
-BoltShell could run a command, a list of commands, and a pipeline. It could not
-ask a question about the answer -- which is the difference between a shell you
-type at and one you can automate with, and on a machine meant for development
-it is the difference between doing a job once and doing it every time.
-
-Two things are checked, because they are two claims:
-
-  * the same language works typed at the prompt and stored in a file -- there
-    is one interpreter, not an interactive dialect and a scripting one
-  * it has what a script actually needs: `$?`, variables, arithmetic, if/elif/
-    else, for, while with break, functions with arguments, and an exit status
-"""
+"""The shell as a language: variables, conditions, loops, functions."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM
 
 # Written with single quotes so the shell stores the `$` rather than expanding
-# it -- which is itself the thing single quotes are for.
+# it, which is itself the thing single quotes are for.
 SCRIPT = [
     '# count.sh -- everything a small script needs',
     'greet() {',

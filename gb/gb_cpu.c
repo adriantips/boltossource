@@ -1,16 +1,4 @@
-/* ===========================================================================
- *  The SM83 core.
- *
- *  Sharp's chip, not a Z80 and not an 8080: no IX/IY, no shadow registers, no
- *  parity flag, and a handful of instructions (LDH, LD (HL+), ADD SP,n) that
- *  belong to neither. The half-carry flag is the part that bites -- it is used
- *  by exactly one instruction, DAA, and getting it wrong anywhere else shows
- *  up only as a score displayed in hexadecimal three levels into a game.
- *
- *  The 0x40-0xBF block is decoded arithmetically rather than as 128 switch
- *  cases, because it is completely regular: three bits of destination, three
- *  of source, and 0x76 punched out of the middle for HALT.
- * ===========================================================================*/
+/* The SM83 core. Looks a lot like a Z80, isn't one. */
 #include <stdint.h>
 #include "gb.h"
 
@@ -201,7 +189,7 @@ int gb_step(gb_t *gb) {
     if (op >= 0x40 && op <= 0xBF) {
         if (op == 0x76) {
             /* HALT with interrupts disabled and something already pending does
-             * not halt -- it fails to advance PC once, so the next byte runs
+             * not halt: it fails to advance PC once, so the next byte runs
              * twice. Games do hit this; it is cheaper to be right than to
              * explain the symptom later. */
             if (!gb->ime && (gb->ie & gb->io[R_IF] & 0x1F)) gb->pc--;

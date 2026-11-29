@@ -1,12 +1,6 @@
 #!/usr/bin/env python3
-"""BoltOS TV's AAC-LC decoder (tv/aac.c) against ffmpeg's, on the host.
-
-Makes test sounds -- tones, a sweep, noise bursts and clicks, so the encoder
-reaches for short blocks, TNS, noise substitution and both stereo tools --
-encodes them with ffmpeg's AAC encoder (and Apple's, through afconvert, on a
-Mac), decodes each with test/host/aactest.c and with ffmpeg, and prints the
-signal-to-noise ratio between the two. Floating-point decoders differ in the
-last bit or two, so anything above ~70 dB is the same sound.
+"""tv/aac.c against ffmpeg's AAC decoder, on the host. Anything above ~70 dB SNR
+is the same sound.
 
     python3 test/host/aaccmp.py [EXTRA.mp4 ...]
 """

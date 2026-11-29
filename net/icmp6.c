@@ -5,15 +5,8 @@
 #include "pit.h"
 #include "string.h"
 
-/* ===========================================================================
- *  ICMPv6. Echo, and the door Neighbour Discovery arrives through -- on IPv6
- *  the two are the same protocol number, which is why address resolution has
- *  no separate ethertype the way ARP does.
- *
- *  Unlike IPv4's, the ICMPv6 checksum is mandatory and covers a pseudo-header
- *  of the source and destination addresses. A receiver that checks it will
- *  drop anything computed the IPv4 way, so this never takes the shortcut.
- * ===========================================================================*/
+/* ICMPv6: echo, and the door Neighbour Discovery comes in through. Its checksum is
+ * mandatory and covers both addresses. */
 
 #define ICMP6_PAYLOAD 32
 
@@ -71,7 +64,7 @@ void icmp6_input(struct netif *nif, const ip6_addr *src, const ip6_addr *dst,
         r->type = ICMP6_ECHO_REPLY;
         r->checksum = 0;
         /* Answer from the address it was sent to, unless that was a multicast
-         * group -- nothing may use one as a source. */
+         * group: nothing may use one as a source. */
         const ip6_addr *from = ip6_is_multicast(dst) ? &net6_link : dst;
         r->checksum = htons(ip6_checksum(from, src, IPPROTO_ICMPV6, reply, len));
         ip6_output_from(nif, from, src, IPPROTO_ICMPV6, reply, len, 64);

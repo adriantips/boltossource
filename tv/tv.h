@@ -3,23 +3,8 @@
 #include "gfx.h"
 #include "font.h"
 
-/* ===========================================================================
- *  BoltOS TV  -  tv/tv.h
- *
- *  A television, not a desktop. One full-screen canvas, no windows, no
- *  pointer unless a mouse is actually moved, and every screen reachable with
- *  four arrows, OK and Back -- which is what a remote has.
- *
- *  The canvas is drawn at a logical size (tv_w x tv_h) and copied to the
- *  panel. Every dimension in the shell is written in design pixels and passed
- *  through S(), so the same layout comes out right on a 720p panel, and a 4K
- *  panel gets the 1080p canvas doubled -- which is what the menus of every
- *  television on sale do too.
- *
- *  S() also carries the density: design pixels are drawn at 80%, so a
- *  1080p screen gets the open, unhurried spacing of a 1350-line layout.
- *  Change UI_DENSITY and every screen grows or shrinks together.
- * ===========================================================================*/
+/* A TV, not a desktop: one full-screen canvas, everything reachable with arrows, OK and Back.
+ * Sizes are in design pixels through S(), so 720p and 4K both come out right. */
 
 extern int tv_w, tv_h;
 #define UI_DENSITY 80                      /* percent */
@@ -162,7 +147,7 @@ typedef struct {
 /* A glass panel over whatever is in the canvas under it right now. `strength`
  * 0..255 is how dense the frosting is. Captures every call: the films move. */
 void ui_glass(glasscache_t *gc, int x, int y, int w, int h, int r, int strength, int alpha);
-/* The light along a glass edge, without a backdrop -- for small chips. */
+/* The light along a glass edge, without a backdrop: for small chips. */
 void ui_rim(int x, int y, int w, int h, int r, int alpha);
 /* A white pill that marks the focused thing, with its glow. */
 void ui_focus(int x, int y, int w, int h, int r, int alpha);

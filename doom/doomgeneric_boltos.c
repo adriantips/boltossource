@@ -1,18 +1,4 @@
-/* ===========================================================================
- *  doomgeneric_boltos.c  -  the BoltOS platform layer for doomgeneric.
- *
- *  doomgeneric abstracts a port down to a handful of DG_* callbacks plus a
- *  Create/Tick pair. Here they are wired to the BoltOS kernel:
- *    - DG_ScreenBuffer (640x400 ARGB) is painted to a GUI window by app_doom.c
- *    - timing comes from the 1000 Hz PIT
- *    - keys arrive as raw PS/2 scancodes (real make/break) and are translated
- *      to DOOM key codes here
- *    - fatal errors (I_Error/exit) longjmp back to the app instead of killing
- *      the kernel
- *
- *  The IWAD is an embedded blob; dg_fs_register() exposes it to the libc shim
- *  as the file "doom1.wad" before D_DoomMain opens it.
- * ===========================================================================*/
+/* doomgeneric's DG_* callbacks, wired up to BoltOS. */
 #include <stdint.h>
 #include <stddef.h>
 

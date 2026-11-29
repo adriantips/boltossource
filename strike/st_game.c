@@ -1,12 +1,4 @@
-/* ===========================================================================
- *  BoltStrike -- rounds, money, guns, damage, and the bots.
- *
- *  Everything here is deliberately arithmetic rather than physics. A round is
- *  a small state machine, a shot is a ray and a list of circles, and a bot is
- *  four states and a flow field. That is not a shortcut taken under protest:
- *  the whole game has to fit in the spare time of a desktop compositor loop
- *  running under an emulator, and none of it can afford to be clever.
- * ===========================================================================*/
+/* BoltStrike: rounds, money, guns, damage and the bots. */
 #include <stdint.h>
 #include "strike.h"
 #include "kheap.h"
@@ -32,7 +24,7 @@ const st_weapon st_weap[W_COUNT] = {
  { "BR-338", "bolt rifle",4750, WK_SNIPER,  115, 1,   41, 10,  30, 0,  97, 3700, 0.004f, 1.20f, 0.004f,  100 },
 };
 
-/* Bot names. Short, so they fit the scoreboard, and forgettable on purpose --
+/* Bot names. Short, so they fit the scoreboard, and forgettable on purpose:
  * these are opponents, not characters. */
 static const char *const botnames[] = {
     "Vex", "Ramp", "Kilo", "Doss", "Nine", "Halt", "Prow", "Ash",
@@ -170,7 +162,7 @@ void st_hurt(st_ent *v, st_ent *by, int dmg, int head) {
     v->corpse_ms = CORPSE_MS;
     v->deaths++;
     /* Whatever it was carrying is gone with it, except the bomb, which drops
-     * where it fell -- otherwise killing the carrier ends the round by
+     * where it fell: otherwise killing the carrier ends the round by
      * accident and nobody can work out why. */
     if (v->has_bomb) {
         v->has_bomb = 0;
@@ -190,7 +182,7 @@ void st_hurt(st_ent *v, st_ent *by, int dmg, int head) {
  *  Hitscan against circles. For each pellet we walk the entity list, drop
  *  anything behind us or out of range, and keep the nearest whose centre is
  *  within its own radius of the ray. Walls are checked once, at the end,
- *  against the winner -- checking every candidate would be the same answer for
+ *  against the winner: checking every candidate would be the same answer for
  *  more work. */
 static int shoot_ray(st_ent *e, float ang, int dmg, float falloff) {
     float rx = cosf(ang), ry = sinf(ang);
@@ -221,7 +213,7 @@ static int shoot_ray(st_ent *e, float ang, int dmg, float falloff) {
     int d = dmg - (int)(bestd * falloff * (float)dmg);
     if (d < 4) d = 4;
     /* A shot through the middle of the silhouette is a head shot. There is no
-     * vertical axis in this game, so this is the only honest way to have them:
+     * vertical axis in this game, so this is the only fair way to have them:
      * reward precision instead of pretending to model a neck. */
     int head = bestoff < PLAYER_R * 0.22f;
     st_hurt(best, e, d, head);
@@ -387,7 +379,7 @@ static void bot_goal(st_ent *e, int *gx, int *gy) {
     }
     /* A dropped bomb is worth walking to, and only the Ts can do anything with
      * it. The CTs carry on holding the sites, which is what they should be
-     * doing anyway -- camping a bomb nobody can plant wins nothing. */
+     * doing anyway: camping a bomb nobody can plant wins nothing. */
     if (st_w.bomb_loose && e->team == T_SIDE) {
         *gx = (int)st_w.bomb_x; *gy = (int)st_w.bomb_y;
         return;
@@ -412,7 +404,7 @@ static st_ent *bot_spot(st_ent *e) {
         float dx = t->x - e->x, dy = t->y - e->y;
         float d = dx * dx + dy * dy;
         if (d > 900.0f) continue;
-        /* A cone, not a sphere -- a bot that shoots you from behind its own
+        /* A cone, not a sphere: a bot that shoots you from behind its own
          * head is the single fastest way to make a game feel cheap. */
         float to = atan2f(dy, dx) - e->ang;
         while (to >  PI_F) to -= 2.0f * PI_F;
@@ -430,7 +422,7 @@ static void move_towards(st_ent *e, float tx, float ty, float speed, int dt);
  * bot is busy and has nothing else to decide this tick.
  *
  * This used to live at the bottom of the roam case, which meant a bot only ever
- * planted while it was wandering -- and `bot_spot` sets noise_ms to four seconds
+ * planted while it was wandering, and `bot_spot` sets noise_ms to four seconds
  * every time it lays eyes on anybody, so a carrier that caught one glimpse of a
  * CT spent the next four seconds hunting instead of planting, saw somebody else
  * on the way, and so on until the clock ran out. Over four hundred rounds, more
@@ -604,7 +596,7 @@ static void move_towards(st_ent *e, float tx, float ty, float speed, int dt) {
  *
  * There was none of this: st_hurt dropped the bomb where the carrier fell, the
  * comment said so, and then nothing on earth could pick it up. Kill the T with
- * the bomb -- which is the first thing any CT tries -- and the objective simply
+ * the bomb (which is the first thing any CT tries) and the objective simply
  * left the round, invisibly, with the site still lit up on the minimap and no
  * bomb anywhere near it. Half the game was unreachable for the price of a
  * missing loop. */
@@ -755,7 +747,7 @@ void st_game_init(int bots_per_side, int skill) {
     if (bots_per_side > 5) bots_per_side = 5;
 
     int n = 0;
-    /* Slot 0 is always you, and always a CT -- defending is the friendlier
+    /* Slot 0 is always you, and always a CT: defending is the friendlier
      * side to learn a map from, because the map comes to you. */
     st_ent *you = &st_w.ent[n++];
     you->used = 1; you->bot = 0; you->team = CT_SIDE; you->money = 800;

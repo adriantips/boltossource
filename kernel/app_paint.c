@@ -1,10 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/app_paint.c
- *  Paint: a simple raster drawing app. The app owns a fixed ARGB canvas in the
- *  kernel heap; the new window `drag` callback streams held-button motion in
- *  client-local coordinates, which we map onto the canvas and stamp with a round
- *  brush. A toolbar offers a colour palette, three brush sizes, and Clear.
- * ===========================================================================*/
+/* Paint: a canvas, some brushes and your mouse. */
 #include <stdint.h>
 #include "gui.h"
 #include "kheap.h"
@@ -79,7 +73,7 @@ static void paint_drag(window_t *w, int lx, int ly) {
 /* Export the canvas as a 24-bit BMP. Bare names go to /home/Pictures with a
  * .bmp default; an absolute path is used verbatim.
  * TODO: this hand-rolls the same BMP header png_enc.c/screenshots already
- * know how to write out as PNG -- predates that code, never got around to
+ * know how to write out as PNG: predates that code, never got around to
  * swapping it over. */
 static void paint_saveas_cb(const char *name) {
     if (!canvas || !name || !name[0]) return;
@@ -236,7 +230,7 @@ void paint_app_init(void) {
     }
     canvas_clear();
     /* + 32: gui_add_window() takes the whole window, title bar included, and
-     * this was written as if it did not -- the canvas lost its bottom 28 px. */
+     * this was written as if it did not: the canvas lost its bottom 28 px. */
     window_t *win = gui_add_window("Paint", CANVW + 2 * PAD + 4, CANVH + TOOLH + 2 * PAD + 4 + 32,
                                    0xE0556B, ICON_PAINT);
     if (!win) return;

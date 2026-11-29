@@ -1,23 +1,4 @@
-/* ===========================================================================
- *  BoltOS Mini  -  mini/klog.c   (kputc, kprintf, panic)
- *
- *  Every line goes two places: the UART (the Pi's three-pin debug header, or
- *  QEMU's -serial), and a 1 MiB window of uncached RAM at MINI_LOG_BASE.
- *
- *  The window is the one that matters on the Pi, where there is usually no
- *  serial cable. It is uncached so each byte is in DRAM the moment it is
- *  written, and it sits where U-Boot never writes: after a crash the
- *  watchdog resets the board, U-Boot comes up, and `pi.py log` reads the
- *  window back over USB as U-Boot's DFU alt "log".
- *
- *      +0  "BLOG"     +4  bytes of text     +8  boot count     +12  0
- *      +16 the text (up to 768 KiB)
- *      +768 KiB  the last 252 KiB of the boot before, kept so a crash that
- *                restarted straight into a new boot can still be read
- *                (/log?prev).
- *      +1020 KiB  "kept": a few records that outlive a restart (not a power
- *                cut) -- the Wi-Fi network joined last, for one.
- * ===========================================================================*/
+/* kprintf and panic. Every line goes to the UART and to a 1 MiB log you can read later. */
 #include <stdint.h>
 #include <stdarg.h>
 #include "mini.h"

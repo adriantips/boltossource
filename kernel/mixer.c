@@ -1,11 +1,4 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/mixer.c
- *  Channel levels, mutes, meters, and the file that keeps them.
- *
- *  Policy only. Nothing here touches a register; drivers/audio.c asks
- *  mixer_effective() what gain to hand the codec, and that is the whole
- *  contract between the two.
- * ========================================================================= */
+/* Mixer levels, mutes and meters, saved in /etc/mixer.conf. No hardware in here. */
 #include <stdint.h>
 #include <stdio.h>
 #include "mixer.h"
@@ -77,7 +70,7 @@ void mixer_set_volume(int c, int pct) {
     if (pct > 100) pct = 100;
     ch[c].vol = pct;
     /* Dragging a slider off zero is what people do instead of finding the mute
-     * button again, so treat it as the unmute it plainly is. */
+     * button again, so treat it as the unmute it obviously is. */
     if (pct > 0) ch[c].mute = 0;
 }
 

@@ -1,13 +1,4 @@
-/* Every texture in the game, generated at startup.
- *
- * Nothing is embedded: `download` refuses anything over 256 KiB and the
- * templates are already 45 KiB of libc and fonts, so a folder of 16x16 PNGs
- * baked into .rodata is a bad trade when a few hundred lines of arithmetic
- * produce the same thing in under a millisecond.
- *
- * All sixteen-pixel tiles, all tileable -- every lattice and cell index wraps
- * at 16, so a wall of the same block has no visible grid.
- */
+/* Every texture in the game, painted at startup. Nothing is embedded. */
 #include "craft.h"
 
 uint32_t g_tex[B_COUNT][3][TEXW * TEXW];
@@ -126,7 +117,7 @@ static void gen_log_top(uint32_t *t, uint32_t salt) {
     }
 }
 
-/* Alpha 0 is a real hole -- the renderer walks straight through it and you can
+/* Alpha 0 is a real hole: the renderer walks straight through it and you can
  * see sky through a canopy. Clustered slightly, because scattered single-pixel
  * holes just look like the texture is broken. */
 static void gen_leaves(uint32_t *t, uint32_t salt) {

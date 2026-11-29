@@ -8,14 +8,8 @@
 #include "kprintf.h"
 #include "timeout.h"
 
-/* ===========================================================================
- *  AC'97 audio (Intel 82801 / QEMU AC97). Two I/O BARs: BAR0 = mixer (NAM),
- *  BAR1 = bus-master (NABM). We program the PCM-out engine with a buffer
- *  descriptor list and stream 48 kHz/16-bit/stereo samples by DMA.
- *
- *  Published to the rest of the system as an audio_dev through ac97_probe();
- *  drivers/audio.c owns the fallbacks and the tone generator.
- * ===========================================================================*/
+/* AC'97 (Intel 82801 / QEMU AC97). BAR0 is the mixer, BAR1 the bus master; PCM goes out
+ * by DMA through a buffer descriptor list at 48 kHz 16-bit stereo. */
 
 /* NAM mixer registers (BAR0). */
 #define NAM_RESET        0x00
@@ -55,7 +49,7 @@
 struct bdl_entry { uint32_t addr; uint16_t samples; uint16_t flags; } __attribute__((packed));
 
 /* The capture ring, same size and for the same reason as the HDA one, spread
- * across every descriptor the BDL has -- see cap_advance() for why it wants as
+ * across every descriptor the BDL has: see cap_advance() for why it wants as
  * many as it can get. */
 #define CAPIN_BYTES      (128u * 1024)
 #define CAP_ENTRIES      BDL_ENTRIES
@@ -133,7 +127,7 @@ static void ac97_stop(void) {
  *  PCM-in is the same bus-master box as PCM-out at a different offset, so the
  *  engine half of this is short. What is not short is that AC'97 records from
  *  whichever source the record-select register names, and it comes out of reset
- *  naming none of them -- so a driver that only programs the DMA gets a running
+ *  naming none of them, so a driver that only programs the DMA gets a running
  *  engine full of zeros and no way to tell that from a quiet room.
  * ------------------------------------------------------------------------*/
 
@@ -184,19 +178,8 @@ static int ac97_cap_open(void) {
     return 0;
 }
 
-/* Keep the last-valid index ahead of the current one.
- *
- * This is the difference between a ring and a buffer, and AC'97 will not do it
- * for you. The engine walks descriptors from CIV and halts the moment it
- * finishes the one LVI names -- it does not wrap past it. Program LVI once and
- * the capture runs exactly once around the buffer and stops: 32768 frames,
- * every time, however long you wait, with the run bit still set and no error
- * bit anywhere. (That is not a hypothetical. It is what this did.)
- *
- * So LVI is pushed to two behind CIV on every read, which leaves the engine
- * thirty descriptors of road ahead and never lets it arrive. The index wraps
- * inside the 32-entry list on its own, and the descriptors point back at the
- * same memory, so the buffer is cyclic. */
+/* Keep LVI ahead of CIV. AC'97 stops at LVI instead of wrapping, so if we set it once
+ * the capture dies after exactly one lap with no error bit. Ask me how I know. */
 static void cap_advance(void) {
     uint8_t civ = (uint8_t)(inb((uint16_t)(a.nabm + PI_CIV)) & (CAP_ENTRIES - 1));
     outb((uint16_t)(a.nabm + PI_LVI), (uint8_t)((civ + CAP_ENTRIES - 2) & (CAP_ENTRIES - 1)));
@@ -211,7 +194,7 @@ static void ac97_cap_close(void) {
 /* Where the engine has written up to, in bytes from the start of the ring.
  * AC'97 has no byte-accurate position register: CIV names the descriptor it is
  * in and PICB counts the samples *left* in it, so the two together give the
- * position. PICB is read after CIV and CIV again after PICB -- a wrap between
+ * position. PICB is read after CIV and CIV again after PICB: a wrap between
  * the two reads would otherwise put the position a whole descriptor out. */
 static uint32_t cap_pos(void) {
     for (int t = 0; t < 4; t++) {

@@ -1,23 +1,5 @@
-/* ===========================================================================
- *  BoltOS  -  kernel/gui_shell.c
- *
- *  Everything the desktop draws around the windows: the dock, the tray and
- *  the desktop switcher along the bottom, the Start menu, Quick Settings,
- *  the notification centre and its calendar, toasts, context menus, the
- *  Alt+Tab switcher, the one modal dialog, the icons on the wallpaper, the
- *  drop preview for tiling, and the window frames themselves.
- *
- *  It is all one material: glass. Each panel keeps a blurred, tinted copy of
- *  what is behind it (gfx backdrop), recaptured only when the compositor says
- *  something underneath changed -- a window moved, the wallpaper changed --
- *  and otherwise redrawn from the cache, which is what keeps hovering over
- *  the dock from costing a blur per mouse event.
- *
- *  Layout code computes rectangles; drawing and hit-testing both go through
- *  them. The old taskbar learnt the hard way that two copies of the same
- *  arithmetic disagree by a pixel, and a button you can see but not press is
- *  a special kind of annoying.
- * ===========================================================================*/
+/* Everything around the windows: dock, tray, Start, Quick Settings, notifications,
+ * menus and Alt+Tab. */
 #include <stdint.h>
 #include <stdio.h>
 #include "gui_int.h"
@@ -73,7 +55,7 @@ static void styles(void) {
 
 /* A rule across glass. COL_SEP is an opaque colour picked for window
  * backgrounds, and painted over a blurred wallpaper it comes out as a hard
- * black line -- the notification centre had one under its last card. */
+ * black line: the notification centre had one under its last card. */
 static void glass_rule(int x, int y, int w) {
     gfx_fill_a(x, y, w, 1, g_theme.dark ? 0xFFFFFF : 0x000000, g_theme.dark ? 30 : 24);
 }
@@ -1806,8 +1788,8 @@ void shell_prepare(void) {
             if (p->bd.x != e.x - bm || p->bd.y != e.y - bm || p->bd.w != e.w + 2 * bm || p->bd.h != e.h + 2 * bm)
                 stale = 1;
         }
-        /* What is under a panel changing -- a caret blinking in the window
-         * behind Start -- does not need a fresh blur every frame: that blur
+        /* What is under a panel changing: a caret blinking in the window
+         * behind Start: does not need a fresh blur every frame: that blur
          * is the most expensive thing on screen and nobody can read through
          * it anyway. At most four times a second, and always on the frame
          * after things go quiet so the last state is the one left showing. */
@@ -2287,7 +2269,7 @@ int shell_wheel(int x, int y, int dz) {
     }
     int over_tray = tray_hit(x, y) == 1;
     if (over_tray || (qs_open && in_rect(x, y, P[P_QS].x, P[P_QS].y, P[P_QS].w, P[P_QS].h))) {
-        /* over the brightness row the wheel means brightness -- a wheel that
+        /* over the brightness row the wheel means brightness: a wheel that
          * changes the volume while the pointer is on a brightness slider is the
          * sort of thing that only gets noticed at night */
         if (qs_open) {

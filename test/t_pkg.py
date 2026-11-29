@@ -1,26 +1,5 @@
 #!/usr/bin/env python3
-"""The package manager: software that arrives after the kernel was built.
-
-The old `pkg` was five BoltPython programs compiled into the kernel. You could
-"install" one, which copied a string into /apps. Nothing could be added to it
-without rebuilding the kernel on another machine -- the one thing a package
-manager exists to avoid.
-
-Three claims are checked, and they are what "install a new piece of software"
-has to mean:
-
-  * a package installs with its dependencies, and what it installs is usable --
-    here a starter C project whose headers come from two other packages, built
-    and run by `build` straight afterwards
-  * a package can be *made* on BoltOS: `pkg build` packs a directory, `pkg
-    publish` puts it in a repository and indexes it, and it installs from there
-  * a repository can live on another machine: the same install, over HTTP, from
-    a repository this test generates on the host -- which also proves the format
-    is one an outside tool can write
-
-Plus the two refusals that matter: a package whose bytes do not match its index
-entry is not installed, and one that something else depends on is not removed.
-"""
+"""The package manager: install, build, publish, and install over HTTP."""
 import os, re, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM, ROOT

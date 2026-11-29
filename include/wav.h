@@ -1,25 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* ===========================================================================
- *  RIFF/WAVE decoding, straight into the format the codecs want.
- *
- *  Every audio device in BoltOS is fixed at 48 kHz, 16-bit, stereo (see
- *  audio.h), and almost no WAV file on a real disk is any of those three
- *  things: a system sound is likely 22050 Hz, mono, 8-bit unsigned. So the
- *  decoder is also the converter -- it resamples, expands mono to stereo and
- *  sign-converts on the way out, and the caller only ever sees AUDIO_RATE
- *  stereo frames.
- *
- *  Decoding is incremental. wav_read() fills whatever buffer it is given and
- *  keeps its place, so a player pushes one chunk, waits for the device to drain
- *  it and asks for the next -- a track never has to be converted in full, or
- *  held twice, to start playing.
- *
- *  Supported: PCM (and WAVE_FORMAT_EXTENSIBLE wrapping PCM), 8-bit unsigned or
- *  16-bit signed, one or more channels. Anything else is rejected by name
- *  rather than played as noise.
- * ===========================================================================*/
+/* WAV decoding straight to 48 kHz 16-bit stereo: resample, mono to stereo, sign-convert.
+ * Incremental, so a long file never has to fit in memory. */
 
 typedef struct {
     const uint8_t *data;      /* the data chunk, not the file                 */
@@ -38,7 +21,7 @@ typedef struct {
 int wav_open(const void *file, uint32_t len, wav_t *w, const char **err);
 
 /* Convert up to `frames` output frames into `out` (interleaved L/R at
- * AUDIO_RATE). Returns how many it produced -- fewer than asked for, or zero,
+ * AUDIO_RATE). Returns how many it produced: fewer than asked for, or zero,
  * means the end of the track. */
 uint32_t wav_read(wav_t *w, int16_t *out, uint32_t frames);
 
@@ -59,7 +42,7 @@ int wav_load(const char *path, wav_t *w, uint8_t **buf, const char **err);
  *  be throwing away the only copy.
  *
  *  wav_header() fills a 44-byte canonical RIFF/WAVE header so a recorder can
- *  write it first and append frames as they arrive -- the length fields have to
+ *  write it first and append frames as they arrive: the length fields have to
  *  be patched once the recording stops, which is what wav_fix_length() is for.
  * ------------------------------------------------------------------------*/
 #define WAV_HDR_BYTES 44

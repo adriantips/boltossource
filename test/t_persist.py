@@ -1,23 +1,5 @@
 #!/usr/bin/env python3
-"""Filesystem durability: files survive a reboot, and survive a power cut.
-
-Runs against private copies of the data disks (snapshot=False, so writes really
-land) and drives the guest from the text shell.
-
-  1. write a file, `sync`, then `reboot`  -> the file is still there, and the
-     clean shutdown means the next boot does NOT need to fsck
-  2. write a second file, then KILL QEMU outright (no shutdown at all)
-     -> the next boot notices the unclean shutdown, fscks, and both files are
-        intact with the image checksum passing
-
-Step 2 is the one that matters. The old in-place image rewrite had no atomic
-commit at all: a power cut during a save left a half-written image and lost the
-entire filesystem, not just the file being written.
-
-The test boots via the boot menu's safe mode, which gives a text shell on the
-console instead of the desktop. That keeps it off the GUI login screen and lets
-it read every command's output straight from COM1.
-"""
+"""Files survive a reboot, and a power cut."""
 import os, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boltvm import BoltVM, ROOT

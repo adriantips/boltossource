@@ -18,7 +18,7 @@ typedef struct {
     void        *kstack;       /* base of that allocation, for freeing it       */
     struct proc *proc;         /* owning process, 0 for kernel threads          */
     int          used;
-    /* A retired thread cannot free its own kernel stack or address space --
+    /* A retired thread cannot free its own kernel stack or address space:
      * it is still running on the one and inside the other. It becomes a zombie
      * instead, and the next context switch (which happens on a different stack,
      * in a different address space) reaps it. */
@@ -54,7 +54,7 @@ static uint64_t  ticks    = 0;      /* scheduler ticks since boot */
 extern uint64_t  syscall_kstack_top;
 
 /* Called from isr_common (kernel/isr.asm) bracketing the C handler. Built with
- * SSE codegen disabled so the functions themselves never touch XMM — they only
+ * SSE codegen disabled so the functions themselves never touch XMM; they only
  * issue the raw fxsave/fxrstor against the current thread's save area, which
  * isr_handler() may have re-pointed by switching `cur`. */
 __attribute__((target("no-sse")))
@@ -96,7 +96,7 @@ int sched_add(void (*entry)(void), const char *name) {
     f->rip    = (uint64_t)entry;
     f->cs     = 0x08;          /* kernel code */
     f->rflags = 0x202;         /* IF set */
-    /* The SysV ABI promises a function that RSP+8 is 16-aligned on entry --
+    /* The SysV ABI promises a function that RSP+8 is 16-aligned on entry:
      * the call that got it there pushed a return address. iretq pushes
      * nothing, so the thread starts 8 below `top` as though one had been.
      * Starting at `top` itself left every frame 8 off, which is invisible
@@ -150,7 +150,7 @@ int sched_add_user(uint64_t rip, uint64_t ustack_top, uint64_t cr3,
 }
 
 /* Release a retired thread's resources. Only ever called from schedule(), and
- * only for a slot that is not the one we are running on -- by then we are on a
+ * only for a slot that is not the one we are running on: by then we are on a
  * different kernel stack and in a different address space, so both are safe to
  * hand back. Without this, every process that ever ran leaked its 64 KiB kernel
  * stack plus its entire page-table tree and data pages. */
@@ -188,7 +188,7 @@ struct registers *schedule(struct registers *r) {
         tss_set_rsp0(th[cur].kstack_top);
         syscall_kstack_top = th[cur].kstack_top;
     }
-    /* Reap zombies -- but never `prev`. We are still standing on prev's kernel
+    /* Reap zombies, but never `prev`. We are still standing on prev's kernel
      * stack right now: this very ISR frame lives there, and the epilogue only
      * steps off it when it loads the frame we are about to return. So a zombie
      * is freed on the *second* switch after it died, by which point nothing is
@@ -213,7 +213,7 @@ void sched_exit_current(void) {
 /* Ask a thread to die. A ring-3 thread is terminated immediately: its slot is
  * retired and its resources queued for reaping, which is safe because it is not
  * the running thread (a thread cannot ask itself to die through this path).
- * Kernel threads are only flagged -- unwinding arbitrary kernel state from the
+ * Kernel threads are only flagged: unwinding arbitrary kernel state from the
  * outside is not something this kernel can do safely. */
 int sched_kill(int slot) {
     if (slot <= 0 || slot >= MAXT || !th[slot].used) return -1;
@@ -248,7 +248,7 @@ uint64_t sched_ticks(void) { return ticks; }
 /* Starvation watchdog: the slot of a runnable thread that has not been given
  * the CPU for `limit` scheduler ticks, or -1 if everything is being served.
  * Round-robin over a handful of threads should never starve anyone, so a hit
- * here means a thread is stuck inside an interrupt-disabled region -- worth
+ * here means a thread is stuck inside an interrupt-disabled region: worth
  * reporting even though the kernel cannot preempt its way out of it. */
 int sched_starved(uint64_t limit) {
     for (int i = 0; i < MAXT; i++) {

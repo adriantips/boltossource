@@ -8,26 +8,7 @@
 #include "string.h"
 #include <stdio.h>
 
-/* ===========================================================================
- *  BoltOS  -  kernel/shline.c
- *  Command history and completion.
- *
- *  Retyping a command you typed a minute ago, in full, with no mistakes, is
- *  the single most repeated piece of work on a machine with a shell -- and
- *  BoltOS made you do it every time. Nothing about the OS was missing; it just
- *  was not pleasant to use, which for something meant to be lived in every day
- *  is the same problem.
- *
- *  The two front-ends -- the serial/framebuffer shell and the GUI Terminal
- *  window -- share this one implementation, because a shell that completes a
- *  filename in one window and not the other is worse than one that never does.
- *
- *  History is kept in memory while the machine runs and written to
- *  ~/.bolt_history when the session ends, so the next boot starts where the
- *  last one left off. It is not written on every command: the filesystem
- *  commits on every mutation, and paying a disk commit for the privilege of
- *  remembering `ls` is not a trade worth making.
- * ===========================================================================*/
+/* Command history and tab completion, shared by the text shell and the Terminal window. */
 
 #define HIST_MAX  48
 #define HIST_LINE 256

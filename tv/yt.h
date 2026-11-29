@@ -2,13 +2,7 @@
 #include <stdint.h>
 #include "gfx.h"
 
-/* ===========================================================================
- *  BoltOS TV  -  tv/yt.h
- *
- *  YouTube, played by the TV itself: tv/ytplay.c finds and streams a video
- *  (picture through BoltOS Mini's H.264 decoder, sound through tv/aac.c),
- *  tv/youtube.c is the app around it -- search, a grid, the player screen.
- * ===========================================================================*/
+/* YouTube on the TV: ytplay.c finds and streams the video, youtube.c is the app. */
 
 /* ---- search (tv/ytplay.c) ------------------------------------------------ */
 typedef struct {
