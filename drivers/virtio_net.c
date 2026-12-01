@@ -213,8 +213,7 @@ static int virtio_net_probe(struct device *d) {
     vn.nif.send    = virtio_net_send;
     vn.nif.poll    = virtio_net_poll;
     vn.nif.drv     = &vn;
-    vn.nif.name[0] = 'e'; vn.nif.name[1] = 't'; vn.nif.name[2] = 'h';
-    vn.nif.name[3] = '0'; vn.nif.name[4] = 0;
+    netif_name_next(vn.nif.name);
     vn.up = 1;
 
     uint8_t line = pci_interrupt_line(pd);

@@ -4,6 +4,7 @@
 #include "driver.h"
 #include "kprintf.h"
 #include "io.h"
+#include "stdio.h"
 
 static struct netif   *netifs;
 static netif_input_fn  input_fn;
@@ -35,6 +36,11 @@ void netif_register(struct netif *nif) {
     netifs = nif;
     kprintf("[net] %s: %s link %s\n",
             nif->name, mac_str(nif->mac, buf), nif->link_up ? "up" : "down");
+}
+
+void netif_name_next(char name[8]) {
+    static int n;
+    snprintf(name, 8, "eth%d", n++);
 }
 
 struct netif *netif_default(void) {
