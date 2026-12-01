@@ -455,6 +455,21 @@ Not tried on a Pi yet.
 USB devices without a product string are named from `usb.ids`, and the log
 names the class of anything Mini doesn't drive.
 
+**USB sticks** show up as `/USB`, in the Pi's USB-A port or behind a hub:
+`cd /usb` in Terminal, and `cp` works between the stick and the card (`mv`
+doesn't; copy, then remove). Mini reads FAT32 with an MBR, a GPT or no
+partition table at all; exFAT and NTFS sticks need reformatting as FAT32. A
+card reader with several slots uses the first one with a card in it. It's
+full-speed USB, so expect about 1 MB/s. Every write is on the stick before
+Mini says it's done, so there's nothing to eject. `/debug` has a `stick:`
+line with speeds and errors. In QEMU, `--ohci` plus
+
+```bash
+-device usb-storage,bus=ohci.0,port=2,drive=us -drive if=none,id=us,file=stick.img,format=raw
+```
+
+plugs one in. So far it has only run in QEMU, not on the Pi.
+
 ## Packages and BoltOS Local AI
 
 **Packages** (7, or F7) lists the apps boltos.dev offers
@@ -696,8 +711,10 @@ wires give a noisy picture (`?mhz=50` for more speed on short ones),
 - **USB-A and the header ports, as a host**: `mini/usbhost.c` drives OHCI,
   with hubs, keyboards and mice, and HID multi-touch touchscreens (an HDMI
   LCD's touch; `input_touch()` in `mini/input.c` turns a finger into taps,
-  scrolls and drags). EHCI is left off, so a USB 2.0 hub runs at full speed
-  and passes keyboards through.
+  scrolls and drags), and USB sticks: bulk transfers there, Bulk-Only
+  Transport and a little SCSI in `mini/usbstor.c`, and `mini/fs.c` mounts
+  the stick as a second FAT32 volume. EHCI is left off, so a USB 2.0 hub
+  runs at full speed and passes keyboards through.
 - **The SPI screen**: `mini/lcd.c` drives SPI1 and the DMA controller for
   an ST7796S on the 26-pin header. It sends what changed in the screen by
   the tiles' generations, as the VNC server does, and polls an XPT2046 touch
