@@ -10,6 +10,7 @@
 #include "proc.h"
 
 static irq_handler_t handlers[16];
+static irq_handler_t shared[16][4];
 static irq_handler_t msi_handlers[16];
 static tick_hook_t   tick_hook;
 
@@ -19,7 +20,11 @@ void irq_install(int irq, irq_handler_t h) {
 
 void irq_install_pci(int irq, irq_handler_t h) {
     if (irq < 0 || irq >= 16) return;
-    handlers[irq] = h;
+    // PCI lines are shared: two NICs on INTA# both get a look.
+    if (handlers[irq] && handlers[irq] != h) {
+        for (int i = 0; i < 4; i++)
+            if (!shared[irq][i] || shared[irq][i] == h) { shared[irq][i] = h; break; }
+    } else handlers[irq] = h;
     if (apic_active()) ioapic_route_pci_irq((uint8_t)irq, (uint8_t)(32 + irq));
 }
 
@@ -125,6 +130,7 @@ struct registers *isr_handler(struct registers *r) {
         int irq = (int)r->int_no - 32;
         irq_count[irq]++;
         if (handlers[irq]) handlers[irq](r);
+        for (int i = 0; i < 4 && shared[irq][i]; i++) shared[irq][i](r);
         if (apic_active()) lapic_eoi(); else pic_eoi(irq);
         if (irq == 0) {
             irq_storm_check();
