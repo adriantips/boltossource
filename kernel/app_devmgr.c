@@ -5,6 +5,9 @@
 #include "blk.h"
 #include "smp.h"
 #include "usb.h"
+#include "xhci.h"
+#include "driver.h"
+#include "devids.h"
 #include "keyboard.h"
 #include "commands.h"
 #include "string.h"
@@ -109,15 +112,7 @@ static const char *pci_kind(const struct pci_dev *d) {
     return pci_class_name(d->class);
 }
 
-static int pci_has_driver(const struct pci_dev *d) {
-    if (d->class == 0x01 && (d->subclass == 0x01 || d->subclass == 0x06 || d->subclass == 0x08)) return 1;
-    if (d->class == 0x02) return 1;
-    if (d->class == 0x03) return 1;
-    if (d->class == 0x04) return 1;
-    if (d->class == 0x0C && d->subclass == 0x03 && d->prog_if == 0x30) return 1;
-    if (d->class == 0x06) return 1;
-    return 0;
-}
+static int pci_has_driver(const struct pci_dev *d) { return driver_for_pci(d) != 0; }
 
 static dev_t *push(int cat, int src) {
     if (D.ndev >= MAXDEV) return 0;
@@ -164,10 +159,14 @@ static void scan(void) {
         if (!e) break;
         e->pci = bus[i];
         e->ok  = (uint8_t)pci_has_driver(&bus[i]);
-        const char *vn = pci_vendor_name(bus[i].vendor);
-        if (vn) snprintf(e->name, sizeof e->name, "%s %s", vn, pci_kind(&bus[i]));
-        else    snprintf(e->name, sizeof e->name, "%s [%04x:%04x]", pci_kind(&bus[i]),
-                         bus[i].vendor, bus[i].device);
+        if (devid_pci_device(bus[i].vendor, bus[i].device))
+            devid_pci_name(bus[i].vendor, bus[i].device, e->name, sizeof e->name);
+        else {
+            const char *vn = pci_vendor_name(bus[i].vendor);
+            if (vn) snprintf(e->name, sizeof e->name, "%s %s", vn, pci_kind(&bus[i]));
+            else    snprintf(e->name, sizeof e->name, "%s [%04x:%04x]", pci_kind(&bus[i]),
+                             bus[i].vendor, bus[i].device);
+        }
         snprintf(e->detail, sizeof e->detail, "PCI bus %d, device %d, function %d",
                  bus[i].bus, bus[i].slot, bus[i].func);
     }
@@ -178,6 +177,16 @@ static void scan(void) {
     e = push(CAT_INPUT, SRC_FIXED);
     if (e) { strlcpy(e->name, "PS/2 compatible mouse", sizeof e->name);
              strlcpy(e->detail, "i8042 auxiliary port", sizeof e->detail); }
+    struct xhci_devinfo u;
+    for (int i = 0; xhci_dev_get(i, &u); i++) {
+        if (u.cls == 9) continue;
+        e = push(u.cls == 3 ? CAT_INPUT : CAT_USB, SRC_FIXED);
+        if (!e) break;
+        devid_usb_name(u.vendor, u.product, e->name, sizeof e->name);
+        const char *cn = devid_usb_class(u.cls, u.sub, u.proto);
+        snprintf(e->detail, sizeof e->detail, "USB %04x:%04x, port %u, %s", u.vendor, u.product, u.port,
+                 cn ? cn : "vendor specific");
+    }
     if (usbstor_count() > 0) {
         for (int i = 0; i < usbstor_count(); i++) {
             e = push(CAT_USB, SRC_FIXED);
@@ -323,13 +332,18 @@ static void devmgr_draw(window_t *w, int cx, int cy, int cw, int ch) {
 
     char line[80];
     if (d->src == SRC_PCI) {
-        const char *vn = pci_vendor_name(d->pci.vendor);
+        const char *vn = devid_pci_vendor(d->pci.vendor);
+        if (!vn) vn = pci_vendor_name(d->pci.vendor);
         snprintf(line, sizeof line, "Vendor    %04x  %s", d->pci.vendor, vn ? vn : "");
         g_text(px + 14, y, line, COL_TEXT_DIM, 1); y += 18;
         snprintf(line, sizeof line, "Device    %04x  rev %02x", d->pci.device, d->pci.revision);
         g_text(px + 14, y, line, COL_TEXT_DIM, 1); y += 18;
+        const char *cn = devid_pci_class(d->pci.class, d->pci.subclass, d->pci.prog_if);
         snprintf(line, sizeof line, "Class     %02x:%02x:%02x  %s",
-                 d->pci.class, d->pci.subclass, d->pci.prog_if, pci_class_name(d->pci.class));
+                 d->pci.class, d->pci.subclass, d->pci.prog_if, cn ? cn : pci_class_name(d->pci.class));
+        g_text(px + 14, y, line, COL_TEXT_DIM, 1); y += 18;
+        const char *drv = driver_for_pci(&d->pci);
+        snprintf(line, sizeof line, "Driver    %s", drv ? drv : "none (not supported yet)");
         g_text(px + 14, y, line, COL_TEXT_DIM, 1); y += 18;
         snprintf(line, sizeof line, "Location  %02x:%02x.%x",
                  d->pci.bus, d->pci.slot, d->pci.func);
