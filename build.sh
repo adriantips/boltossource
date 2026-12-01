@@ -166,7 +166,7 @@ echo "[2d/6] BoltRT stub: BoltCC + BoltPython baked into a PE32+ EXE -> embed bl
 
 echo "[2e/6] device names + driver tables from pci.ids / usb.ids"
 mkdir -p build/gen
-"$PYTHON" mkids.py build/ids.bin --match build/gen/pcimatch.h
+"$PYTHON" mkids.py build/ids.bin --match build/gen/pcimatch.h --usbmatch build/gen/usbmatch.h
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 ids.bin ids_blob.o )
 CFLAGS+=(-Ibuild/gen)
 
