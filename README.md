@@ -261,7 +261,7 @@ U-Boot hands over.
 
 ![BoltOS Mini](website/public/shots/mini_home.webp)
 
-It comes with eight apps:
+It comes with nine apps:
 
 - **Browser:** Firefox, running in a Linux guest on cores 1-3. Mini starts at
   EL2 and keeps it, so it can be the hypervisor; the guest gets virtio disks,
@@ -275,6 +275,9 @@ It comes with eight apps:
 - **Packages:** installs extra apps from boltos.dev onto the SD card. The
   first is BoltOS Local AI, a chat with a small language model (Qwen or
   SmolLM, downloaded from Hugging Face) that runs on the Pi itself.
+- **SoundCloud:** search, For you, likes, history, a queue and your own
+  playlists. It streams SoundCloud's HLS AAC (160 kbps), decoded on the Pi,
+  out of the line out and HDMI at the same time.
 
 Other bits:
 
@@ -305,7 +308,7 @@ Some of the bigger gaps (the full list is in
 - Text is Latin-1, so layouts that need UTF-8 aren't offered
 - USB devices are found at boot only, no hot-plug
 - BoltCC compiles a subset of C, and BoltOS can't build itself yet
-- Mini has no sound output yet
+- Mini's sound is line out and HDMI only, no Bluetooth audio yet
 
 ## Building and running
 
