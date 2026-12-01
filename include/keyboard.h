@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #define KEY_UP    0x11
 #define KEY_DOWN  0x12
 #define KEY_LEFT  0x13
@@ -47,6 +48,7 @@ int  kbd_key_down(int code);
 void kbd_keys_clear(void);
 
 void kbd_raw_inject(int sc, int pressed, int ext);
+void kbd_feed_set1(uint8_t sc, int ext);
 
 static inline int kbd_is_text(unsigned char c) {
     return (c >= 32 && c < 127) || c == 0x80 || c >= 0xA0;

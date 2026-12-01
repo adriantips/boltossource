@@ -149,6 +149,11 @@ static void on_key(struct registers *r) {
     uint8_t sc = inb(0x60);
     if (sc == 0xE0) { extended = 1; return; }
     int ext = extended; extended = 0;
+    kbd_feed_set1(sc, ext);
+}
+
+// One set-1 scancode (bit 7 = release) from any keyboard, PS/2 or not.
+void kbd_feed_set1(uint8_t sc, int ext) {
     key_state(sc, ext, !(sc & 0x80));
     if (raw_on)
         raw_push((uint16_t)(sc & 0x7F) | ((sc & 0x80) ? 0x100 : 0) | (ext ? 0x200 : 0));
