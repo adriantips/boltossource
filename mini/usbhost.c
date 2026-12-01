@@ -919,6 +919,7 @@ static int enumerate(int hc, int low, int parent, int port) {
         }
     }
     if (uac_probe(slot, d->name, desc, total)) drives = 1;
+    if (usbstor_probe(slot, d->name, desc, total)) drives = 1;
     for (int i = 0; d->has_touch && i < MAX_INT; i++)
         if (ints[i].used && ints[i].dev == slot && ints[i].kind == 2) { ints[i].kind = 4; n_mouse--; }
     if (d->is_hub) {
@@ -947,6 +948,7 @@ static void dev_free(int slot) {
     dev_t *d = &devs[slot];
     for (int i = 0; i < 8; i++) if (d->hub_child[i] >= 0) dev_free(d->hub_child[i]);
     uac_gone(slot);
+    usbstor_gone(slot);
     pipes_drop(slot);
     intr_remove_dev(slot);
     kprintf("[usb] %s unplugged\n", d->name);
@@ -1086,6 +1088,7 @@ void usbh_poll(void) {
         for (int i = 0; i < nhc; i++) root_poll(i);
         for (int i = 0; i < MAX_DEV; i++) if (devs[i].used && devs[i].is_hub) hub_poll(i);
     }
+    usbstor_poll();
 }
 
 int usbh_debug(char *out, int cap) {
@@ -1108,6 +1111,7 @@ int usbh_debug(char *out, int cap) {
     }
     n += snprintf(out + n, (size_t)(cap - n), "\nbulk: %u transfers, %u stalls, %u errors (last cc %u), %u timeouts\n",
                   bst.xfers, bst.stalls, bst.errs, bst.last_cc, bst.timeouts);
+    n += usbstor_debug(out + n, cap - n);
     for (int j = 0; j < 32 && n < cap - 80; j++) {
         int k = (dbg_rep_i + j) & 31;
         if (!dbg_rep[k].n) continue;
@@ -1134,7 +1138,7 @@ int usbh_device_list(char *out, int cap) {
     for (int i = 0; i < MAX_DEV; i++) {
         dev_t *d = &devs[i];
         if (!d->used) continue;
-        const char *what = d->is_hub ? "hub" : i == uac_slot() ? "speaker" : "device";
+        const char *what = d->is_hub ? "hub" : i == uac_slot() ? "speaker" : i == usbstor_slot() ? "storage" : "device";
         for (int k = 0; k < MAX_INT; k++)
             if (ints[k].used && ints[k].dev == i && ints[k].kind != 4)
                 what = ints[k].kind == 1 ? "keyboard" : ints[k].kind == 2 ? "mouse" : "touchscreen";
