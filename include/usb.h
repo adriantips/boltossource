@@ -74,7 +74,7 @@ int  usb_slot(const struct usbdev *d);
 void usb_claim(struct usbdev *d, uint8_t num, const char *driver);
 
 // The class drivers.
-extern const struct usb_driver usbstor_driver, usbnet_driver;
+extern const struct usb_driver usbstor_driver, usbnet_driver, usbserial_driver;
 
 int         usbstor_count(void);
 const char *usbstor_name(int i);
@@ -82,3 +82,12 @@ const char *usbstor_name(int i);
 int  usbnet_count(void);
 int  usbnet_describe(int i, char *out, int cap);
 int  usbnet_switch(const char *name, const char *proto);   // "ecm" or "rndis"
+
+int         usbserial_count(void);
+const char *usbserial_name(int i);
+int  usbserial_find(const char *name);
+int  usbserial_describe(int i, char *out, int cap);
+int  usbserial_write(int i, const void *buf, int len);
+int  usbserial_read(int i, void *buf, int cap);
+int  usbserial_baud(int i, uint32_t baud);
+void usbserial_poll(void);
