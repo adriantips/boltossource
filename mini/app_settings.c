@@ -6,15 +6,16 @@
 #include "stdlib.h"
 #include "bt.h"
 #include "update.h"
+#include "sound.h"
 
 #ifdef MINI_RELEASE
-enum { P_NET, P_BT, P_LOOK, P_DISPLAY, P_TIME, P_UPDATE, P_ABOUT, P_POWER, NPAGES };
-static const char *const pages[NPAGES] = { "Network", "Bluetooth", "Appearance", "Display", "Date & Time", "Updates", "About", "Power" };
-static const int page_glyph[NPAGES] = { G_GLOBE, G_BLUETOOTH, G_DOT, G_MONITOR, G_CLOCK, G_UPDATE, G_CHECK, G_POWER };
+enum { P_NET, P_BT, P_LOOK, P_DISPLAY, P_SOUND, P_TIME, P_UPDATE, P_ABOUT, P_POWER, NPAGES };
+static const char *const pages[NPAGES] = { "Network", "Bluetooth", "Appearance", "Display", "Sound", "Date & Time", "Updates", "About", "Power" };
+static const int page_glyph[NPAGES] = { G_GLOBE, G_BLUETOOTH, G_DOT, G_MONITOR, G_SPEAKER, G_CLOCK, G_UPDATE, G_CHECK, G_POWER };
 #else
-enum { P_NET, P_BT, P_LOOK, P_DISPLAY, P_SHARE, P_TIME, P_UPDATE, P_ABOUT, P_POWER, NPAGES };
-static const char *const pages[NPAGES] = { "Network", "Bluetooth", "Appearance", "Display", "Screen Sharing", "Date & Time", "Updates", "About", "Power" };
-static const int page_glyph[NPAGES] = { G_GLOBE, G_BLUETOOTH, G_DOT, G_MONITOR, G_MAC, G_CLOCK, G_UPDATE, G_CHECK, G_POWER };
+enum { P_NET, P_BT, P_LOOK, P_DISPLAY, P_SOUND, P_SHARE, P_TIME, P_UPDATE, P_ABOUT, P_POWER, NPAGES };
+static const char *const pages[NPAGES] = { "Network", "Bluetooth", "Appearance", "Display", "Sound", "Screen Sharing", "Date & Time", "Updates", "About", "Power" };
+static const int page_glyph[NPAGES] = { G_GLOBE, G_BLUETOOTH, G_DOT, G_MONITOR, G_SPEAKER, G_MAC, G_CLOCK, G_UPDATE, G_CHECK, G_POWER };
 #endif
 static int page, in_page, item, confirm;
 static char pw_edit[9]; static int pw_editing, pw_len;
@@ -36,6 +37,7 @@ static int items(void) {
     case P_LOOK: return 2;
     case P_DISPLAY:
         return g_plat == PLAT_H618 ? 4 + lcd_touch() : 2;
+    case P_SOUND: return 6;
 #ifndef MINI_RELEASE
     case P_SHARE: return 1;
 #endif
@@ -54,6 +56,15 @@ static void nudge_time(int dh, int dm) {
 }
 
 static void change(int dir) {
+    if (page == P_SOUND) {
+        if (item == 0) sound_set_volume(sound_volume() + dir * 5);
+        else if (item == 1) sound_set_mute(!sound_muted());
+        else if (item == 2) sound_set_lineout(!sound_lineout_wanted());
+        else if (item == 3) sound_set_hdmi(!sound_hdmi_wanted());
+        else if (item == 4) sound_set_usb(!sound_usb_wanted());
+        else if (item == 5 && dir > 0) sound_beep(660, 600);
+        return;
+    }
     if (page == P_DISPLAY && item == 1) { screen_sleep_cycle(dir); return; }
     if (page == P_DISPLAY && item == 2) { todo = DO_LCD; todo_arg = (lcd_mode() + 3 + dir) % 3; return; }
     if (page == P_DISPLAY && item == 3) { lcd_set_flip(!lcd_flipped()); return; }
@@ -148,7 +159,7 @@ static void s_key(const input_ev_t *e) {
     case KEY_UP:    if (item > 0) item--; confirm = 0; break;
     case KEY_DOWN:  if (item < items() - 1) item++; confirm = 0; break;
     case KEY_LEFT:
-        if (page == P_LOOK || page == P_TIME || page == P_DISPLAY) change(-1);
+        if (page == P_LOOK || page == P_TIME || page == P_DISPLAY || page == P_SOUND) change(-1);
         else if (page == P_UPDATE && item == 0 && update_auto()) update_set_auto(0);
         else { in_page = 0; confirm = 0; }
         break;
@@ -480,6 +491,30 @@ static void s_draw(int x, int y, int w, int h) {
         text_l(pane_x + S(14), ty + S(140), "Left and right change the chosen row; Return switches the size.", FONT_REGULAR, S(12), th.faint);
         text_l(pane_x + S(14), ty + S(160), "Screen off: no picture after that long without input, and nothing is drawn. Any key or click wakes it.",
                FONT_REGULAR, S(12), th.faint);
+        break;
+    }
+    case P_SOUND: {
+        char st[96], v[32];
+        sound_describe(st, sizeof st);
+        heading(pane_x, hy, "Sound", st);
+        snprintf(v, sizeof v, "%d%%", sound_volume());
+        ui_row(pane_x, pane_y, pane_w, "Volume", v, sel == 0);
+        int vw = S(120), vx = pane_x + pane_w - S(14) - font_width(FONT_REGULAR, S(14), v, -1) - S(16) - vw;
+        gfx_rrect(vx, pane_y + S(17), vw, S(3), S(1), th.line, 255);
+        gfx_rrect(vx, pane_y + S(17), vw * (sound_muted() ? 0 : sound_volume()) / 100, S(3), S(1), th.accent, 255);
+        ui_row(pane_x, pane_y + S(46), pane_w, "Mute", sound_muted() ? "On" : "Off", sel == 1);
+        ui_row(pane_x, pane_y + S(92), pane_w, "Line out", sound_lineout_wanted() ? "On" : "Off", sel == 2);
+        ui_row(pane_x, pane_y + S(138), pane_w, "HDMI sound", sound_hdmi_wanted() ? "On" : "Off", sel == 3);
+        const char *spk = uac_name();
+        if (spk) snprintf(v, sizeof v, "%.20s  %s", spk, sound_usb_wanted() ? "On" : "Off");
+        ui_row(pane_x, pane_y + S(184), pane_w, "USB speaker", spk ? v : "None plugged in", sel == 4);
+        ui_row(pane_x, pane_y + S(230), pane_w, "Test sound", "Return plays a beep", sel == 5);
+        int ty = pane_y + S(296);
+        text_l(pane_x + S(14), ty, "Line out is on the 13-pin header: the audio jack on the expansion board.",
+               FONT_REGULAR, S(12), th.faint);
+        text_l(pane_x + S(14), ty + S(20), "HDMI sound plays through the monitor or TV. It puts HDMI in HDMI mode; turn it off for",
+               FONT_REGULAR, S(12), th.faint);
+        text_l(pane_x + S(14), ty + S(40), "a DVI-only screen. Left and right change the chosen row.", FONT_REGULAR, S(12), th.faint);
         break;
     }
 #ifndef MINI_RELEASE
