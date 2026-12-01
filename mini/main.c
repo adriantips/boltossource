@@ -12,6 +12,7 @@
 #include "bt.h"
 #include "update.h"
 #include "sound.h"
+#include "music.h"
 
 const char *mini_version(void) { return BOLT_VERSION " (" BOLT_BUILD_ID ")"; }
 
@@ -137,6 +138,7 @@ void kmain(uint64_t dtb) {
             if (update_poll()) shell_request_frame();
         }
         shell_frame();
+        music_poll();
         uint64_t t_shell = now_us();
         g_perf.shell_us += t_shell - t_pump;
         netsvc_jobs();
