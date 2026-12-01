@@ -8,13 +8,23 @@
 #include "ext2.h"
 #include "kprintf.h"
 #include "string.h"
+#include "stdlib.h"
+#include "timeout.h"
 
 static void usage(void) {
     kprintf("usage: usb                       list USB input, storage and mounts\n"
             "       usb mount [NAME]          mount a USB disk's FAT32 volume\n"
             "       usb umount                flush and release the volume\n"
             "       usb format NAME --yes [L] make a fresh FAT32 volume on it\n"
+            "       usb serial                list USB serial ports\n"
+            "       usb serial write [PORT] TEXT    send TEXT and a newline\n"
+            "       usb serial read [PORT] [MS]     print what has arrived\n"
+            "       usb serial baud [PORT] RATE     change the line speed (8N1)\n"
+            "       usb serial echo [PORT] [SECS]   send back whatever arrives\n"
+            "       usb net                   list USB network adapters\n"
+            "       usb net ethN ecm|rndis    move a CDC adapter to that configuration\n"
             "  NAME is usb0, usb1, ... as listed; with none, the first one.\n"
+            "  PORT is ttyUSB0, ttyUSB1, ...; with none, the first one.\n"
             "  `format` needs --yes spelled out, because there is no undo and\n"
             "  the disk it is pointed at is somebody's.\n");
 }
@@ -48,8 +58,101 @@ static void list_input(void) {
                 (unsigned long)h.reports);
 }
 
+static void list_more(void) {
+    char line[160];
+    for (int i = 0; i < usbserial_count(); i++)
+        if (usbserial_describe(i, line, sizeof line) > 0) kprintf("serial: %s\n", line);
+    for (int i = 0; i < usbnet_count(); i++)
+        if (usbnet_describe(i, line, sizeof line) > 0) kprintf("net:    %s\n", line);
+}
+
+static int serial_cmd(int argc, char **argv) {
+    if (argc < 3) {
+        if (!usbserial_count()) { kprintf("usb: no USB serial ports\n"); return 1; }
+        list_more();
+        return 0;
+    }
+    const char *op = argv[2];
+    int a = 3, port = 0;
+    if (argc > a && !strncmp(argv[a], "tty", 3)) {
+        port = usbserial_find(argv[a]);
+        if (port < 0) { kprintf("usb: no port '%s'\n", argv[a]); return 1; }
+        a++;
+    }
+    if (port >= usbserial_count()) { kprintf("usb: no USB serial ports\n"); return 1; }
+    const char *name = usbserial_name(port);
+
+    if (!strcmp(op, "write")) {
+        static char out[512];
+        int n = 0;
+        for (int i = a; i < argc; i++) {   // the shell split on spaces; put them back
+            for (const char *c = argv[i]; *c && n < (int)sizeof out - 2; c++) out[n++] = *c;
+            if (i + 1 < argc && n < (int)sizeof out - 2) out[n++] = ' ';
+        }
+        out[n++] = '\n';
+        int w = usbserial_write(port, out, n);
+        if (w != n) { kprintf("usb: %s took %d of %d bytes\n", name, w, n); return 1; }
+        kprintf("%s: sent %d bytes\n", name, n);
+        return 0;
+    }
+    if (!strcmp(op, "read")) {
+        uint32_t ms = argc > a ? (uint32_t)atoi(argv[a]) : 500;
+        static uint8_t in[4096];
+        int n = 0;
+        uint64_t end = now_us() + (uint64_t)ms * 1000;
+        do {
+            int got = usbserial_read(port, in + n, (int)sizeof in - n);
+            if (got > 0) { n += got; end = now_us() + 100000; }   // keep going while it's still talking
+        } while (n < (int)sizeof in && now_us() < end);
+        kprintf("%s: %d bytes: ", name, n);
+        for (int i = 0; i < n; i++) {
+            uint8_t c = in[i];
+            if (c >= 32 && c < 127 && c != '\\') kprintf("%c", c);
+            else kprintf("\\x%02x", c);
+        }
+        kprintf("\n");
+        return 0;
+    }
+    if (!strcmp(op, "baud")) {
+        if (argc <= a) { usage(); return 1; }
+        uint32_t rate = (uint32_t)strtoul(argv[a], 0, 10);
+        if (usbserial_baud(port, rate) != 0) { kprintf("usb: %s refused %u baud\n", name, rate); return 1; }
+        kprintf("%s: %u 8N1\n", name, rate);
+        return 0;
+    }
+    if (!strcmp(op, "echo")) {
+        uint32_t secs = argc > a ? (uint32_t)atoi(argv[a]) : 10;
+        static uint8_t buf[512];
+        uint64_t total = 0, end = now_us() + (uint64_t)secs * 1000000;
+        kprintf("%s: echoing for %u s\n", name, secs);
+        while (now_us() < end) {
+            int got = usbserial_read(port, buf, sizeof buf);
+            if (got > 0 && usbserial_write(port, buf, got) == got) total += (uint64_t)got;
+        }
+        kprintf("%s: echoed %lu bytes\n", name, (unsigned long)total);
+        return 0;
+    }
+    usage();
+    return 1;
+}
+
+static int net_cmd(int argc, char **argv) {
+    if (argc < 4) {
+        if (!usbnet_count()) { kprintf("usb: no USB network adapters\n"); return 1; }
+        list_more();
+        return 0;
+    }
+    int rc = usbnet_switch(argv[2], argv[3]);
+    if (rc == -1) kprintf("usb: no USB adapter called '%s'\n", argv[2]);
+    else if (rc == -2) kprintf("usb: only CDC adapters switch, and only to ecm or rndis\n");
+    else if (rc == -4) kprintf("usb: %s has no %s configuration\n", argv[2], argv[3]);
+    else if (rc) kprintf("usb: %s would not come up as %s\n", argv[2], argv[3]);
+    return rc ? 1 : 0;
+}
+
 static void list(void) {
     list_input();
+    list_more();
     int n = usbstor_count();
     if (!n) {
         kprintf("usb: no USB storage attached\n");
@@ -76,6 +179,8 @@ int cmd_usb(int argc, char **argv) {
     if (argc < 2) { list(); return 0; }
     if (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0) { usage(); return 0; }
     if (strcmp(argv[1], "list") == 0) { list(); return 0; }
+    if (strcmp(argv[1], "serial") == 0) return serial_cmd(argc, argv);
+    if (strcmp(argv[1], "net") == 0) return net_cmd(argc, argv);
 
     if (strcmp(argv[1], "umount") == 0) {
         if (!fat32_mounted()) { kprintf("usb: nothing mounted\n"); return 1; }
