@@ -58,7 +58,7 @@ for f in mini/sdio.c mini/wcn.c mini/wifi.c mini/bt.c mini/hid.c mini/emac.c min
          mini/py_obj.c mini/py_parse.c mini/py_eval.c mini/py_lib.c mini/cc.c mini/cc_eval.c mini/cc_lib.c \
          mini/vm.c mini/vdev.c mini/fxget.c mini/engine.c mini/hdmi.c mini/lcd.c mini/imgview.c \
          mini/lx.c mini/lx_sys.c mini/lx_fs.c mini/lx_dev.c mini/lx_net.c \
-         mini/twi.c mini/sound.c mini/usbaudio.c mini/hget.c mini/fmp4.c mini/music.c mini/app_soundcloud.c tv/aac.c tv/aactab.c; do
+         mini/twi.c kernel/devids.c mini/sound.c mini/usbaudio.c mini/hget.c mini/fmp4.c mini/music.c mini/app_soundcloud.c tv/aac.c tv/aactab.c; do
     [ -f "$f" ] || continue
     if [ "$RELEASE" = 1 ]; then case "$f" in mini/musb.c|mini/vnc.c|mini/netsvc.c) continue ;; esac; fi
     SRCS+=("$f")
@@ -110,6 +110,11 @@ for spec in "${UIFONTS[@]}"; do
     ( cd "$B" && llvm-objcopy -I binary -O elf64-littleaarch64 "$fname.bfnt" "${fname}_bfnt.o" )
     OBJS+=("$B/${fname}_bfnt.o")
 done
+
+echo "[2b/5] USB names from usb.ids"
+"$PYTHON" mkids.py "$B/ids.bin" --usb-only > /dev/null
+( cd "$B" && llvm-objcopy -I binary -O elf64-littleaarch64 ids.bin ids_bin.o )
+OBJS+=("$B/ids_bin.o")
 
 FW_COMMIT=dc163b0ed2e0272d9ee31977a0e0a04884f0ae61
 FW_DIR=build/mini-fw/uwe5622
