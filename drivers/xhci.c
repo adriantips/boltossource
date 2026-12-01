@@ -642,7 +642,7 @@ static void enumerate_device(const struct usbpath *path) {
 }
 
 // Class drivers, in order of preference. Within a driver, earlier ids win.
-static const struct usb_driver *const usb_drivers[] = { &usbstor_driver };
+static const struct usb_driver *const usb_drivers[] = { &usbstor_driver, &usbnet_driver };
 #define NDRV ((int)(sizeof usb_drivers / sizeof usb_drivers[0]))
 
 static int id_hit(const struct usb_id *id, const struct usbdev *d, const uint8_t *ifd) {

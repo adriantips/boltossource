@@ -74,7 +74,11 @@ int  usb_slot(const struct usbdev *d);
 void usb_claim(struct usbdev *d, uint8_t num, const char *driver);
 
 // The class drivers.
-extern const struct usb_driver usbstor_driver;
+extern const struct usb_driver usbstor_driver, usbnet_driver;
 
 int         usbstor_count(void);
 const char *usbstor_name(int i);
+
+int  usbnet_count(void);
+int  usbnet_describe(int i, char *out, int cap);
+int  usbnet_switch(const char *name, const char *proto);   // "ecm" or "rndis"
