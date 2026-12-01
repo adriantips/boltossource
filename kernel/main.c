@@ -29,6 +29,7 @@
 #include "ahci.h"
 #include "blk.h"
 #include "nvme.h"
+void virtio_blk_init(void);
 #include "xhci.h"
 #include "sysreg.h"
 #include "sched.h"
@@ -339,6 +340,7 @@ void kmain(struct bootinfo *bi) {
     ata_init();
     ahci_init();
     nvme_init();
+    virtio_blk_init();
     xhci_init();
 
     {
