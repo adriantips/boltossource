@@ -1,3 +1,4 @@
+// USB mass storage, bulk-only transport with SCSI on top.
 #include <stdint.h>
 #include <stddef.h>
 #include "usb.h"
@@ -23,7 +24,10 @@
 
 typedef struct {
     int        used;
-    usb_bulk_t pipe;
+    struct usbdev   *dev;
+    struct usb_pipe *in, *out;
+    uint16_t   vendor, product;
+    uint8_t    iface;
     uint32_t   tag;
     uint64_t   blocks;
     uint32_t   block_size;
@@ -67,33 +71,22 @@ static int bot_command(stor_t *s, const uint8_t *cdb, uint8_t cdb_len,
     cbw[14] = cdb_len & 0x1F;
     memcpy(cbw + 15, cdb, cdb_len > 16 ? 16 : cdb_len);
 
-    if (usb_bulk_xfer(&s->pipe, 0, cbw, CBW_LEN) != CBW_LEN) return -1;
+    if (usb_xfer(s->out, cbw, CBW_LEN, 0) != CBW_LEN) return -1;
 
+    // a failed data phase has already had its stall cleared by usb_xfer
     int moved = 0;
-    if (data_len) {
-        moved = usb_bulk_xfer(&s->pipe, dir_in, data, data_len);
-        if (moved < 0) usb_bulk_clear_halt(&s->pipe, dir_in);
-    }
+    if (data_len) moved = usb_xfer(dir_in ? s->in : s->out, data, data_len, 0);
 
     uint8_t csw[CSW_LEN];
     memset(csw, 0, sizeof csw);
-    int got = usb_bulk_xfer(&s->pipe, 1, csw, CSW_LEN);
-    if (got < 0) {
-        usb_bulk_clear_halt(&s->pipe, 1);
-        got = usb_bulk_xfer(&s->pipe, 1, csw, CSW_LEN);
-    }
+    int got = usb_xfer(s->in, csw, CSW_LEN, 0);
+    if (got < 0) got = usb_xfer(s->in, csw, CSW_LEN, 0);
     if (got != CSW_LEN) return -1;
     if (rd_le32(csw + 0) != CSW_SIG) return -1;
-    if (rd_le32(csw + 4) != tag) {
-        usb_control(&s->pipe, 0x21, 0xFF, 0, s->pipe.iface, NULL, 0);
-        usb_bulk_clear_halt(&s->pipe, 1);
-        usb_bulk_clear_halt(&s->pipe, 0);
-        return -1;
-    }
-    if (csw[12] == 2) {
-        usb_control(&s->pipe, 0x21, 0xFF, 0, s->pipe.iface, NULL, 0);
-        usb_bulk_clear_halt(&s->pipe, 1);
-        usb_bulk_clear_halt(&s->pipe, 0);
+    if (rd_le32(csw + 4) != tag || csw[12] == 2) {
+        usb_control(s->dev, 0x21, 0xFF, 0, s->iface, NULL, 0);   // bulk-only reset, then unstick both ends
+        usb_pipe_reset(s->in);
+        usb_pipe_reset(s->out);
         return -1;
     }
     if (csw[12] != 0) return 1;
@@ -147,23 +140,37 @@ static int stor_write(blkdev_t *b, uint64_t lba, uint32_t count, const void *buf
     return rw((stor_t *)b->drv, lba, count, (void *)buf, 1);
 }
 
-void usbstor_attach(const usb_bulk_t *p) {
-    if (!p || g_count >= MAX_STOR) return;
+static int stor_probe(const struct usb_iface *f, const struct usb_id *id) {
+    (void)id;
+    if (g_count >= MAX_STOR) return -1;
+    struct usb_ep eps[4];
+    int n = usb_find_eps(f, f->num, 0, eps, 4);
+    struct usb_ep *bi = usb_pick_ep(eps, n, 2, 1), *bo = usb_pick_ep(eps, n, 2, 0);
+    if (!bi || !bo) {
+        kprintf("[xhci] slot %u: mass storage with no bulk pair\n", usb_slot(f->dev));
+        return -1;
+    }
+    struct usb_ep want[2] = { *bi, *bo };
+    want[0].depth = want[1].depth = 1;
+    want[0].bufsz = want[1].bufsz = 64 * 1024;
+    if (usb_open(f->dev, want, 2) != 0) return -1;
+
     stor_t *s = &g_stor[g_count];
     memset(s, 0, sizeof *s);
-    s->pipe = *p;
+    s->dev = f->dev; s->in = want[0].pipe; s->out = want[1].pipe;
+    s->vendor = f->vendor; s->product = f->product; s->iface = f->num;
     s->block_size = BLK_SECTOR;
 
     uint8_t maxlun = 0;
-    if (usb_control(&s->pipe, 0xA1, 0xFE, 0, s->pipe.iface, &maxlun, 1) != 0)
+    if (usb_control(s->dev, 0xA1, 0xFE, 0, s->iface, &maxlun, 1) != 1)
         maxlun = 0;
 
     uint8_t inq[36];
     memset(inq, 0, sizeof inq);
     uint8_t cdb_inq[6] = { SCSI_INQUIRY, 0, 0, 0, 36, 0 };
     if (bot_command(s, cdb_inq, 6, 1, inq, sizeof inq) != 0) {
-        kprintf("[usbstor] %x:%x did not answer INQUIRY\n", p->vendor, p->product);
-        return;
+        kprintf("[usbstor] %x:%x did not answer INQUIRY\n", s->vendor, s->product);
+        return -1;
     }
     {
         int n = 0;
@@ -180,7 +187,7 @@ void usbstor_attach(const usb_bulk_t *p) {
 
     if (wait_ready(s) != 0) {
         kprintf("[usbstor] %s never became ready (no medium?)\n", s->model);
-        return;
+        return -1;
     }
 
     uint8_t cap[8];
@@ -190,7 +197,7 @@ void usbstor_attach(const usb_bulk_t *p) {
     cdb_cap[0] = SCSI_READ_CAPACITY10;
     if (bot_command(s, cdb_cap, 10, 1, cap, sizeof cap) != 0) {
         kprintf("[usbstor] %s did not answer READ CAPACITY\n", s->model);
-        return;
+        return -1;
     }
     uint32_t last = rd_be32(cap + 0);
     uint32_t bsz  = rd_be32(cap + 4);
@@ -198,7 +205,7 @@ void usbstor_attach(const usb_bulk_t *p) {
     if (bsz != BLK_SECTOR) {
         kprintf("[usbstor] %s has %u-byte blocks; only %u is supported\n",
                 s->model, bsz, BLK_SECTOR);
-        return;
+        return -1;
     }
     s->block_size = bsz;
     s->blocks = (uint64_t)last + 1;
@@ -220,7 +227,7 @@ void usbstor_attach(const usb_bulk_t *p) {
     strncpy(b.model, s->model, sizeof b.model - 1);
     if (blk_register(&b) < 0) {
         kprintf("[usbstor] no room in the block table for %s\n", s->model);
-        return;
+        return -1;
     }
 
     g_count++;
@@ -228,9 +235,13 @@ void usbstor_attach(const usb_bulk_t *p) {
     kprintf("[ok] USB disk %s: %s, %lu MiB (%lu blocks%s)\n",
             s->name, s->model, (unsigned long)mb, (unsigned long)s->blocks,
             maxlun ? ", LUN 0 of several" : "");
+    return 0;
 }
 
 int usbstor_count(void) { return g_count; }
 const char *usbstor_name(int i) {
     return (i >= 0 && i < g_count) ? g_stor[i].name : "";
 }
+
+static const struct usb_id stor_ids[] = { { USB_ANY, USB_ANY, 8, 6, 0x50, 0 } };
+const struct usb_driver usbstor_driver = { "usbstor", stor_ids, 1, stor_probe };
