@@ -642,7 +642,7 @@ static void enumerate_device(const struct usbpath *path) {
 }
 
 // Class drivers, in order of preference. Within a driver, earlier ids win.
-static const struct usb_driver *const usb_drivers[] = { &usbstor_driver, &usbnet_driver };
+static const struct usb_driver *const usb_drivers[] = { &usbstor_driver, &usbnet_driver, &usbserial_driver };
 #define NDRV ((int)(sizeof usb_drivers / sizeof usb_drivers[0]))
 
 static int id_hit(const struct usb_id *id, const struct usbdev *d, const uint8_t *ifd) {
@@ -1389,6 +1389,7 @@ void xhci_poll(void) {
     if (!xh.present) return;
     xhci_drain();
     if (nhid) hid_recover();
+    usbserial_poll();
 }
 
 int xhci_irq_driven(void) { return xh.irq_ok; }
