@@ -704,6 +704,11 @@ static void http_handle(int i) {
             http_text(c, 200, buf);
             kfree(buf);
         }
+    } else if (!strcmp(path, "/i2c") || !strncmp(path, "/i2c?bus=", 9)) {
+        int twi_init(int n), twi_report(char *out, int cap);
+        char *buf = kmalloc(4096);
+        if (path[4] == '?') twi_init(path[9] - '0');
+        if (buf) { twi_report(buf, 4096); http_text(c, 200, buf); kfree(buf); }
     } else if (strncmp(path, "/hdmi", 5) == 0 && (path[5] == 0 || path[5] == '?')) {
         int hdmi_debug(const char *path, char *out, int cap);
         char *buf = kmalloc(4096);

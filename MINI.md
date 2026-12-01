@@ -442,6 +442,16 @@ what's playing, then `/sound.wav` hands it over. `/sc?search=lofi`,
 `/sc?play=TRACK_ID`, `/sc?row=N`, `/sc?seek=SECONDS`, `/sc?next` and `/sc`
 drive and show the app.
 
+## I2C on the header
+
+Header pins 3 (PH5, SDA) and 5 (PH4, SCK) are the H618's TWI3, at 100 kHz.
+`/i2c` (dev kernels) scans the bus and reads whatever it recognises:
+BME280/BMP280, SHT3x, AHT20, DS3231, MPU-6050, LM75-style sensors and BH1750;
+an SSD1306 OLED gets switched on with a bar across it. `/i2c?bus=0` moves to
+TWI0. The register layout comes from cmsis-svd's `D1-H.svd` (the D1 has the
+same TWI block): `mini/tools/svd2h.py` turns it into `mini/include/sunxi_svd.h`.
+Not tried on a Pi yet.
+
 ## Packages and BoltOS Local AI
 
 **Packages** (7, or F7) lists the apps boltos.dev offers
