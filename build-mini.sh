@@ -34,7 +34,7 @@ echo "      BoltOS Mini $BOLT_VERSION, build id: $BOLT_BUILD_ID"
 
 CFLAGS=(--target=aarch64-none-elf -mcpu=cortex-a53 -ffreestanding -fno-pic -fno-pie
         -fno-stack-protector -fno-builtin-printf -Wall -Wextra -O2 -std=c11 -DBOLT_MINI
-        -Imini -Imini/include -I"$B/gen" -Iinclude -c)
+        -Imini -Imini/include -I"$B/gen" -Iinclude -Itv -c)
 [ "$RELEASE" = 1 ] && CFLAGS+=(-DMINI_RELEASE)
 [ -n "${BOLTOS_UPDATE_CHANNEL:-}" ] && CFLAGS+=("-DUPDATE_CHANNEL=\"$BOLTOS_UPDATE_CHANNEL\"")
 
@@ -58,7 +58,7 @@ for f in mini/sdio.c mini/wcn.c mini/wifi.c mini/bt.c mini/hid.c mini/emac.c min
          mini/py_obj.c mini/py_parse.c mini/py_eval.c mini/py_lib.c mini/cc.c mini/cc_eval.c mini/cc_lib.c \
          mini/vm.c mini/vdev.c mini/fxget.c mini/engine.c mini/hdmi.c mini/lcd.c mini/imgview.c \
          mini/lx.c mini/lx_sys.c mini/lx_fs.c mini/lx_dev.c mini/lx_net.c \
-         mini/sound.c mini/usbaudio.c mini/hget.c mini/fmp4.c; do
+         mini/sound.c mini/usbaudio.c mini/hget.c mini/fmp4.c tv/aac.c tv/aactab.c; do
     [ -f "$f" ] || continue
     if [ "$RELEASE" = 1 ]; then case "$f" in mini/musb.c|mini/vnc.c|mini/netsvc.c) continue ;; esac; fi
     SRCS+=("$f")
@@ -171,7 +171,7 @@ echo "[4/5] packages"
 # symbol exports.c doesn't have. Packages ships them; the Pi loads them.
 PKG_CFLAGS=(--target=aarch64-none-elf -mcpu=cortex-a53 -ffreestanding -fpic -fno-plt -fno-stack-protector
             -fno-builtin-printf -Wall -Wextra -O2 -std=c11 -DBOLT_MINI -DBOLT_PKG
-            -Imini -Imini/include -I"$B/gen" -Iinclude -c)
+            -Imini -Imini/include -I"$B/gen" -Iinclude -Itv -c)
 mkdir -p "$B/pkg"
 for conf in mini/pkg/*/pkg.conf; do
     [ -f "$conf" ] || continue
