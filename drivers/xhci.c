@@ -1446,6 +1446,17 @@ void xhci_report(void) {
                 xh.irq_ok ? "interrupt-driven" : "polled from the idle loop");
 }
 
+int xhci_dev_get(int i, struct xhci_devinfo *out) {
+    if (i < 0 || i >= xh.ndev || !xh.dev[i].used) return 0;
+    const struct usbdev *d = &xh.dev[i];
+    out->slot = d->slot; out->port = d->port; out->speed = d->speed;
+    out->vendor = d->vendor; out->product = d->product;
+    out->cls = d->dev_class ? d->dev_class : d->if_class;
+    out->sub = d->dev_class ? 0 : d->if_sub;
+    out->proto = d->dev_class ? 0 : d->if_proto;
+    return 1;
+}
+
 int xhci_hid_get(int i, struct xhci_hid *out) {
     if (i < 0 || i >= nhid || !hidk[i].used) return 0;
     if (out) {
