@@ -57,7 +57,8 @@ for f in mini/sdio.c mini/wcn.c mini/wifi.c mini/bt.c mini/hid.c mini/emac.c min
          mini/pkg.c mini/exports.c mini/fs.c mini/rt.c mini/gc.c mini/numfmt.c mini/mathx.c mini/app_code.c \
          mini/py_obj.c mini/py_parse.c mini/py_eval.c mini/py_lib.c mini/cc.c mini/cc_eval.c mini/cc_lib.c \
          mini/vm.c mini/vdev.c mini/fxget.c mini/engine.c mini/hdmi.c mini/lcd.c mini/imgview.c \
-         mini/lx.c mini/lx_sys.c mini/lx_fs.c mini/lx_dev.c mini/lx_net.c; do
+         mini/lx.c mini/lx_sys.c mini/lx_fs.c mini/lx_dev.c mini/lx_net.c \
+         mini/sound.c mini/usbaudio.c; do
     [ -f "$f" ] || continue
     if [ "$RELEASE" = 1 ]; then case "$f" in mini/musb.c|mini/vnc.c|mini/netsvc.c) continue ;; esac; fi
     SRCS+=("$f")

@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include "mini.h"
+#include "sound.h"
 #include "kprintf.h"
 #include "string.h"
 #include "stdio.h"
@@ -209,6 +210,10 @@ static int nmodes;
 static int hw_up, showing, plugged;
 static int slept;
 static video_mode_t shown;
+static int sink_hdmi = 1, edid_dvi, aud_rate;
+
+// HDMI mode (not DVI) is what carries sound. EDID never reads on the Zero3, so it's on unless switched off.
+static int hdmi_mode(void) { return sink_hdmi && !edid_dvi; }
 
 static int hpd_less;
 
@@ -302,7 +307,7 @@ static int cmp_mode(const video_mode_t *a, const video_mode_t *b) {
 }
 
 static void read_monitor(void) {
-    nmodes = 0; monitor[0] = 0; edid_len = 0;
+    nmodes = 0; monitor[0] = 0; edid_len = 0; edid_dvi = 0;
     int ok = -1;
     for (int t = 0; t < 3 && ok; t++) ok = ddc_read(0, edid);
     static const uint8_t hdr[8] = { 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0 };
@@ -325,10 +330,12 @@ static void read_monitor(void) {
             const video_mode_t *m = known_mode(w, h, hz);
             if (m) add_mode(m);
         }
+        edid_dvi = 1;
         if (edid_len == 256 && edid[128] == 0x02) {
             const uint8_t *c = edid + 128;
             int end = c[2] >= 4 && c[2] <= 127 ? c[2] : 4;
             for (int p = 4; p < end; p += 1 + (c[p] & 31)) {
+                if ((c[p] >> 5) == 3 && (c[p] & 31) >= 3 && c[p + 1] == 0x03 && c[p + 2] == 0x0C && c[p + 3] == 0) edid_dvi = 0;
                 if ((c[p] >> 5) != 2) continue;
                 for (int i = 1; i <= (c[p] & 31) && p + i < end; i++) {
                     int vic = c[p + i] & 0x7F;
@@ -501,7 +508,7 @@ int hdmi_show(const video_mode_t *m, const uint32_t *fb) {
     w32(TCON_TV + 0x00, (1u << 31) | 1u);
     set32(TCON_TV + 0x90, 1u << 31);
 
-    hw(0x1000, (uint8_t)((m->vpos ? 0x40 : 0) | (m->hpos ? 0x20 : 0) | 0x10));
+    hw(0x1000, (uint8_t)((m->vpos ? 0x40 : 0) | (m->hpos ? 0x20 : 0) | 0x10 | (hdmi_mode() ? 0x08 : 0)));
     hw(0x1001, (uint8_t)m->w); hw(0x1002, (uint8_t)(m->w >> 8));
     hw(0x1003, (uint8_t)(ht - m->w)); hw(0x1004, (uint8_t)((ht - m->w) >> 8));
     hw(0x1005, (uint8_t)m->h); hw(0x1006, (uint8_t)(m->h >> 8));
@@ -528,6 +535,18 @@ int hdmi_show(const video_mode_t *m, const uint32_t *fb) {
     hw(0x0201, 0x07);
     for (uint32_t r = 0x0202; r <= 0x0207; r++) hw(r, 0);
     hmod(0x5000, 0x04, 0x00);
+    hmod(0x5000, 0x01, hdmi_mode() ? 0x01 : 0x00);
+    if (hdmi_mode()) {
+        // AVI infoframe: full-range RGB, or a TV shows our blacks grey.
+        int vic = 0, hz = mode_hz(m), pa = m->w * 3 == m->h * 4 ? 1 : m->w * 9 == m->h * 16 ? 2 : 0;
+        for (unsigned j = 0; j < sizeof vics / sizeof vics[0]; j++)
+            if (vics[j].w == m->w && vics[j].h == m->h && vics[j].hz == hz) { vic = vics[j].vic; break; }
+        hw(0x1019, 0x40);
+        hw(0x101A, (uint8_t)(pa << 4 | 8));
+        hw(0x101B, 0x08);
+        hw(0x101C, (uint8_t)vic);
+        hw(0x1017, 0x00);
+    }
     hmod(0x5009, 0x10, 0x10);
     hmod(0x5001, 0x02, 0x02);
     hw(0x4002, (uint8_t)~0x02);
@@ -537,9 +556,52 @@ int hdmi_show(const video_mode_t *m, const uint32_t *fb) {
     shown = *m;
     shown.hz = (uint16_t)mode_hz(m);
     showing = 1;
+    if (aud_rate) hdmi_audio(aud_rate);
     screen_scanout(1);
     kprintf("[hdmi] showing %dx%d at %d Hz (%u.%02u MHz)\n", m->w, m->h, shown.hz,
             (unsigned)(m->khz / 1000), (unsigned)(m->khz % 1000 / 10));
+    return 0;
+}
+
+int hdmi_sink_hdmi(void) { return hdmi_mode(); }
+
+void hdmi_set_sink_hdmi(int on) {
+    if (sink_hdmi == !!on) return;
+    sink_hdmi = !!on;
+    if (!showing) return;
+    video_mode_t m = shown;
+    hdmi_show(&m, g_front);
+}
+
+// Sound from the audio hub's I2S1: 2 channels, 16 bits in 32-bit slots, CTS counted by the controller.
+int hdmi_audio(int rate) {
+    aud_rate = rate;
+    if (!hw_up || !showing) return -1;
+    if (!rate || !hdmi_mode()) {
+        hmod(0x4001, 0x08, 0x08);
+        hw(0x3100, 0x00);
+        return rate ? -1 : 0;
+    }
+    uint32_t n = rate == 48000 ? 6144 : rate == 44100 ? 6272 : 4096;
+    if (shown.khz == 25175) n = rate == 48000 ? 6864 : rate == 44100 ? 7007 : 4576;
+    hw(0x3100, 0x80);
+    hw(0x4002, (uint8_t)~0x08);
+    hw(0x3205, 0x00);
+    hw(0x3204, 0x00);
+    hw(0x3203, 0x00);
+    hw(0x3202, (uint8_t)((n >> 16) & 0x0F));
+    hw(0x3201, (uint8_t)(n >> 8));
+    hw(0x3200, (uint8_t)n);
+    hw(0x106E, rate == 48000 ? 0x02 : rate == 44100 ? 0x00 : 0x03);
+    hw(0x106F, 0x02);
+    hmod(0x1063, 0x01, 0x00);
+    hmod(0x1025, 0x70, 0x10);
+    hw(0x1027, 0x00);
+    hw(0x3206, 0x04);
+    hw(0x3100, 0x21);
+    hw(0x3101, 0x10);
+    hmod(0x4001, 0x08, 0x00);
+    kprintf("[hdmi] sound on: %d Hz, N %u\n", rate, n);
     return 0;
 }
 
