@@ -164,6 +164,10 @@ echo "[2d/6] BoltRT stub: BoltCC + BoltPython baked into a PE32+ EXE -> embed bl
          -o build/boltrt.exe ${MINGW_LINK[@]+"${MINGW_LINK[@]}"} -lkernel32
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 boltrt.exe boltrt_blob.o )
 
+echo "[2e/6] device names from pci.ids / usb.ids"
+"$PYTHON" mkids.py build/ids.bin
+( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 ids.bin ids_blob.o )
+
 echo "[3/6] kernel C sources"
 SRCS=(
     kernel/cmd_run.c kernel/manpages.c kernel/shline.c kernel/shscript.c
@@ -173,7 +177,7 @@ SRCS=(
     kernel/main.c kernel/serial.c kernel/console.c kernel/shell.c kernel/kprintf.c kernel/font8x8.c kernel/font_latin1.c
     kernel/gdt.c kernel/idt.c kernel/interrupts.c kernel/pic.c kernel/pit.c
     kernel/acpi.c kernel/apic.c kernel/hpet.c kernel/smp.c kernel/timeout.c
-    kernel/hw.c kernel/pci.c kernel/sysreg.c kernel/sched.c kernel/syscall.c
+    kernel/hw.c kernel/pci.c kernel/devids.c kernel/sysreg.c kernel/sched.c kernel/syscall.c
     kernel/vfs.c kernel/proc.c kernel/elf.c kernel/pe.c kernel/blk.c
     net/netif.c net/driver.c net/eth.c net/arp.c net/ip.c net/icmp.c net/udp.c net/netaddr.c
     net/tcp.c net/dns.c net/crypto.c net/tls.c net/p256.c net/p384.c net/rsa.c net/x509.c net/inflate.c net/http.c
@@ -202,7 +206,7 @@ LIBC_SRCS=(
     libc/string.c libc/string_ext.c libc/malloc.c libc/printf.c libc/scanf.c
     libc/stdlib.c libc/support.c libc/math.c libc/stdio_file.c libc/time.c
 )
-KOBJS=(build/kboot.o build/isr.o build/sc_entry.o build/ap_boot_blob.o build/s3_wake_blob.o build/hello_blob.o build/js_blob.o build/browser_blob.o build/winhello_blob.o build/boltrt_blob.o build/crashme_blob.o build/netget_blob.o build/boltcraft_blob.o
+KOBJS=(build/kboot.o build/isr.o build/sc_entry.o build/ap_boot_blob.o build/s3_wake_blob.o build/hello_blob.o build/js_blob.o build/browser_blob.o build/winhello_blob.o build/boltrt_blob.o build/ids_blob.o build/crashme_blob.o build/netget_blob.o build/boltcraft_blob.o
        build/stage1_blob.o build/stage2_blob.o build/bootx64_blob.o)
 # libc non-local jump (asm); clang's integrated assembler handles the .S
 "$CLANG" --target=x86_64-elf -mcmodel=kernel -c libc/setjmp.S -o build/setjmp.o
