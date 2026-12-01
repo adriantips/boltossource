@@ -9,6 +9,8 @@
 #include "kprintf.h"
 #include "timeout.h"
 #include "xhci.h"
+#include "hidparse.h"
+#include "framebuffer.h"
 #include "usb.h"
 #include "keyboard.h"
 #include "mouse.h"
@@ -728,6 +730,7 @@ struct hidkbd {
     uint8_t        last[8];
     volatile uint32_t halted;
     volatile uint32_t reports;
+    struct hid_pointer ptr;   // proto 3: a report-protocol pointer (tablet, touchscreen, fancy mouse)
 };
 static struct hidkbd hidk[MAX_HID];
 static int nhid;
@@ -807,8 +810,8 @@ static void hid_arm(struct hidkbd *h) {
 }
 
 static int hid_iface(struct usbdev *d, const uint8_t *cfg,
-                     uint16_t total, uint32_t at) {
-    uint8_t iface = cfg[at + 2], proto = cfg[at + 7];
+                     uint16_t total, uint32_t at, const struct hid_pointer *ptr) {
+    uint8_t iface = cfg[at + 2], proto = ptr ? 3 : cfg[at + 7];
     if (nhid >= MAX_HID) return 0;
 
     uint8_t epaddr = 0, binterval = 1; uint32_t mps = 8; int have_ep = 0;
@@ -849,17 +852,36 @@ static int hid_iface(struct usbdev *d, const uint8_t *cfg,
                        (7u << 3) | (3u << 1) | (mps << 16), (mps << 16) | mps, h->tr.phys };
     if (config_eps(d, &e, 1) != 0) return 0;
 
-    control_xfer(d, 0x21, 0x0B, 0, iface, NULL, 0);
+    if (!ptr) control_xfer(d, 0x21, 0x0B, 0, iface, NULL, 0);
     control_xfer(d, 0x21, 0x0A, 0, iface, NULL, 0);
 
     h->used = 1; h->slot = d->slot; h->dci = dci; h->proto = proto;
     h->ep_addr = epaddr; h->dev = d; h->halted = 0;
+    if (ptr) h->ptr = *ptr;
     d->driver = "hid";
     hid_arm(h);
     nhid++;
-    kprintf("[xhci] slot %u iface %u: boot %s armed on DCI %u (%u-byte reports)\n",
-            d->slot, iface, proto == 2 ? "mouse" : "keyboard", dci, mps);
+    if (ptr)
+        kprintf("[xhci] slot %u iface %u: %s pointer armed on DCI %u (%u-byte reports, %u buttons)\n",
+                d->slot, iface, ptr->absolute ? "absolute" : "relative", dci, mps, ptr->nbuttons);
+    else
+        kprintf("[xhci] slot %u iface %u: boot %s armed on DCI %u (%u-byte reports)\n",
+                d->slot, iface, proto == 2 ? "mouse" : "keyboard", dci, mps);
     return 1;
+}
+
+// A HID interface that isn't a boot device: read its report descriptor and drive it if it points.
+static int report_pointer(struct usbdev *d, const uint8_t *cfg, uint16_t total, uint32_t at) {
+    uint16_t rlen = 0;
+    for (uint32_t i = at + cfg[at]; i + 8 < total && cfg[i] && cfg[i + 1] != 4; i += cfg[i])
+        if (cfg[i + 1] == 0x21 && cfg[i + 6] == 0x22) rlen = (uint16_t)(cfg[i + 7] | cfg[i + 8] << 8);
+    if (!rlen) return 0;
+    static uint8_t rd[512];
+    if (rlen > sizeof rd) rlen = sizeof rd;
+    if (control_xfer(d, 0x81, 6, 0x2200, cfg[at + 2], rd, rlen) != 0) return 0;
+    struct hid_pointer p;
+    if (!hid_parse_pointer(rd, rlen, &p)) return 0;
+    return hid_iface(d, cfg, total, at, &p);
 }
 
 static void hid_attach(struct usbdev *d, const uint8_t *cfg, uint16_t total) {
@@ -876,7 +898,9 @@ static void hid_attach(struct usbdev *d, const uint8_t *cfg, uint16_t total) {
         if (cfg[i + 1] == 4 && cfg[i + 5] == 3) {
             seen++;
             if (cfg[i + 6] == 1 && (cfg[i + 7] == 1 || cfg[i + 7] == 2))
-                armed += hid_iface(d, cfg, total, i);
+                armed += hid_iface(d, cfg, total, i, NULL);
+            else if (report_pointer(d, cfg, total, i))
+                armed++;
         }
         i += blen;
     }
@@ -893,7 +917,7 @@ static void hid_attach(struct usbdev *d, const uint8_t *cfg, uint16_t total) {
             kprintf("[xhci] slot %u iface %u: subclass %u is not the boot one; "
                     "trying it as a %s anyway\n", d->slot, cfg[i + 2], cfg[i + 6],
                     cfg[i + 7] == 2 ? "mouse" : "keyboard");
-            armed += hid_iface(d, cfg, total, i);
+            armed += hid_iface(d, cfg, total, i, NULL);
         }
         i += blen;
     }
@@ -1027,6 +1051,30 @@ static void hub_attach(struct usbdev *d, const struct usbpath *path) {
     }
 }
 
+static void pointer_report(struct hidkbd *h, const uint8_t *r, int got) {
+    const struct hid_pointer *p = &h->ptr;
+    int idb = p->report_id != 0;
+    if (idb && (got < 1 || r[0] != p->report_id)) return;
+    struct hid_field bf = p->buttons;  // buttons sit side by side, one bit each: left, right, middle
+    bf.size = p->nbuttons > 3 ? 3 : p->nbuttons ? p->nbuttons : 1;
+    uint8_t btn = (uint8_t)(hid_get(r, got, &bf, idb) & 7);
+    int x = hid_get(r, got, &p->x, idb), y = hid_get(r, got, &p->y, idb);
+    int wh = p->wheel.valid ? hid_get(r, got, &p->wheel, idb) : 0;
+    if (p->absolute) {
+        int32_t sx = p->x.lmax > p->x.lmin ? p->x.lmax - p->x.lmin : 1;
+        int32_t sy = p->y.lmax > p->y.lmin ? p->y.lmax - p->y.lmin : 1;
+        int w = (int)fb_width(), hgt = (int)fb_height();
+        int ax = (int)((int64_t)(x - p->x.lmin) * (w > 1 ? w - 1 : 1) / sx);
+        int ay = (int)((int64_t)(y - p->y.lmin) * (hgt > 1 ? hgt - 1 : 1) / sy);
+        mouse_inject(ax - mouse_x(), ay - mouse_y(), btn, wh);
+        h->last[0] = 1;
+        h->last[1] = (uint8_t)(ax >> 8); h->last[2] = (uint8_t)ax;
+        h->last[3] = (uint8_t)(ay >> 8); h->last[4] = (uint8_t)ay;
+    } else {
+        mouse_inject(x, y, btn, wh);
+    }
+}
+
 static int hid_event(uint64_t ptr, uint32_t cc, uint32_t resid) {
     for (int k = 0; k < nhid; k++) {
         struct hidkbd *h = &hidk[k];
@@ -1040,7 +1088,9 @@ static int hid_event(uint64_t ptr, uint32_t cc, uint32_t resid) {
         h->reports++;
         uint32_t got = h->rptlen > resid ? h->rptlen - resid : 0;
         uint8_t *r = (uint8_t *)h->rpt.virt;
-        if (h->proto == 2) {
+        if (h->proto == 3) {
+            pointer_report(h, r, (int)got);
+        } else if (h->proto == 2) {
             if (got >= 3) {
                 int dx = (int)(int8_t)r[1], dy = (int)(int8_t)r[2];
                 int wh = got >= 4 ? (int)(int8_t)r[3] : 0;
@@ -1398,7 +1448,7 @@ void xhci_hid_counts(int *keyboards, int *mice) {
     int kb = 0, ms = 0;
     for (int k = 0; k < nhid; k++) {
         if (!hidk[k].used) continue;
-        if (hidk[k].proto == 2) ms++; else kb++;
+        if (hidk[k].proto >= 2) ms++; else kb++;
     }
     if (keyboards) *keyboards = kb;
     if (mice)      *mice      = ms;
@@ -1465,6 +1515,9 @@ int xhci_hid_get(int i, struct xhci_hid *out) {
         out->proto   = hidk[i].proto;
         out->rptlen  = hidk[i].rptlen;
         out->reports = hidk[i].reports;
+        out->absolute = hidk[i].proto == 3 && hidk[i].ptr.absolute;
+        out->x = hidk[i].last[1] << 8 | hidk[i].last[2];
+        out->y = hidk[i].last[3] << 8 | hidk[i].last[4];
     }
     return 1;
 }

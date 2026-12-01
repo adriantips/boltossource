@@ -8,9 +8,11 @@ int  xhci_irq_driven(void);
 void xhci_report(void);
 
 struct xhci_hid {
-    uint8_t  slot, dci, proto;
+    uint8_t  slot, dci, proto;   // proto 1 keyboard, 2 boot mouse, 3 report-mode pointer
+    uint8_t  absolute;
     uint16_t rptlen;
     uint32_t reports;
+    int      x, y;               // last absolute position, for tablets
 };
 int xhci_hid_get(int i, struct xhci_hid *out);
 
