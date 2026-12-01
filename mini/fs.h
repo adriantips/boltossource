@@ -11,7 +11,16 @@ typedef struct {
     uint16_t date, time;
 } fs_ent_t;
 
+// Anything with 512-byte sectors the FAT code can sit on: the card, or a USB stick.
+typedef struct {
+    const char *who;   // "The USB stick", for messages
+    int (*read)(uint64_t lba, void *buf, uint32_t n);
+    int (*write)(uint64_t lba, const void *buf, uint32_t n);
+} blkdev_t;
+
 int  fs_mount(void);
+int  fs_attach(const blkdev_t *dev, char *label, int cap);   // a stick's FAT32, at /USB
+void fs_detach(void);
 int  fs_ready(void);
 const char *fs_why(void);
 int  fs_list(const char *dir, fs_ent_t *out, int max);
