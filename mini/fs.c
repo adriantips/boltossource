@@ -21,26 +21,39 @@ int      sd_write(uint64_t lba, const void *buf, uint32_t n);
 #define A_ARCH     0x20
 #define A_LFN      0x0F
 
-static struct {
+#define FC 8
+
+// A FAT32 volume on some block device: the card's at /, a USB stick's at /USB.
+typedef struct {
     int      state;
+    const blkdev_t *dev;
     uint64_t base;
     uint32_t spc, fat_start, fat_size, nfats, data_start, root, nclus, cbytes;
     uint32_t hint;
     uint32_t fsinfo;
     int64_t  nfree;
     char     label[12];
-    char     why[96];
     uint32_t reads, writes;
-} V;
+    struct { uint32_t sec; int dirty; uint32_t used; uint8_t b[SEC] __attribute__((aligned(8))); } fc[FC];
+    uint32_t fc_clock;
+} vol_t;
+
+static const blkdev_t card = { "The SD card", sd_read, sd_write };
+static vol_t vols[2];
+static vol_t *V = &vols[0];
+#define CARD (&vols[0])
+#define STICK (&vols[1])
+static char why[96];
 
 static int fail(const char *fmt, const char *arg) {
-    snprintf(V.why, sizeof V.why, fmt, arg ? arg : "");
+    snprintf(why, sizeof why, fmt, arg ? arg : "");
     return -1;
 }
 
-static int rd(uint32_t lba, void *buf, uint32_t n) { V.reads += n; return sd_read(V.base + lba, buf, n); }
-static int wr(uint32_t lba, const void *buf, uint32_t n) { V.writes += n; return sd_write(V.base + lba, buf, n); }
-static uint32_t clus_sec(uint32_t c) { return V.data_start + (c - 2) * V.spc; }
+static int rd(uint32_t lba, void *buf, uint32_t n) { V->reads += n; return V->dev->read(V->base + lba, buf, n); }
+static int wr(uint32_t lba, const void *buf, uint32_t n) { V->writes += n; return V->dev->write(V->base + lba, buf, n); }
+static const char *who(void) { return V->dev ? V->dev->who : "The SD card"; }
+static uint32_t clus_sec(uint32_t c) { return V->data_start + (c - 2) * V->spc; }
 static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
 static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static void put16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
@@ -53,29 +66,25 @@ static uint8_t *bounce_buf(void) {
     return bounce;
 }
 
-#define FC 8
-static struct { uint32_t sec; int dirty; uint32_t used; uint8_t b[SEC] __attribute__((aligned(8))); } fc[FC];
-static uint32_t fc_clock;
-
 static uint8_t *fat_sector(uint32_t sec) {
     int lru = 0;
     for (int i = 0; i < FC; i++) {
-        if (fc[i].used && fc[i].sec == sec) { fc[i].used = ++fc_clock; return fc[i].b; }
-        if (fc[i].used < fc[lru].used) lru = i;
+        if (V->fc[i].used && V->fc[i].sec == sec) { V->fc[i].used = ++V->fc_clock; return V->fc[i].b; }
+        if (V->fc[i].used < V->fc[lru].used) lru = i;
     }
-    if (fc[lru].used && fc[lru].dirty) {
-        for (uint32_t f = 0; f < V.nfats; f++)
-            if (wr(V.fat_start + f * V.fat_size + fc[lru].sec, fc[lru].b, 1)) return 0;
-        fc[lru].dirty = 0;
+    if (V->fc[lru].used && V->fc[lru].dirty) {
+        for (uint32_t f = 0; f < V->nfats; f++)
+            if (wr(V->fat_start + f * V->fat_size + V->fc[lru].sec, V->fc[lru].b, 1)) return 0;
+        V->fc[lru].dirty = 0;
     }
-    fc[lru].used = 0;
-    if (rd(V.fat_start + sec, fc[lru].b, 1)) return 0;
-    fc[lru].sec = sec; fc[lru].dirty = 0; fc[lru].used = ++fc_clock;
-    return fc[lru].b;
+    V->fc[lru].used = 0;
+    if (rd(V->fat_start + sec, V->fc[lru].b, 1)) return 0;
+    V->fc[lru].sec = sec; V->fc[lru].dirty = 0; V->fc[lru].used = ++V->fc_clock;
+    return V->fc[lru].b;
 }
 
 static int fat_get(uint32_t c, uint32_t *v) {
-    if (c < 2 || c >= V.nclus + 2) return -1;
+    if (c < 2 || c >= V->nclus + 2) return -1;
     uint8_t *b = fat_sector(c / 128);
     if (!b) return -1;
     *v = le32(b + (c % 128) * 4) & 0x0FFFFFFFu;
@@ -83,15 +92,15 @@ static int fat_get(uint32_t c, uint32_t *v) {
 }
 
 static int fat_set(uint32_t c, uint32_t v) {
-    if (c < 2 || c >= V.nclus + 2) return -1;
+    if (c < 2 || c >= V->nclus + 2) return -1;
     uint8_t *b = fat_sector(c / 128);
     if (!b) return -1;
     uint32_t old = le32(b + (c % 128) * 4);
     put32(b + (c % 128) * 4, (old & 0xF0000000u) | (v & 0x0FFFFFFFu));
-    for (int i = 0; i < FC; i++) if (fc[i].b == b) fc[i].dirty = 1;
-    if (V.nfree >= 0) {
-        if ((old & 0x0FFFFFFFu) == 0 && v) V.nfree--;
-        else if ((old & 0x0FFFFFFFu) && !v) V.nfree++;
+    for (int i = 0; i < FC; i++) if (V->fc[i].b == b) V->fc[i].dirty = 1;
+    if (V->nfree >= 0) {
+        if ((old & 0x0FFFFFFFu) == 0 && v) V->nfree--;
+        else if ((old & 0x0FFFFFFFu) && !v) V->nfree++;
     }
     return 0;
 }
@@ -99,10 +108,10 @@ static int fat_set(uint32_t c, uint32_t v) {
 static int flush_cache(void) {
     int err = 0;
     for (int i = 0; i < FC; i++) {
-        if (!fc[i].used || !fc[i].dirty) continue;
-        for (uint32_t f = 0; f < V.nfats; f++)
-            if (wr(V.fat_start + f * V.fat_size + fc[i].sec, fc[i].b, 1)) err = -1;
-        if (!err) fc[i].dirty = 0;
+        if (!V->fc[i].used || !V->fc[i].dirty) continue;
+        for (uint32_t f = 0; f < V->nfats; f++)
+            if (wr(V->fat_start + f * V->fat_size + V->fc[i].sec, V->fc[i].b, 1)) err = -1;
+        if (!err) V->fc[i].dirty = 0;
     }
     return err;
 }
@@ -111,14 +120,14 @@ static void count_free(void);
 
 static int fat_flush(void) {
     int err = flush_cache();
-    if (V.nfree < 0) count_free();
-    if (V.fsinfo) {
+    if (V->nfree < 0) count_free();
+    if (V->fsinfo) {
         static uint8_t s[SEC] __attribute__((aligned(8)));
-        if (rd(V.fsinfo, s, 1) == 0 && le32(s) == 0x41615252u && le32(s + 484) == 0x61417272u) {
-            uint32_t want = V.nfree >= 0 ? (uint32_t)V.nfree : 0xFFFFFFFFu;
-            if (le32(s + 488) != want || le32(s + 492) != V.hint) {
-                put32(s + 488, want); put32(s + 492, V.hint);
-                wr(V.fsinfo, s, 1);
+        if (rd(V->fsinfo, s, 1) == 0 && le32(s) == 0x41615252u && le32(s + 484) == 0x61417272u) {
+            uint32_t want = V->nfree >= 0 ? (uint32_t)V->nfree : 0xFFFFFFFFu;
+            if (le32(s + 488) != want || le32(s + 492) != V->hint) {
+                put32(s + 488, want); put32(s + 492, V->hint);
+                wr(V->fsinfo, s, 1);
             }
         }
     }
@@ -126,7 +135,7 @@ static int fat_flush(void) {
 }
 
 static uint32_t alloc_after(uint32_t prev) {
-    uint32_t last = V.nclus + 2, start = V.hint >= 2 && V.hint < last ? V.hint : 2;
+    uint32_t last = V->nclus + 2, start = V->hint >= 2 && V->hint < last ? V->hint : 2;
     for (int pass = 0; pass < 2; pass++) {
         uint32_t from = pass ? 2 : start, to = pass ? start : last;
         for (uint32_t c = from; c < to; c++) {
@@ -135,7 +144,7 @@ static uint32_t alloc_after(uint32_t prev) {
             if (v) continue;
             if (fat_set(c, 0x0FFFFFFFu)) return 0;
             if (prev && fat_set(prev, c)) return 0;
-            V.hint = c + 1;
+            V->hint = c + 1;
             return c;
         }
     }
@@ -143,58 +152,125 @@ static uint32_t alloc_after(uint32_t prev) {
 }
 
 static void free_chain(uint32_t c) {
-    for (int guard = 0; c >= 2 && c < EOC && guard < (int)V.nclus; guard++) {
+    for (int guard = 0; c >= 2 && c < EOC && guard < (int)V->nclus; guard++) {
         uint32_t next;
         if (fat_get(c, &next)) return;
         fat_set(c, 0);
-        if (c < V.hint) V.hint = c;
+        if (c < V->hint) V->hint = c;
         c = next;
     }
 }
 
-int fs_ready(void) { return V.state == 1; }
-const char *fs_why(void) { return V.why; }
+int fs_ready(void) { return CARD->state == 1; }
+const char *fs_why(void) { return why; }
+
+static int is_fat32(const uint8_t *s) {
+    return (s[0] == 0xEB || s[0] == 0xE9) && s[510] == 0x55 && s[511] == 0xAA && le16(s + 11) == SEC && s[13] &&
+           le16(s + 17) == 0 && le16(s + 22) == 0 && le32(s + 36);
+}
+
+// Where the FAT32 starts: a plain MBR partition, a GPT one, or sector 0 for a stick formatted without a table.
+static int find_fat(uint64_t *base) {
+    static uint8_t s[SEC] __attribute__((aligned(8)));
+    if (V->dev->read(0, s, 1)) return fail("%s can't be read", who());
+    if (is_fat32(s)) { *base = 0; return 0; }
+    if (s[510] != 0x55 || s[511] != 0xAA) return fail("%s has no partition table", who());
+    int gpt = 0;
+    for (int i = 0; i < 4; i++) {
+        const uint8_t *p = s + 446 + 16 * i;
+        if (p[4] == 0xEE) gpt = 1;
+        if (p[4] == 0x0B || p[4] == 0x0C || p[4] == 0xEF) { *base = le32(p + 8); return 0; }
+    }
+    if (!gpt) return fail("%s has no FAT32 partition", who());
+    // GPT: the first "basic data" or EFI system partition
+    static const uint8_t basic[16] = { 0xA2, 0xA0, 0xD0, 0xEB, 0xE5, 0xB9, 0x33, 0x44, 0x87, 0xC0, 0x68, 0xB6, 0xB7, 0x26, 0x99, 0xC7 };
+    static const uint8_t esp[16]   = { 0x28, 0x73, 0x2A, 0xC1, 0x1F, 0xF8, 0xD2, 0x11, 0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E, 0xC9, 0x3B };
+    if (V->dev->read(1, s, 1) || memcmp(s, "EFI PART", 8)) return fail("%s has a broken GPT", who());
+    uint64_t at = le32(s + 72) | (uint64_t)le32(s + 76) << 32;
+    uint32_t n = le32(s + 80), esz = le32(s + 84);
+    if (esz < 128 || esz > SEC || SEC % esz || n > 256) return fail("%s has a GPT Mini can't follow", who());
+    for (uint32_t i = 0; i < n; i++) {
+        if (i % (SEC / esz) == 0 && V->dev->read(at + i / (SEC / esz), s, 1)) return fail("%s can't be read", who());
+        const uint8_t *e = s + (i % (SEC / esz)) * esz;
+        if (!memcmp(e, basic, 16) || !memcmp(e, esp, 16)) { *base = le32(e + 32) | (uint64_t)le32(e + 36) << 32; return 0; }
+    }
+    return fail("%s has no FAT32 partition", who());
+}
+
+static int mount_fat(void) {
+    uint64_t base;
+    if (find_fat(&base)) return -1;
+    static uint8_t s[SEC] __attribute__((aligned(8)));
+    if (V->dev->read(base, s, 1) || s[510] != 0x55 || s[511] != 0xAA) return fail("%s's FAT partition can't be read", who());
+    if (le16(s + 11) != SEC || !s[13] || le16(s + 17) != 0 || !le32(s + 36))
+        return fail("%s's partition isn't FAT32", who());
+    V->base = base;
+    V->spc = s[13];
+    V->nfats = s[16] ? s[16] : 1;
+    V->fat_start = le16(s + 14);
+    V->fat_size = le32(s + 36);
+    V->root = le32(s + 44);
+    uint32_t total = le16(s + 19) ? le16(s + 19) : le32(s + 32);
+    V->data_start = V->fat_start + V->nfats * V->fat_size;
+    V->nclus = (total - V->data_start) / V->spc;
+    V->cbytes = V->spc * SEC;
+    V->fsinfo = le16(s + 48);
+    if (V->fsinfo == 0 || V->fsinfo == 0xFFFF) V->fsinfo = 0;
+    memcpy(V->label, s + 71, 11); V->label[11] = 0;
+    for (int i = 10; i >= 0 && V->label[i] == ' '; i--) V->label[i] = 0;
+    if (V->nclus < 65525 || V->root < 2 || V->cbytes > 65536) return fail("%s's partition isn't FAT32", who());
+    V->hint = 2; V->nfree = -1;
+    if (V->fsinfo && V->dev->read(base + V->fsinfo, s, 1) == 0 && le32(s) == 0x41615252u) {
+        uint32_t h = le32(s + 492);
+        if (h >= 2 && h < V->nclus + 2) V->hint = h;
+    }
+    V->state = 1;
+    kprintf("[fs] %s FAT32 \"%s\"%s: %lu MiB, %u-byte clusters\n", V == CARD ? "the card's" : "the stick's", V->label,
+            V == CARD ? "" : " is at /USB", (unsigned long)((uint64_t)V->nclus * V->cbytes >> 20), V->cbytes);
+    return 0;
+}
 
 int fs_mount(void) {
-    if (V.state == 1) return 0;
-    if (V.state < 0) return -1;
-    V.state = -1;
+    V = CARD;
+    if (V->state == 1) return 0;
+    if (V->state < 0) return -1;
+    V->state = -1;
     if (sd_init() != 0) return fail("The SD card isn't answering", 0);
-    static uint8_t s[SEC] __attribute__((aligned(8)));
-    if (sd_read(0, s, 1) || s[510] != 0x55 || s[511] != 0xAA) return fail("The SD card has no partition table", 0);
-    uint64_t base = 0;
-    for (int i = 0; i < 4 && !base; i++) {
-        const uint8_t *p = s + 446 + 16 * i;
-        if (p[4] == 0x0B || p[4] == 0x0C || p[4] == 0xEF) base = le32(p + 8);
+    V->dev = &card;
+    return mount_fat();
+}
+
+int fs_attach(const blkdev_t *dev, char *label, int cap) {
+    V = STICK;
+    memset(V, 0, sizeof *V);
+    V->dev = dev;
+    int r = mount_fat();
+    if (r) V->state = 0;
+    else if (label) snprintf(label, (size_t)cap, "%s", V->label);
+    V = CARD;
+    return r;
+}
+
+void fs_detach(void) {
+    STICK->state = 0;   // every write flushes the FAT before it returns, so nothing is left to save
+    V = CARD;
+}
+
+// The card unless the path is /USB/..., and a stick is in.
+static const char *pick(const char *path) {
+    const char *p = path;
+    while (*p == '/') p++;
+    if (STICK->state == 1 && !strncasecmp(p, "USB", 3) && (p[3] == 0 || p[3] == '/')) {
+        V = STICK;
+        return p[3] ? p + 3 : "/";
     }
-    if (!base) return fail("The SD card has no FAT32 partition", 0);
-    if (sd_read(base, s, 1) || s[510] != 0x55 || s[511] != 0xAA) return fail("The FAT partition can't be read", 0);
-    if (le16(s + 11) != SEC || !s[13] || le16(s + 17) != 0 || !le32(s + 36))
-        return fail("The card's first partition isn't FAT32", 0);
-    V.base = base;
-    V.spc = s[13];
-    V.nfats = s[16] ? s[16] : 1;
-    V.fat_start = le16(s + 14);
-    V.fat_size = le32(s + 36);
-    V.root = le32(s + 44);
-    uint32_t total = le16(s + 19) ? le16(s + 19) : le32(s + 32);
-    V.data_start = V.fat_start + V.nfats * V.fat_size;
-    V.nclus = (total - V.data_start) / V.spc;
-    V.cbytes = V.spc * SEC;
-    V.fsinfo = le16(s + 48);
-    if (V.fsinfo == 0 || V.fsinfo == 0xFFFF) V.fsinfo = 0;
-    memcpy(V.label, s + 71, 11); V.label[11] = 0;
-    for (int i = 10; i >= 0 && V.label[i] == ' '; i--) V.label[i] = 0;
-    if (V.nclus < 65525 || V.root < 2 || V.cbytes > 65536) return fail("The card's first partition isn't FAT32", 0);
-    V.hint = 2; V.nfree = -1;
-    if (V.fsinfo && sd_read(base + V.fsinfo, s, 1) == 0 && le32(s) == 0x41615252u) {
-        uint32_t h = le32(s + 492);
-        if (h >= 2 && h < V.nclus + 2) V.hint = h;
-    }
-    V.state = 1;
-    kprintf("[fs] the card's FAT32 \"%s\": %lu MiB, %u-byte clusters\n", V.label,
-            (unsigned long)((uint64_t)V.nclus * V.cbytes >> 20), V.cbytes);
-    return 0;
+    V = CARD;
+    return path;
+}
+
+static int up(void) {
+    if (V == CARD) return fs_mount();
+    return V->state == 1 ? 0 : fail("The USB stick was taken out", 0);
 }
 
 static int lower(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
@@ -269,38 +345,38 @@ static int dir_load(uint32_t first, dir_t *d) {
         }
         d->clus[d->nclus++] = c;
         if (d->nclus > 65536 / 32 * 8) { dir_free(d); return fail("A folder's chain loops", 0); }
-        if (fat_get(c, &c)) { dir_free(d); return fail("The card can't be read", 0); }
+        if (fat_get(c, &c)) { dir_free(d); return fail("%s can't be read", who()); }
     }
-    d->bytes = (uint32_t)d->nclus * V.cbytes;
+    d->bytes = (uint32_t)d->nclus * V->cbytes;
     d->buf = kmalloc(d->bytes ? d->bytes : 1);
     if (!d->buf) { dir_free(d); return fail("Out of memory", 0); }
     for (int i = 0; i < d->nclus; i++)
-        if (rd(clus_sec(d->clus[i]), d->buf + (uint32_t)i * V.cbytes, V.spc)) { dir_free(d); return fail("The card can't be read", 0); }
+        if (rd(clus_sec(d->clus[i]), d->buf + (uint32_t)i * V->cbytes, V->spc)) { dir_free(d); return fail("%s can't be read", who()); }
     return 0;
 }
 
 static int dir_put(dir_t *d, int from, int n) {
     uint32_t a = (uint32_t)from * 32 / SEC, b = ((uint32_t)(from + n) * 32 + SEC - 1) / SEC;
     for (uint32_t s = a; s < b; s++) {
-        uint32_t ci = s / V.spc, si = s % V.spc;
+        uint32_t ci = s / V->spc, si = s % V->spc;
         if ((int)ci >= d->nclus) return -1;
-        if (wr(clus_sec(d->clus[ci]) + si, d->buf + s * SEC, 1)) return fail("The SD card won't take a write", 0);
+        if (wr(clus_sec(d->clus[ci]) + si, d->buf + s * SEC, 1)) return fail("%s won't take a write", who());
     }
     return 0;
 }
 
 static int dir_grow(dir_t *d) {
     uint32_t c = alloc_after(d->nclus ? d->clus[d->nclus - 1] : 0);
-    if (!c) return fail("The card is full", 0);
-    uint8_t *nb = kmalloc(d->bytes + V.cbytes);
+    if (!c) return fail("%s is full", who());
+    uint8_t *nb = kmalloc(d->bytes + V->cbytes);
     uint32_t *nc = kmalloc(sizeof(uint32_t) * (size_t)(d->nclus + 1));
     if (!nb || !nc) { kfree(nb); kfree(nc); return fail("Out of memory", 0); }
-    memcpy(nb, d->buf, d->bytes); memset(nb + d->bytes, 0, V.cbytes);
+    memcpy(nb, d->buf, d->bytes); memset(nb + d->bytes, 0, V->cbytes);
     memcpy(nc, d->clus, sizeof(uint32_t) * (size_t)d->nclus); nc[d->nclus] = c;
     kfree(d->buf); kfree(d->clus);
-    d->buf = nb; d->clus = nc; d->nclus++; d->bytes += V.cbytes;
-    for (uint32_t s = 0; s < V.spc; s++)
-        if (wr(clus_sec(c) + s, nb + d->bytes - V.cbytes + s * SEC, 1)) return fail("The SD card won't take a write", 0);
+    d->buf = nb; d->clus = nc; d->nclus++; d->bytes += V->cbytes;
+    for (uint32_t s = 0; s < V->spc; s++)
+        if (wr(clus_sec(c) + s, nb + d->bytes - V->cbytes + s * SEC, 1)) return fail("%s won't take a write", who());
     return 0;
 }
 
@@ -377,9 +453,9 @@ static void stamp(uint8_t *e, int created) {
 }
 
 static int walk_to(const char *path, dir_t *d, char *leaf) {
-    if (fs_mount()) return -1;
+    if (up()) return -1;
     if (path[0] != '/') return fail("Paths start with /", 0);
-    if (dir_load(V.root, d)) return -1;
+    if (dir_load(V->root, d)) return -1;
     const char *p = path;
     for (;;) {
         while (*p == '/') p++;
@@ -398,7 +474,7 @@ static int walk_to(const char *path, dir_t *d, char *leaf) {
         if (!(e[11] & A_DIR)) { dir_free(d); return fail("%s is a file, not a folder", part); }
         uint32_t c = ent_clus(e);
         dir_free(d);
-        if (dir_load(c ? c : V.root, d)) return -1;
+        if (dir_load(c ? c : V->root, d)) return -1;
         p = q;
     }
 }
@@ -489,8 +565,8 @@ static void fill_ent(const found_t *f, const uint8_t *e, fs_ent_t *o) {
 }
 
 static int open_dir(const char *path, dir_t *d) {
-    if (fs_mount()) return -1;
-    if (is_root(path)) return dir_load(V.root, d);
+    if (up()) return -1;
+    if (is_root(path)) return dir_load(V->root, d);
     char leaf[FS_NAME];
     dir_t p;
     if (walk_to(path, &p, leaf)) return -1;
@@ -500,7 +576,7 @@ static int open_dir(const char *path, dir_t *d) {
     if (!(e[11] & A_DIR)) { dir_free(&p); return fail("%s is a file, not a folder", leaf); }
     uint32_t c = ent_clus(e);
     dir_free(&p);
-    return dir_load(c ? c : V.root, d);
+    return dir_load(c ? c : V->root, d);
 }
 
 typedef struct { fs_ent_t *out; int max, n; } list_ctx;
@@ -521,11 +597,18 @@ static int ent_cmp(const fs_ent_t *a, const fs_ent_t *b) {
 }
 
 int fs_list(const char *path, fs_ent_t *out, int max) {
+    path = pick(path);
+    int top = V == CARD && is_root(path) && STICK->state == 1;
     dir_t d;
-    if (open_dir(path, &d)) return -1;
     list_ctx c = { out, max, 0 };
-    dir_walk(&d, list_cb, &c);
-    dir_free(&d);
+    if (open_dir(path, &d)) { if (!top) return -1; }
+    else { dir_walk(&d, list_cb, &c); dir_free(&d); }
+    if (top) {   // the stick shows up as a folder at the top, and wins over a card folder of the same name
+        int k = 0;
+        for (int i = 0; i < c.n; i++) if (!name_eq(out[i].name, "USB")) out[k++] = out[i];
+        c.n = k;
+        if (c.n < max) { memset(&out[c.n], 0, sizeof out[c.n]); strcpy(out[c.n].name, "USB"); out[c.n++].dir = 1; }
+    }
     for (int i = 1; i < c.n; i++)
         for (int k = i; k > 0 && ent_cmp(&out[k - 1], &out[k]) > 0; k--) {
             fs_ent_t t = out[k]; out[k] = out[k - 1]; out[k - 1] = t;
@@ -534,7 +617,8 @@ int fs_list(const char *path, fs_ent_t *out, int max) {
 }
 
 int fs_stat(const char *path, fs_ent_t *out) {
-    if (fs_mount()) return -1;
+    path = pick(path);
+    if (up()) return -1;
     if (is_root(path)) { if (out) { memset(out, 0, sizeof *out); out->dir = 1; strcpy(out->name, "/"); } return 0; }
     dir_t d; char leaf[FS_NAME];
     if (walk_to(path, &d, leaf)) return -1;
@@ -548,6 +632,7 @@ int fs_stat(const char *path, fs_ent_t *out) {
 
 int fs_read(const char *path, char **out, uint32_t *len) {
     *out = 0; if (len) *len = 0;
+    path = pick(path);
     dir_t d; char leaf[FS_NAME];
     if (walk_to(path, &d, leaf)) return -1;
     found_t f;
@@ -564,12 +649,12 @@ int fs_read(const char *path, char **out, uint32_t *len) {
         if (c < 2 || c >= EOC) { kfree(buf); return fail("%s is shorter than it says", leaf); }
         uint32_t run = 1, next, last = c;
         for (;;) {
-            if (fat_get(last, &next)) { kfree(buf); return fail("The card can't be read", 0); }
-            if (next != last + 1 || (run + 1) * V.cbytes > BOUNCE || got + run * V.cbytes >= size) break;
+            if (fat_get(last, &next)) { kfree(buf); return fail("%s can't be read", who()); }
+            if (next != last + 1 || (run + 1) * V->cbytes > BOUNCE || got + run * V->cbytes >= size) break;
             run++; last = next;
         }
-        if (rd(clus_sec(c), bb, run * V.spc)) { kfree(buf); return fail("The card can't be read", 0); }
-        uint32_t n = run * V.cbytes;
+        if (rd(clus_sec(c), bb, run * V->spc)) { kfree(buf); return fail("%s can't be read", who()); }
+        uint32_t n = run * V->cbytes;
         if (n > size - got) n = size - got;
         memcpy(buf + got, bb, n);
         got += n;
@@ -587,19 +672,19 @@ static int64_t write_chain(const uint8_t *data, uint32_t len) {
     if (!bb) return fail("Out of memory", 0);
     uint32_t first = 0, prev = 0, done = 0;
     while (done < len) {
-        uint32_t run_first = 0, run = 0, want = (len - done + V.cbytes - 1) / V.cbytes, maxrun = BOUNCE / V.cbytes;
+        uint32_t run_first = 0, run = 0, want = (len - done + V->cbytes - 1) / V->cbytes, maxrun = BOUNCE / V->cbytes;
         while (run < want && run < maxrun) {
             uint32_t c = alloc_after(prev);
-            if (!c) { if (first) free_chain(first); fat_flush(); return fail("The card is full", 0); }
+            if (!c) { if (first) free_chain(first); fat_flush(); return fail("%s is full", who()); }
             if (!first) first = c;
-            if (run && c != prev + 1) { fat_set(prev, 0x0FFFFFFFu); fat_set(c, 0); V.hint = c; break; }
+            if (run && c != prev + 1) { fat_set(prev, 0x0FFFFFFFu); fat_set(c, 0); V->hint = c; break; }
             if (!run) run_first = c;
             prev = c; run++;
         }
-        uint32_t n = run * V.cbytes, take = len - done < n ? len - done : n;
+        uint32_t n = run * V->cbytes, take = len - done < n ? len - done : n;
         memcpy(bb, data + done, take);
         if (take < n) memset(bb + take, 0, n - take);
-        if (wr(clus_sec(run_first), bb, run * V.spc)) { free_chain(first); fat_flush(); return fail("The SD card won't take a write", 0); }
+        if (wr(clus_sec(run_first), bb, run * V->spc)) { free_chain(first); fat_flush(); return fail("%s won't take a write", who()); }
         done += take;
     }
     return first;
@@ -612,14 +697,14 @@ static int verify_chain(uint32_t c, const uint8_t *data, uint32_t len) {
         if (c < 2 || c >= EOC) return fail("The new file's clusters don't add up", 0);
         uint32_t run = 1, next, last = c;
         for (;;) {
-            if (fat_get(last, &next)) return fail("The card can't be read", 0);
-            if (next != last + 1 || (run + 1) * V.cbytes > BOUNCE || got + run * V.cbytes >= len) break;
+            if (fat_get(last, &next)) return fail("%s can't be read", who());
+            if (next != last + 1 || (run + 1) * V->cbytes > BOUNCE || got + run * V->cbytes >= len) break;
             run++; last = next;
         }
-        if (rd(clus_sec(c), bb, run * V.spc)) return fail("The card can't be read", 0);
-        uint32_t n = run * V.cbytes;
+        if (rd(clus_sec(c), bb, run * V->spc)) return fail("%s can't be read", who());
+        uint32_t n = run * V->cbytes;
         if (n > len - got) n = len - got;
-        if (memcmp(bb, data + got, n)) return fail("The card didn't keep what was written to it", 0);
+        if (memcmp(bb, data + got, n)) return fail("%s didn't keep what was written to it", who());
         got += n;
         c = next;
     }
@@ -629,12 +714,14 @@ static int verify_chain(uint32_t c, const uint8_t *data, uint32_t len) {
 static int put_file(const char *path, const void *data, uint32_t len, int verify);
 
 int fs_write(const char *path, const void *data, uint32_t len) {
-    if (protected_path(path)) return fail("BOLTOS.BIN is the system itself: pi.py install replaces it", 0);
+    path = pick(path);
+    if (V == CARD && protected_path(path)) return fail("BOLTOS.BIN is the system itself: pi.py install replaces it", 0);
     return put_file(path, data, len, 0);
 }
 
 int fs_install_kernel(const void *data, uint32_t len) {
     if (len < 4096) return fail("That's too small to be a kernel", 0);
+    V = CARD;
     return put_file("/BOLTOS.BIN", data, len, 1);
 }
 
@@ -647,7 +734,7 @@ static int put_file(const char *path, const void *data, uint32_t len, int verify
     if (have && (d.buf[f.idx * 32 + 11] & A_DIR)) { dir_free(&d); return fail("%s is a folder", leaf); }
     int64_t first = write_chain(data, len);
     if (first < 0) { dir_free(&d); return -1; }
-    if (fat_flush()) { free_chain((uint32_t)first); dir_free(&d); return fail("The SD card won't take a write", 0); }
+    if (fat_flush()) { free_chain((uint32_t)first); dir_free(&d); return fail("%s won't take a write", who()); }
     if (verify && verify_chain((uint32_t)first, data, len)) { free_chain((uint32_t)first); fat_flush(); dir_free(&d); return -1; }
     uint32_t old = 0;
     int err;
@@ -668,13 +755,13 @@ static int put_file(const char *path, const void *data, uint32_t len, int verify
     return fat_flush();
 }
 
-int fs_mkdir(const char *path) {
-    if (fs_mount()) return -1;
+static int mkdir_in(const char *path) {
+    if (up()) return -1;
     if (is_root(path)) return 0;
-    char up[FS_PATH];
-    snprintf(up, sizeof up, "%s", path);
-    char *slash = strrchr(up, '/');
-    if (slash && slash != up) { *slash = 0; if (fs_mkdir(up)) return -1; }
+    char parent[FS_PATH];
+    snprintf(parent, sizeof parent, "%s", path);
+    char *slash = strrchr(parent, '/');
+    if (slash && slash != parent) { *slash = 0; if (mkdir_in(parent)) return -1; }
     dir_t d; char leaf[FS_NAME];
     if (walk_to(path, &d, leaf)) return -1;
     found_t f;
@@ -685,16 +772,16 @@ int fs_mkdir(const char *path) {
     }
     if (!name_ok(leaf)) { dir_free(&d); return fail("\"%s\" can't be a folder name", leaf); }
     uint32_t c = alloc_after(0);
-    if (!c) { dir_free(&d); return fail("The card is full", 0); }
-    uint8_t *z = kmalloc(V.cbytes);
+    if (!c) { dir_free(&d); return fail("%s is full", who()); }
+    uint8_t *z = kmalloc(V->cbytes);
     if (!z) { free_chain(c); dir_free(&d); return fail("Out of memory", 0); }
-    memset(z, 0, V.cbytes);
+    memset(z, 0, V->cbytes);
     memset(z, ' ', 11); z[0] = '.'; z[11] = A_DIR; set_clus(z, c); stamp(z, 1);
-    memset(z + 32, ' ', 11); z[32] = z[33] = '.'; z[43] = A_DIR; set_clus(z + 32, d.first == V.root ? 0 : d.first); stamp(z + 32, 1);
+    memset(z + 32, ' ', 11); z[32] = z[33] = '.'; z[43] = A_DIR; set_clus(z + 32, d.first == V->root ? 0 : d.first); stamp(z + 32, 1);
     int err = 0;
-    for (uint32_t s = 0; s < V.spc && !err; s++) err = wr(clus_sec(c) + s, z + s * SEC, 1);
+    for (uint32_t s = 0; s < V->spc && !err; s++) err = wr(clus_sec(c) + s, z + s * SEC, 1);
     kfree(z);
-    if (err || fat_flush()) { free_chain(c); fat_flush(); dir_free(&d); return fail("The SD card won't take a write", 0); }
+    if (err || fat_flush()) { free_chain(c); fat_flush(); dir_free(&d); return fail("%s won't take a write", who()); }
     uint8_t t[32] = { 0 };
     t[11] = A_DIR; set_clus(t, c); stamp(t, 1);
     err = dir_add(&d, leaf, t) < 0;
@@ -721,9 +808,12 @@ static int remove_tree(uint32_t c, int depth) {
     return 0;
 }
 
+int fs_mkdir(const char *path) { return mkdir_in(pick(path)); }
+
 int fs_remove(const char *path) {
+    path = pick(path);
     if (is_root(path)) return fail("The top folder can't be removed", 0);
-    if (protected_path(path)) return fail("BOLTOS.BIN is the system itself: it stays", 0);
+    if (V == CARD && protected_path(path)) return fail("BOLTOS.BIN is the system itself: it stays", 0);
     dir_t d; char leaf[FS_NAME];
     if (walk_to(path, &d, leaf)) return -1;
     found_t f;
@@ -740,7 +830,11 @@ int fs_remove(const char *path) {
 }
 
 int fs_rename(const char *from, const char *to) {
-    if (protected_path(from) || protected_path(to)) return fail("BOLTOS.BIN is the system itself: it stays as it is", 0);
+    from = pick(from);
+    vol_t *vf = V;
+    to = pick(to);
+    if (V != vf) return fail("The card and the stick are separate drives: copy it across, then remove the old one", 0);
+    if (V == CARD && (protected_path(from) || protected_path(to))) return fail("BOLTOS.BIN is the system itself: it stays as it is", 0);
     if (is_root(from) || is_root(to)) return fail("The top folder can't be moved", 0);
     int fl = (int)strlen(from);
     if (!strncasecmp(to, from, (size_t)fl) && to[fl] == '/') return fail("A folder can't go inside itself", 0);
@@ -770,7 +864,7 @@ int fs_rename(const char *from, const char *to) {
             dir_t m;
             if (dir_load(ent_clus(e), &m) == 0) {
                 if (m.bytes >= 64 && m.buf[32] == '.' && m.buf[33] == '.') {
-                    set_clus(m.buf + 32, b.first == V.root ? 0 : b.first);
+                    set_clus(m.buf + 32, b.first == V->root ? 0 : b.first);
                     dir_put(&m, 1, 1);
                 }
                 dir_free(&m);
@@ -787,24 +881,24 @@ static void count_free(void) {
     uint8_t *bb = bounce_buf();
     if (!bb || flush_cache()) return;
     int64_t n = 0;
-    uint32_t per = BOUNCE / SEC, last = V.nclus + 2;
-    for (uint32_t s = 0; s < V.fat_size && s * 128 < last; s += per) {
-        uint32_t k = V.fat_size - s < per ? V.fat_size - s : per;
-        if (rd(V.fat_start + s, bb, k)) return;
+    uint32_t per = BOUNCE / SEC, last = V->nclus + 2;
+    for (uint32_t s = 0; s < V->fat_size && s * 128 < last; s += per) {
+        uint32_t k = V->fat_size - s < per ? V->fat_size - s : per;
+        if (rd(V->fat_start + s, bb, k)) return;
         for (uint32_t i = 0; i < k * 128; i++) {
             uint32_t c = s * 128 + i;
             if (c >= 2 && c < last && !(le32(bb + i * 4) & 0x0FFFFFFFu)) n++;
         }
     }
-    V.nfree = n;
+    V->nfree = n;
 }
 
 int fs_space(uint64_t *free, uint64_t *total) {
     if (fs_mount()) return -1;
-    if (V.nfree < 0) count_free();
-    if (V.nfree < 0) return fail("The card can't be read", 0);
-    if (free) *free = (uint64_t)V.nfree * V.cbytes;
-    if (total) *total = (uint64_t)V.nclus * V.cbytes;
+    if (V->nfree < 0) count_free();
+    if (V->nfree < 0) return fail("%s can't be read", who());
+    if (free) *free = (uint64_t)V->nfree * V->cbytes;
+    if (total) *total = (uint64_t)V->nclus * V->cbytes;
     return 0;
 }
 
@@ -843,10 +937,18 @@ void fs_date_str(uint16_t date, uint16_t time, char *out, int cap) {
 }
 
 int fs_debug(char *out, int cap) {
-    if (V.state != 1) return snprintf(out, (size_t)cap, "fs: not mounted (%s)\n", V.why);
-    return snprintf(out, (size_t)cap, "fs: FAT32 \"%s\" at sector %lu, %u clusters of %u bytes, hint %u, free %ld, "
-                    "%u sectors read, %u written\n", V.label, (unsigned long)V.base, V.nclus, V.cbytes, V.hint,
-                    (long)V.nfree, V.reads, V.writes);
+    int n = 0;
+    for (int i = 0; i < 2 && n < cap - 1; i++) {
+        vol_t *v = &vols[i];
+        if (v->state != 1) {
+            if (!i) n += snprintf(out + n, (size_t)(cap - n), "fs: not mounted (%s)\n", why);
+            continue;
+        }
+        n += snprintf(out + n, (size_t)(cap - n), "fs%s: FAT32 \"%s\" at sector %lu, %u clusters of %u bytes, hint %u, "
+                      "free %ld, %u sectors read, %u written\n", i ? " /USB" : "", v->label, (unsigned long)v->base, v->nclus,
+                      v->cbytes, v->hint, (long)v->nfree, v->reads, v->writes);
+    }
+    return n < cap ? n : cap - 1;
 }
 
 int  keep_blob(uint8_t *out, int cap);
@@ -877,5 +979,5 @@ void fs_poll(void) {
         if (same) return;
     }
     if (fs_mkdir("/System") || fs_write("/System/keep.bin", blob, (uint32_t)n))
-        kprintf("[fs] couldn't save the kept settings: %s\n", V.why);
+        kprintf("[fs] couldn't save the kept settings: %s\n", why);
 }
