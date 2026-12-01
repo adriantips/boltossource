@@ -140,6 +140,9 @@ UEFI -> BOOTX64.EFI
 **Networking**
 
 - e1000 and virtio-net drivers
+- USB Ethernet: CDC-ECM and RNDIS, both run against QEMU's usb-net in
+  `test/t_usbnet.py`, plus Realtek RTL8152/8153 and ASIX AX88179, which
+  have never met a real chip
 - IPv4 and IPv6 (SLAAC, Neighbour Discovery), TCP, UDP, DHCP, DNS with a
   cache and `/etc/hosts`, SNTP
 - TLS 1.2 and 1.3 (X25519 and P-256, AES-GCM) with certificate chain
@@ -162,6 +165,9 @@ UEFI -> BOOTX64.EFI
 - PNG, JPEG, GIF and BMP decoding; a PNG encoder for screenshots and
   animated PNG for screen recording
 - xHCI USB with hubs and HID keyboards and mice, and PS/2
+- USB serial adapters as `ttyUSB0` and on, read and written with
+  `usb serial`: FTDI (tested against QEMU's usb-serial), and CDC-ACM,
+  CP210x, CH340/CH341 and PL2303 (untested). Chip tables come from `usb.ids`
 - Rebindable global shortcuts, and keyboard layouts for us, us-intl, uk,
   de, fr, es, it and se (AltGr and dead keys included)
 
