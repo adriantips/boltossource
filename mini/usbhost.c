@@ -4,6 +4,7 @@
 #include "kprintf.h"
 #include "string.h"
 #include "stdio.h"
+#include "devids.h"
 
 #define HC_CONTROL   0x04
 #define HC_CMDSTAT   0x08
@@ -677,7 +678,7 @@ static int enumerate(int hc, int low, int parent, int port) {
     if (req(d, 0x80, 6, 0x0200, 0, desc, total) < total) goto fail;
     int cfgval = desc[5];
 
-    snprintf(d->name, sizeof d->name, "%04x:%04x", d->vid, d->pid);
+    devid_usb_name(d->vid, d->pid, d->name, sizeof d->name);  // usb.ids, until the device names itself
     if (iprod) {
         uint8_t s[96];
         int n = req(d, 0x80, 6, (uint16_t)(0x0300 | iprod), 0x0409, s, sizeof s);
@@ -767,7 +768,9 @@ static int enumerate(int hc, int low, int parent, int port) {
         }
         d->hub_next_poll = now_ms();
     } else if (!drives) {
-        kprintf("[usb] %s: class %02x, not something Mini drives\n", d->name, d->cls);
+        int cls = d->cls ? d->cls : cur_cls;
+        const char *cn = devid_usb_class((uint8_t)cls, 0xFF, 0xFF);
+        kprintf("[usb] %s: class %02x (%s), not something Mini drives\n", d->name, cls, cn ? cn : "vendor specific");
     }
     return slot;
 fail:

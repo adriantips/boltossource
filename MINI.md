@@ -452,6 +452,9 @@ TWI0. The register layout comes from cmsis-svd's `D1-H.svd` (the D1 has the
 same TWI block): `mini/tools/svd2h.py` turns it into `mini/include/sunxi_svd.h`.
 Not tried on a Pi yet.
 
+USB devices without a product string are named from `usb.ids`, and the log
+names the class of anything Mini doesn't drive.
+
 ## Packages and BoltOS Local AI
 
 **Packages** (7, or F7) lists the apps boltos.dev offers
