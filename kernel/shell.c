@@ -139,6 +139,9 @@ const command_t commands[] = {
     { "battery",  "System",           "battery status",                     cmd_battery },
     { "sensors",  "System",           "hardware sensors",                   cmd_sensors },
     { "devices",  "System",           "connected hardware (PCI)",           cmd_devices },
+    { "lspci",    "System",           "PCI devices by name ([-v])",         cmd_lspci },
+    { "lsusb",    "System",           "USB devices by name",                cmd_lsusb },
+    { "diskhash", "System",           "hash raw sectors: NAME [LBA [N]] [-w]", cmd_diskhash },
     { "version",  "System",           "OS version information",             cmd_version },
     { "health",   "System",           "system health report",              cmd_health },
 

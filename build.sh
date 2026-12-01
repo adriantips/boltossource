@@ -186,7 +186,7 @@ SRCS=(
     net/ip6.c net/icmp6.c net/nd6.c
     net/wifi.c net/wpa.c net/wifi_sta.c net/firmware.c net/firewall.c net/dhcp.c net/netcfg.c net/ntp.c
     drivers/e1000.c drivers/rtl8139.c drivers/rtl8169.c drivers/pcnet.c drivers/ne2k.c drivers/virtio_net.c drivers/virtio_pci.c drivers/virtio_blk.c drivers/virtio_input.c drivers/wifi_sim.c drivers/backlight.c kernel/power.c kernel/sleep.c
-    kernel/socket.c net/ssh.c kernel/cmd_ssh.c kernel/cmd_edit.c kernel/cmd_netcfg.c kernel/cmd_serve.c kernel/cmd_fs.c kernel/cmd_sys.c kernel/cmd_proc.c kernel/cmd_net.c kernel/cmd_extra.c kernel/cmd_hw.c kernel/cmd_user.c
+    kernel/socket.c net/ssh.c kernel/cmd_ssh.c kernel/cmd_edit.c kernel/cmd_netcfg.c kernel/cmd_serve.c kernel/cmd_fs.c kernel/cmd_sys.c kernel/cmd_proc.c kernel/cmd_net.c kernel/cmd_extra.c kernel/cmd_hw.c kernel/cmd_lsdev.c kernel/cmd_user.c
     kernel/html.c kernel/dom.c kernel/layout.c kernel/image.c kernel/ttf.c
     kernel/gfx.c kernel/boltmark.c kernel/font.c kernel/icons.c kernel/ui.c kernel/gui.c kernel/gui_shell.c kernel/gui_login.c kernel/app_terminal.c kernel/app_taskmgr.c kernel/app_settings.c kernel/app_browser.c kernel/app_files.c
     kernel/app_oldbrowser.c oldbrowser/ob_nsurl.c oldbrowser/ob_llcache.c oldbrowser/ob_content.c oldbrowser/ob_window.c oldbrowser/ob_hotlist.c oldbrowser/ob_fbtk.c oldbrowser/ob_gui.c

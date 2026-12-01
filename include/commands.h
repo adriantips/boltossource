@@ -47,7 +47,7 @@ int cmd_count(int, char **);
 
 int cmd_sysinfo(int, char **);int cmd_cpuinfo(int, char **);int cmd_meminfo(int, char **);
 int cmd_diskinfo(int, char **);int cmd_uptime(int, char **);int cmd_battery(int, char **);
-int cmd_sensors(int, char **);int cmd_devices(int, char **);int cmd_version(int, char **);
+int cmd_sensors(int, char **);int cmd_devices(int, char **);int cmd_lspci(int, char **);int cmd_lsusb(int, char **);int cmd_diskhash(int, char **);int cmd_version(int, char **);
 int cmd_health(int, char **); int cmd_sync(int, char **);
 int cmd_fsck(int, char **);   int cmd_poweroff(int, char **);
 int cmd_reboot(int, char **); int cmd_install(int, char **);
