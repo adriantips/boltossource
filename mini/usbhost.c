@@ -5,6 +5,7 @@
 #include "string.h"
 #include "stdio.h"
 #include "devids.h"
+#include "usbstor.h"
 
 #define HC_CONTROL   0x04
 #define HC_CMDSTAT   0x08
@@ -43,10 +44,12 @@ typedef struct { volatile uint32_t ctrl, cbp, next, be; uint32_t pad[4]; } td_t;
 #define TD_NOINT  (7u << 21)
 #define TD_ROUND  (1u << 18)
 #define TD_CC(t)  (((t)->ctrl >> 28) & 0xF)
+#define ED_SKIP   (1u << 14)
 
 #define MAX_HC   4
 #define MAX_DEV  16
 #define MAX_INT  8
+#define MAX_PIPE 8
 
 typedef struct {
     uintptr_t base;
@@ -55,6 +58,7 @@ typedef struct {
     uint32_t *hcca;
     ed_t *ctrl_ed;
     ed_t *int_head;
+    ed_t *bulk_head;
     td_t *ctrl_td;
     uint8_t *ctrl_buf;
     int port_dev[16];
@@ -71,8 +75,12 @@ typedef struct dev {
     int hub_child[8];
     uint16_t vid, pid;
     uint8_t cls;
+    uint16_t epmps[32];   // [ep | 16 for IN], from the endpoint descriptors
     char name[48];
 } dev_t;
+
+// A bulk endpoint: its ED stays on the bulk list for good, so the data toggle rides along in it.
+typedef struct { int used, hc, dev, ep, in, tail, mps; ed_t *ed; td_t *td; } pipe_t;
 
 typedef struct {
     int used, dev, ep, mps, kind;
@@ -112,6 +120,7 @@ static hc_t hcs[MAX_HC];
 static int nhc;
 static dev_t devs[MAX_DEV];
 static intr_t ints[MAX_INT];
+static pipe_t pipes[MAX_PIPE];
 static int next_addr = 1;
 static int n_kbd, n_mouse, n_touch;
 static int mouse_x = 200, mouse_y = 200;
@@ -651,6 +660,159 @@ void usbh_iso_link(int slot, void *p, int ep, int mps, int on) {
     delay_ms(2);
 }
 
+// Bulk, for usbstor.c. One TD covers two 4 KB pages at most, so a 64 KB bounce is eight of them.
+// Each pipe keeps a dummy TD at its tail: new work fills the dummy and only tailp moves, so headp
+// stays the HC's alone (QEMU writes it back even for idle EDs, and would undo ours).
+#define BULK_TD   8192
+#define BULK_MAX  (8 * BULK_TD)
+#define PIPE_TDS  16
+static uint8_t *bbuf;
+static int bulk_busy;
+static struct { uint32_t xfers, stalls, errs, timeouts, last_cc; } bst;
+
+static pipe_t *pipe_get(int slot, int ep, int in) {
+    dev_t *d = &devs[slot];
+    pipe_t *p = 0;
+    for (int i = 0; i < MAX_PIPE; i++)
+        if (pipes[i].used && pipes[i].dev == slot && pipes[i].ep == ep && pipes[i].in == in) return &pipes[i];
+    // an idle ED already on this controller's list, or else a fresh one, which joins it for good
+    for (int i = 0; i < MAX_PIPE && !p; i++) if (!pipes[i].used && pipes[i].ed && pipes[i].hc == d->hc) p = &pipes[i];
+    for (int i = 0; i < MAX_PIPE && !p; i++) if (!pipes[i].ed) p = &pipes[i];
+    if (!p) return 0;
+    if (!p->ed) {
+        hc_t *h = &hcs[d->hc];
+        p->ed = dma_alloc(sizeof(ed_t), 16);
+        p->td = dma_alloc(PIPE_TDS * sizeof(td_t), 32);
+        p->ed->ctrl = ED_SKIP;
+        p->hc = d->hc;
+        p->ed->next = h->bulk_head->next;
+        dsb();
+        h->bulk_head->next = dma_addr(p->ed);
+    }
+    int mps = d->epmps[(ep & 15) | (in ? 16 : 0)];
+    if (!mps) mps = 64;
+    p->used = 1; p->dev = slot; p->ep = ep; p->in = in; p->tail = 0; p->mps = mps;
+    memset((void *)p->td, 0, PIPE_TDS * sizeof(td_t));
+    p->ed->tailp = p->ed->headp = dma_addr(&p->td[0]);   // still skipped, so nobody's looking
+    uint32_t ctrl = (uint32_t)d->addr | ((uint32_t)ep << 7) | (d->low ? 1u << 13 : 0) | ((uint32_t)mps << 16);
+    p->ed->ctrl = ctrl | ED_SKIP;
+    dsb();
+    p->ed->ctrl = ctrl;
+    return p;
+}
+
+static void pipes_drop(int slot) {
+    for (int i = 0; i < MAX_PIPE; i++) {
+        pipe_t *p = &pipes[i];
+        if (!p->used || p->dev != slot) continue;
+        p->ed->ctrl |= ED_SKIP;
+        p->used = 0;
+    }
+}
+
+// Only for an ED that's halted or skipped: the HC won't touch it then.
+static void pipe_rewind(pipe_t *p, uint32_t carry) {
+    p->ed->headp = p->ed->tailp | carry;
+}
+
+// Runs one chain of up to eight TDs out of bbuf. Returns bytes moved, -2 for a STALL, -1 for the rest.
+static int bulk_run(pipe_t *p, int in, int n) {
+    hc_t *h = &hcs[p->hc];
+    ed_t *ed = p->ed;
+    int nt = n ? (n + BULK_TD - 1) / BULK_TD : 1, t0 = p->tail, nd = (t0 + nt) % PIPE_TDS;
+    td_t *dummy = &p->td[nd];
+    dummy->ctrl = 0; dummy->cbp = dummy->be = dummy->next = 0;
+    for (int i = 0; i < nt; i++) {
+        td_t *t = &p->td[(t0 + i) % PIPE_TDS];
+        int sz = n - i * BULK_TD < BULK_TD ? n - i * BULK_TD : BULK_TD;
+        // only the last IN TD may come up short; a short one earlier halts the ED and we tidy up below
+        t->cbp = sz ? dma_addr(bbuf + i * BULK_TD) : 0;
+        t->be = sz ? t->cbp + (uint32_t)sz - 1 : 0;
+        t->next = dma_addr(&p->td[(t0 + i + 1) % PIPE_TDS]);
+        t->ctrl = (in ? TD_IN : TD_OUT) | TD_CARRY | TD_NOINT | (in && i == nt - 1 ? TD_ROUND : 0) | (0xFu << 28);
+    }
+    dsb();
+    ed->tailp = dma_addr(dummy);
+    p->tail = nd;
+    dsb();
+    hw(h, HC_CMDSTAT, 1u << 2);
+    bst.xfers++;
+
+    // slow flash can sit on a write for a good while, so the patience grows with the size
+    uint64_t until = now_ms() + 3000 + (uint64_t)n / 16;
+    while ((ed->headp & ~0xFu) != ed->tailp && !(ed->headp & 1)) {
+        if (now_ms() > until) break;
+        sound_pump();
+        __asm__ volatile("yield");
+    }
+    int halted = ed->headp & 1, idle = (ed->headp & ~0xFu) == ed->tailp;
+    if (!halted && !idle) {
+        ed->ctrl |= ED_SKIP;
+        delay_ms(2);   // a frame or two, so the HC lets go of the TD
+        pipe_rewind(p, 0);
+        ed->ctrl &= ~ED_SKIP;
+        bst.timeouts++;
+        return -1;
+    }
+    int got = 0, cc = 0;
+    for (int i = 0; i < nt; i++) {
+        td_t *t = &p->td[(t0 + i) % PIPE_TDS];
+        int c = (int)TD_CC(t);
+        if (c >= 0xE) break;
+        uint32_t start = dma_addr(bbuf + i * BULK_TD);
+        int sz = n - i * BULK_TD < BULK_TD ? n - i * BULK_TD : BULK_TD;
+        got += t->cbp ? (int)(t->cbp - start) : sz;
+        if (c == 9 || (c == 0 && t->cbp)) break;   // a short packet: the device is done
+        if (c) { cc = c; break; }
+    }
+    if (halted) pipe_rewind(p, cc == 4 ? 0 : ed->headp & 2);   // a STALL means the device starts over at DATA0
+    if (cc == 4) {
+        bst.stalls++;
+        usbh_ctrl(p->dev, 0x02, 1, 0, (uint16_t)(p->ep | (in ? 0x80 : 0)), 0, 0);   // CLEAR_FEATURE(ENDPOINT_HALT)
+        return USBH_STALL;
+    }
+    if (cc) { bst.errs++; bst.last_cc = (uint32_t)cc; return -1; }
+    return got;
+}
+
+int usbh_bulk(int slot, int ep, int dir, void *buf, int len) {
+    if (slot < 0 || slot >= MAX_DEV || !devs[slot].used || len < 0 || bulk_busy) return -1;
+    if (!bbuf) bbuf = dma_alloc(BULK_MAX, 4096);
+    pipe_t *p = pipe_get(slot, ep & 15, dir != 0);
+    if (!p) return -1;
+    // QEMU's OHCI calls it a runaway loop (and dies) past 33 packets in one ED visit, and it sends OUT
+    // a packet at a time, so there OUT goes 32 packets per helping. Real silicon takes the full 64 KB.
+    int most = !dir && g_plat == PLAT_QEMU ? 32 * p->mps : BULK_MAX;
+    bulk_busy = 1;
+    int done = 0, r = 0;
+    do {
+        int n = len - done > most ? most : len - done;
+        if (!dir && n) memcpy(bbuf, (uint8_t *)buf + done, (size_t)n);
+        r = bulk_run(p, dir != 0, n);
+        if (r < 0) break;
+        if (dir && r) memcpy((uint8_t *)buf + done, bbuf, (size_t)r);
+        done += r;
+        if (r < n) break;
+    } while (done < len);
+    bulk_busy = 0;
+    return r < 0 ? r : done;
+}
+
+// After a reset or a STALL the device's toggle is back at DATA0; ours follows.
+int usbh_clear_halt(int slot, int ep, int dir) {
+    if (slot < 0 || slot >= MAX_DEV || !devs[slot].used) return -1;
+    for (int i = 0; i < MAX_PIPE; i++) {
+        pipe_t *p = &pipes[i];
+        if (!p->used || p->dev != slot || p->ep != (ep & 15) || p->in != (dir != 0)) continue;
+        p->ed->ctrl |= ED_SKIP;
+        dsb();
+        pipe_rewind(p, 0);
+        dsb();
+        p->ed->ctrl &= ~ED_SKIP;
+    }
+    return usbh_ctrl(slot, 0x02, 1, 0, (uint16_t)((ep & 15) | (dir ? 0x80 : 0)), 0, 0);
+}
+
 static int enumerate(int hc, int low, int parent, int port) {
     int slot = -1;
     for (int i = 0; i < MAX_DEV; i++) if (!devs[i].used) { slot = i; break; }
@@ -694,6 +856,7 @@ static int enumerate(int hc, int low, int parent, int port) {
     int cur_if = -1, cur_cls = 0, cur_proto = 0, hid_kind = 0, drives = 0, hid_len = 0;
     for (int o = 0; o + 2 <= total && desc[o] >= 2; o += desc[o]) {
         uint8_t *x = desc + o;
+        if (x[1] == 5 && x[0] >= 7) d->epmps[(x[2] & 15) | (x[2] & 0x80 ? 16 : 0)] = (uint16_t)(x[4] | (x[5] & 7) << 8);
         if (x[1] == 4) {
             cur_if = x[2]; cur_cls = x[5]; cur_proto = x[7];
             hid_kind = 0; hid_len = 0;
@@ -784,6 +947,7 @@ static void dev_free(int slot) {
     dev_t *d = &devs[slot];
     for (int i = 0; i < 8; i++) if (d->hub_child[i] >= 0) dev_free(d->hub_child[i]);
     uac_gone(slot);
+    pipes_drop(slot);
     intr_remove_dev(slot);
     kprintf("[usb] %s unplugged\n", d->name);
     d->used = 0;
@@ -846,10 +1010,12 @@ static int hc_start(uintptr_t base, const char *name) {
     h->hcca = dma_alloc(256, 256);
     h->ctrl_ed = dma_alloc(sizeof(ed_t), 16);
     h->int_head = dma_alloc(sizeof(ed_t), 16);
+    h->bulk_head = dma_alloc(sizeof(ed_t), 16);
     h->ctrl_td = dma_alloc(8 * sizeof(td_t), 32);
     h->ctrl_buf = dma_alloc(64 + 1024, 64);
     h->ctrl_ed->ctrl = 1u << 14;
     h->int_head->ctrl = 1u << 14;
+    h->bulk_head->ctrl = ED_SKIP;
     for (int i = 0; i < 32; i++) h->hcca[i] = dma_addr(h->int_head);
 
     hw(h, HC_CMDSTAT, 1);
@@ -859,9 +1025,9 @@ static int hc_start(uintptr_t base, const char *name) {
     hw(h, HC_LSTHRESH, 0x628);
     hw(h, HC_HCCA, dma_addr(h->hcca));
     hw(h, HC_CTRLHEAD, dma_addr(h->ctrl_ed));
-    hw(h, HC_BULKHEAD, 0);
+    hw(h, HC_BULKHEAD, dma_addr(h->bulk_head));
     hw(h, HC_INTDIS, 0xFFFFFFFFu);
-    hw(h, HC_CONTROL, (2u << 6) | (1u << 4) | (1u << 2) | 3u);
+    hw(h, HC_CONTROL, (2u << 6) | (1u << 5) | (1u << 4) | (1u << 2) | 3u);
     hw(h, HC_RHSTATUS, 1u << 16);
     h->nports = (int)(hr(h, HC_RHDESCA) & 0xFF);
     if (h->nports > 15) h->nports = 15;
@@ -940,7 +1106,8 @@ int usbh_debug(char *out, int cap) {
         n += snprintf(out + n, (size_t)(cap - n), "\ntouch desc (%d):", dbg_tdesc_n);
         for (int i = 0; i < dbg_tdesc_n && n < cap - 8; i++) n += snprintf(out + n, (size_t)(cap - n), " %02x", dbg_tdesc[i]);
     }
-    n += snprintf(out + n, (size_t)(cap - n), "\n");
+    n += snprintf(out + n, (size_t)(cap - n), "\nbulk: %u transfers, %u stalls, %u errors (last cc %u), %u timeouts\n",
+                  bst.xfers, bst.stalls, bst.errs, bst.last_cc, bst.timeouts);
     for (int j = 0; j < 32 && n < cap - 80; j++) {
         int k = (dbg_rep_i + j) & 31;
         if (!dbg_rep[k].n) continue;
