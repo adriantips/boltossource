@@ -33,3 +33,7 @@ struct driver {
 int driver_match(const struct driver *d, const struct device *dev);
 
 int driver_probe_all(void);
+
+// Who drives this function: a registered driver that claimed it, or a built-in one by class.
+void        driver_claim(const struct pci_dev *p, const char *name);
+const char *driver_for_pci(const struct pci_dev *p);
