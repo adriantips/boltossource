@@ -9,8 +9,8 @@
 
 #define MAX_APPS 10
 static const app_t *apps[MAX_APPS] = { &app_browser, &app_code, &app_terminal, &app_monitor, &app_notes, &app_clock,
-                                       &app_settings, &app_packages };
-static int napps = 8;
+                                       &app_settings, &app_packages, &app_soundcloud };
+static int napps = 9;
 #define NAPPS napps
 
 theme_t th;
@@ -202,6 +202,24 @@ void ui_glyph(int id, int cx, int cy, int sz, uint32_t c) {
         gfx_line(x + s * .17f, y - s * .04f, x, y + s * .13f, t, c, 255);
         gfx_line(x - s * .30f, y + s * .30f, x + s * .30f, y + s * .30f, t, c, 255);
         break;
+    case G_MUSIC:
+        gfx_circle(x - s * .17f, y + s * .20f, s * .10f, c, 255);
+        gfx_circle(x + s * .19f, y + s * .14f, s * .10f, c, 255);
+        gfx_line(x - s * .08f, y + s * .20f, x - s * .08f, y - s * .24f, t, c, 255);
+        gfx_line(x + s * .28f, y + s * .14f, x + s * .28f, y - s * .30f, t, c, 255);
+        gfx_line(x - s * .08f, y - s * .24f, x + s * .28f, y - s * .30f, t * 1.8f, c, 255);
+        break;
+    case G_SPEAKER: {
+        gfx_rrect((int)(x - s * .32f), (int)(y - s * .10f), (int)(s * .13f), (int)(s * .20f), 1, c, 255);
+        int x0 = (int)(x - s * .19f), x1 = (int)(x + s * .02f);
+        for (int px = x0; px <= x1; px++) {
+            float k = (float)(px - x0) / (float)(x1 - x0 > 0 ? x1 - x0 : 1), hh = s * (.10f + .16f * k);
+            gfx_fill(px, (int)(y - hh), 1, (int)(2 * hh) + 1, c);
+        }
+        gfx_arc(x + s * .04f, y, s * .16f, t, 50, 130, c, 255);
+        gfx_arc(x + s * .04f, y, s * .29f, t, 45, 135, c, 255);
+        break;
+    }
     case G_LOCK:
         gfx_arc(x, y - s * .06f, s * .16f, t, -90, 90, c, 255);
         gfx_line(x - s * .16f, y - s * .06f, x - s * .16f, y + s * .02f, t, c, 255);
@@ -414,7 +432,7 @@ static const netif_t *main_link(void) {
     return best;
 }
 
-static int upd_x, upd_w;
+static int upd_x, upd_w, np_x, np_w;
 
 static int bar_right_min(void) {
     char hm[16], date[96], b[64];
@@ -449,7 +467,7 @@ static void draw_bar(void) {
         w = bar_item(i, &x);
         int on = cur == apps[i];
         if (on) { gfx_fill(x, 0, w, h, th.sel); gfx_fill(x, h - S(2), w, S(2), th.accent); }
-        char n[2] = { (char)('1' + i), 0 };
+        char n[2] = { (char)(i == 9 ? '0' : '1' + i), 0 };
         int nx = text_l(x + S(8), cy, n, FONT_MONO, S(11), on ? th.accent : th.faint);
         (void)nx;
         if (!bar_compact || on)
@@ -485,9 +503,24 @@ static void draw_bar(void) {
         if (rx - font_width(FONT_MONO, S(11), b, -1) - S(10) < left_end + S(12)) snprintf(b, sizeof b, "%s", n->name);
         int tw = text_r(rx, cy, b, FONT_MONO, S(11), th.sub);
         gfx_fill(rx - tw - S(10), cy - S(3), S(6), S(6), 0x4CAF6A);
+        rx -= tw + S(30);
     } else {
         int tw = text_r(rx, cy, "offline", FONT_MONO, S(11), th.faint);
         gfx_fill(rx - tw - S(10), cy - S(3), S(6), S(6), 0xE0A030);
+        rx -= tw + S(30);
+    }
+    int soundcloud_now(char *out, int cap);
+    int np = soundcloud_now(b, sizeof b);
+    np_w = 0;
+    if (np && cur != &app_soundcloud) {
+        int room = rx - (left_end + S(24)), tw = font_width(FONT_MEDIUM, S(12), b, -1);
+        if (tw > S(240)) tw = S(240);
+        if (room > S(80)) {
+            if (tw > room - S(20)) tw = room - S(20);
+            text_fit_l(rx - tw, cy, b, tw, FONT_MEDIUM, S(12), np == 1 ? th.text : th.faint);
+            ui_glyph(G_PLAY, rx - tw - S(11), cy, S(14), np == 1 ? 0xFF5500 : th.faint);
+            np_x = rx - tw - S(20); np_w = tw + S(20);
+        }
     }
 }
 
@@ -557,7 +590,7 @@ static void draw_home(void) {
         gfx_rrect(tx, ty, tw, tht, S(6), on ? th.accent : th.line, 255);
         gfx_rrect(tx + 1, ty + 1, tw - 2, tht - 2, S(5), on ? th.sel : th.surface, 255);
         ui_glyph(apps[i]->glyph, tx + S(30), ty + S(30), S(28), on ? th.accent : th.sub);
-        char n[2] = { (char)('1' + i), 0 };
+        char n[2] = { (char)(i == 9 ? '0' : '1' + i), 0 };
         text_r(tx + tw - S(12), ty + S(18), n, FONT_MONO, S(11), th.faint);
         text_fit_l(tx + S(16), ty + tht - S(20), apps[i]->name, tw - S(24), FONT_MEDIUM, S(13), th.text);
     }
@@ -630,6 +663,7 @@ static void home_key(const input_ev_t *e) {
     case KEY_ENTER: shell_open(apps[sel]); break;
     case KEY_CHAR:
         if (e->ch >= '1' && e->ch < '1' + NAPPS) { sel = e->ch - '1'; shell_open(apps[sel]); }
+        else if (e->ch == '0' && NAPPS >= 10) { sel = 9; shell_open(apps[sel]); }
         else if (e->ch == ' ') shell_open(apps[sel]);
         break;
     }
@@ -656,6 +690,7 @@ static void handle(const input_ev_t *e) {
             int x, w = bar_item(-1, &x);
             if (ui_hit(e->x, e->y, x, 0, w, BAR_H)) { shell_go_home(); return; }
             if (upd_w && ui_hit(e->x, e->y, upd_x, 0, upd_w, BAR_H)) { settings_show_updates(); return; }
+            if (np_w && ui_hit(e->x, e->y, np_x, 0, np_w, BAR_H)) { shell_open(&app_soundcloud); return; }
             for (int i = 0; i < NAPPS; i++) {
                 w = bar_item(i, &x);
                 if (ui_hit(e->x, e->y, x, 0, w, BAR_H)) { if (cur != apps[i]) shell_open(apps[i]); return; }
@@ -767,8 +802,10 @@ int shell_frame(void) {
         if (cur->tick) cur->tick();
         if (shell_quiet()) return 0;
         int code_background(void), notes_background(void);
+        void soundcloud_background(void);
         code_background();
         notes_background();
+        soundcloud_background();
         return 0;
     }
     screen_pointer_poll();
@@ -786,8 +823,10 @@ int shell_frame(void) {
     if (mac != last_mac || kb != last_kb || load != last_load) { last_mac = mac; last_kb = kb; last_load = load; dirty = 1; }
     if (cur && cur->tick && cur->tick()) dirty = 1;
     int code_background(void), notes_background(void);
+    void soundcloud_background(void);
     code_background();
     notes_background();
+    soundcloud_background();
     if (toast_at && now - toast_at >= TOAST_MS) { toast_at = 0; dirty = 1; }
     if (!dirty || now - last_frame < 16) return 0;
     if (screen_is_dark()) return 0;
