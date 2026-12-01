@@ -143,7 +143,8 @@ an app there opens it.
 | Key | Does |
 | --- | --- |
 | ← → and Return | choose an app on Home, and open it |
-| 1–9, or F1–F9 | open an app directly (1 is the Browser, 2 Code, 7 Settings, 8 Packages) |
+| 1–9, or F1–F9 | open an app directly (1 is the Browser, 2 Code, 7 Settings, 8 Packages, 9 SoundCloud) |
+| 0, or F10 | the tenth app, when a package has added one |
 | Esc, or the Windows/⌘ key | back to Home |
 | ↑ ↓ ← → in Settings | move through the list, change a value |
 | Space, R in Clock | start/stop and reset the stopwatch |
@@ -376,6 +377,70 @@ free space first and only then put in place, so a power cut while saving
 leaves the old file whole. Take the card out and a Mac shows the same
 folders (it may add `._` files, which Mini doesn't show). BOLTOS.BIN itself
 can't be removed or replaced from the Pi; `pi.py install` does that.
+
+## Sound and SoundCloud
+
+Mini plays sound out of two places at once, both fed from one 1.5-second
+ring by DMA, at 44.1 or 48 kHz (whichever the music is):
+
+- **Line out**, from the H618's own codec. On the Zero3 it's on the 13-pin
+  header, which is the audio jack on the expansion board.
+- **HDMI**, through the monitor's or TV's speakers. The H618 sends it from
+  its audio hub (I2S1) to the HDMI controller. This needs HDMI mode rather
+  than DVI, so Mini now uses HDMI mode with an AVI infoframe that says
+  full-range RGB. A DVI-only screen may not like that: turn **HDMI sound**
+  off in Settings and it goes back to DVI.
+
+**Settings → Sound** has the volume, mute, the two outputs and a test beep.
+The volume lives in the decoder, so it's the same on both outputs.
+
+**SoundCloud** (9, or F9) needs no account. It uses the key SoundCloud's own
+web player uses, and fetches a fresh one from soundcloud.com by itself if
+SoundCloud turns the old one down.
+
+- **For you**: a mix of tracks related to what you like and play, then
+  SoundCloud's trending list and its curated playlists. With nothing played
+  yet, tick a few genres under *Tune your mix* and press F.
+- **Search**: tracks, playlists and artists (Tab switches). Return on a
+  playlist or artist opens it; S saves a SoundCloud playlist as your own.
+- **Likes**, **Recently played** (the last 200) and the **Queue**.
+- **Playlists**: + New playlist in the side bar, or A on any track. In a
+  playlist, Del removes a track and Alt+↑/↓ moves it; F2 renames, Ctrl+Del
+  twice deletes.
+- **Now playing** (V, or click the bar at the bottom): the artwork, the
+  track's waveform (click it to seek) and what's up next.
+
+Music keeps going in other apps; the top bar shows the track, and clicking
+it comes back here. When the queue runs out, *autoplay* adds tracks like the
+last one (O turns it off).
+
+| Key | Does |
+| --- | --- |
+| Return | play the chosen track, with the list after it as the queue |
+| Space | pause and play |
+| N, P | next and previous track |
+| Shift+← →, [ ] | ten seconds back and on |
+| + − , M | volume, mute |
+| L, A, Q | like, add to a playlist, play next |
+| G | the artist of the chosen track |
+| S, R, O | shuffle, repeat (all, one, off), autoplay |
+| / or Ctrl+F | search |
+| F | mix For you again |
+| Tab, ← | the side bar |
+
+Your library is plain text on the card: `/Music/Likes.txt`,
+`/Music/History.txt` and `/Music/Playlists/<name>.txt`, one track per line.
+
+The stream is HLS: an init segment and ten-second fMP4 pieces of AAC-LC.
+Mini keeps four pieces ahead (about 40 seconds) on one kept-alive HTTPS
+connection, and decodes into the ring as it drains. Tracks that are SoundCloud
+Go+ only come as 30-second previews, and the list marks them *preview*.
+
+From the Mac (dev kernels): `/sound` shows the outputs, the registers and the
+measured rate; `/sound?tone=440` beeps; `/sound?rec=10` records ten seconds of
+what's playing, then `/sound.wav` hands it over. `/sc?search=lofi`,
+`/sc?play=TRACK_ID`, `/sc?row=N`, `/sc?seek=SECONDS`, `/sc?next` and `/sc`
+drive and show the app.
 
 ## Packages and BoltOS Local AI
 
