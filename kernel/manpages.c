@@ -351,6 +351,15 @@ static const manpage_t MAN[] = {
   "`power status` says whether S3 is available and, when it is not, which of\n"
   "the two reasons applies: no \\_S3_ in the firmware's DSDT, or no FACS to\n"
   "leave a waking vector in. `power suspend` is the same command." },
+{ "lspci", "lspci [-v]",
+  "Every PCI function with its name from pci.ids, class and ids.\n"
+  "-v adds the full vendor name, the driver that owns it, its IRQ and BARs." },
+{ "diskhash", "diskhash NAME [LBA [COUNT]] [-w]",
+  "fnv1a64 of COUNT raw sectors from LBA on a disk named by diskinfo.\n"
+  "-w writes a pattern to LBA, reads it back, and puts the original back." },
+{ "lsusb", "lsusb",
+  "Every USB device the xHCI controller enumerated, named from usb.ids,\n"
+  "with its class and link speed." },
 { "usb", "usb | usb mount [NAME] | usb umount | usb format NAME --yes [LABEL]",
   "USB storage: what is attached, how big it is, and which volume is mounted.\n"
   "A stick is enumerated at boot, appears in the block layer as usb0, usb1 and\n"

@@ -133,18 +133,11 @@ int cmd_devices(int argc, char **argv) {
     if (fb_present())
         kprintf("  VBE    framebuffer %ux%u 32bpp\n", fb_width(), fb_height());
 
-    struct pci_dev pds[32];
-    int n = pci_scan(pds, 32);
-    kprintf("PCI devices: %d\n", n);
-    for (int i = 0; i < n; i++) {
-        struct pci_dev *p = &pds[i];
-        const char *vn = pci_vendor_name(p->vendor);
-        kprintf("  %x:%x.%x  %04x:%04x  ",
-                p->bus, p->slot, p->func, p->vendor, p->device);
-        sh_pad(pci_class_name(p->class), 14);
-        kprintf(" %s\n", vn ? vn : "");
-    }
-    return 0;
+    kprintf("PCI devices:\n");
+    char *av[] = { "lspci", 0 };
+    cmd_lspci(1, av);
+    kprintf("USB devices:\n");
+    return cmd_lsusb(1, av);
 }
 
 int cmd_diskinfo(int argc, char **argv) {
