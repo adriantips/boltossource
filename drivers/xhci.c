@@ -1435,7 +1435,10 @@ struct usb_ep *usb_pick_ep(struct usb_ep *eps, int n, uint8_t type, int in) {
     return 0;
 }
 
+void virtio_input_poll(void);
+
 void xhci_poll(void) {
+    virtio_input_poll();
     if (!xh.present) return;
     xhci_drain();
     if (nhid) hid_recover();
