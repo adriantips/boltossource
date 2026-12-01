@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include "mini.h"
+#include "sound.h"
 #include "kprintf.h"
 #include "string.h"
 #include "stdio.h"
@@ -13,6 +14,7 @@
 #define HC_CTRLCUR   0x24
 #define HC_BULKHEAD  0x28
 #define HC_FMINTERVAL 0x34
+#define HC_FMNUMBER  0x3C
 #define HC_PERSTART  0x40
 #define HC_LSTHRESH  0x44
 #define HC_RHDESCA   0x48
@@ -619,6 +621,35 @@ static void intr_poll(void) {
 
 static void dev_free(int slot);
 
+// For usbaudio.c: control requests, the frame counter, and an isochronous OUT ED at the end of the periodic list.
+int usbh_ctrl(int slot, uint8_t type, uint8_t rq, uint16_t val, uint16_t idx, void *data, int len) {
+    if (slot < 0 || slot >= MAX_DEV || !devs[slot].used) return -1;
+    return req(&devs[slot], type, rq, val, idx, data, len);
+}
+
+int usbh_frame(int slot) { return (int)(hr(&hcs[devs[slot].hc], HC_FMNUMBER) & 0xFFFF); }
+
+void usbh_iso_link(int slot, void *p, int ep, int mps, int on) {
+    dev_t *d = &devs[slot];
+    hc_t *h = &hcs[d->hc];
+    ed_t *ed = p, *q = h->int_head;
+    if (on) {
+        ed->ctrl = (uint32_t)d->addr | ((uint32_t)ep << 7) | (1u << 11) | (d->low ? 1u << 13 : 0) | (1u << 15)
+                 | ((uint32_t)mps << 16);
+        ed->next = 0;
+        while (q->next && q->next != dma_addr(ed)) q = (ed_t *)(uintptr_t)q->next;
+        dsb();
+        q->next = dma_addr(ed);
+        hw(h, HC_CONTROL, hr(h, HC_CONTROL) | (1u << 3));
+        return;
+    }
+    ed->ctrl |= 1u << 14;
+    delay_ms(2);
+    for (; q->next; q = (ed_t *)(uintptr_t)q->next)
+        if (q->next == dma_addr(ed)) { q->next = ed->next; break; }
+    delay_ms(2);
+}
+
 static int enumerate(int hc, int low, int parent, int port) {
     int slot = -1;
     for (int i = 0; i < MAX_DEV; i++) if (!devs[i].used) { slot = i; break; }
@@ -629,7 +660,7 @@ static int enumerate(int hc, int low, int parent, int port) {
     d->parent = parent; d->port = port;
     for (int i = 0; i < 8; i++) d->hub_child[i] = -1;
 
-    uint8_t desc[256];
+    static uint8_t desc[1024];
     if (req(d, 0x80, 6, 0x0100, 0, desc, 8) < 8) { delay_ms(20); if (req(d, 0x80, 6, 0x0100, 0, desc, 8) < 8) goto fail; }
     d->mps0 = desc[7] ? desc[7] : 8;
     int addr = next_addr++;
@@ -723,6 +754,7 @@ static int enumerate(int hc, int low, int parent, int port) {
             hid_kind = 0;
         }
     }
+    if (uac_probe(slot, d->name, desc, total)) drives = 1;
     for (int i = 0; d->has_touch && i < MAX_INT; i++)
         if (ints[i].used && ints[i].dev == slot && ints[i].kind == 2) { ints[i].kind = 4; n_mouse--; }
     if (d->is_hub) {
@@ -748,6 +780,7 @@ static void dev_free(int slot) {
     if (slot < 0 || !devs[slot].used) return;
     dev_t *d = &devs[slot];
     for (int i = 0; i < 8; i++) if (d->hub_child[i] >= 0) dev_free(d->hub_child[i]);
+    uac_gone(slot);
     intr_remove_dev(slot);
     kprintf("[usb] %s unplugged\n", d->name);
     d->used = 0;
@@ -931,7 +964,7 @@ int usbh_device_list(char *out, int cap) {
     for (int i = 0; i < MAX_DEV; i++) {
         dev_t *d = &devs[i];
         if (!d->used) continue;
-        const char *what = d->is_hub ? "hub" : "device";
+        const char *what = d->is_hub ? "hub" : i == uac_slot() ? "speaker" : "device";
         for (int k = 0; k < MAX_INT; k++)
             if (ints[k].used && ints[k].dev == i && ints[k].kind != 4)
                 what = ints[k].kind == 1 ? "keyboard" : ints[k].kind == 2 ? "mouse" : "touchscreen";

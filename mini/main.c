@@ -11,6 +11,7 @@
 #include "wlan.h"
 #include "bt.h"
 #include "update.h"
+#include "sound.h"
 
 const char *mini_version(void) { return BOLT_VERSION " (" BOLT_BUILD_ID ")"; }
 
@@ -54,6 +55,7 @@ int perf_report(char *out, int cap) {
 
 void mini_pump(void) {
     static int depth;
+    sound_pump();
     if (depth > 2) return;
     depth++;
     musb_poll();
@@ -112,6 +114,7 @@ void kmain(uint64_t dtb) {
     if (fs_mount() == 0) { fs_keep_restore(); wcn_keep_firmware(); }
     void shell_settings_restore(void);
     shell_settings_restore();
+    sound_init();
     update_init();
     kprintf("[%4lu ms] the card's files\n", now_ms() - t0);
     void pkg_init(void);

@@ -13,6 +13,7 @@
 #include "stdio.h"
 #include "stdlib.h"
 #include "update.h"
+#include "sound.h"
 
 #define PI_IP     0x0A4D0001u
 #define MAC_IP    0x0A4D0002u
@@ -300,6 +301,35 @@ static void http_shot(tcb_t *c) {
     b[26] = 1; b[28] = 24;
     tcp_write(c, b, 54);
     shot.c = c; shot.row = scr_h - 1; shot.w = scr_w; shot.h = scr_h;
+}
+
+static struct { tcb_t *c; uint8_t *buf; uint32_t len, at; } blob;
+
+static void blob_pump(void) {
+    if (!blob.c) return;
+    if (tcp_open(blob.c)) {
+        while (blob.at < blob.len) {
+            int room = tcp_space(blob.c);
+            if (room <= 0) return;
+            uint32_t k = blob.len - blob.at;
+            if (k > (uint32_t)room) k = (uint32_t)room;
+            if (k > 16384) k = 16384;
+            tcp_write(blob.c, blob.buf + blob.at, (int)k);
+            blob.at += k;
+        }
+        tcp_close(blob.c);
+    }
+    kfree(blob.buf);
+    blob.c = 0; blob.buf = 0;
+}
+
+static void http_blob(tcb_t *c, const char *type, uint8_t *buf, uint32_t len) {
+    if (blob.c) { http_text(c, 503, "busy\n"); kfree(buf); tcp_close(c); return; }
+    char hdr[160];
+    int hn = snprintf(hdr, sizeof hdr, "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %u\r\nConnection: close\r\n\r\n",
+                      type, len);
+    tcp_write(c, hdr, hn);
+    blob.c = c; blob.buf = buf; blob.len = len; blob.at = 0;
 }
 
 static struct {
@@ -678,6 +708,13 @@ static void http_handle(int i) {
         int hdmi_debug(const char *path, char *out, int cap);
         char *buf = kmalloc(4096);
         if (buf) { hdmi_debug(path, buf, 4096); http_text(c, 200, buf); kfree(buf); }
+    } else if (!strcmp(path, "/sound.wav")) {
+        uint8_t *b; uint32_t n;
+        if (sound_take_wav(&b, &n)) http_text(c, 404, "nothing recorded yet: GET /sound?rec=SECONDS first\n");
+        else { http_blob(c, "audio/wav", b, n); http[i].c = 0; return; }
+    } else if (!strncmp(path, "/sound", 6) && (path[6] == 0 || path[6] == '?')) {
+        char *buf = kmalloc(8192);
+        if (buf) { sound_debug(path, buf, 8192); http_text(c, 200, buf); kfree(buf); }
     } else if (strncmp(path, "/lcd", 4) == 0 && (path[4] == 0 || path[4] == '?')) {
         int lcd_debug(const char *path, char *out, int cap);
         char *buf = kmalloc(4096);
@@ -711,6 +748,7 @@ static void http_poll(void) {
         else if (!tcp_open(http[i].c) || now_ms() - http[i].t0 > 5000) { tcp_abort(http[i].c); http[i].c = 0; }
     }
     shot_pump();
+    blob_pump();
     up_pump();
     busy = 0;
 }
