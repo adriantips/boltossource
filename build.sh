@@ -164,9 +164,11 @@ echo "[2d/6] BoltRT stub: BoltCC + BoltPython baked into a PE32+ EXE -> embed bl
          -o build/boltrt.exe ${MINGW_LINK[@]+"${MINGW_LINK[@]}"} -lkernel32
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 boltrt.exe boltrt_blob.o )
 
-echo "[2e/6] device names from pci.ids / usb.ids"
-"$PYTHON" mkids.py build/ids.bin
+echo "[2e/6] device names + driver tables from pci.ids / usb.ids"
+mkdir -p build/gen
+"$PYTHON" mkids.py build/ids.bin --match build/gen/pcimatch.h
 ( cd build && "$OBJCOPY" -I binary -O elf64-x86-64 ids.bin ids_blob.o )
+CFLAGS+=(-Ibuild/gen)
 
 echo "[3/6] kernel C sources"
 SRCS=(
