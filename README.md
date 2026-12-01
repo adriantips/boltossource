@@ -129,7 +129,7 @@ UEFI -> BOOTX64.EFI
 
 **Storage**
 
-- ATA/IDE, AHCI SATA, NVMe (with MSI/MSI-X) and USB mass storage over xHCI
+- ATA/IDE, AHCI SATA, NVMe (with MSI/MSI-X), virtio-blk and USB mass storage over xHCI
 - BoltFS, the native filesystem: two image slots, a mirrored superblock and
   cache flushes, so a power cut leaves either the old image or the new one.
   `fsck` checks it.
@@ -139,7 +139,10 @@ UEFI -> BOOTX64.EFI
 
 **Networking**
 
-- e1000 and virtio-net drivers
+- Intel e1000, e1000e (82571-82574, I217-I219) and igb (82575/82576, I210,
+  I350), Realtek RTL8139 and RTL8111/8168/8169, AMD PCnet, NE2000 and
+  virtio-net. Their match tables are generated from `pci.ids` at build time
+  (176 Intel parts alone); all but the RTL8111/8168 run in `test/t_nics.py`
 - USB Ethernet: CDC-ECM and RNDIS, both run against QEMU's usb-net in
   `test/t_usbnet.py`, plus Realtek RTL8152/8153 and ASIX AX88179, which
   have never met a real chip
@@ -164,10 +167,13 @@ UEFI -> BOOTX64.EFI
 - Its own TrueType rasteriser for Inter and DejaVu Sans Mono
 - PNG, JPEG, GIF and BMP decoding; a PNG encoder for screenshots and
   animated PNG for screen recording
-- xHCI USB with hubs and HID keyboards and mice, and PS/2
+- xHCI USB with hubs, HID keyboards and mice, and report-protocol pointers
+  (USB tablets, many gaming mice); virtio keyboards and tablets; PS/2
 - USB serial adapters as `ttyUSB0` and on, read and written with
   `usb serial`: FTDI (tested against QEMU's usb-serial), and CDC-ACM,
   CP210x, CH340/CH341 and PL2303 (untested). Chip tables come from `usb.ids`
+- `lspci` and `lsusb` name every device from `pci.ids` / `usb.ids`, and
+  Device Manager shows which driver owns each one
 - Rebindable global shortcuts, and keyboard layouts for us, us-intl, uk,
   de, fr, es, it and se (AltGr and dead keys included)
 
