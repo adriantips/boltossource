@@ -19,11 +19,12 @@ typedef struct app {
     int  (*esc)(void);
 } app_t;
 
-extern const app_t app_browser, app_code, app_terminal, app_monitor, app_notes, app_clock, app_settings, app_packages;
+extern const app_t app_browser, app_code, app_terminal, app_monitor, app_notes, app_clock, app_settings, app_packages,
+                   app_soundcloud;
 
 enum { G_TERMINAL, G_MONITOR, G_NOTES, G_CLOCK, G_SETTINGS, G_MAC, G_KEYBOARD,
        G_POWER, G_CHECK, G_CHEVRON, G_CLOSE, G_DOT, G_GLOBE, G_WIFI, G_BLUETOOTH, G_LOCK,
-       G_PACKAGE, G_CHAT, G_CODE, G_FOLDER, G_FILE, G_PLAY, G_STOP, G_UPDATE };
+       G_PACKAGE, G_CHAT, G_CODE, G_FOLDER, G_FILE, G_PLAY, G_STOP, G_UPDATE, G_MUSIC, G_SPEAKER };
 
 typedef struct {
     int      wallpaper;

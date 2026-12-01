@@ -715,6 +715,10 @@ static void http_handle(int i) {
     } else if (!strncmp(path, "/sound", 6) && (path[6] == 0 || path[6] == '?')) {
         char *buf = kmalloc(8192);
         if (buf) { sound_debug(path, buf, 8192); http_text(c, 200, buf); kfree(buf); }
+    } else if (!strncmp(path, "/sc", 3) && (path[3] == 0 || path[3] == '?')) {
+        int soundcloud_dev(const char *q, char *out, int cap);
+        char *buf = kmalloc(16384);
+        if (buf) { soundcloud_dev(path, buf, 16384); http_text(c, 200, buf); kfree(buf); }
     } else if (strncmp(path, "/lcd", 4) == 0 && (path[4] == 0 || path[4] == '?')) {
         int lcd_debug(const char *path, char *out, int cap);
         char *buf = kmalloc(4096);
