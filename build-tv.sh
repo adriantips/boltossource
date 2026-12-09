@@ -48,6 +48,8 @@ cat > "$B/gen/buildid.h" <<EOF
 #define BOLT_VERSION "$BOLT_VERSION"
 EOF
 echo "      BoltOS TV $BOLT_VERSION, build id: $BOLT_BUILD_ID"
+# the NIC and USB drivers learn who they are from pci.ids and usb.ids
+"$PYTHON" mkids.py "$B/gen/ids.bin" --match "$B/gen/pcimatch.h" --usbmatch "$B/gen/usbmatch.h" > /dev/null
 
 embed() {
     cp "$1" "$B/$2"
@@ -83,10 +85,11 @@ LIBC_SRCS=(libc/string.c libc/string_ext.c libc/malloc.c libc/printf.c
 SRCS=(
     kernel/serial.c kernel/kprintf.c kernel/gdt.c kernel/idt.c kernel/interrupts.c
     kernel/pic.c kernel/pit.c kernel/acpi.c kernel/apic.c kernel/hpet.c kernel/timeout.c
-    kernel/pci.c kernel/hw.c kernel/sched.c kernel/stackguard.c
+    kernel/pci.c kernel/devids.c kernel/hw.c kernel/sched.c kernel/stackguard.c
     kernel/font8x8.c kernel/font_latin1.c
     mm/pmm.c mm/vmm.c mm/kheap.c mm/dma.c
     drivers/keyboard.c kernel/keymap.c kernel/kbdlayout.c drivers/mouse.c drivers/xhci.c
+    kernel/hidparse.c drivers/usbnet.c drivers/usbserial.c drivers/virtio_pci.c drivers/virtio_input.c
     drivers/framebuffer.c
     drivers/audio.c drivers/hda.c drivers/ac97.c drivers/pcspk.c kernel/mixer.c
     net/driver.c drivers/e1000.c drivers/virtio_net.c
@@ -137,6 +140,7 @@ for p in "${PIDS[@]}"; do wait "$p" || FAIL=1; done
 KOBJS+=("${OUTS[@]}")
 
 echo "[4/6] assets: fonts, art, films"
+embed "$B/gen/ids.bin" ids.bin
 UIFONTS=(
     "font_r:assets/fonts/Inter.ttf:wght=400:opsz=14"
     "font_m:assets/fonts/Inter.ttf:wght=500:opsz=14"

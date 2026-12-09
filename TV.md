@@ -62,7 +62,7 @@ name and the time.
 - **Sound** comes out of the computer's own audio output (headphone jack or
   speakers), not over HDMI. Driving HDMI audio is not done yet.
 - **Network** is wired Ethernet only (Intel e1000-family and virtio
-  adapters). There is no Wi-Fi.
+  adapters, and USB Ethernet dongles). There is no Wi-Fi.
 - **Settings are not saved.** BoltOS TV starts with the defaults every time.
   The exceptions are Automatic updates and the streaming engine's address,
   which are kept on the stick.
