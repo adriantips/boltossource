@@ -10,7 +10,9 @@ npm run build      # -> dist/, ready for any static host
 ```
 
 Deployed to boltos.dev as a Cloudflare Worker with static assets
-(`wrangler.jsonc`): `npm run build && npx wrangler deploy`. Unknown paths fall
+(`wrangler.jsonc`): `npm run build && npx wrangler deploy`. The build also
+copies the browser edition from `../build/web` (made by `wasm/build.sh`) to
+`/try/`, if it's there. Unknown paths fall
 back to `index.html`, which is what lets `/system/network` and friends load
 straight from the address bar.
 

@@ -83,6 +83,7 @@ function Hero() {
             </Reveal>
             <Reveal delay={0.7} className="flex flex-wrap gap-3 lg:justify-end">
               <Button to="/download"><DownloadIcon className="size-4" /> Download BoltOS</Button>
+              <Button to="/try/" variant="ghost">Try it in your browser <ArrowUpRight className="size-4" /></Button>
               <Button to="/system" variant="ghost">Explore the system <ArrowUpRight className="size-4" /></Button>
             </Reveal>
           </div>
