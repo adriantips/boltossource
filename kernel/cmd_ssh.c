@@ -7,6 +7,7 @@
 #include "crypto.h"
 #include "kprintf.h"
 #include "string.h"
+#include <stdio.h>
 
 int cmd_sshd(int argc, char **argv) {
     uint16_t port = SSH_PORT;
@@ -121,16 +122,35 @@ int cmd_ssh(int argc, char **argv) {
         strlcat(command, argv[k], sizeof command);
     }
 
-    char pwbuf[64];
-    if (!password) {
-        kprintf("%s@%s's password: ", user, host);
-        sh_readline(pwbuf, sizeof pwbuf);
-        password = pwbuf;
-    }
-
     int status = 0;
     if (ssh_client_connect(host, port, user, password, command[0] ? command : 0,
                            &status) != 0)
         return 1;
     return status;
+}
+
+// ssh-keygen [-f] : one ed25519 key per user, in ~/.ssh like everywhere else
+int cmd_sshkeygen(int argc, char **argv) {
+    const char *home = users_home();
+    uint8_t seed[32], pub[32];
+    int force = argc > 1 && !strcmp(argv[1], "-f");
+    if (!force && ssh_userkey_load(home, seed, pub) == 0) {
+        memset(seed, 0, sizeof seed);
+        kprintf("You already have a key (ssh-keygen -f makes a new one):\n");
+    } else {
+        char comment[64];
+        snprintf(comment, sizeof comment, "%s@boltos", users_current()[0] ? users_current() : "root");
+        if (ssh_userkey_generate(home, comment) != 0 || ssh_userkey_load(home, seed, pub) != 0) {
+            kprintf("ssh-keygen: could not write %s/.ssh/id_ed25519\n", home);
+            return 1;
+        }
+        memset(seed, 0, sizeof seed);
+        kprintf("Wrote %s/.ssh/id_ed25519 and id_ed25519.pub.\n", home);
+    }
+    char comment[64], line[200];
+    snprintf(comment, sizeof comment, "%s@boltos", users_current()[0] ? users_current() : "root");
+    ssh_userkey_publine(pub, comment, line, sizeof line);
+    kprintf("%s\n\nAdd that line to ~/.ssh/authorized_keys on the other machine and\n"
+            "`ssh` will log in with it, no password needed.\n", line);
+    return 0;
 }

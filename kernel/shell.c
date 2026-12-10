@@ -62,6 +62,19 @@ int sh_readline(char *buf, int cap) {
     }
 }
 
+int sh_readpass(char *buf, int cap) {
+    int len = 0;
+    for (;;) {
+        xhci_poll();
+        int ci = kbd_trygetc();
+        if (ci < 0) { hlt(); continue; }
+        char c = (char)ci;
+        if (c == '\n') { kputc('\n'); buf[len] = 0; return len; }
+        if (c == '\b') { if (len) len--; continue; }
+        if (kbd_is_text((unsigned char)c) && len < cap - 1) buf[len++] = c;
+    }
+}
+
 int sh_yesno(const char *question) {
     char b[8];
     kprintf("%s? [y/N] ", question);
@@ -167,6 +180,7 @@ const command_t commands[] = {
     { "ssh",      "Network",          "SSH client: ssh [USER@]HOST [COMMAND]", cmd_ssh },
     { "sshd",     "Network",          "SSH server: sshd [PORT] (sudo for 22)",cmd_sshd },
     { "sshkey",   "Network",          "show the SSH host key fingerprint",   cmd_sshkey },
+    { "ssh-keygen", "Network",        "make or show your SSH key (ed25519)", cmd_sshkeygen },
     { "bind",     "Namespace",        "bind [-b|-a] [-c] NEW OLD: show NEW at OLD", cmd_bind },
     { "mount",    "Namespace",        "mount a 9P server: mount tcp!HOST!PORT DIR", cmd_mount },
     { "unmount",  "Namespace",        "undo a bind or mount: unmount [NEW] OLD", cmd_unmount },

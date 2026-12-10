@@ -111,6 +111,22 @@ def main():
         r = ssh(hostport, "root", "root", "write /ssh-made-this hello-over-ssh")
         assert r.returncode == 0, "write over ssh failed: " + r.stderr[-300:]
 
+        # key login: an ed25519 key from this host in root's authorized_keys
+        kd = tempfile.mkdtemp()
+        key = os.path.join(kd, "id_ed25519")
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key], check=True)
+        pub = open(key + ".pub").read().split()
+        r = ssh(hostport, "root", "root", 'mkdir .ssh; write .ssh/authorized_keys "%s %s"' % (pub[0], pub[1]))
+        assert r.returncode == 0, "could not write authorized_keys: " + r.stderr[-300:]
+        r = subprocess.run(
+            ["ssh", "-p", str(hostport), "-i", key, "-o", "IdentitiesOnly=yes",
+             "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+             "-o", "PreferredAuthentications=publickey", "-o", "BatchMode=yes",
+             "-o", "ConnectTimeout=20", "-o", "LogLevel=ERROR",
+             "root@127.0.0.1", "echo KEY_OK"], capture_output=True, text=True, timeout=90)
+        assert "KEY_OK" in r.stdout, "ed25519 key login failed:\n" + r.stderr[-800:]
+        print("  ok: ed25519 key login from ~/.ssh/authorized_keys")
+
         r = ssh(hostport, "root", "definitely-not-the-password", "echo NOPE", timeout=60)
         assert "NOPE" not in r.stdout, "a wrong password was accepted"
         assert r.returncode != 0
