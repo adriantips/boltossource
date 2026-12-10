@@ -36,6 +36,8 @@ const captions: Record<string, string> = {
   mini_settings: 'Settings → Appearance: Dark, Light or Black, and the accent colour.',
   mini_updates: 'Settings → Updates: a big update waiting for Update, with what is in it, and a note in the bar.',
   mini_clock: 'Clock, with a stopwatch under it.',
+  mini_soundcloud: 'SoundCloud: an artist’s most played tracks, with the player along the bottom.',
+  mini_soundcloud_now: 'Now playing: the cover, what is up next, and the waveform filling in as the track plays.',
   desktop: 'The glass desktop at 1920×1080: the dock in the middle, the desktop switcher on the left, the tray on the right.',
   startmenu: 'Start: a pinned grid, All apps, and one box that searches apps, settings and files.',
   quicksettings: 'Quick Settings: network, Focus, dark mode, mute, recording and a screenshot, with brightness and volume underneath.',

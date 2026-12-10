@@ -43,8 +43,13 @@ export const miniFeatures: MiniFeature[] = [
   },
   {
     title: 'YouTube, decoded on the second core',
-    body: 'A video streams as 360p H.264 and plays on an H.264 decoder written for Mini, bit-exact against ffmpeg on YouTube’s streams. It runs alone on the A53’s second core while the first keeps the network and the screen going. No sound yet: Mini has no audio output.',
+    body: 'A video streams as 360p H.264 and plays on an H.264 decoder written for Mini, bit-exact against ffmpeg on YouTube’s streams. It runs alone on the A53’s second core while the first keeps the network and the screen going. The picture has no sound yet.',
     shot: 'mini_video',
+  },
+  {
+    title: 'Sound, and SoundCloud',
+    body: 'Mini plays out of the line out and over HDMI at once, from one ring fed by DMA. SoundCloud needs no account: a mix made from what you play, search, likes, playlists, and the track’s waveform as it plays.',
+    shot: 'mini_soundcloud_now',
   },
   {
     title: 'Packages, from boltos.dev',
