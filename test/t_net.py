@@ -103,7 +103,7 @@ def main():
         else:
             print("  SKIP: no outbound NTP in this environment")
 
-        out = shell(vm, "ifconfig 10.0.2.50 255.255.255.0 10.0.2.2 10.0.2.3")
+        out = shell(vm, "ifconfig 10.0.2.50 255.255.255.0 10.0.2.2 10.0.2.3", "saved to")
         assert "10.0.2.50" in out and "saved" in out, "static config was not applied:\n" + out
         conf = shell(vm, "cat /etc/network.conf")
         assert "dhcp 0" in conf and "10.0.2.50" in conf, \
