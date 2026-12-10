@@ -85,13 +85,27 @@ static void term_sink(char c) { if (active) term_putc(active, c); }
 static void term_exec(term_t *t) {
     t->line[t->len] = 0;
     if (t->len == 0) { term_prompt(t); return; }
-    sh_history_add(t->line);
+    // take the line first: a command that never comes back (the browser
+    // build unwinds past us on a fatal error) mustn't leave it half-typed
+    char cmd[sizeof t->line];
+    strcpy(cmd, t->line);
+    t->len = t->pos = 0; t->line[0] = 0; t->hpos = 0;
+    sh_history_add(cmd);
     active = t; t->curcol = 0;
     console_set_sink(term_sink);
-    shell_exec_line(t->line);
+    shell_exec_line(cmd);
     console_set_sink(0);
     active = 0;
     term_prompt(t);
+}
+
+// After a command was unwound instead of returning (wasm/main.c), give the
+// terminal its prompt back.
+void terminal_unwound(void) {
+    if (!active) return;
+    console_set_sink(0);
+    term_prompt(active);
+    active = 0;
 }
 
 static void term_setline(term_t *t, const char *text) {
