@@ -139,13 +139,39 @@ The compositor is paused between `SYS_FBINFO` and `SYS_FBEND`; process exit
 releases the panel too, so a program that crashes does not take the desktop
 with it.
 
+### Namespaces
+
+Every process has a namespace, after Plan 9: a private mount table laid over
+the one disk tree. A child shares its parent's until it calls `rfork`.
+
+| # | Name | Arguments | Returns |
+| --- | --- | --- | --- |
+| 110 | `SYS_BIND` | new, old, flags | 0, −1 |
+| 111 | `SYS_MOUNT` | source, old, flags, aname | 0, −1 |
+| 112 | `SYS_UNMOUNT` | new (or 0), old | 0, −1 |
+| 113 | `SYS_RFORK` | flags | 0, −1 |
+
+`flags` for bind and mount are `MREPL`, `MBEFORE` or `MAFTER`, optionally with
+`MCREATE`; `new` may be a device (`"#I"` network, `"#f"` framebuffer, `"#s"`
+srv). Plan 9's `mount` takes an fd; here `source` is a dial string
+(`"tcp!host!564"`) or a posted `/srv/name`, because there is no 9P-over-fd
+yet. `SYS_RFORK` only does the namespace part: `RFNAMEG` copies it, `RFCNAMEG`
+starts empty, `RFNOMNT` forbids further mounts and device binds for good.
+
+```c
+rfork(RFNAMEG);                          // binds below are ours alone
+bind("/home/me/bin", "/bin", MBEFORE);   // our programs first
+mount("tcp!10.0.2.2!5640", "/n/mac", MREPL, "");
+rfork(RFNOMNT);                          // and that's all we'll ever see
+```
+
 ## 4. The C library
 
 `user/ulibc.h` wraps every syscall above (`open`, `read`, `write`, `lseek`,
 `fstat`, `mmap`, `getpid`, `yield`, `exit`, `bolt_abi`, `socket`, `connect_ip`,
 `connect_ip6`, `listen_port`, `accept_conn`, `accept_conn6`, `resolve_host`,
-`resolve_host6`, `fb_map`, `fb_present`, `fb_release`, `getkey`,
-`http_get_u`). On top of that:
+`resolve_host6`, `bind`, `mount`, `unmount`, `rfork`, `fb_map`,
+`fb_present`, `fb_release`, `getkey`, `http_get_u`). On top of that:
 
 - `user/stdio.h` — `printf`, `snprintf`, `puts`, `putchar`, `fopen`/`fread`/
   `fwrite`/`fclose`. `fprintf` takes a file descriptor, not a `FILE *`.
