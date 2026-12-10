@@ -19,6 +19,7 @@ void     sh_human(uint64_t bytes, char *out);
 void     sh_utoa(uint64_t v, char *out);
 uint64_t sh_uptime_ms(void);
 int      sh_readline(char *buf, int cap);
+int      sh_readpass(char *buf, int cap);
 int      sh_yesno(const char *question);
 
 int cmd_fat(int, char **);    int cmd_power(int, char **);  int cmd_cpus(int, char **);
@@ -69,7 +70,7 @@ int cmd_ntp(int, char **);
 
 int cmd_serve(int, char **);   int cmd_netget(int, char **);
 
-int cmd_sshd(int, char **);  int cmd_ssh(int, char **);    int cmd_sshkey(int, char **);
+int cmd_sshd(int, char **);  int cmd_ssh(int, char **);    int cmd_sshkey(int, char **); int cmd_sshkeygen(int, char **);
 int cmd_bind(int, char **);
 int cmd_mount(int, char **);
 int cmd_unmount(int, char **);

@@ -120,8 +120,10 @@ def main():
                     % (SSH_PORT, SRV_IP), "authentication failed", timeout=120)
             print("  ok: a wrong password is refused")
 
+            # other ports are remembered as [host]:port, like OpenSSH does
+            hostid = "[%s]:%d" % (SRV_IP, SSH_PORT)
             run(cli, "write /etc/ssh/known_hosts \"%s SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""
-                % SRV_IP, "", timeout=30)
+                % hostid, "", timeout=30)
             o = run(cli, "ssh -p %d -w bolt user@%s id" % (SSH_PORT, SRV_IP),
                     "has CHANGED", timeout=120)
             assert "Refusing to continue" in o, \
@@ -130,7 +132,7 @@ def main():
                 "the session continued past a changed host key:\n" + o[-900:]
             print("  ok: a changed host key refuses, rather than asking")
 
-            o = run(cli, "sshkey forget " + SRV_IP, "forgot", timeout=30)
+            o = run(cli, "sshkey forget " + hostid, "forgot", timeout=30)
             o = run(cli, "ssh -p %d -w bolt user@%s id" % (SSH_PORT, SRV_IP),
                     "uid=1000(user)", timeout=120)
             assert "is new" in o, "forgetting a host did not make it new again:\n" + o[-600:]

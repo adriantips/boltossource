@@ -12,6 +12,9 @@
 #include "pit.h"
 #include "string.h"
 #include "kprintf.h"
+#include "rsa.h"
+#include "commands.h"
+#include "ns.h"
 #include <stdio.h>
 
 #define SSH_VERSION_STR   "SSH-2.0-BoltOS_1.0"
@@ -121,39 +124,55 @@ static void rd_cstr(rdr *r, char *out, uint32_t cap) {
     out[n] = 0;
 }
 
-typedef struct { aes128_ctx k; uint8_t ctr[16]; } ctr_state;
+enum { CIPH_NONE, CIPH_CTR, CIPH_GCM };
 
-static void ctr_init(ctr_state *s, const uint8_t key[16], const uint8_t iv[16]) {
-    aes128_init(&s->k, key);
-    memcpy(s->ctr, iv, 16);
+// One direction of the transport. GCM and EtM leave the length in the clear.
+typedef struct {
+    int      ciph, keylen, etm;
+    union { aes128_ctx a128; aes256_ctx a256; } k;
+    uint8_t  ctr[16];
+    uint8_t  key[32];
+    uint8_t  iv[12];
+    uint8_t  mac[32];
+} dir_state;
+
+typedef struct {
+    char hostkey[24];
+    int  ciph[2], keylen[2], etm[2];      // [0] client to server, [1] back
+    int  strict;
+} ssh_algs;
+
+static void aes_blk(dir_state *d, const uint8_t in[16], uint8_t out[16]) {
+    if (d->keylen == 32) aes256_encrypt(&d->k.a256, in, out);
+    else                 aes128_encrypt(&d->k.a128, in, out);
 }
 static void ctr_bump(uint8_t c[16]) {
-    for (int i = 15; i >= 0; i--) if (++c[i]) break;
+    for (int i = 15; i >= 0 && ++c[i] == 0; i--) { }
 }
-static void ctr_xor(ctr_state *s, uint8_t *data, uint32_t len) {
+static void ctr_xor(dir_state *d, uint8_t *data, uint32_t len) {
     uint8_t ks[16];
-    while (len >= 16) {
-        aes128_encrypt(&s->k, s->ctr, ks);
-        ctr_bump(s->ctr);
-        for (int i = 0; i < 16; i++) data[i] ^= ks[i];
-        data += 16; len -= 16;
+    while (len) {
+        aes_blk(d, d->ctr, ks);
+        ctr_bump(d->ctr);
+        uint32_t n = len < 16 ? len : 16;
+        for (uint32_t i = 0; i < n; i++) data[i] ^= ks[i];
+        data += n; len -= n;
     }
-    if (len) {
-        aes128_encrypt(&s->k, s->ctr, ks);
-        ctr_bump(s->ctr);
-        for (uint32_t i = 0; i < len; i++) data[i] ^= ks[i];
-    }
+}
+static void gcm_bump(uint8_t iv[12]) {
+    for (int i = 11; i >= 4 && ++iv[i] == 0; i--) { }
 }
 
 typedef struct {
     struct tcp_conn *tcp;
     uint32_t  seq_in, seq_out;
     int       encrypted;
-    ctr_state enc, dec;
-    uint8_t   mac_out[32], mac_in[32];
+    dir_state tx, rx;
+    ssh_algs  algs;
     uint8_t   session_id[32];
     char      peer_version[256];
     int       is_server;
+    uint32_t  rx_window;
 
     uint8_t   pkt[MAXPKT];
     uint32_t  pktlen;
@@ -172,80 +191,100 @@ static int tx_all(ssh_conn *s, const uint8_t *p, uint32_t n) {
     return tcp_send(s->tcp, p, n) < 0 ? -1 : 0;
 }
 
+static void put_be32(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v;
+}
+
+static void seq_mac(const uint8_t key[32], uint32_t seq, const uint8_t *d, uint32_t n, uint8_t out[32]) {
+    uint8_t *m = (uint8_t *)kmalloc(4 + n);
+    if (!m) { memset(out, 0, 32); return; }
+    put_be32(m, seq);
+    memcpy(m + 4, d, n);
+    hmac_sha256(key, 32, m, 4 + n, out);
+    kfree(m);
+}
+
 static int pkt_send(ssh_conn *s, const uint8_t *payload, uint32_t plen) {
-    uint32_t blk = s->encrypted ? BLOCK : 8;
-    uint32_t base = 4 + 1 + plen;
+    dir_state *d = &s->tx;
+    int clear_len = d->ciph == CIPH_GCM || d->etm;
+    uint32_t blk = d->ciph ? BLOCK : 8;
+    uint32_t base = (clear_len ? 0 : 4) + 1 + plen;
     uint32_t pad  = blk - (base % blk);
     if (pad < 4) pad += blk;
 
-    uint32_t total = base + pad;
-    uint8_t *p = (uint8_t *)kmalloc(total + MACLEN);
+    uint32_t total = 4 + 1 + plen + pad;
+    uint32_t tail  = d->ciph == CIPH_GCM ? 16 : d->ciph ? MACLEN : 0;
+    uint8_t *p = (uint8_t *)kmalloc(total + tail);
     if (!p) return -1;
-
-    uint32_t plen_field = 1 + plen + pad;
-    p[0] = (uint8_t)(plen_field >> 24); p[1] = (uint8_t)(plen_field >> 16);
-    p[2] = (uint8_t)(plen_field >> 8);  p[3] = (uint8_t)plen_field;
+    put_be32(p, 1 + plen + pad);
     p[4] = (uint8_t)pad;
     memcpy(p + 5, payload, plen);
     crypto_rand_bytes(p + 5 + plen, pad);
 
-    uint32_t out = total;
-    if (s->encrypted) {
-        uint8_t macbuf[32];
-        uint8_t *m = (uint8_t *)kmalloc(4 + total);
-        if (!m) { kfree(p); return -1; }
-        m[0] = (uint8_t)(s->seq_out >> 24); m[1] = (uint8_t)(s->seq_out >> 16);
-        m[2] = (uint8_t)(s->seq_out >> 8);  m[3] = (uint8_t)s->seq_out;
-        memcpy(m + 4, p, total);
-        hmac_sha256(s->mac_out, 32, m, 4 + total, macbuf);
-        kfree(m);
-        ctr_xor(&s->enc, p, total);
-        memcpy(p + total, macbuf, MACLEN);
-        out = total + MACLEN;
+    if (d->ciph == CIPH_GCM) {
+        if (d->keylen == 32) aes256_gcm_seal(d->key, d->iv, p, 4, p + 4, total - 4, p + 4, p + total);
+        else                 aes_gcm_seal(d->key, d->iv, p, 4, p + 4, total - 4, p + 4, p + total);
+        gcm_bump(d->iv);
+    } else if (d->ciph == CIPH_CTR && d->etm) {
+        ctr_xor(d, p + 4, total - 4);
+        seq_mac(d->mac, s->seq_out, p, total, p + total);
+    } else if (d->ciph == CIPH_CTR) {
+        seq_mac(d->mac, s->seq_out, p, total, p + total);
+        ctr_xor(d, p, total);
     }
     s->seq_out++;
-    int rc = tx_all(s, p, out);
+    int rc = tx_all(s, p, total + tail);
     kfree(p);
     return rc;
 }
 
 static int pkt_recv(ssh_conn *s, uint32_t timeout_ms) {
-    uint32_t headlen = s->encrypted ? BLOCK : 4;
-    uint8_t plain_head[BLOCK];
-    if (rx_exact(s, plain_head, headlen, timeout_ms) != 0) return -1;
-    if (s->encrypted) ctr_xor(&s->dec, plain_head, BLOCK);
+    dir_state *d = &s->rx;
+    int clear_len = !d->ciph || d->ciph == CIPH_GCM || d->etm;
+    uint32_t headlen = clear_len ? 4 : BLOCK;
+    uint8_t head[BLOCK], lenb[BLOCK];
+    if (rx_exact(s, head, headlen, timeout_ms) != 0) return -1;
+    memcpy(lenb, head, headlen);
+    if (!clear_len) { dir_state peek = *d; ctr_xor(&peek, lenb, BLOCK); }
 
-    uint32_t plen_field = ((uint32_t)plain_head[0] << 24) | ((uint32_t)plain_head[1] << 16) |
-                          ((uint32_t)plain_head[2] << 8) | plain_head[3];
+    uint32_t plen_field = ((uint32_t)lenb[0] << 24) | ((uint32_t)lenb[1] << 16) |
+                          ((uint32_t)lenb[2] << 8) | lenb[3];
     if (plen_field < 8 || plen_field > MAXPKT - 8) return -1;
+    if (d->ciph && clear_len && plen_field % BLOCK) return -1;
 
     uint32_t total = 4 + plen_field;
-    uint32_t have  = headlen;
-    if (total < have) return -1;
-
-    uint8_t *full = (uint8_t *)kmalloc(total);
+    uint32_t tail  = d->ciph == CIPH_GCM ? 16 : d->ciph ? MACLEN : 0;
+    if (total < headlen) return -1;
+    uint8_t *full = (uint8_t *)kmalloc(total + tail);
     if (!full) return -1;
-    memcpy(full, plain_head, have);
-    if (total > have) {
-        if (rx_exact(s, full + have, total - have, timeout_ms) != 0) { kfree(full); return -1; }
-        if (s->encrypted) ctr_xor(&s->dec, full + have, total - have);
-    }
+    memcpy(full, head, headlen);
+    if (rx_exact(s, full + headlen, total + tail - headlen, timeout_ms) != 0) { kfree(full); return -1; }
 
-    if (s->encrypted) {
-        uint8_t mac[MACLEN];
-        if (rx_exact(s, mac, MACLEN, timeout_ms) != 0) { kfree(full); return -1; }
-        uint8_t *m = (uint8_t *)kmalloc(4 + total);
-        if (!m) { kfree(full); return -1; }
-        m[0] = (uint8_t)(s->seq_in >> 24); m[1] = (uint8_t)(s->seq_in >> 16);
-        m[2] = (uint8_t)(s->seq_in >> 8);  m[3] = (uint8_t)s->seq_in;
-        memcpy(m + 4, full, total);
+    int bad = 0;
+    if (d->ciph == CIPH_GCM) {
+        uint8_t *pt = (uint8_t *)kmalloc(total);
+        if (!pt) { kfree(full); return -1; }
+        int r = d->keylen == 32
+            ? aes256_gcm_open(d->key, d->iv, full, 4, full + 4, total - 4, full + total, pt + 4)
+            : aes_gcm_open(d->key, d->iv, full, 4, full + 4, total - 4, full + total, pt + 4);
+        if (r != 0) bad = 1;
+        else memcpy(full + 4, pt + 4, total - 4);
+        kfree(pt);
+        gcm_bump(d->iv);
+    } else if (d->ciph == CIPH_CTR) {
         uint8_t want[32];
-        hmac_sha256(s->mac_in, 32, m, 4 + total, want);
-        kfree(m);
+        if (d->etm) {
+            seq_mac(d->mac, s->seq_in, full, total, want);
+            ctr_xor(d, full + 4, total - 4);
+        } else {
+            ctr_xor(d, full, total);
+            seq_mac(d->mac, s->seq_in, full, total, want);
+        }
         uint8_t diff = 0;
-        for (int i = 0; i < MACLEN; i++) diff |= (uint8_t)(want[i] ^ mac[i]);
-        if (diff) { kfree(full); return -1; }
+        for (int i = 0; i < MACLEN; i++) diff |= (uint8_t)(want[i] ^ full[total + i]);
+        if (diff) bad = 1;
     }
+    if (bad) { kfree(full); return -1; }
 
     uint8_t pad = full[4];
     if ((uint32_t)pad + 1 > plen_field) { kfree(full); return -1; }
@@ -358,17 +397,25 @@ static int version_exchange(ssh_conn *s) {
     return -1;
 }
 
-static void build_kexinit(buf *o) {
+// What each side offers, best first.
+#define KEX_CLIENT  "curve25519-sha256,curve25519-sha256@libssh.org,kex-strict-c-v00@openssh.com"
+#define KEX_SERVER  "curve25519-sha256,curve25519-sha256@libssh.org,kex-strict-s-v00@openssh.com"
+#define HOSTKEYS_CLIENT "ssh-ed25519,ecdsa-sha2-nistp256,rsa-sha2-512,rsa-sha2-256"
+#define HOSTKEYS_SERVER "ecdsa-sha2-nistp256"
+#define CIPHERS "aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,aes256-ctr"
+#define MACS    "hmac-sha2-256-etm@openssh.com,hmac-sha2-256"
+
+static void build_kexinit(buf *o, int server) {
     uint8_t cookie[16];
     crypto_rand_bytes(cookie, 16);
     put_u8(o, MSG_KEXINIT);
     put_raw(o, cookie, 16);
-    put_cstr(o, "curve25519-sha256");
-    put_cstr(o, "ecdsa-sha2-nistp256");
-    put_cstr(o, "aes128-ctr");
-    put_cstr(o, "aes128-ctr");
-    put_cstr(o, "hmac-sha2-256");
-    put_cstr(o, "hmac-sha2-256");
+    put_cstr(o, server ? KEX_SERVER : KEX_CLIENT);
+    put_cstr(o, server ? HOSTKEYS_SERVER : HOSTKEYS_CLIENT);
+    put_cstr(o, CIPHERS);
+    put_cstr(o, CIPHERS);
+    put_cstr(o, MACS);
+    put_cstr(o, MACS);
     put_cstr(o, "none");
     put_cstr(o, "none");
     put_cstr(o, "");
@@ -388,24 +435,65 @@ static int name_in_list(const uint8_t *list, uint32_t len, const char *name) {
     return 0;
 }
 
-static int check_kexinit(const uint8_t *p, uint32_t len, const char **why) {
+// The first name on the client's list that the server also has (RFC 4253 7.1).
+static int pick(const char *mine, const uint8_t *peer, uint32_t plen, int server,
+                char *out, uint32_t cap) {
+    const char *p = mine;
+    while (*p) {
+        const char *e = p;
+        while (*e && *e != ',') e++;
+        uint32_t n = (uint32_t)(e - p);
+        if (!server && n < cap) {
+            memcpy(out, p, n); out[n] = 0;
+            if (name_in_list(peer, plen, out)) return 0;
+        }
+        p = *e ? e + 1 : e;
+    }
+    if (!server) return -1;
+    // as the server, walk the client's list instead
+    uint32_t i = 0;
+    while (i < plen) {
+        uint32_t j = i;
+        while (j < plen && peer[j] != ',') j++;
+        if (j - i < cap) {
+            memcpy(out, peer + i, j - i); out[j - i] = 0;
+            if (name_in_list((const uint8_t *)mine, (uint32_t)strlen(mine), out)) return 0;
+        }
+        i = j + 1;
+    }
+    return -1;
+}
+
+static int negotiate(ssh_conn *s, const uint8_t *p, uint32_t len, const char **why) {
     rdr r; rd_init(&r, p, len);
-    if (rd_u8(&r) != MSG_KEXINIT) { *why = "not a KEXINIT"; return -1; }
+    if (rd_u8(&r) != MSG_KEXINIT) { *why = "KEXINIT"; return -1; }
     r.pos += 16;
-    static const struct { const char *want, *label; } need[] = {
-        { "curve25519-sha256",   "key exchange" },
-        { "ecdsa-sha2-nistp256", "host key algorithm" },
-        { "aes128-ctr",          "cipher (client to server)" },
-        { "aes128-ctr",          "cipher (server to client)" },
-        { "hmac-sha2-256",       "MAC (client to server)" },
-        { "hmac-sha2-256",       "MAC (server to client)" },
-        { "none",                "compression (client to server)" },
-        { "none",                "compression (server to client)" },
-    };
-    for (int i = 0; i < 8; i++) {
-        uint32_t n; const uint8_t *l = rd_str(&r, &n);
-        if (r.bad) { *why = "truncated KEXINIT"; return -1; }
-        if (!name_in_list(l, n, need[i].want)) { *why = need[i].label; return -1; }
+    const uint8_t *l[10]; uint32_t n[10];
+    for (int i = 0; i < 10; i++) l[i] = rd_str(&r, &n[i]);
+    if (r.bad) { *why = "KEXINIT (truncated)"; return -1; }
+
+    int srv = s->is_server;
+    char name[64];
+    ssh_algs *a = &s->algs;
+    memset(a, 0, sizeof *a);
+    if (pick(srv ? KEX_SERVER : KEX_CLIENT, l[0], n[0], srv, name, sizeof name) || strncmp(name, "curve25519", 10)) {
+        *why = "key exchange"; return -1;
+    }
+    a->strict = name_in_list(l[0], n[0], srv ? "kex-strict-c-v00@openssh.com"
+                                             : "kex-strict-s-v00@openssh.com");
+    if (pick(srv ? HOSTKEYS_SERVER : HOSTKEYS_CLIENT, l[1], n[1], srv, a->hostkey, sizeof a->hostkey)) {
+        *why = "host key algorithm"; return -1;
+    }
+    for (int d = 0; d < 2; d++) {
+        if (pick(CIPHERS, l[2 + d], n[2 + d], srv, name, sizeof name)) { *why = "cipher"; return -1; }
+        a->ciph[d]   = strstr(name, "gcm") ? CIPH_GCM : CIPH_CTR;
+        a->keylen[d] = strstr(name, "256") ? 32 : 16;
+        if (a->ciph[d] == CIPH_GCM) continue;          // GCM brings its own MAC
+        if (pick(MACS, l[4 + d], n[4 + d], srv, name, sizeof name)) { *why = "MAC"; return -1; }
+        a->etm[d] = strstr(name, "-etm@") != 0;
+    }
+    if (!name_in_list(l[6], n[6], "none") || !name_in_list(l[7], n[7], "none")) {
+        *why = "compression"; return -1;
     }
     return 0;
 }
@@ -433,6 +521,41 @@ static void derive(const buf *kmp, const uint8_t H[32], char letter,
         memcpy(out + have, block, take);
         have += take;
     }
+}
+
+// RFC 4253 7.2: A/B are IVs, C/D keys, E/F MAC keys; the first of each pair
+// is client to server.
+static void keys_setup(ssh_conn *s, const buf *kmp, const uint8_t H[32]) {
+    for (int d = 0; d < 2; d++) {
+        int out = s->is_server ? d == 1 : d == 0;
+        dir_state *ds = out ? &s->tx : &s->rx;
+        memset(ds, 0, sizeof *ds);
+        ds->ciph = s->algs.ciph[d]; ds->keylen = s->algs.keylen[d]; ds->etm = s->algs.etm[d];
+        uint8_t iv[16], key[32];
+        derive(kmp, H, (char)('A' + d), s->session_id, iv, ds->ciph == CIPH_GCM ? 12 : 16);
+        derive(kmp, H, (char)('C' + d), s->session_id, key, (uint32_t)ds->keylen);
+        if (ds->ciph == CIPH_GCM) {
+            memcpy(ds->iv, iv, 12);
+            memcpy(ds->key, key, (uint32_t)ds->keylen);
+        } else {
+            memcpy(ds->ctr, iv, 16);
+            if (ds->keylen == 32) aes256_init(&ds->k.a256, key);
+            else                  aes128_init(&ds->k.a128, key);
+            derive(kmp, H, (char)('E' + d), s->session_id, ds->mac, 32);
+        }
+        memset(key, 0, sizeof key);
+    }
+    s->encrypted = 1;
+}
+
+// Both sides send NEWKEYS; strict KEX (the Terrapin fix) restarts the counters.
+static int newkeys(ssh_conn *s) {
+    uint8_t nk = MSG_NEWKEYS;
+    if (pkt_send(s, &nk, 1) != 0) return -1;
+    if (s->algs.strict) s->seq_out = 0;
+    if (pkt_recv(s, IOTIMEOUT) != 0 || s->pktlen < 1 || s->pkt[0] != MSG_NEWKEYS) return -1;
+    if (s->algs.strict) s->seq_in = 0;
+    return 0;
 }
 
 static int server_kex(ssh_conn *s, const buf *my_kexinit, const uint8_t *peer_kexinit,
@@ -501,37 +624,46 @@ static int server_kex(ssh_conn *s, const buf *my_kexinit, const uint8_t *peer_ke
     buf_free(&reply); buf_free(&sigblob); buf_free(&ks);
     if (rc != 0) { buf_free(&kmp); return -1; }
 
-    uint8_t nk = MSG_NEWKEYS;
-    if (pkt_send(s, &nk, 1) != 0) { buf_free(&kmp); return -1; }
-    if (pkt_recv(s, IOTIMEOUT) != 0 || s->pktlen < 1 || s->pkt[0] != MSG_NEWKEYS) {
-        buf_free(&kmp); return -1;
-    }
-
+    if (newkeys(s) != 0) { buf_free(&kmp); return -1; }
     memcpy(s->session_id, H, 32);
-
-    uint8_t iv_c2s[16], iv_s2c[16], key_c2s[16], key_s2c[16];
-    derive(&kmp, H, 'A', s->session_id, iv_c2s,  16);
-    derive(&kmp, H, 'B', s->session_id, iv_s2c,  16);
-    derive(&kmp, H, 'C', s->session_id, key_c2s, 16);
-    derive(&kmp, H, 'D', s->session_id, key_s2c, 16);
-    derive(&kmp, H, 'E', s->session_id, s->mac_in,  32);
-    derive(&kmp, H, 'F', s->session_id, s->mac_out, 32);
+    keys_setup(s, &kmp, H);
     buf_free(&kmp);
-
-    ctr_init(&s->dec, key_c2s, iv_c2s);
-    ctr_init(&s->enc, key_s2c, iv_s2c);
-    s->encrypted = 1;
     return 0;
 }
 
 static int send_auth_failure(ssh_conn *s) {
     buf o; buf_init(&o, 64);
     put_u8(&o, MSG_USERAUTH_FAILURE);
-    put_cstr(&o, "password");
+    put_cstr(&o, "publickey,password");
     put_u8(&o, 0);
     int rc = o.oom ? -1 : pkt_send(s, o.b, o.len);
     buf_free(&o);
     return rc;
+}
+
+// ~/.ssh/authorized_keys, OpenSSH style: "ssh-ed25519 AAAA... comment" per line.
+static int unb64(const char *in, uint32_t n, uint8_t *out, uint32_t cap);
+static int key_authorized(const user_t *u, const uint8_t *blob, uint32_t bl) {
+    char path[FS_PATH_MAX];
+    snprintf(path, sizeof path, "%s/.ssh/authorized_keys", u->home);
+    fs_node *f = fs_lookup(path);
+    if (!f || f->is_dir || !f->data) return 0;
+    uint32_t i = 0;
+    while (i < f->size) {
+        uint32_t e = i;
+        while (e < f->size && f->data[e] != '\n') e++;
+        const char *line = (const char *)f->data + i;
+        uint32_t len = e - i;
+        if (len > 12 && !memcmp(line, "ssh-ed25519 ", 12)) {
+            uint32_t k = 12, end = 12;
+            while (end < len && line[end] != ' ') end++;
+            uint8_t got[64];
+            int n = unb64(line + k, end - k, got, sizeof got);
+            if (n == (int)bl && !memcmp(got, blob, bl)) return 1;
+        }
+        i = e + 1;
+    }
+    return 0;
 }
 
 static int server_auth(ssh_conn *s, char *user_out, uint32_t cap, int *uid_out) {
@@ -563,7 +695,44 @@ static int server_auth(ssh_conn *s, char *user_out, uint32_t cap, int *uid_out) 
         rd_cstr(&r, method, sizeof method);
         if (r.bad) return -1;
 
-        if (!strcmp(method, "password")) {
+        if (!strcmp(method, "publickey")) {
+            uint8_t has_sig = rd_u8(&r);
+            char alg[32]; rd_cstr(&r, alg, sizeof alg);
+            uint32_t bl; const uint8_t *blob = rd_str(&r, &bl);
+            uint32_t signed_len = r.pos;
+            const user_t *u = users_find(user);
+            if (!r.bad && u && !strcmp(alg, "ssh-ed25519") && bl == 51 && key_authorized(u, blob, bl)) {
+                if (!has_sig) {
+                    buf ok; buf_init(&ok, 96);
+                    put_u8(&ok, 60);                     // USERAUTH_PK_OK
+                    put_cstr(&ok, alg);
+                    put_str(&ok, blob, bl);
+                    if (ok.oom || pkt_send(s, ok.b, ok.len) != 0) { buf_free(&ok); return -1; }
+                    buf_free(&ok);
+                    tries--;
+                    continue;
+                }
+                uint32_t sl; const uint8_t *sig = rd_str(&r, &sl);
+                rdr sr; rd_init(&sr, sig, sl);
+                char st[32]; rd_cstr(&sr, st, sizeof st);
+                uint32_t sigl; const uint8_t *sv = rd_str(&sr, &sigl);
+                buf sd; buf_init(&sd, 256);
+                put_str(&sd, s->session_id, 32);
+                put_raw(&sd, s->pkt, signed_len);
+                int good = !r.bad && !sr.bad && !sd.oom && !strcmp(st, "ssh-ed25519") && sigl == 64 &&
+                           ed25519_verify(blob + 19, sd.b, sd.len, sv) == 0;
+                buf_free(&sd);
+                if (good) {
+                    uint8_t ok = MSG_USERAUTH_SUCCESS;
+                    if (pkt_send(s, &ok, 1) != 0) return -1;
+                    strncpy(user_out, user, cap - 1);
+                    user_out[cap - 1] = 0;
+                    *uid_out = u->uid;
+                    return 0;
+                }
+                kprintf("sshd: bad key signature for %s\n", user);
+            }
+        } else if (!strcmp(method, "password")) {
             rd_u8(&r);
             char pw[128];
             rd_cstr(&r, pw, sizeof pw);
@@ -833,7 +1002,7 @@ static int serve_one(struct tcp_conn *tc, const netaddr *peer) {
         if (version_exchange(s) != 0) { kprintf("sshd: version exchange failed\n"); break; }
 
         buf my_kex; buf_init(&my_kex, 512);
-        build_kexinit(&my_kex);
+        build_kexinit(&my_kex, 1);
         if (my_kex.oom || pkt_send(s, my_kex.b, my_kex.len) != 0) { buf_free(&my_kex); break; }
 
         if (pkt_recv(s, IOTIMEOUT) != 0) { buf_free(&my_kex); break; }
@@ -843,7 +1012,7 @@ static int serve_one(struct tcp_conn *tc, const netaddr *peer) {
         memcpy(peer_kex, s->pkt, peer_kex_len);
 
         const char *why = "";
-        if (check_kexinit(peer_kex, peer_kex_len, &why) != 0) {
+        if (negotiate(s, peer_kex, peer_kex_len, &why) != 0) {
             kprintf("sshd: no common %s\n", why);
             send_disconnect(s, 3, "no matching algorithm");
             kfree(peer_kex); buf_free(&my_kex); break;
@@ -862,7 +1031,13 @@ static int serve_one(struct tcp_conn *tc, const netaddr *peer) {
         users_login(uid);
         fs_node *home = fs_lookup(users_home());
         if (home && home->is_dir) fs_set_cwd(home);
+        // each login gets its own copy of the namespace, so binds stay put
+        ns_t *caller_ns = ns_session(), *mine = ns_copy(ns_root());
+        if (mine) ns_set_session(mine);
         rc = server_session(s, user);
+        ns_t *left = ns_session();
+        ns_set_session(caller_ns);
+        if (mine && left != caller_ns) ns_put(left);
         users_login(caller_uid);
         if (caller_cwd) fs_set_cwd(caller_cwd);
         kprintf("sshd: session for %s ended\n", user);
@@ -1001,6 +1176,47 @@ int ssh_known_hosts_forget(const char *host) {
     return rc;
 }
 
+// Checks the server's signature on the exchange hash H with the key in blob.
+static int hostkey_verify(const char *alg, const uint8_t *blob, uint32_t blen,
+                          const uint8_t *sig, uint32_t siglen, const uint8_t H[32]) {
+    rdr hb; rd_init(&hb, blob, blen);
+    char kt[32]; rd_cstr(&hb, kt, sizeof kt);
+    rdr sb; rd_init(&sb, sig, siglen);
+    char st[32]; rd_cstr(&sb, st, sizeof st);
+    uint32_t sl; const uint8_t *sv = rd_str(&sb, &sl);
+    if (hb.bad || sb.bad || strcmp(st, alg)) return -1;
+
+    if (!strcmp(alg, "ssh-ed25519")) {
+        uint32_t pl; const uint8_t *pub = rd_str(&hb, &pl);
+        if (hb.bad || strcmp(kt, "ssh-ed25519") || pl != 32 || sl != 64) return -1;
+        return ed25519_verify(pub, H, 32, sv);
+    }
+    if (!strcmp(alg, "ecdsa-sha2-nistp256")) {
+        char curve[16]; rd_cstr(&hb, curve, sizeof curve);
+        uint32_t pl; const uint8_t *pub = rd_str(&hb, &pl);
+        if (hb.bad || strcmp(kt, alg) || pl != 65 || pub[0] != 0x04) return -1;
+        rdr rsb; rd_init(&rsb, sv, sl);
+        uint32_t rl; const uint8_t *rv = rd_str(&rsb, &rl);
+        uint32_t ql; const uint8_t *qv = rd_str(&rsb, &ql);
+        uint8_t r[32], q[32], Hh[32];
+        if (rsb.bad || mpint_to_32(rv, rl, r) || mpint_to_32(qv, ql, q)) return -1;
+        sha256(H, 32, Hh);
+        return p256_ecdsa_verify(Hh, 32, pub, r, q);
+    }
+    if (!strncmp(alg, "rsa-sha2-", 9)) {
+        uint32_t el; const uint8_t *e = rd_str(&hb, &el);
+        uint32_t nl; const uint8_t *n = rd_str(&hb, &nl);
+        if (hb.bad || strcmp(kt, "ssh-rsa")) return -1;
+        while (nl && !n[0]) { n++; nl--; }
+        if (nl < 256 || sl != nl) return -1;          // 2048 bits at least
+        uint8_t h[64];
+        int is512 = !strcmp(alg, "rsa-sha2-512");
+        if (is512) sha512(H, 32, h); else sha256(H, 32, h);
+        return rsa_verify_pkcs1(n, nl, e, el, sv, sl, h, is512 ? 64 : 32, is512 ? 2 : 0);
+    }
+    return -1;
+}
+
 static int client_kex(ssh_conn *s, const buf *my_kexinit,
                       const uint8_t *peer_kexinit, uint32_t peer_kexinit_len,
                       const char *host) {
@@ -1026,18 +1242,16 @@ static int client_kex(ssh_conn *s, const buf *my_kexinit,
     uint32_t siglen; const uint8_t *sig = rd_str(&r, &siglen);
     if (r.bad || qslen != 32) return -1;
 
-    uint8_t hostblob[256];
-    if (kslen > sizeof hostblob) return -1;
+    static uint8_t hostblob[1100], sigcopy[1100];
+    if (kslen > sizeof hostblob || siglen > sizeof sigcopy) return -1;
     memcpy(hostblob, ks, kslen);
     memcpy(Q_S, qs, 32);
-    uint8_t sigcopy[256];
-    if (siglen > sizeof sigcopy) return -1;
     memcpy(sigcopy, sig, siglen);
 
     x25519(K, eph_priv, Q_S);
 
     buf kmp; buf_init(&kmp, 64); put_mpint(&kmp, K, 32);
-    buf h; buf_init(&h, 1024);
+    buf h; buf_init(&h, 2048);
     put_cstr(&h, SSH_VERSION_STR);
     put_cstr(&h, s->peer_version);
     put_str(&h, my_kexinit->b, my_kexinit->len);
@@ -1052,35 +1266,8 @@ static int client_kex(ssh_conn *s, const buf *my_kexinit,
     sha256(h.b, h.len, H);
     buf_free(&h);
 
-    rdr hb; rd_init(&hb, hostblob, kslen);
-    char alg[40]; rd_cstr(&hb, alg, sizeof alg);
-    char curve[40]; rd_cstr(&hb, curve, sizeof curve);
-    uint32_t publen; const uint8_t *pub = rd_str(&hb, &publen);
-    if (hb.bad || strcmp(alg, "ecdsa-sha2-nistp256") || publen != 65 || pub[0] != 0x04) {
-        kprintf("ssh: the server's host key is not an ecdsa-sha2-nistp256 point\n");
-        buf_free(&kmp);
-        return -1;
-    }
-    uint8_t hostpub[65];
-    memcpy(hostpub, pub, 65);
-
-    rdr sb; rd_init(&sb, sigcopy, siglen);
-    char salg[40]; rd_cstr(&sb, salg, sizeof salg);
-    uint32_t rslen; const uint8_t *rs = rd_str(&sb, &rslen);
-    if (sb.bad || strcmp(salg, "ecdsa-sha2-nistp256")) { buf_free(&kmp); return -1; }
-    rdr rsb; rd_init(&rsb, rs, rslen);
-    uint32_t rl; const uint8_t *rv = rd_str(&rsb, &rl);
-    uint32_t sl; const uint8_t *sv = rd_str(&rsb, &sl);
-    uint8_t sr[32], ss2[32];
-    if (rsb.bad || mpint_to_32(rv, rl, sr) != 0 || mpint_to_32(sv, sl, ss2) != 0) {
-        buf_free(&kmp);
-        return -1;
-    }
-
-    uint8_t Hh[32];
-    sha256(H, 32, Hh);
-    if (p256_ecdsa_verify(Hh, 32, hostpub, sr, ss2) != 0) {
-        kprintf("ssh: the server's signature does not verify -- not continuing\n");
+    if (hostkey_verify(s->algs.hostkey, hostblob, kslen, sigcopy, siglen, H) != 0) {
+        kprintf("ssh: the server's %s signature does not verify, not continuing\n", s->algs.hostkey);
         buf_free(&kmp);
         return -1;
     }
@@ -1093,90 +1280,348 @@ static int client_kex(ssh_conn *s, const buf *my_kexinit,
             kprintf("     known    %s\n", known);
             kprintf("     offered  %s\n", fp);
             kprintf("     Refusing to continue. Either the machine was rebuilt, in\n"
-                    "     which case remove its line from %s, or somebody is\n"
-                    "     between you and it.\n", SSH_KNOWN_HOSTS);
+                    "     which case run `sshkey forget %s`, or somebody is\n"
+                    "     between you and it.\n", host);
             buf_free(&kmp);
             return -1;
         }
     } else {
-        kprintf("ssh: %s is new. Its key fingerprint is\n     %s\n", host, fp);
+        kprintf("ssh: %s is new. Its %s key fingerprint is\n     %s\n", host, s->algs.hostkey, fp);
         kprintf("     Remembering it in %s.\n", SSH_KNOWN_HOSTS);
         known_hosts_add(host, fp);
     }
 
-    uint8_t nk = MSG_NEWKEYS;
-    if (pkt_send(s, &nk, 1) != 0) { buf_free(&kmp); return -1; }
-    if (pkt_recv(s, IOTIMEOUT) != 0 || s->pktlen < 1 || s->pkt[0] != MSG_NEWKEYS) {
-        buf_free(&kmp);
-        return -1;
-    }
-
+    if (newkeys(s) != 0) { buf_free(&kmp); return -1; }
     memcpy(s->session_id, H, 32);
-    uint8_t iv_c2s[16], iv_s2c[16], key_c2s[16], key_s2c[16];
-    derive(&kmp, H, 'A', s->session_id, iv_c2s,  16);
-    derive(&kmp, H, 'B', s->session_id, iv_s2c,  16);
-    derive(&kmp, H, 'C', s->session_id, key_c2s, 16);
-    derive(&kmp, H, 'D', s->session_id, key_s2c, 16);
-    derive(&kmp, H, 'E', s->session_id, s->mac_out, 32);
-    derive(&kmp, H, 'F', s->session_id, s->mac_in,  32);
+    keys_setup(s, &kmp, H);
     buf_free(&kmp);
-
-    ctr_init(&s->enc, key_c2s, iv_c2s);
-    ctr_init(&s->dec, key_s2c, iv_s2c);
-    s->encrypted = 1;
     return 0;
 }
 
-static int client_auth(ssh_conn *s, const char *user, const char *password) {
-    buf o; buf_init(&o, 64);
-    put_u8(&o, MSG_SERVICE_REQUEST);
-    put_cstr(&o, "ssh-userauth");
-    int rc = o.oom ? -1 : pkt_send(s, o.b, o.len);
-    buf_free(&o);
-    if (rc != 0) return -1;
+#define MSG_USERAUTH_PK_OK        60
+#define MSG_USERAUTH_INFO_REQUEST 60
+#define MSG_USERAUTH_INFO_RESPONSE 61
+#define MSG_REQUEST_SUCCESS       81
 
-    for (;;) {
-        if (pkt_recv(s, IOTIMEOUT) != 0 || s->pktlen < 1) return -1;
-        uint8_t t = s->pkt[0];
-        if (t == MSG_SERVICE_ACCEPT) break;
-        if (t == MSG_IGNORE || t == MSG_DEBUG) continue;
-        if (t == MSG_DISCONNECT) return -1;
-        return -1;
-    }
-
-    buf a; buf_init(&a, 128);
-    put_u8(&a, MSG_USERAUTH_REQUEST);
-    put_cstr(&a, user);
-    put_cstr(&a, "ssh-connection");
-    put_cstr(&a, "password");
-    put_u8(&a, 0);
-    put_cstr(&a, password ? password : "");
-    rc = a.oom ? -1 : pkt_send(s, a.b, a.len);
-    buf_free(&a);
-    if (rc != 0) return -1;
-
-    for (;;) {
-        if (pkt_recv(s, IOTIMEOUT) != 0 || s->pktlen < 1) return -1;
-        uint8_t t = s->pkt[0];
-        if (t == MSG_USERAUTH_SUCCESS) return 0;
-        if (t == MSG_USERAUTH_FAILURE) {
-            kprintf("ssh: authentication failed for '%s'\n", user);
-            return -1;
+static int unb64(const char *in, uint32_t n, uint8_t *out, uint32_t cap) {
+    uint32_t o = 0, v = 0; int bits = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        char c = in[i];
+        const char *p = c ? strchr(b64tab, c) : 0;
+        if (c == '=') break;
+        if (!p) { if (c == '\n' || c == '\r' || c == ' ') continue; return -1; }
+        v = (v << 6) | (uint32_t)(p - b64tab);
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            if (o >= cap) return -1;
+            out[o++] = (uint8_t)(v >> bits);
         }
+    }
+    return (int)o;
+}
+
+static void ed25519_blob(buf *o, const uint8_t pub[32]) {
+    put_cstr(o, "ssh-ed25519");
+    put_str(o, pub, 32);
+}
+
+static void key_path(char *out, uint32_t cap, const char *home, const char *leaf) {
+    snprintf(out, cap, "%s/.ssh/%s", (home && home[0]) ? home : "", leaf);
+}
+
+// ~/.ssh/id_ed25519 is kept in OpenSSH's own format, so keys move both ways.
+int ssh_userkey_load(const char *home, uint8_t seed[32], uint8_t pub[32]) {
+    char path[FS_PATH_MAX];
+    key_path(path, sizeof path, home, "id_ed25519");
+    fs_node *f = fs_lookup(path);
+    if (!f || f->is_dir || !f->data) return -1;
+    const char *begin = "-----BEGIN OPENSSH PRIVATE KEY-----";
+    char *txt = (char *)kmalloc(f->size + 1);
+    if (!txt) return -1;
+    memcpy(txt, f->data, f->size); txt[f->size] = 0;
+    char *a = strstr(txt, begin), *e = a ? strstr(a, "-----END") : 0;
+    uint8_t *bin = (uint8_t *)kmalloc(f->size);
+    int n = (a && e && bin) ? unb64(a + strlen(begin), (uint32_t)(e - a - strlen(begin)), bin, f->size) : -1;
+    kfree(txt);
+    int rc = -1;
+    if (n > 15 && !memcmp(bin, "openssh-key-v1", 15)) {
+        rdr r; rd_init(&r, bin + 15, (uint32_t)n - 15);
+        char ciph[16], kdf[16];
+        rd_cstr(&r, ciph, sizeof ciph); rd_cstr(&r, kdf, sizeof kdf);
+        uint32_t l; rd_str(&r, &l);
+        uint32_t nkeys = rd_u32(&r);
+        rd_str(&r, &l);
+        uint32_t pl; const uint8_t *priv = rd_str(&r, &pl);
+        if (!r.bad && nkeys == 1 && !strcmp(ciph, "none")) {
+            rdr q; rd_init(&q, priv, pl);
+            uint32_t c1 = rd_u32(&q), c2 = rd_u32(&q);
+            char kt[16]; rd_cstr(&q, kt, sizeof kt);
+            uint32_t pkl; const uint8_t *pk = rd_str(&q, &pkl);
+            uint32_t skl; const uint8_t *sk = rd_str(&q, &skl);
+            if (!q.bad && c1 == c2 && !strcmp(kt, "ssh-ed25519") && pkl == 32 && skl == 64) {
+                memcpy(seed, sk, 32);
+                memcpy(pub, pk, 32);
+                rc = 0;
+            }
+        } else if (!r.bad && strcmp(ciph, "none")) {
+            kprintf("ssh: %s has a passphrase, which BoltOS can't open yet\n", path);
+        }
+    }
+    if (bin) { memset(bin, 0, f->size); kfree(bin); }
+    return rc;
+}
+
+static int write_file(const char *path, const void *d, uint32_t n, int mode) {
+    fs_node *f = fs_lookup(path);
+    if (!f) f = fs_create(path, 0);
+    if (!f || fs_write(f, d, n) != 0) return -1;
+    f->mode = (uint16_t)mode;
+    return 0;
+}
+
+int ssh_userkey_publine(const uint8_t pub[32], const char *comment, char *out, uint32_t cap) {
+    buf b; buf_init(&b, 64);
+    ed25519_blob(&b, pub);
+    char enc[128];
+    b64(b.b, b.len, enc, sizeof enc);
+    buf_free(&b);
+    return snprintf(out, cap, "ssh-ed25519 %s %s", enc, comment ? comment : "");
+}
+
+int ssh_userkey_generate(const char *home, const char *comment) {
+    uint8_t seed[32], pub[32];
+    crypto_rand_stir(0, 0);
+    crypto_rand_bytes(seed, 32);
+    ed25519_pub_from_seed(seed, pub);
+
+    buf k; buf_init(&k, 256);
+    put_raw(&k, "openssh-key-v1", 15);
+    put_cstr(&k, "none"); put_cstr(&k, "none"); put_cstr(&k, "");
+    put_u32(&k, 1);
+    buf pb; buf_init(&pb, 64); ed25519_blob(&pb, pub);
+    put_str(&k, pb.b, pb.len);
+    buf_free(&pb);
+    buf pv; buf_init(&pv, 160);
+    uint32_t check; crypto_rand_bytes(&check, 4);
+    put_u32(&pv, check); put_u32(&pv, check);
+    put_cstr(&pv, "ssh-ed25519");
+    put_str(&pv, pub, 32);
+    uint8_t sk[64]; memcpy(sk, seed, 32); memcpy(sk + 32, pub, 32);
+    put_str(&pv, sk, 64);
+    put_cstr(&pv, comment ? comment : "");
+    for (uint8_t i = 1; pv.len % 8; i++) put_u8(&pv, i);
+    put_str(&k, pv.b, pv.len);
+    memset(pv.b, 0, pv.len); buf_free(&pv);
+    memset(sk, 0, sizeof sk); memset(seed, 0, sizeof seed);
+    if (k.oom) { buf_free(&k); return -1; }
+
+    uint32_t cap = k.len * 2 + 200;
+    char *txt = (char *)kmalloc(cap), *enc = (char *)kmalloc(cap);
+    if (!txt || !enc) { kfree(txt); kfree(enc); buf_free(&k); return -1; }
+    uint32_t en = b64(k.b, k.len, enc, cap);
+    memset(k.b, 0, k.len); buf_free(&k);
+    uint32_t o = (uint32_t)snprintf(txt, cap, "-----BEGIN OPENSSH PRIVATE KEY-----\n");
+    for (uint32_t i = 0; i < en; i += 70) {
+        uint32_t take = en - i < 70 ? en - i : 70;
+        memcpy(txt + o, enc + i, take); o += take; txt[o++] = '\n';
+    }
+    o += (uint32_t)snprintf(txt + o, cap - o, "-----END OPENSSH PRIVATE KEY-----\n");
+    memset(enc, 0, cap); kfree(enc);
+
+    char dir[FS_PATH_MAX], path[FS_PATH_MAX];
+    snprintf(dir, sizeof dir, "%s/.ssh", (home && home[0]) ? home : "");
+    if (!fs_lookup(dir) && !fs_create(dir, 1)) { kfree(txt); return -1; }
+    fs_node *dn = fs_lookup(dir);
+    if (dn) dn->mode = 0700;
+    key_path(path, sizeof path, home, "id_ed25519");
+    int rc = write_file(path, txt, o, 0600);
+    memset(txt, 0, cap); kfree(txt);
+    if (rc) return -1;
+
+    char line[200];
+    ssh_userkey_publine(pub, comment, line, sizeof line - 1);
+    strlcat(line, "\n", sizeof line);
+    key_path(path, sizeof path, home, "id_ed25519.pub");
+    return write_file(path, line, (uint32_t)strlen(line), 0644);
+}
+
+// Reads replies during user auth. Returns the message type the caller acts on.
+static int auth_reply(ssh_conn *s, char *methods, uint32_t cap) {
+    for (;;) {
+        if (pkt_recv(s, IOTIMEOUT) != 0 || s->pktlen < 1) return -1;
+        rdr r; rd_init(&r, s->pkt, s->pktlen);
+        uint8_t t = rd_u8(&r);
+        if (t == MSG_IGNORE || t == MSG_DEBUG) continue;
         if (t == MSG_USERAUTH_BANNER) {
-            rdr r; rd_init(&r, s->pkt, s->pktlen);
-            rd_u8(&r);
             uint32_t n; const uint8_t *m = rd_str(&r, &n);
             if (!r.bad) for (uint32_t i = 0; i < n; i++) kputc((char)m[i]);
             continue;
         }
-        if (t == MSG_IGNORE || t == MSG_DEBUG) continue;
-        return -1;
+        if (t == MSG_USERAUTH_FAILURE && methods) rd_cstr(&r, methods, cap);
+        if (t == MSG_DISCONNECT) {
+            rd_u32(&r);
+            char why[120]; rd_cstr(&r, why, sizeof why);
+            kprintf("ssh: the server hung up: %s\n", why);
+            return -1;
+        }
+        return t;
     }
+}
+
+static void auth_head(buf *a, const char *user, const char *method) {
+    put_u8(a, MSG_USERAUTH_REQUEST);
+    put_cstr(a, user);
+    put_cstr(a, "ssh-connection");
+    put_cstr(a, method);
+}
+
+static int send_buf(ssh_conn *s, buf *b) {
+    int rc = b->oom ? -1 : pkt_send(s, b->b, b->len);
+    buf_free(b);
+    return rc;
+}
+
+// 1 logged in, 0 refused (methods filled in), -1 broken
+static int auth_publickey(ssh_conn *s, const char *user, const uint8_t seed[32],
+                          const uint8_t pub[32], char *methods, uint32_t cap) {
+    buf blob; buf_init(&blob, 64); ed25519_blob(&blob, pub);
+    buf sd; buf_init(&sd, 256);
+    put_str(&sd, s->session_id, 32);
+    auth_head(&sd, user, "publickey");
+    put_u8(&sd, 1);
+    put_cstr(&sd, "ssh-ed25519");
+    put_str(&sd, blob.b, blob.len);
+    uint8_t sig[64];
+    ed25519_sign(seed, pub, sd.b, sd.len, sig);
+
+    buf a; buf_init(&a, 256);
+    put_raw(&a, sd.b + 4 + 32, sd.len - 4 - 32);
+    buf sb; buf_init(&sb, 96);
+    put_cstr(&sb, "ssh-ed25519");
+    put_str(&sb, sig, 64);
+    put_str(&a, sb.b, sb.len);
+    buf_free(&sb); buf_free(&sd); buf_free(&blob);
+    if (send_buf(s, &a) != 0) return -1;
+    int t = auth_reply(s, methods, cap);
+    if (t == MSG_USERAUTH_SUCCESS) return 1;
+    return t == MSG_USERAUTH_FAILURE ? 0 : -1;
+}
+
+static int auth_password(ssh_conn *s, const char *user, const char *pw, char *methods, uint32_t cap) {
+    buf a; buf_init(&a, 128);
+    auth_head(&a, user, "password");
+    put_u8(&a, 0);
+    put_cstr(&a, pw);
+    if (send_buf(s, &a) != 0) return -1;
+    int t = auth_reply(s, methods, cap);
+    if (t == MSG_USERAUTH_SUCCESS) return 1;
+    return t == MSG_USERAUTH_FAILURE ? 0 : -1;
+}
+
+// keyboard-interactive (RFC 4256): what macOS and PAM setups ask for.
+static int auth_kbdint(ssh_conn *s, const char *user, const char *pw, char *methods, uint32_t cap) {
+    buf a; buf_init(&a, 128);
+    auth_head(&a, user, "keyboard-interactive");
+    put_cstr(&a, "");
+    put_cstr(&a, "");
+    if (send_buf(s, &a) != 0) return -1;
+    int used_pw = 0;
+    for (int round = 0; round < 8; round++) {
+        int t = auth_reply(s, methods, cap);
+        if (t == MSG_USERAUTH_SUCCESS) return 1;
+        if (t == MSG_USERAUTH_FAILURE) return 0;
+        if (t != MSG_USERAUTH_INFO_REQUEST) return -1;
+        rdr r; rd_init(&r, s->pkt, s->pktlen);
+        rd_u8(&r);
+        char name[80], instr[200], lang[16];
+        rd_cstr(&r, name, sizeof name); rd_cstr(&r, instr, sizeof instr); rd_cstr(&r, lang, sizeof lang);
+        uint32_t np = rd_u32(&r);
+        if (r.bad || np > 8) return -1;
+        if (name[0]) kprintf("%s\n", name);
+        if (instr[0]) kprintf("%s\n", instr);
+        buf o; buf_init(&o, 128);
+        put_u8(&o, MSG_USERAUTH_INFO_RESPONSE);
+        put_u32(&o, np);
+        for (uint32_t i = 0; i < np; i++) {
+            char prompt[120]; rd_cstr(&r, prompt, sizeof prompt);
+            uint8_t echo = rd_u8(&r);
+            char ans[128];
+            if (!echo && pw && !used_pw) { strlcpy(ans, pw, sizeof ans); used_pw = 1; }
+            else {
+                kprintf("%s", prompt);
+                if (echo) sh_readline(ans, sizeof ans); else sh_readpass(ans, sizeof ans);
+            }
+            put_cstr(&o, ans);
+            memset(ans, 0, sizeof ans);
+        }
+        if (r.bad) { buf_free(&o); return -1; }
+        if (send_buf(s, &o) != 0) return -1;
+    }
+    return -1;
+}
+
+static int client_auth(ssh_conn *s, const char *user, const char *host, const char *password) {
+    buf o; buf_init(&o, 64);
+    put_u8(&o, MSG_SERVICE_REQUEST);
+    put_cstr(&o, "ssh-userauth");
+    if (send_buf(s, &o) != 0) return -1;
+    if (auth_reply(s, 0, 0) != MSG_SERVICE_ACCEPT) return -1;
+
+    char methods[160] = "";
+    uint8_t seed[32], pub[32];
+    if (ssh_userkey_load(users_home(), seed, pub) == 0) {
+        int r = auth_publickey(s, user, seed, pub, methods, sizeof methods);
+        memset(seed, 0, sizeof seed);
+        if (r != 0) return r == 1 ? 0 : -1;
+    } else {
+        buf a; buf_init(&a, 64);
+        auth_head(&a, user, "none");
+        if (send_buf(s, &a) != 0) return -1;
+        int t = auth_reply(s, methods, sizeof methods);
+        if (t == MSG_USERAUTH_SUCCESS) return 0;
+        if (t != MSG_USERAUTH_FAILURE) return -1;
+    }
+
+    for (int tries = 0; tries < 3; tries++) {
+        const uint8_t *m = (const uint8_t *)methods;
+        uint32_t ml = (uint32_t)strlen(methods);
+        int pw_ok = name_in_list(m, ml, "password");
+        int ki_ok = name_in_list(m, ml, "keyboard-interactive");
+        if (!pw_ok && !ki_ok) {
+            kprintf("ssh: %s only takes %s", host, methods[0] ? methods : "nothing we have");
+            kprintf(name_in_list(m, ml, "publickey") ? "; run ssh-keygen and add the key to its authorized_keys\n" : "\n");
+            return -1;
+        }
+        char pwbuf[128];
+        const char *pw = password;
+        if (!pw && pw_ok) {
+            kprintf("%s@%s's password: ", user, host);
+            sh_readpass(pwbuf, sizeof pwbuf);
+            pw = pwbuf;
+        }
+        int r = pw_ok ? auth_password(s, user, pw, methods, sizeof methods)
+                      : auth_kbdint(s, user, pw, methods, sizeof methods);
+        memset(pwbuf, 0, sizeof pwbuf);
+        if (r == 1) return 0;
+        if (r < 0) return -1;
+        kprintf("ssh: permission denied\n");
+        if (password) break;
+    }
+    kprintf("ssh: authentication failed for '%s'\n", user);
+    return -1;
+}
+
+static void chan_simple(ssh_conn *s, uint8_t type, uint32_t ch) {
+    buf c; buf_init(&c, 16);
+    put_u8(&c, type);
+    put_u32(&c, ch);
+    send_buf(s, &c);
 }
 
 static int client_session(ssh_conn *s, const char *command) {
     const uint32_t local_ch = 0, window = 1u << 20, maxpkt = 32768;
+    int pty = !command && !strstr(s->peer_version, "BoltOS");
 
     buf o; buf_init(&o, 64);
     put_u8(&o, MSG_CHANNEL_OPEN);
@@ -1184,9 +1629,7 @@ static int client_session(ssh_conn *s, const char *command) {
     put_u32(&o, local_ch);
     put_u32(&o, window);
     put_u32(&o, maxpkt);
-    int rc = o.oom ? -1 : pkt_send(s, o.b, o.len);
-    buf_free(&o);
-    if (rc != 0) return -1;
+    if (send_buf(s, &o) != 0) return -1;
 
     uint32_t peer_ch = 0;
     for (;;) {
@@ -1203,8 +1646,27 @@ static int client_session(ssh_conn *s, const char *command) {
             kprintf("ssh: the server refused to open a session\n");
             return -1;
         }
-        if (t == MSG_IGNORE || t == MSG_DEBUG || t == MSG_GLOBAL_REQUEST) continue;
+        if (t == MSG_GLOBAL_REQUEST) {
+            rdr r; rd_init(&r, s->pkt, s->pktlen); rd_u8(&r);
+            char what[64]; rd_cstr(&r, what, sizeof what);
+            if (rd_u8(&r)) { uint8_t f = MSG_REQUEST_FAILURE; pkt_send(s, &f, 1); }
+            continue;
+        }
+        if (t == MSG_IGNORE || t == MSG_DEBUG) continue;
         return -1;
+    }
+
+    if (pty) {
+        // a dumb terminal: the console here only follows a few escapes
+        buf p; buf_init(&p, 64);
+        put_u8(&p, MSG_CHANNEL_REQUEST);
+        put_u32(&p, peer_ch);
+        put_cstr(&p, "pty-req");
+        put_u8(&p, 0);
+        put_cstr(&p, "dumb");
+        put_u32(&p, 80); put_u32(&p, 24); put_u32(&p, 0); put_u32(&p, 0);
+        put_str(&p, "\0", 1);
+        if (send_buf(s, &p) != 0) return -1;
     }
 
     buf req; buf_init(&req, 128);
@@ -1218,28 +1680,21 @@ static int client_session(ssh_conn *s, const char *command) {
         put_cstr(&req, "shell");
         put_u8(&req, 1);
     }
-    rc = req.oom ? -1 : pkt_send(s, req.b, req.len);
-    buf_free(&req);
-    if (rc != 0) return -1;
+    if (send_buf(s, &req) != 0) return -1;
 
+    uint32_t local_window = window;
     int exit_status = 0, open = 1, sent_eof = 0;
     while (open) {
         if (!command) {
             int c;
             while ((c = kbd_trygetc()) >= 0) {
-                if (c == 4) {
-                    if (!sent_eof) {
-                        buf e; buf_init(&e, 16);
-                        put_u8(&e, MSG_CHANNEL_EOF);
-                        put_u32(&e, peer_ch);
-                        if (!e.oom) pkt_send(s, e.b, e.len);
-                        buf_free(&e);
-                        sent_eof = 1;
-                    }
+                if (c == 4 && !pty) {
+                    if (!sent_eof) { chan_simple(s, MSG_CHANNEL_EOF, peer_ch); sent_eof = 1; }
                     continue;
                 }
                 uint8_t ch = (uint8_t)c;
-                kputc((char)c);
+                if (pty && ch == '\b') ch = 0x7f;        // what a Unix tty calls erase
+                if (!pty) kputc((char)c);
                 send_channel_data(s, peer_ch, &ch, 1);
             }
         }
@@ -1252,42 +1707,60 @@ static int client_session(ssh_conn *s, const char *command) {
         rdr r; rd_init(&r, s->pkt, s->pktlen);
         uint8_t t = rd_u8(&r);
 
+        uint32_t got = 0;
         switch (t) {
         case MSG_CHANNEL_DATA: {
             rd_u32(&r);
             uint32_t n; const uint8_t *d = rd_str(&r, &n);
-            if (!r.bad) for (uint32_t i = 0; i < n; i++) kputc((char)d[i]);
+            if (!r.bad) { for (uint32_t i = 0; i < n; i++) kputc((char)d[i]); got = n; }
             break;
         }
         case MSG_CHANNEL_EXTENDED_DATA: {
             rd_u32(&r); rd_u32(&r);
             uint32_t n; const uint8_t *d = rd_str(&r, &n);
-            if (!r.bad) for (uint32_t i = 0; i < n; i++) kputc((char)d[i]);
+            if (!r.bad) { for (uint32_t i = 0; i < n; i++) kputc((char)d[i]); got = n; }
             break;
         }
         case MSG_CHANNEL_REQUEST: {
             rd_u32(&r);
-            char what[32]; rd_cstr(&r, what, sizeof what);
-            rd_u8(&r);
+            char what[40]; rd_cstr(&r, what, sizeof what);
+            uint8_t want = rd_u8(&r);
             if (!r.bad && !strcmp(what, "exit-status")) exit_status = (int)rd_u32(&r);
+            else if (!r.bad && !strcmp(what, "exit-signal")) {
+                char sig[24]; rd_cstr(&r, sig, sizeof sig);
+                kprintf("ssh: remote command killed by SIG%s\n", sig);
+                exit_status = 128;
+            }
+            if (want) chan_simple(s, MSG_CHANNEL_FAILURE, peer_ch);
+            break;
+        }
+        case MSG_GLOBAL_REQUEST: {
+            char what[64]; rd_cstr(&r, what, sizeof what);
+            if (rd_u8(&r)) { uint8_t f = MSG_REQUEST_FAILURE; pkt_send(s, &f, 1); }
             break;
         }
         case MSG_CHANNEL_EOF:
             break;
-        case MSG_CHANNEL_CLOSE: {
-            buf c; buf_init(&c, 16);
-            put_u8(&c, MSG_CHANNEL_CLOSE);
-            put_u32(&c, peer_ch);
-            if (!c.oom) pkt_send(s, c.b, c.len);
-            buf_free(&c);
+        case MSG_CHANNEL_CLOSE:
+            chan_simple(s, MSG_CHANNEL_CLOSE, peer_ch);
             open = 0;
             break;
-        }
         case MSG_DISCONNECT:
             open = 0;
             break;
         default:
             break;
+        }
+
+        // keep the far end talking: top the window back up past halfway
+        local_window = got > local_window ? 0 : local_window - got;
+        if (local_window < window / 2) {
+            buf w; buf_init(&w, 16);
+            put_u8(&w, MSG_CHANNEL_WINDOW_ADJUST);
+            put_u32(&w, peer_ch);
+            put_u32(&w, window - local_window);
+            send_buf(s, &w);
+            local_window = window;
         }
     }
     return exit_status;
@@ -1318,12 +1791,12 @@ int ssh_client_connect(const char *host, uint16_t port, const char *user,
     do {
         if (version_exchange(s) != 0) { kprintf("ssh: no SSH version from the server\n"); break; }
 
-        build_kexinit(&mine);
+        build_kexinit(&mine, 0);
         if (mine.oom || pkt_send(s, mine.b, mine.len) != 0) break;
         if (pkt_recv(s, IOTIMEOUT) != 0) break;
 
         const char *why = 0;
-        if (check_kexinit(s->pkt, s->pktlen, &why) != 0) {
+        if (negotiate(s, s->pkt, s->pktlen, &why) != 0) {
             kprintf("ssh: no shared %s with the server\n", why ? why : "algorithm");
             break;
         }
@@ -1332,8 +1805,11 @@ int ssh_client_connect(const char *host, uint16_t port, const char *user,
         uint32_t peer_len = s->pktlen;
         memcpy(peer_kexinit, s->pkt, peer_len);
 
-        if (client_kex(s, &mine, peer_kexinit, peer_len, host) != 0) break;
-        if (client_auth(s, user, password) != 0) break;
+        char hostid[100];
+        if (port == SSH_PORT) strlcpy(hostid, host, sizeof hostid);
+        else snprintf(hostid, sizeof hostid, "[%s]:%u", host, (unsigned)port);
+        if (client_kex(s, &mine, peer_kexinit, peer_len, hostid) != 0) break;
+        if (client_auth(s, user, host, password) != 0) break;
         int st = client_session(s, command);
         if (status_out) *status_out = st;
         rc = 0;
