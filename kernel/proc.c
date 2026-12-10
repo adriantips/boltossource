@@ -1,5 +1,7 @@
 #include <stdint.h>
+#include "io.h"
 #include "proc.h"
+#include "ns.h"
 #include "elf.h"
 #include "vfs.h"
 #include "vmm.h"
@@ -28,6 +30,7 @@ void proc_release(proc_t *p) {
     g_fb_exclusive = 0;
     for (int i = 0; i < PROC_MAX_FD; i++)
         if (p->fds[i]) { vfs_close(p->fds[i]); p->fds[i] = 0; }
+    if (p->ns) { ns_put(p->ns); p->ns = 0; }
 }
 
 int proc_fd_alloc(proc_t *p, file *f) {
@@ -136,6 +139,8 @@ int proc_exec_vec(const char *path, int argc, const char **argv) {
     p->mmap_cur  = USER_MMAP_BASE;
     p->alive     = 1;
     strncpy(p->name, path, sizeof p->name);
+    p->ns        = ns_current();
+    ns_get(p->ns);
 
     p->fds[0] = vfs_open("/dev/console", O_RDONLY);
     p->fds[1] = vfs_open("/dev/console", O_WRONLY);
@@ -195,7 +200,7 @@ void proc_exit(int code) {
     }
     sched_exit_current();
     __asm__ volatile("sti");
-    for (;;) __asm__ volatile("hlt");
+    for (;;) hlt();
 }
 
 #define EXIT_RING 16
@@ -228,6 +233,6 @@ int proc_wait(int pid, int *code, uint64_t timeout_ms) {
     for (;;) {
         if (proc_exit_status(pid, code)) return 0;
         if (pit_ticks() > until) return -1;
-        __asm__ volatile("hlt");
+        hlt();
     }
 }

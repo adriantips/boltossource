@@ -13,6 +13,7 @@ typedef struct proc {
     int       exit_code;
     int       alive;
     char      name[16];
+    struct ns *ns;          // its namespace, shared until it rforks
 } proc_t;
 
 #define USER_STACK_TOP  0x0000700000000000ull

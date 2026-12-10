@@ -54,6 +54,14 @@ int accept_conn6(int fd, uint8_t peer[16], uint16_t *peer_port, uint32_t timeout
 int resolve_host6(const char *name, uint8_t out[16])
                                     { return (int)__syscall(SYS_RESOLVE6, (long)name, (long)out, 0, 0, 0); }
 
+int bind(const char *new_path, const char *old_path, int flags)
+                                    { return (int)__syscall(SYS_BIND, (long)new_path, (long)old_path, flags, 0, 0); }
+int mount(const char *src, const char *old_path, int flags, const char *aname)
+                                    { return (int)__syscall(SYS_MOUNT, (long)src, (long)old_path, flags, (long)aname, 0); }
+int unmount(const char *new_path, const char *old_path)
+                                    { return (int)__syscall(SYS_UNMOUNT, (long)new_path, (long)old_path, 0, 0, 0); }
+int rfork(int flags)                { return (int)__syscall(SYS_RFORK, flags, 0, 0, 0, 0); }
+
 typedef struct blk { unsigned long size; struct blk *next; int free_; } blk_t;
 #define BLK_HDR ((unsigned long)sizeof(blk_t))
 

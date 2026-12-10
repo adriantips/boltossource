@@ -50,6 +50,19 @@ int   accept_conn6(int fd, uint8_t peer[16], uint16_t *peer_port, uint32_t timeo
 int   resolve_host(const char *name, uint32_t *ip_out);
 int   resolve_host6(const char *name, uint8_t out[16]);
 
+// Plan 9 namespaces: see SDK.md
+#define MREPL    0x0000
+#define MBEFORE  0x0001
+#define MAFTER   0x0002
+#define MCREATE  0x0004
+#define RFNAMEG  (1 << 0)
+#define RFCNAMEG (1 << 10)
+#define RFNOMNT  (1 << 14)
+int   bind(const char *new_path, const char *old_path, int flags);
+int   mount(const char *src, const char *old_path, int flags, const char *aname);
+int   unmount(const char *new_path, const char *old_path);
+int   rfork(int flags);
+
 void *malloc(unsigned long n);
 void *calloc(unsigned long nm, unsigned long sz);
 void *realloc(void *p, unsigned long n);

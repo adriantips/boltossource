@@ -33,6 +33,12 @@
 #define SYS_ACCEPT6  108
 #define SYS_RESOLVE6 109
 
+// Plan 9 namespaces (fs/ns.c): flags are MREPL/MBEFORE/MAFTER/MCREATE and RF*
+#define SYS_BIND     110
+#define SYS_MOUNT    111
+#define SYS_UNMOUNT  112
+#define SYS_RFORK    113
+
 #define BOLT_ABI_VERSION 1
 
 struct user_fbinfo { uint64_t ptr; uint32_t w, h, pitch_px; };

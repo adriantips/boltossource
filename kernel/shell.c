@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include "shell.h"
 #include "commands.h"
 #include "kprintf.h"
@@ -52,7 +53,7 @@ int sh_readline(char *buf, int cap) {
     for (;;) {
         xhci_poll();
         int ci = kbd_trygetc();
-        if (ci < 0) { __asm__ volatile("hlt"); continue; }
+        if (ci < 0) { hlt(); continue; }
         char c = (char)ci;
         if (c == '\n') { kputc('\n'); buf[len] = 0; return len; }
         if (c == '\b') { if (len) { len--; kputc('\b'); } continue; }
@@ -166,6 +167,14 @@ const command_t commands[] = {
     { "ssh",      "Network",          "SSH client: ssh [USER@]HOST [COMMAND]", cmd_ssh },
     { "sshd",     "Network",          "SSH server: sshd [PORT] (sudo for 22)",cmd_sshd },
     { "sshkey",   "Network",          "show the SSH host key fingerprint",   cmd_sshkey },
+    { "bind",     "Namespace",        "bind [-b|-a] [-c] NEW OLD: show NEW at OLD", cmd_bind },
+    { "mount",    "Namespace",        "mount a 9P server: mount tcp!HOST!PORT DIR", cmd_mount },
+    { "unmount",  "Namespace",        "undo a bind or mount: unmount [NEW] OLD", cmd_unmount },
+    { "rfork",    "Namespace",        "rfork n: give this session its own namespace", cmd_rfork },
+    { "ns",       "Namespace",        "print this namespace as bind/mount lines", cmd_ns },
+    { "srv",      "Namespace",        "dial a 9P server and post it in /srv", cmd_srv },
+    { "exportfs", "Namespace",        "serve a directory over 9P", cmd_exportfs },
+    { "dial",     "Namespace",        "connect through /net files: dial tcp!HOST!PORT", cmd_dial },
     { "ping",     "Network",          "connectivity test",                  cmd_ping },
     { "ping6",    "Network",          "ICMPv6 echo to an IPv6 address",     cmd_ping6 },
     { "trace",    "Network",          "route tracing",                      cmd_trace },
@@ -421,7 +430,7 @@ void shell_run(void) {
     for (;;) {
         xhci_poll();
         int ci = kbd_trygetc();
-        if (ci < 0) { console_cursor_tick(); __asm__ volatile("hlt"); continue; }
+        if (ci < 0) { console_cursor_tick(); hlt(); continue; }
         unsigned char c = (unsigned char)ci;
         int oldlen = len, oldpos = pos;
         if (c == '\n') {

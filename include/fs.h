@@ -27,7 +27,26 @@ typedef struct fs_node {
     uint16_t        uid;
     uint16_t        gid;
     char            tpath[FS_TRASH_MAX];
+    const struct fs_srv *srv;      // set when a device or 9P serves this node
+    void           *aux;
 } fs_node;
+
+// Hooks for nodes that aren't plain ramfs. Any of them may be 0.
+struct file;
+typedef struct fs_srv {
+    const char *name;
+    int          (*fill)(fs_node *dir);                 // refresh a directory's children
+    int          (*load)(fs_node *n);                   // refresh n->data before it's read
+    int          (*store)(fs_node *n);                  // n->data was just written
+    fs_node     *(*create)(fs_node *dir, const char *name, int is_dir);
+    int          (*remove)(fs_node *n);
+    struct file *(*open)(fs_node *n, int flags);        // streaming access for vfs
+    void         (*forget)(fs_node *n);                 // n is being freed
+} fs_srv;
+
+fs_node *fs_new_child(fs_node *parent, const char *name, int is_dir);
+void     fs_drop_node(fs_node *n);
+const char *fs_cwd_path(void);
 
 int      fs_may(fs_node *n, int want);
 int      fs_may_path(const char *path, int want);
