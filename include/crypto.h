@@ -25,6 +25,9 @@ typedef struct {
 void sha384_init(sha512_ctx *c);
 void sha512_update(sha512_ctx *c, const void *data, uint32_t len);
 void sha384_final(sha512_ctx *c, uint8_t out[48]);
+void sha512_init(sha512_ctx *c);
+void sha512_final(sha512_ctx *c, uint8_t out[64]);
+void sha512(const void *data, uint32_t len, uint8_t out[64]);
 void hmac_sha384(const uint8_t *key, uint32_t klen,
                  const uint8_t *msg, uint32_t mlen, uint8_t out[48]);
 
@@ -72,5 +75,11 @@ int  p256_ecdsa_sign(const uint8_t *hash, uint32_t hlen, const uint8_t priv[32],
 int  p256_ecdsa_verify(const uint8_t *hash, uint32_t hlen,
                        const uint8_t pub[65], const uint8_t r[32], const uint8_t s[32]);
 
+/* Ed25519 (RFC 8032): a 32-byte seed is the private key. */
+void ed25519_pub_from_seed(const uint8_t seed[32], uint8_t pub[32]);
+void ed25519_sign(const uint8_t seed[32], const uint8_t pub[32],
+                  const uint8_t *msg, uint32_t len, uint8_t sig[64]);
+int  ed25519_verify(const uint8_t pub[32], const uint8_t *msg, uint32_t len,
+                    const uint8_t sig[64]);
 void crypto_rand_bytes(void *out, uint32_t n);
 void crypto_rand_stir(const void *extra, uint32_t len);

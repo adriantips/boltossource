@@ -96,8 +96,10 @@ int rsa_verify_pkcs1(const uint8_t *n, uint32_t nlen, const uint8_t *e, uint32_t
     if (nlen > sizeof em) return -1;
     if (rsa_pubop(n, nlen, e, elen, sig, siglen, em) != 0) return -1;
 
-    const uint8_t *di = h384 ? DI_SHA384 : DI_SHA256;
-    uint32_t dilen = 19, hlen = h384 ? 48 : 32;
+    static const uint8_t DI_SHA512[] = { 0x30,0x51,0x30,0x0d,0x06,0x09,0x60,0x86,0x48,0x01,
+                                         0x65,0x03,0x04,0x02,0x03,0x05,0x00,0x04,0x40 };
+    const uint8_t *di = h384 == 2 ? DI_SHA512 : h384 ? DI_SHA384 : DI_SHA256;
+    uint32_t dilen = 19, hlen = h384 == 2 ? 64 : h384 ? 48 : 32;
     if (hashlen != hlen) return -1;
     uint32_t tlen = dilen + hlen;
     if (nlen < tlen + 11) return -1;
