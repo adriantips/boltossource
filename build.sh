@@ -27,6 +27,17 @@ else
 fi
 fsize() { wc -c < "$1" | tr -d ' '; }
 
+# Compile jobs run side by side; pjoin waits for them and fails if any did.
+JOBS="${BOLTOS_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
+pcc() {
+    while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 0.02; done
+    ( "$@" || { echo "FAILED: $*" >&2; touch build/.ccfail; } ) &
+}
+pjoin() {
+    wait
+    if [ -f build/.ccfail ]; then rm -f build/.ccfail; echo "ERROR: compile failed"; exit 1; fi
+}
+
 CFLAGS=(--target=x86_64-elf -ffreestanding -fno-pic -fno-pie
         -mcmodel=kernel
         -mno-red-zone -msse -msse2 -mno-mmx -mno-80387
@@ -52,6 +63,7 @@ fi
 [ -n "$PYTHON" ] || { echo "ERROR: no host Python found (set BOLTOS_PYTHON)"; exit 1; }
 
 mkdir -p build iso
+rm -f build/.ccfail
 
 BOLT_BUILD_ID="$(date '+%Y-%m-%d %H:%M')"
 if command -v git >/dev/null 2>&1 && git rev-parse --short HEAD >/dev/null 2>&1; then
@@ -215,14 +227,15 @@ KOBJS=(build/kboot.o build/isr.o build/sc_entry.o build/ap_boot_blob.o build/s3_
 KOBJS+=(build/setjmp.o)
 for c in "${LIBC_SRCS[@]}"; do
     o="build/$(basename "${c%.c}").o"
-    "$CLANG" "${CFLAGS[@]}" -fno-math-errno -fno-trapping-math "$c" -o "$o"
+    pcc "$CLANG" "${CFLAGS[@]}" -fno-math-errno -fno-trapping-math "$c" -o "$o"
     KOBJS+=("$o")
 done
 for c in "${SRCS[@]}"; do
     o="build/$(basename "${c%.c}").o"
-    "$CLANG" "${CFLAGS[@]}" "$c" -o "$o"
+    pcc "$CLANG" "${CFLAGS[@]}" "$c" -o "$o"
     KOBJS+=("$o")
 done
+pjoin
 
 echo "[3b/6] DOOM engine (from-scratch doomgeneric port -> kernel objects)"
 # The id Tech 1 engine, built against the in-house libc shim (doom/dg_libc.c) and
@@ -260,9 +273,10 @@ DOOM_SRCS=(
     doomgeneric doomgeneric_boltos dg_libc
 )
 for d in "${DOOM_SRCS[@]}"; do
-    "$CLANG" "${DOOMCFLAGS[@]}" "doom/$d.c" -o "build/doom_$d.o"
+    pcc "$CLANG" "${DOOMCFLAGS[@]}" "doom/$d.c" -o "build/doom_$d.o"
     KOBJS+=("build/doom_$d.o")
 done
+pjoin
 
 echo "[3c/6] embed shareware DOOM IWAD (doom1.wad -> blob)"
 [ -f doom/doom1.wad ] || { echo "ERROR: doom/doom1.wad missing (shareware IWAD)"; exit 1; }
@@ -395,7 +409,7 @@ ns_cc() {
     for p in $priv; do privflag+=(-I"$p"); done   # $priv may list several dirs
     for c in "$@"; do
         local o="build/ns_$(echo "$c" | sed 's#[/.]#_#g').o"
-        "$CLANG" "${NSCFLAGS_BASE[@]}" ${privflag[@]+"${privflag[@]}"} "${NS_PUB[@]}" -c "$c" -o "$o"
+        pcc "$CLANG" "${NSCFLAGS_BASE[@]}" ${privflag[@]+"${privflag[@]}"} "${NS_PUB[@]}" -c "$c" -o "$o"
         KOBJS+=("$o")
     done
 }
@@ -489,6 +503,7 @@ ns_cc "" oldbrowser/ns_select.c
 ns_cc "$LIBDOM/bindings/hubbub" oldbrowser/ns_html.c
 ns_cc "netsurf/libhubbub/src $LIBDOM/bindings/hubbub" kernel/cmd_nstest.c
 
+pjoin
 echo "[4/6] link kernel -> flat binary"
 # The object set (kernel + DOOM + the full NetSurf stack: libwapcaplet,
 # libparserutils, libhubbub, libcss, libdom = ~600 .o) overflows the Windows
