@@ -15,11 +15,6 @@ static uint64_t g_tsc_per_us = ASSUMED_TSC_PER_US;
 static int      g_calibrated;
 static uint64_t g_base;
 
-static inline uint64_t rdtsc(void) {
-    uint32_t lo, hi;
-    __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi));
-    return ((uint64_t)hi << 32) | lo;
-}
 
 static uint64_t calibrate(void) {
     uint8_t saved = inb(0x61);
@@ -60,5 +55,5 @@ uint64_t now_us(void) { return (rdtsc() - g_base) / g_tsc_per_us; }
 
 void delay_us(uint64_t us) {
     uint64_t target = now_us() + us;
-    while (now_us() < target) __asm__ volatile("pause");
+    while (now_us() < target) cpu_pause();
 }

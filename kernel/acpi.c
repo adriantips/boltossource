@@ -300,7 +300,7 @@ void acpi_poweroff(void) {
             outw(pm1b_cnt_port, (uint16_t)(b | (1 << 13)));
     }
     legacy_poweroff();
-    for (;;) __asm__ volatile("cli; hlt");
+    halt_forever();
 }
 
 void acpi_reboot(void) {
@@ -319,5 +319,5 @@ void acpi_reboot(void) {
     outb(0x64, 0xFE);
     struct { uint16_t limit; uint64_t base; } __attribute__((packed)) nidt = {0, 0};
     __asm__ volatile("lidt %0; int3" :: "m"(nidt));
-    for (;;) __asm__ volatile("cli; hlt");
+    halt_forever();
 }

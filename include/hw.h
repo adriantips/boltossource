@@ -3,9 +3,13 @@
 
 static inline void cpuidx(uint32_t leaf, uint32_t sub,
                           uint32_t *a, uint32_t *b, uint32_t *c, uint32_t *d) {
+#ifndef __wasm__
     __asm__ volatile("cpuid"
                      : "=a"(*a), "=b"(*b), "=c"(*c), "=d"(*d)
                      : "a"(leaf), "c"(sub));
+#else
+    (void)leaf; (void)sub; *a = *b = *c = *d = 0;      // a browser has no CPUID
+#endif
 }
 void hw_cpu_vendor(char out[13]);
 void hw_cpu_brand(char out[49]);

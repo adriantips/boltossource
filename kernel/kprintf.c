@@ -59,5 +59,5 @@ void kprintf(const char *f, ...) {
 
 void panic(const char *msg) {
     kprintf("\n*** KERNEL PANIC: %s ***\n", msg);
-    for (;;) __asm__ volatile("cli; hlt");
+    halt_forever();
 }

@@ -104,7 +104,7 @@ void ioapic_mask_irq(uint8_t irq, int masked) {
     ioapic_write(0x10 + idx * 2, lo);
 }
 
-static void icr_wait(void) { while (lr(LAPIC_ICRLO) & ICR_DELIV_PEND) __asm__ volatile("pause"); }
+static void icr_wait(void) { while (lr(LAPIC_ICRLO) & ICR_DELIV_PEND) cpu_pause(); }
 
 void lapic_send_init(uint8_t apic_id) {
     lw(LAPIC_ICRHI, (uint32_t)apic_id << 24);
@@ -149,7 +149,7 @@ static uint32_t calibrate_timer_ticks_per_10ms(void) {
 
     lw(LAPIC_TIMER_ICR, 0xFFFFFFFFu);
 
-    while (!(inb(0x61) & 0x20)) __asm__ volatile("pause");
+    while (!(inb(0x61) & 0x20)) cpu_pause();
 
     uint32_t cur = lr(LAPIC_TIMER_CCR);
     lw(LAPIC_LVT_TIMER, LVT_MASKED);

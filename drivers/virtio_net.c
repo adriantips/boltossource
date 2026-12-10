@@ -174,7 +174,7 @@ static int virtio_net_send(struct netif *nif, const void *frame, uint16_t len) {
 
     for (int spin = 0; spin < 200000; spin++) {
         if (vn.tx.used->idx != vn.tx.last_used) { vn.tx.last_used = vn.tx.used->idx; break; }
-        __asm__ volatile("pause");
+        cpu_pause();
     }
     return 0;
 }

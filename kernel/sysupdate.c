@@ -459,7 +459,7 @@ static void worker(void) {
         if (!more) break;
     }
     sched_exit_current();
-    for (;;) __asm__ volatile("hlt");
+    for (;;) hlt();
 }
 
 static void kick(void) {

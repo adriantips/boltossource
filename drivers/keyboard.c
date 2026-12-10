@@ -238,7 +238,7 @@ int kbd_trygetc(void) {
 
 char kbd_getc(void) {
     int c;
-    while ((c = kbd_trygetc()) < 0) __asm__ volatile("hlt");
+    while ((c = kbd_trygetc()) < 0) hlt();
     return (char)c;
 }
 

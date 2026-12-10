@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include "core.h"
 #include "proc.h"
 #include "vmm.h"
@@ -64,7 +65,7 @@ void core_write(int pid, const char *exe, struct registers *r) {
     rtc_now(&t);
     snprintf(h.when, sizeof h.when, "%04d-%02d-%02d %02d:%02d:%02d",
              t.year, t.mon, t.day, t.hour, t.min, t.sec);
-    if (r->int_no == 14) __asm__ volatile("mov %%cr2,%0" : "=r"(h.cr2));
+    if (r->int_no == 14) h.cr2 = read_cr2();
     h.stack_base = base;
     h.stack_len  = (uint32_t)len;
     h.regs       = *r;

@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include "dhcp.h"
 #include "net.h"
 #include "netif.h"
@@ -35,9 +36,8 @@ uint32_t dhcp_server_id(void)  { return server_id; }
 uint32_t dhcp_lease_secs(void) { return lease_secs; }
 
 static uint32_t rdtsc32(void) {
-    uint32_t lo, hi;
-    __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi));
-    return lo ^ (hi << 1);
+    uint64_t t = rdtsc();
+    return (uint32_t)t ^ (uint32_t)(t >> 31);
 }
 
 static uint8_t *opt(uint8_t *p, uint8_t code, uint8_t len, const void *val) {

@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include <stdio.h>
 #include "commands.h"
 #include "audio.h"
@@ -50,7 +51,7 @@ static uint32_t drain(int16_t *sink, uint32_t wanted, int *peak) {
         uint32_t got = audio_capture_read(dst, want);
         if (!got) {
             if (++idle >= 4096) { idle = 0; if (now_ms() > deadline) break; }
-            __asm__ volatile("pause");
+            cpu_pause();
             continue;
         }
         idle = 0;

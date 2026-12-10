@@ -2,6 +2,7 @@
 // ECM and RNDIS are checked against QEMU's usb-net. The Realtek and ASIX paths follow the
 // Linux drivers' register recipes and have never met a real chip.
 #include <stdint.h>
+#include "io.h"
 #include <stddef.h>
 #include "usb.h"
 #include "netif.h"
@@ -434,7 +435,7 @@ static int unet_send(struct netif *nif, const void *frame, uint16_t len) {
             if (got == USB_EIO) { n->tx_reset = 1; return -1; }   // the poll unsticks it
         if (usb_depth(n->tx) - usb_inflight(n->tx) >= need) break;
         if (now_us() >= deadline) return -1;
-        __asm__ volatile("pause");
+        cpu_pause();
     }
     const uint8_t *p = (const uint8_t *)frame;
     switch (n->proto) {

@@ -208,7 +208,7 @@ static uint32_t ctxsz(void) { return xh.csz ? 64 : 32; }
 
 // One big lock for anything that waits on a command or EP0. Never taken from the interrupt.
 static volatile int big;
-static void lock(void)   { while (__atomic_exchange_n(&big, 1, __ATOMIC_ACQUIRE)) __asm__ volatile("pause"); }
+static void lock(void)   { while (__atomic_exchange_n(&big, 1, __ATOMIC_ACQUIRE)) cpu_pause(); }
 static void unlock(void) { __atomic_store_n(&big, 0, __ATOMIC_RELEASE); }
 
 static int ring_init(struct ring *r, uint32_t n) {
@@ -287,7 +287,7 @@ static int wait_flag(volatile int *flag, uint64_t us) {
         xhci_drain();
         if (*flag) return 1;
         if (expired) return 0;
-        __asm__ volatile("pause");
+        cpu_pause();
     }
 }
 
@@ -447,7 +447,7 @@ static int port_reset(uint32_t p) {
             xh.fail_reset++;
             return 0;
         }
-        __asm__ volatile("pause");
+        cpu_pause();
     }
 }
 
@@ -1338,7 +1338,7 @@ int usb_xfer(struct usb_pipe *p, void *buf, uint32_t len, uint32_t timeout_ms) {
         }
         if (r == USB_EIO) { usb_pipe_reset(p); return -1; }
         if (expired) { usb_pipe_reset(p); return -1; }
-        __asm__ volatile("pause");
+        cpu_pause();
     }
 }
 

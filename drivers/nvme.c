@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include <stddef.h>
 #include "hw.h"
 #include "blk.h"
@@ -121,8 +122,8 @@ static int submit(struct nvme_queue *q, const uint32_t cmd[16]) {
             wr32(q->cq_db, q->cq_head);
             return (int)status;
         }
-        if (nv.irq_ok && ints_on()) __asm__ volatile("hlt");
-        else                        __asm__ volatile("pause");
+        if (nv.irq_ok && ints_on()) hlt();
+        else                        cpu_pause();
         if (expired) break;
     }
     kprintf("[nvme] submit timeout: sq_tail=%u cq_head=%u phase=%u dw3=%x\n",

@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "io.h"
 
 void     timeout_init(void);
 uint64_t now_us(void);
@@ -13,6 +14,6 @@ uint64_t tsc_hz(void);
            int _expired = now_us() >= _deadline;                    \
            if (cond) { _ok = 1; break; }                            \
            if (_expired) break;                                     \
-           __asm__ volatile("pause");                               \
+           cpu_pause();                                             \
        }                                                            \
        _ok; })

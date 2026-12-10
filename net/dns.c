@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include "net.h"
 #include "net6.h"
 #include "netif.h"
@@ -177,7 +178,7 @@ static int dns_query(const char *host, uint16_t qtype, netaddr *out, uint32_t ti
         while (pit_ticks() - start < timeout_ms / 3 + 1) {
             netif_poll_all();
             if (dns_done) { got = 1; break; }
-            __asm__ volatile("hlt");
+            hlt();
         }
     }
 

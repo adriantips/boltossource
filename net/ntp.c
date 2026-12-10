@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include "ntp.h"
 #include "net.h"
 #include "netif.h"
@@ -83,7 +84,7 @@ int ntp_sync(uint32_t server_ip, uint32_t timeout_ms) {
         uint64_t deadline = pit_ticks() + timeout_ms / 3 + 1;
         while (!got_reply && pit_ticks() < deadline) {
             netif_poll_all();
-            __asm__ volatile("pause");
+            cpu_pause();
         }
     }
     udp_unlisten(NTP_PORT);

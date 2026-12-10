@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include "klog.h"
 #include "fs.h"
 #include "kprintf.h"
@@ -57,9 +58,7 @@ static const char *exc_name(uint64_t n) {
     return n < 32 ? e[n] : "external";
 }
 
-static inline uint64_t read_cr2_local(void) {
-    uint64_t v; __asm__ volatile("mov %%cr2,%0" : "=r"(v)); return v;
-}
+static inline uint64_t read_cr2_local(void) { return read_cr2(); }
 
 static int rbp_ok(uint64_t p) {
     if (p & 7) return 0;

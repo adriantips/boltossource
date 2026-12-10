@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include "tls.h"
 #include "crypto.h"
 #include "net.h"
@@ -66,17 +67,6 @@ struct tls_conn {
     uint32_t app_off, app_len;
 };
 
-static inline uint64_t rdtsc(void) {
-#if defined(__aarch64__)
-    uint64_t v;
-    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(v));
-    return v;
-#else
-    uint32_t lo, hi;
-    __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi));
-    return ((uint64_t)hi << 32) | lo;
-#endif
-}
 static uint64_t rng_s;
 static void rng_mix(void) {
     rng_s ^= rdtsc() ^ ((uint64_t)pit_ticks() << 21) ^ 0x9E3779B97F4A7C15ull;

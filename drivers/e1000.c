@@ -290,7 +290,7 @@ static int probe(struct device *d, int kind) {
     int kicked = 0;
     for (uint32_t spin = 0; !(er(e, REG_STATUS) & 0x2) && pit_ticks() - t0 < 3000 && spin < 300000000u; spin++) {
         if (!kicked && pit_ticks() - t0 > 300) { phy_autoneg(e); kicked = 1; }
-        __asm__ volatile("pause");
+        cpu_pause();
     }
     e->nif.link_up = (er(e, REG_STATUS) & 0x2) ? 1 : 0;
     e->nif.send = e1000_send;

@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include "net.h"
 #include "net6.h"
 #include "netif.h"
@@ -223,7 +224,7 @@ void tcp_input6(struct netif *nif, const ip6_addr *src6, const ip6_addr *dst6,
 
 static void pump(uint32_t ms) {
     uint64_t start = pit_ticks();
-    do { netif_poll_all(); __asm__ volatile("hlt"); } while (pit_ticks() - start < ms);
+    do { netif_poll_all(); hlt(); } while (pit_ticks() - start < ms);
 }
 
 struct tcp_conn *tcp_connect(uint32_t dst_ip, uint16_t dport, uint32_t timeout_ms) {
@@ -276,7 +277,7 @@ struct tcp_conn *tcp_connect_addr(const netaddr *dst, uint16_t dport, uint32_t t
         netif_poll_all();
         if (c->state == ESTABLISHED) return c;
         if (c->state == DONE || c->reset) break;
-        __asm__ volatile("hlt");
+        hlt();
     }
     tcp_close(c);
     return 0;
@@ -332,7 +333,7 @@ struct tcp_conn *tcp_accept(uint16_t port, uint32_t timeout_ms) {
         }
         if (pit_ticks() - start >= timeout_ms) return 0;
         netif_poll_all();
-        __asm__ volatile("hlt");
+        hlt();
     }
 }
 
@@ -365,7 +366,7 @@ int tcp_send(struct tcp_conn *c, const void *data, uint32_t len) {
             }
             netif_poll_all();
             if (c->reset) return -1;
-            __asm__ volatile("hlt");
+            hlt();
         }
         if (c->snd_una != want_una) return -1;
         off += chunk;
@@ -388,7 +389,7 @@ int tcp_recv(struct tcp_conn *c, void *buf, uint32_t cap, uint32_t timeout_ms) {
         if (c->fin_seen) return 0;
         if (pit_ticks() - start >= timeout_ms) return -1;
         netif_poll_all();
-        __asm__ volatile("hlt");
+        hlt();
     }
 }
 

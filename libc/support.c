@@ -1,9 +1,10 @@
 #include "errno.h"
+#include "io.h"
 #include "locale.h"
 #include "kprintf.h"
 
 #if defined(__x86_64__)
-#define LIBC_HALT() __asm__ volatile("hlt")
+#define LIBC_HALT() hlt()
 #else
 #define LIBC_HALT() __builtin_trap()
 #endif
