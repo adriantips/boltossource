@@ -101,7 +101,12 @@ static void cc_error(const char *msg, const char *detail) {
     kputc('\n');
     if (g_rt_backtrace) g_rt_backtrace();
     g_haderr = 1;
+#ifdef __wasm__
+    void wasm_bail(void) __attribute__((noreturn));
+    wasm_bail();                 // no longjmp in a browser: back to the desktop loop
+#else
     __builtin_longjmp(g_errjmp, 1);
+#endif
 }
 
 static void *ast_alloc(int n) {
@@ -1448,7 +1453,9 @@ static int boltcc_exec(int lang, const char *src, int debug, char **native_out,
     g_haderr = 0;
 
     int rc = 0;
+#ifndef __wasm__
     if (__builtin_setjmp(g_errjmp)) { rc = 1; goto cleanup; }
+#endif
 
     C->strcap = 256 * 1024; C->strarena = (char *)kmalloc(C->strcap);
     C->astcap = 1024 * 1024; C->astarena = (char *)kmalloc(C->astcap);

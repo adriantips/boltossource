@@ -114,6 +114,7 @@ int       gui_panel_w(void);
 int       gui_panel_h(void);
 int       gui_window_focused(window_t *win);
 void      gui_run(void);
+void      gui_loop(void);
 void      gui_pump(void);
 void      gui_logout(void);
 
