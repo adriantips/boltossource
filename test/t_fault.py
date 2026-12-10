@@ -32,8 +32,10 @@ def main():
             shell(vm, "echo survived-" + mode, "survived-" + mode, timeout=30)
             print("  ok: %-6s faulted, was reaped, machine still running" % mode)
 
-        shell(vm, "crashlog", "ring-3 fault", timeout=60)
+        vm.clear()      # the crashes above already said "ring-3 fault" on serial
+        shell(vm, "crashlog", "backtrace:", timeout=60)
         log = vm.serial()
+        assert "ring-3 fault" in log, "crashlog showed no ring-3 fault record"
         assert "/var/log/crash.log" in log, "crashlog did not name the log file"
         assert "backtrace:" in log, "the crash record has no backtrace"
         print("  ok: crash reports persisted to /var/log/crash.log")
