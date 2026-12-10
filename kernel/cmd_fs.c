@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include "commands.h"
+#include "ns.h"
 #include "fs.h"
 #include "vfs.h"
 #include "users.h"
@@ -65,29 +66,29 @@ static void ls_long_row(fs_node *c) {
     kprintf(" %s%s\n", c->name, c->is_dir ? "/" : "");
 }
 
+static void ls_row(fs_node *c, void *arg) {
+    if (*(int *)arg) { ls_long_row(c); return; }
+    char sz[12];
+    if (c->is_dir) { kprintf("d "); sh_pad("<dir>", 8); }
+    else           { sh_human(c->size, sz); kprintf("- "); sh_pad(sz, 8); }
+    kprintf(" %s%s\n", c->name, c->is_dir ? "/" : "");
+}
+
 int cmd_ls(int argc, char **argv) {
     int lng = 0, ai = 1;
     if (argc > 1 && strcmp(argv[1], "-l") == 0) { lng = 1; ai = 2; }
 
-    fs_node *d = (argc > ai) ? fs_lookup(argv[ai]) : fs_cwd();
-    if (!d) { kprintf("ls: %s: not found\n", argv[ai]); return 1; }
+    const char *path = argc > ai ? argv[ai] : fs_cwd_path();
+    fs_node *d = fs_lookup(path);
+    if (!d) { kprintf("ls: %s: not found\n", path); return 1; }
     if (!d->is_dir) {
         if (lng) ls_long_row(d);
         else { char sz[12]; sh_human(d->size, sz); kprintf("- "); sh_pad(sz, 8); kprintf(" %s\n", d->name); }
         return 0;
     }
     if (!fs_may(d, FS_PERM_READ)) { kprintf("ls: permission denied\n"); return 1; }
-
-    int n = 0;
-    for (fs_node *c = d->child; c; c = c->next) {
-        if (lng) { ls_long_row(c); n++; continue; }
-        char sz[12];
-        if (c->is_dir) { kprintf("d "); sh_pad("<dir>", 8); }
-        else           { sh_human(c->size, sz); kprintf("- "); sh_pad(sz, 8); }
-        kprintf(" %s%s\n", c->name, c->is_dir ? "/" : "");
-        n++;
-    }
-    if (!n) kprintf("(empty)\n");
+    // a union directory lists every member, the way bind -a means it
+    if (!ns_readdir(path, ls_row, &lng)) kprintf("(empty)\n");
     return 0;
 }
 

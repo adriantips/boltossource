@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "fs.h"
+#include "ns.h"
 #include "kheap.h"
 #include "string.h"
 #include "pit.h"
@@ -32,6 +33,7 @@ static fs_node *node_new(const char *name, int is_dir, fs_node *parent) {
     int gid = users_current_gid();
     n->uid  = (uint16_t)(uid < 0 ? 0 : uid);
     n->gid  = (uint16_t)(gid < 0 ? 0 : gid);
+    if (parent) n->srv = parent->srv;
     if (parent) {
         if (!parent->child) parent->child = n;
         else {
@@ -217,24 +219,75 @@ void fs_mode_string(fs_node *n, char *out) {
 
 fs_node *fs_root(void) { return root_; }
 fs_node *fs_cwd(void)  { return cwd_; }
-void     fs_set_cwd(fs_node *d) { if (d && d->is_dir) cwd_ = d; }
+
+// cwd as a path too: inside a mount the node alone can't say where it is
+static char cwd_path_[FS_PATH_MAX] = "/";
+
+static int in_main_tree(fs_node *n) {
+    while (n && n != root_) n = n->parent;
+    return n == root_;
+}
+
+static int ns_on(void) {
+    ns_t *ns = root_ ? ns_current() : 0;
+    return ns && ns->nmounts;
+}
+
+static void abspath_raw(fs_node *n, char *out, uint32_t cap);
+
+// Keep the path cd used while it still names the same directory.
+const char *fs_cwd_path(void) {
+    if (cwd_ && in_main_tree(cwd_)) {
+        if (ns_on() && ns_resolve(cwd_path_, 0) == cwd_) return cwd_path_;
+        abspath_raw(cwd_, cwd_path_, sizeof cwd_path_);
+    }
+    return cwd_path_;
+}
+
+void fs_set_cwd(fs_node *d) {
+    if (!d || !d->is_dir) return;
+    cwd_ = d;
+    if (in_main_tree(d)) abspath_raw(d, cwd_path_, sizeof cwd_path_);
+}
 
 int fs_chdir(const char *path) {
-    fs_node *n = fs_lookup(path && *path ? path : "/");
+    if (!path || !*path) path = "/";
+    char abs[FS_PATH_MAX];
+    if (fs_cleanpath(path, abs, sizeof abs)) return -1;
+    fs_node *n = fs_lookup(abs);
     if (!n || !n->is_dir) return -1;
     cwd_ = n;
+    strlcpy(cwd_path_, abs, sizeof cwd_path_);
     return 0;
 }
 
 fs_node *fs_child(fs_node *dir, const char *name) {
     if (!dir || !dir->is_dir) return 0;
+    if (dir->srv && dir->srv->fill) dir->srv->fill(dir);
     for (fs_node *c = dir->child; c; c = c->next)
         if (strcmp(c->name, name) == 0) return c;
     return 0;
 }
 
+// For file servers: a child that isn't saved to disk with the rest.
+fs_node *fs_new_child(fs_node *parent, const char *name, int is_dir) {
+    fs_node *n = node_new(name, is_dir, parent);
+    if (n) n->mode = 0;
+    return n;
+}
+
+static fs_node *loaded(fs_node *n) {
+    if (n && !n->is_dir && n->srv && n->srv->load) n->srv->load(n);
+    return n;
+}
+
 fs_node *fs_lookup(const char *path) {
     if (!path || !*path) return cwd_;
+    if (ns_on()) {
+        char abs[FS_PATH_MAX];
+        if (fs_cleanpath(path, abs, sizeof abs)) return 0;
+        return loaded(ns_resolve(abs, 0));
+    }
     char buf[FS_PATH_MAX];
     strncpy(buf, path, sizeof(buf));
 
@@ -260,6 +313,14 @@ fs_node *fs_lookup(const char *path) {
 fs_node *fs_parent_of(const char *path, char *leaf_out, uint32_t leaf_cap) {
     char buf[FS_PATH_MAX];
     if (!path || !leaf_cap || strlen(path) >= sizeof buf) return 0;
+    if (ns_on()) {
+        if (fs_cleanpath(path, buf, sizeof buf) || !strcmp(buf, "/")) return 0;
+        char *sl = strrchr(buf, '/');
+        if (strlen(sl + 1) >= leaf_cap) return 0;
+        strlcpy(leaf_out, sl + 1, leaf_cap);
+        if (sl == buf) sl[1] = 0; else *sl = 0;
+        return ns_resolve(buf, 1);
+    }
     strncpy(buf, path, sizeof(buf));
     uint32_t L = (uint32_t)strlen(buf);
     if (L > 1 && buf[L - 1] == '/') buf[L - 1] = 0;
@@ -301,6 +362,7 @@ fs_node *fs_create(const char *path, int is_dir) {
     if (!parent || !parent->is_dir) return 0;
     if (!location_fits(0, parent, leaf)) return 0;
     if (fs_child(parent, leaf)) return 0;
+    if (parent->srv) return parent->srv->create ? parent->srv->create(parent, leaf, is_dir) : 0;
     fs_node *n = node_new(leaf, is_dir, parent);
     if (n) fs_autosave();
     return n;
@@ -309,12 +371,35 @@ fs_node *fs_create(const char *path, int is_dir) {
 static void node_free_tree(fs_node *n) {
     fs_node *c = n->child;
     while (c) { fs_node *nx = c->next; node_free_tree(c); c = nx; }
+    ns_forget_node(n);
+    if (n->srv && n->srv->forget) n->srv->forget(n);
+    if (cwd_ == n) { cwd_ = root_; strcpy(cwd_path_, "/"); }
     if (n->data) kfree(n->data);
     kfree(n);
 }
 
+// Unhooks and frees a node a file server no longer has.
+void fs_drop_node(fs_node *n) {
+    if (!n || n == root_) return;
+    fs_node *parent = n->parent;
+    if (parent) {
+        if (parent->child == n) parent->child = n->next;
+        else {
+            fs_node *c = parent->child;
+            while (c && c->next != n) c = c->next;
+            if (c) c->next = n->next;
+        }
+    }
+    node_free_tree(n);
+}
+
 int fs_remove_node(fs_node *n) {
-    if (!n || n == root_) return -1;
+    if (!n || n == root_ || !n->parent) return -1;
+    if (n->srv) {
+        if (!n->srv->remove || n->srv->remove(n) != 0) return -1;
+        fs_drop_node(n);
+        return 0;
+    }
     fs_node *parent = n->parent;
     if (parent) {
         if (parent->child == n) parent->child = n->next;
@@ -346,6 +431,7 @@ int fs_write(fs_node *n, const void *data, uint32_t len) {
     if (len) memcpy(n->data, data, len);
     n->size  = len;
     n->mtime = pit_ticks();
+    if (n->srv) return n->srv->store ? n->srv->store(n) : -1;
     fs_autosave();
     return 0;
 }
@@ -364,6 +450,7 @@ int fs_append(fs_node *n, const void *data, uint32_t len) {
     if (len) memcpy(n->data + n->size, data, len);
     n->size  = need;
     n->mtime = pit_ticks();
+    if (n->srv) return n->srv->store ? n->srv->store(n) : -1;
     fs_autosave();
     return 0;
 }
@@ -375,6 +462,7 @@ static int is_ancestor(fs_node *anc, fs_node *n) {
 
 int fs_move(fs_node *n, fs_node *newparent, const char *newname) {
     if (!n || n == root_ || !newparent || !newparent->is_dir) return -1;
+    if (n->srv || newparent->srv || !n->parent) return -1;
     if (is_ancestor(n, newparent)) return -1;
     if (!location_fits(n, newparent, newname)) return -1;
     if (fs_child(newparent, newname)) return -1;
@@ -401,7 +489,14 @@ int fs_move(fs_node *n, fs_node *newparent, const char *newname) {
     return 0;
 }
 
+static void abspath_raw(fs_node *n, char *out, uint32_t cap);
+
 void fs_abspath(fs_node *n, char *out, uint32_t cap) {
+    if (n && n == cwd_) { strlcpy(out, fs_cwd_path(), cap); return; }
+    abspath_raw(n, out, cap);
+}
+
+static void abspath_raw(fs_node *n, char *out, uint32_t cap) {
     if (!n) { strncpy(out, "?", cap); return; }
     if (n == root_) { strncpy(out, "/", cap); return; }
 

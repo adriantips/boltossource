@@ -3,7 +3,9 @@
 #include "buildid.h"
 #include "vfs.h"
 #include "fs.h"
+#include "ns.h"
 #include "kheap.h"
+#include <stdio.h>
 #include "string.h"
 #include "serial.h"
 #include "pmm.h"
@@ -35,8 +37,27 @@ static int64_t ramfs_read(file *f, void *buf, uint64_t len) {
 static int64_t ramfs_write(file *f, const void *buf, uint64_t len) {
     fs_node *n = (fs_node *)f->priv;
     if (!n || n->is_dir) return -1;
-    if (fs_append(n, buf, (uint32_t)len) != 0) return -1;
-    f->pos = n->size;
+    if (f->pos >= n->size) {
+        if (f->pos > n->size) {                  // a hole: fill with zeros
+            static const uint8_t z[64];
+            while (n->size < f->pos) {
+                uint32_t k = f->pos - n->size > sizeof z ? sizeof z : (uint32_t)(f->pos - n->size);
+                if (fs_append(n, z, k) != 0) return -1;
+            }
+        }
+        if (fs_append(n, buf, (uint32_t)len) != 0) return -1;
+    } else {
+        uint64_t end = f->pos + len;
+        uint32_t nsz = end > n->size ? (uint32_t)end : n->size;
+        uint8_t *tmp = (uint8_t *)kmalloc(nsz ? nsz : 1);
+        if (!tmp) return -1;
+        memcpy(tmp, n->data, n->size);
+        memcpy(tmp + f->pos, buf, len);
+        int rc = fs_write(n, tmp, nsz);
+        kfree(tmp);
+        if (rc != 0) return -1;
+    }
+    f->pos += len;
     return (int64_t)len;
 }
 static int64_t ramfs_lseek(file *f, int64_t off, int whence) {
@@ -147,10 +168,39 @@ static void proc_close(file *f) {
 }
 static const file_ops proc_ops = { proc_read, proc_write, proc_lseek, proc_close };
 
+// A directory opened for reading lists its names, one per line, unions merged.
+static procbuf *dir_listing(const char *path) {
+    fs_node *mem[NS_UNION];
+    int nm = ns_members(path, mem, NS_UNION);
+    uint32_t cap = 256, len = 0;
+    char *b = (char *)kmalloc(cap);
+    if (!b) return 0;
+    for (int i = 0; i < nm; i++) {
+        if (mem[i]->srv && mem[i]->srv->fill) mem[i]->srv->fill(mem[i]);
+        for (fs_node *c = mem[i]->child; c; c = c->next) {
+            int dup = 0;
+            for (int j = 0; j < i && !dup; j++) dup = fs_child(mem[j], c->name) != 0;
+            if (dup) continue;
+            uint32_t need = (uint32_t)strlen(c->name) + 3;
+            if (len + need > cap) {
+                char *nb = (char *)kmalloc(cap * 2 + need);
+                if (!nb) break;
+                memcpy(nb, b, len); kfree(b); b = nb; cap = cap * 2 + need;
+            }
+            len += (uint32_t)snprintf(b + len, cap - len, "%s%s\n", c->name, c->is_dir ? "/" : "");
+        }
+    }
+    procbuf *pb = (procbuf *)kmalloc(sizeof(procbuf));
+    if (!pb) { kfree(b); return 0; }
+    pb->data = (uint8_t *)b; pb->len = len;
+    return pb;
+}
+
 file *vfs_open(const char *path, int flags) {
     if (!path || path[0] != '/') return 0;
 
-    if (!strncmp(path, "/dev/", 5))
+    if (!strncmp(path, "/dev/", 5) && (!strcmp(path + 5, "null") || !strcmp(path + 5, "zero") ||
+                                       !strcmp(path + 5, "console") || !strcmp(path + 5, "tty")))
         return dev_open(path + 5, flags);
 
     if (!strncmp(path, "/proc/", 6) || !strcmp(path, "/proc")) {
@@ -166,7 +216,13 @@ file *vfs_open(const char *path, int flags) {
         if (!fs_may_create_in(parent)) return 0;
         n = fs_create(path, 0);
     }
-    if (!n || n->is_dir) return 0;
+    if (!n) return 0;
+    if (n->srv && n->srv->open && !n->is_dir) return n->srv->open(n, flags);
+    if (n->is_dir) {
+        if (flags & (O_WRONLY | O_RDWR)) return 0;
+        procbuf *pb = dir_listing(path);
+        return pb ? file_new(&proc_ops, pb, flags) : 0;
+    }
 
     int want = (flags & (O_WRONLY | O_RDWR | O_APPEND | O_TRUNC)) ? FS_PERM_WRITE
                                                                   : FS_PERM_READ;

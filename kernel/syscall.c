@@ -13,6 +13,8 @@
 #include "socket.h"
 #include "net.h"
 #include "string.h"
+#include "ns.h"
+#include "p9.h"
 
 #define IA32_EFER  0xC0000080
 #define IA32_STAR  0xC0000081
@@ -248,6 +250,25 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a1, uint64_t a2,
         memcpy((void *)a2, v6.b, 16);
         return 0;
     }
+
+    case SYS_BIND:
+        if (!p || !uok(a1) || !uok(a2)) return (uint64_t)-1;
+        return (uint64_t)(int64_t)ns_bind((const char *)a1, (const char *)a2, (int)a3);
+    case SYS_MOUNT: {
+        if (!p || !uok(a1) || !uok(a2) || (a4 && !uok(a4))) return (uint64_t)-1;
+        if (ns_current()->nomnt) return (uint64_t)-1;
+        ns_tree *t = p9_mount((const char *)a1, a4 ? (const char *)a4 : "");
+        if (!t) return (uint64_t)-1;
+        int rc = ns_mount_tree(t, (const char *)a2, (int)a3);
+        ns_tree_put(t);
+        return (uint64_t)(int64_t)rc;
+    }
+    case SYS_UNMOUNT:
+        if (!p || (a1 && !uok(a1)) || !uok(a2)) return (uint64_t)-1;
+        return (uint64_t)(int64_t)ns_unmount(a1 ? (const char *)a1 : 0, (const char *)a2);
+    case SYS_RFORK:
+        if (!p) return (uint64_t)-1;
+        return (uint64_t)(int64_t)ns_rfork((int)a1);
 
     case SYS_ABI:
         return (uint64_t)BOLT_ABI_VERSION;

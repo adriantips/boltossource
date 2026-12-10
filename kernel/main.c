@@ -36,6 +36,7 @@ void virtio_blk_init(void);
 #include "shell.h"
 #include "gui.h"
 #include "netif.h"
+#include "ns.h"
 #include "vfs.h"
 #include "proc.h"
 #include "fat32.h"
@@ -80,7 +81,7 @@ static void demo_beat(int which) {
     uint64_t last = 0;
     for (;;) {
         if (pit_ticks() - last >= 1000) { last = pit_ticks(); demo_beats[which]++; }
-        __asm__ volatile("hlt");
+        hlt();
     }
 }
 static void demo_thread_a(void) { demo_beat(0); }
@@ -143,7 +144,7 @@ static void watchdog_thread(void) {
                 warned_fails = hs.failures;
             }
         }
-        __asm__ volatile("hlt");
+        hlt();
     }
 }
 
@@ -368,6 +369,8 @@ void kmain(struct bootinfo *bi) {
     fs_init();       kprintf("[ok] ramfs mounted (/)\n");
     fs_persist_init();
     vfs_init();      kprintf("[ok] VFS (ramfs + /dev + /proc)\n");
+    ns_init(); ns_boot();
+    kprintf("[ok] namespace: '#I' on /net, '#s' on /srv, '#f' on /dev\n");
 
     for (int i = 0; i < blk_count(); i++) {
         blkdev_t *d = blk_get(i);
