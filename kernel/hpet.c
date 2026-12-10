@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include "hpet.h"
 #include "acpi.h"
 #include "mm.h"
@@ -50,7 +51,7 @@ uint64_t hpet_ns(void) {
 uint64_t hpet_us(void) { return hpet_ns() / 1000ull; }
 
 void hpet_delay_us(uint64_t us) {
-    if (!g_hpet) { for (volatile uint64_t i = 0; i < us * 200; i++) __asm__ volatile("pause"); return; }
+    if (!g_hpet) { for (volatile uint64_t i = 0; i < us * 200; i++) cpu_pause(); return; }
     uint64_t target = hpet_us() + us;
-    while (hpet_us() < target) __asm__ volatile("pause");
+    while (hpet_us() < target) cpu_pause();
 }

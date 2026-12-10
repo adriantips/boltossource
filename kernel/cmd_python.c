@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include "commands.h"
 #include "boltpy.h"
 #include "kprintf.h"
@@ -13,7 +14,7 @@ static int py_readline(char *buf, int cap) {
     int len = 0;
     for (;;) {
         int ci = kbd_trygetc();
-        if (ci < 0) { gui_pump(); __asm__ volatile("hlt"); continue; }
+        if (ci < 0) { gui_pump(); hlt(); continue; }
         char c = (char)ci;
         if (c == '\n') { kputc('\n'); buf[len] = 0; return len; }
         if (c == '\b') { if (len) { len--; kputc('\b'); } continue; }

@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include <stddef.h>
 #include "audio.h"
 #include "mixer.h"
@@ -56,7 +57,7 @@ void audio_play_pcm_ch(int mix_ch, const int16_t *interleaved, uint32_t frames) 
     audio_play_async_ch(mix_ch, interleaved, frames);
 
     uint64_t deadline = pit_ticks() + frames / (AUDIO_RATE / 1000u) + 500u;
-    while (dev->busy() && pit_ticks() < deadline) __asm__ volatile("pause");
+    while (dev->busy() && pit_ticks() < deadline) cpu_pause();
     dev->stop();
 }
 
@@ -68,7 +69,7 @@ void audio_tone_ch(int mix_ch, uint32_t freq, uint32_t ms) {
     if (!dev || freq == 0) {
         pcspk_tone(freq);
         uint64_t end = pit_ticks() + ms;
-        while (pit_ticks() < end) __asm__ volatile("hlt");
+        while (pit_ticks() < end) hlt();
         pcspk_off();
         return;
     }

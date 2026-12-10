@@ -56,7 +56,7 @@ void ap_entry64(uint64_t idx) {
     sti();
     for (;;) {
         pc->idle_ticks++;
-        __asm__ volatile("hlt");
+        hlt();
     }
 }
 

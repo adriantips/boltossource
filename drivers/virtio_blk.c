@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include "virtio.h"
 #include "blk.h"
 #include "hw.h"
@@ -50,7 +51,7 @@ static int request(struct vblk *d, uint32_t type, uint64_t lba, void *buf, uint3
     vio_push(&d->q, 0);
     for (uint32_t g = 0; g < 200000000u; g++) {
         if (vio_pop(&d->q, 0) >= 0) break;
-        __asm__ volatile("pause");
+        cpu_pause();
     }
     (void)vio_isr(&d->v);
     d->reqs++;

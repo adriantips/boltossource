@@ -123,7 +123,7 @@ struct registers *isr_handler(struct registers *r) {
             crash_record("kernel panic", 0, r);
         panic_dump(r);
         kprintf("  (crash log saved to %s)\n", CRASH_LOG_PATH);
-        for (;;) __asm__ volatile("cli; hlt");
+        halt_forever();
     }
 
     if (r->int_no >= 32 && r->int_no < 48) {

@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include "net.h"
 #include "netif.h"
 #include "pit.h"
@@ -43,7 +44,7 @@ int icmp_wait_reply(uint16_t id, uint16_t seq, uint32_t timeout_ms) {
     while (pit_ticks() - start < timeout_ms) {
         netif_poll_all();
         if (reply_got && reply_id == id && reply_seq == seq) { reply_got = 0; return 1; }
-        __asm__ volatile("hlt");
+        hlt();
     }
     return 0;
 }

@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include "wifi.h"
 #include "wpa.h"
 #include "net.h"
@@ -53,7 +54,7 @@ static int wait_for(volatile int *flag, int ms) {
     while (pit_ticks() < deadline) {
         poll_once();
         if (*flag) return 1;
-        __asm__ volatile("hlt");
+        hlt();
     }
     poll_once();
     return *flag != 0;
@@ -304,7 +305,7 @@ int wifi_scan(int ms) {
         int n = ieee80211_build_probe_req(probe, radio->mac, 0);
         radio_tx(probe, (uint16_t)n);
         uint64_t until = pit_ticks() + (uint64_t)dwell;
-        while (pit_ticks() < until) { poll_once(); __asm__ volatile("hlt"); }
+        while (pit_ticks() < until) { poll_once(); hlt(); }
     }
 
     S.scanning = 0;
@@ -405,7 +406,7 @@ int wifi_connect(const char *ssid, const char *psk, int timeout_ms) {
         uint64_t deadline = pit_ticks() + (uint64_t)left;
         while (pit_ticks() < deadline && S.hs_msg < 4 && !S.hs_fail) {
             poll_once();
-            __asm__ volatile("hlt");
+            hlt();
         }
         if (S.hs_fail || S.hs_msg < 4) { link_down(); return WIFI_EKEY; }
     }

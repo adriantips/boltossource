@@ -1,4 +1,5 @@
 #include "notify.h"
+#include "io.h"
 #include "kprintf.h"
 #include "string.h"
 #include "pit.h"
@@ -24,14 +25,8 @@ int notify_level_from_name(const char *name) {
     return -1;
 }
 
-static uint64_t lock(void) {
-    uint64_t f;
-    __asm__ volatile("pushfq; popq %0; cli" : "=r"(f) :: "memory");
-    return f;
-}
-static void unlock(uint64_t f) {
-    __asm__ volatile("pushq %0; popfq" :: "r"(f) : "memory", "cc");
-}
+static uint64_t lock(void)       { return irq_save(); }
+static void     unlock(uint64_t f) { irq_restore(f); }
 
 static notification_t *slot(int i) {
     if (i < 0 || i >= count) return 0;

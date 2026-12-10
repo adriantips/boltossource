@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include "commands.h"
 #include "hw.h"
 #include "net.h"
@@ -485,7 +486,7 @@ static int sh_wait(volatile int *flag, int want, uint32_t ms) {
     while (pit_ticks() - start < ms) {
         netif_poll_all();
         if (*flag == want) return 1;
-        __asm__ volatile("hlt");
+        hlt();
     }
     return *flag == want;
 }
@@ -516,7 +517,7 @@ static int share_send_to(uint32_t ip, fs_node *f) {
             while (pit_ticks() - start < 250) {
                 netif_poll_all();
                 if (S.last_ack == (int)seq) { acked = 1; break; }
-                __asm__ volatile("hlt");
+                hlt();
             }
         }
         if (!acked) { kprintf("\nshare: transfer stalled at chunk %u\n", seq); return 1; }
@@ -551,7 +552,7 @@ static int share_recv(int argc, char **argv) {
         netif_poll_all();
         int k = kbd_trygetc();
         if (k == 27) { cancelled = 1; break; }
-        __asm__ volatile("hlt");
+        hlt();
     }
 
     int rc = 0;
@@ -613,7 +614,7 @@ int cmd_share(int argc, char **argv) {
             sh_send(0xFFFFFFFFu, SH_DISC, 0, 0, 0, 0); blasts++;
         }
         netif_poll_all();
-        __asm__ volatile("hlt");
+        hlt();
     }
 
     if (S.npeer == 0) {

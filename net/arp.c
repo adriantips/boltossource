@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include "net.h"
 #include "netif.h"
 #include "pit.h"
@@ -67,7 +68,7 @@ int arp_resolve(struct netif *nif, uint32_t ip, uint8_t mac_out[6], uint32_t tim
     while (pit_ticks() - start < timeout_ms) {
         netif_poll_all();
         if (arp_lookup(ip, mac_out)) return 1;
-        __asm__ volatile("hlt");
+        hlt();
     }
     return 0;
 }

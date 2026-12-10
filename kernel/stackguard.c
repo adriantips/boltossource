@@ -1,12 +1,11 @@
 #include <stdint.h>
+#include "io.h"
 #include "kprintf.h"
 
 uintptr_t __stack_chk_guard = (uintptr_t)0x595e9fbd94fda766ull;
 
 void stackguard_seed(void) {
-    uint32_t lo, hi;
-    __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi));
-    uint64_t tsc = ((uint64_t)hi << 32) | lo;
+    uint64_t tsc = rdtsc();
     __stack_chk_guard ^= (tsc << 8) | 0x55;
 }
 
@@ -19,5 +18,5 @@ void __stack_chk_fail(void) {
             (uint64_t)(uintptr_t)__builtin_return_address(0));
     kprintf("  System halted.\n");
     kprintf("=============================================\n");
-    for (;;) __asm__ volatile("cli; hlt");
+    halt_forever();
 }

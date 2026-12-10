@@ -147,7 +147,7 @@ int sleep_suspend(void) {
         outw(pm1a, (uint16_t)(slp_a | (1 << 13)));
         if (pm1b) outw(pm1b, (uint16_t)(slp_b | (1 << 13)));
 
-        for (volatile int i = 0; i < 1000000; i++) __asm__ volatile("pause");
+        for (volatile int i = 0; i < 1000000; i++) cpu_pause();
         sti();
         why = "the firmware accepted SLP_EN and stayed awake";
         kprintf("[s3] the machine did not sleep (%s)\n", why);

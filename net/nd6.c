@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include "net.h"
 #include "net6.h"
 #include "netif.h"
@@ -97,7 +98,7 @@ int nd6_resolve(struct netif *nif, const ip6_addr *a, uint8_t mac_out[6],
         if (!last || pit_ticks() - last >= 400) { nd6_solicit(nif, a); last = pit_ticks(); }
         netif_poll_all();
         if (nd6_lookup(a, mac_out)) return 1;
-        __asm__ volatile("hlt");
+        hlt();
     }
     return 0;
 }
@@ -203,7 +204,7 @@ int nd6_dad(struct netif *nif, const ip6_addr *a, uint32_t timeout_ms) {
     while (pit_ticks() - start < timeout_ms) {
         netif_poll_all();
         if (dad_seen) { dad_active = 0; return 0; }
-        __asm__ volatile("hlt");
+        hlt();
     }
     dad_active = 0;
     return 1;
@@ -243,7 +244,7 @@ int nd6_autoconfigure(struct netif *nif, uint32_t timeout_ms) {
         }
         netif_poll_all();
         if (slaac_pending) break;
-        __asm__ volatile("hlt");
+        hlt();
     }
 
     if (slaac_pending) {

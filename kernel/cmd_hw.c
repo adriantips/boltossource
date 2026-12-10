@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include "commands.h"
 #include "shell.h"
 #include "proc.h"
@@ -348,13 +349,13 @@ int cmd_crash(int argc, char **argv) {
             return 1;
         }
         uint64_t until = pit_ticks() + 400;
-        while (pit_ticks() < until) __asm__ volatile("hlt");
+        while (pit_ticks() < until) hlt();
         return 0;
     }
 
     if (strcmp(sub, "null") == 0) { volatile int *p = (int *)0; *p = 1; }
     else if (strcmp(sub, "div") == 0) { volatile int z = 0; volatile int x = 1 / z; (void)x; }
-    else if (strcmp(sub, "ud")  == 0) { __asm__ volatile("ud2"); }
+    else if (strcmp(sub, "ud")  == 0) { __builtin_trap(); }
     else {
         kprintf("usage: crash ring3 [null|div|ud|stack]   fault a ring-3 process\n");
         kprintf("       crash null | div | ud             panic the kernel\n");

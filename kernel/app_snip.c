@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include <stdio.h>
 #include "gui.h"
 #include "font.h"
@@ -62,7 +63,7 @@ static void capture(void) {
         uint64_t until = pit_ticks() + (uint64_t)S.delay * 1000, next = 0;
         while (pit_ticks() < until) {
             if (pit_ticks() >= next) { gui_pump(); next = pit_ticks() + 100; }
-            __asm__ volatile("hlt");
+            hlt();
         }
     }
 
