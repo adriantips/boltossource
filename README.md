@@ -19,6 +19,14 @@ It comes in three editions that share most of their code:
 Prebuilt images are at [boltos.dev/download](https://boltos.dev/download), and
 more screenshots are in the [gallery](https://boltos.dev/gallery).
 
+Three smaller builds come from the same tree:
+
+| Build | What it is | Build |
+| --- | --- | --- |
+| [In the browser](https://boltos.dev/try) | the desktop kernel compiled to WebAssembly, DOOM included | `bash wasm/build.sh` |
+| [boltkernel](lean/README.md) | the kernel alone: boot, memory, scheduler, ring 3, namespaces and a shell in 180 KB ([its own repo](https://github.com/adriantips/boltkernel)) | `bash lean/build.sh` |
+| [boltmicro](micro/README.md) | a separate real-time microkernel after MMURTL, with its drivers in ring 3 | `bash micro/build.sh` |
+
 ## Highlights
 
 - Boots from its own 512-byte MBR or its own UEFI loader. The installer can
@@ -26,7 +34,7 @@ more screenshots are in the [gallery](https://boltos.dev/gallery).
 - Loads real HTTPS sites over its own TCP/IP and TLS 1.3 stack, checking the
   certificate chain on the way.
 - A stock OpenSSH client can log in to its SSH server, and its SSH client can
-  log in to another BoltOS.
+  log in to a stock OpenSSH server.
 - The MP3 decoder matches mpg123 to within one least significant bit across
   25 test files. Mini's H.264 decoder is bit-exact with ffmpeg on YouTube's
   streams.
@@ -137,6 +145,17 @@ UEFI -> BOOTX64.EFI
 - An installer (`install`, or the Install BoltOS app) that writes a system
   bootable on both BIOS and UEFI, from inside a running BoltOS
 
+**Namespaces**
+
+- Plan 9 style per-process name spaces: `bind` with before and after unions,
+  `mount` of any 9P2000 server, `unmount`, and `rfork` to share, copy, empty
+  or seal one. Ring-3 programs get the same as syscalls ([SDK.md](SDK.md))
+- The network is files (`/net/cs`, `/net/tcp/clone`, `ctl`, `data`), so `dial`
+  or any program can open a connection with open, read and write. The
+  framebuffer is `/dev/screen` and `/dev/fbctl`
+- `exportfs` serves a tree over 9P, `srv` posts a connection in `/srv`, and
+  every SSH login starts in a private copy of the namespace
+
 **Networking**
 
 - Intel e1000, e1000e (82571-82574, I217-I219) and igb (82575/82576, I210,
@@ -153,8 +172,8 @@ UEFI -> BOOTX64.EFI
 - HTTP/1.1 client with cookies, redirects, keep-alive and gzip
 - Sockets for ring-3 programs, a firewall, and `serve`, a small HTTP file
   server
-- SSH-2 server and client (curve25519-sha256, ecdsa-sha2-nistp256,
-  aes128-ctr, hmac-sha2-256)
+- SSH-2 server and client that work with OpenSSH both ways: curve25519 with
+  strict key exchange, ed25519, ECDSA and RSA host keys, AES-GCM and AES-CTR
 - An 802.11 client with WPA2-PSK and CCMP. There's no driver for a real
   Wi-Fi card yet, so it's tested against a simulated access point that runs
   inside the kernel.
@@ -333,7 +352,7 @@ There are also PowerShell scripts for VirtualBox images
 
 ## Tests
 
-`test/` has 69 test scripts, nearly all of which boot BoltOS in QEMU and check
+`test/` has 78 test scripts, nearly all of which boot BoltOS in QEMU and check
 the serial output and the screen, plus host-side tests in `test/host/` that compile kernel code
 natively and compare it with something independent:
 
@@ -365,6 +384,9 @@ oldbrowser/  the NetSurf-style browser
 tv/          BoltOS TV
 mini/        BoltOS Mini
 sdk/         SDK for building programs on another machine
+wasm/        the browser build
+lean/        boltkernel, the kernel on its own
+micro/       boltmicro, the real-time microkernel
 strike/ gb/ boltcraft/   BoltStrike, the Game Boy emulator, boltcraft
 doom/        doomgeneric port
 vendor/ netsurf/         vendored libraries
@@ -383,6 +405,8 @@ About 170,000 lines of C and assembly, not counting vendored code.
   with its own browser, H.264 decoder and Local AI; updates over the air
 - **November:** Firefox on Mini and the TV, Linux programs on Mini, and the
   first steps of BoltBoot
+- **December:** Plan 9 namespaces and 9P, the browser build, boltkernel and
+  boltmicro
 
 ## Documentation
 
