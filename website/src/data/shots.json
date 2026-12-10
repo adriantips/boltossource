@@ -295,11 +295,7 @@
 889,
 556
 ],
-"mini_code": [
-1024,
-600
-],
-"mini_code_cpp": [
+"mini_ai": [
 1024,
 600
 ],
@@ -308,6 +304,14 @@
 600
 ],
 "mini_clock": [
+1024,
+600
+],
+"mini_code": [
+1024,
+600
+],
+"mini_code_cpp": [
 1024,
 600
 ],
@@ -323,11 +327,27 @@
 1024,
 600
 ],
+"mini_packages": [
+1024,
+600
+],
 "mini_settings": [
 1024,
 600
 ],
+"mini_soundcloud": [
+1024,
+600
+],
+"mini_soundcloud_now": [
+1024,
+600
+],
 "mini_terminal": [
+1024,
+600
+],
+"mini_updates": [
 1024,
 600
 ],
@@ -758,17 +778,5 @@
 "v1_tiled": [
 1920,
 1080
-],
-"mini_packages": [
-1024,
-600
-],
-"mini_ai": [
-1024,
-600
-],
-"mini_updates": [
-1024,
-600
 ]
 }
