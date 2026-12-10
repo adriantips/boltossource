@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "io.h"
 #include <stdio.h>
 #include "gui.h"
 #include "gui_int.h"
@@ -33,19 +34,12 @@ enum { RS_L = 1, RS_R = 2, RS_T = 4, RS_B = 8 };
 
 static int hires_ok;
 
-static inline uint64_t rdtsc(void) {
-    uint32_t lo, hi;
-    __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi));
-    return ((uint64_t)hi << 32) | lo;
-}
 
 static int imin(int a, int b) { return a < b ? a : b; }
 static int imax(int a, int b) { return a > b ? a : b; }
 static int iabs(int v) { return v < 0 ? -v : v; }
 static int isqrt(int v) {
-    float f = (float)v, r;
-    __asm__("sqrtss %1, %0" : "=x"(r) : "x"(f));
-    return (int)r;
+    return (int)__builtin_sqrtf((float)v);
 }
 
 static uint32_t *BB;
@@ -1559,15 +1553,21 @@ void gui_run(void) {
     shell_init();
     icons_preload();
 
-    uint64_t tick_pit = pit_ticks();
-    uint64_t sec_pit  = pit_ticks();
-    uint64_t busy = 0, total = 0;
     prev_btns = 0; wm_drag = -1;
 
     wallpaper_restore();
     gui_damage_all();
 
     gui_last_input_tick = pit_ticks();
+    gui_loop();
+}
+
+// The desktop's heartbeat. Split from gui_run so the browser build can step
+// back in after an app dies (wasm/main.c).
+void gui_loop(void) {
+    uint64_t tick_pit = pit_ticks();
+    uint64_t sec_pit  = pit_ticks();
+    uint64_t busy = 0, total = 0;
 
     for (;;) {
         uint64_t t0 = rdtsc();
@@ -1576,7 +1576,7 @@ void gui_run(void) {
         rec_pump();
 
         if (g_fb_exclusive) {
-            __asm__ volatile("hlt");
+            hlt();
             gui_damage_all();
             cur_px = -1000;
             continue;
@@ -1604,7 +1604,7 @@ void gui_run(void) {
                     settings_update_tick();
                 }
                 int busy_anim = login_frame(gui_now());
-                if (!busy_anim) __asm__ volatile("hlt");
+                if (!busy_anim) hlt();
                 continue;
             }
         }
@@ -1665,7 +1665,7 @@ void gui_run(void) {
 
         uint64_t t1 = rdtsc();
         busy += t1 - t0;
-        __asm__ volatile("hlt");
+        hlt();
         total += rdtsc() - t0;
 
         if (now - sec_pit >= 1000) {

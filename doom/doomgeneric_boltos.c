@@ -24,9 +24,17 @@ void doomgeneric_Tick(void);
 static void *g_panic_buf[5];
 static volatile int g_status = 0;          /* 0 = idle, 1 = running, 2 = failed */
 
+#ifdef __wasm__
+/* no longjmp in a browser: mark it failed and unwind to the desktop loop */
+void wasm_bail(void) __attribute__((noreturn));
+void dg_panic(void) { g_status = 2; wasm_bail(); }
+#define DG_GUARD() ((void)g_panic_buf, 0)
+#else
 void dg_panic(void) {
     __builtin_longjmp(g_panic_buf, 1);
 }
+#define DG_GUARD() __builtin_setjmp(g_panic_buf)
+#endif
 
 int dg_boltos_status(void) { return g_status; }
 
@@ -110,7 +118,7 @@ static char *dg_argv[] = { (char *)"doom", (char *)"-iwad", (char *)"doom1.wad",
 #define DG_ARGC 6
 
 void dg_boltos_create(void) {
-    if (__builtin_setjmp(g_panic_buf)) { g_status = 2; return; }
+    if (DG_GUARD()) { g_status = 2; return; }
     dg_fs_register("doom1.wad", _binary_doom1_wad_start,
                    (uint32_t)(_binary_doom1_wad_end - _binary_doom1_wad_start));
     doomgeneric_Create(DG_ARGC, dg_argv);
@@ -119,7 +127,7 @@ void dg_boltos_create(void) {
 
 void dg_boltos_tick(void) {
     if (g_status != 1) return;
-    if (__builtin_setjmp(g_panic_buf)) { g_status = 2; return; }
+    if (DG_GUARD()) { g_status = 2; return; }
     doomgeneric_Tick();
 }
 

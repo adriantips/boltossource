@@ -1,10 +1,18 @@
 #include <stdint.h>
+#include "string.h"
 #include "framebuffer.h"
 #include "io.h"
 #include "mm.h"
 
 static volatile uint32_t *fb;
 static uint64_t fb_pa;
+
+#ifdef __wasm__
+volatile uint32_t wasm_fb_gen;          // the page copies the screen only when this moves
+#define FB_TOUCH() (wasm_fb_gen++)
+#else
+#define FB_TOUCH() ((void)0)
+#endif
 static uint32_t fw, fh, pitch_px;
 
 volatile int g_fb_exclusive;
@@ -58,16 +66,19 @@ uint32_t fb_width(void)   { return fw; }
 uint32_t fb_height(void)  { return fh; }
 
 void fb_pixel(uint32_t x, uint32_t y, uint32_t color) {
+    FB_TOUCH();
     if (x < fw && y < fh) fb[(uint64_t)y * pitch_px + x] = color;
 }
 
 void fb_fill(uint32_t color) {
+    FB_TOUCH();
     for (uint32_t y = 0; y < fh; y++)
         for (uint32_t x = 0; x < fw; x++)
             fb[(uint64_t)y * pitch_px + x] = color;
 }
 
 void fb_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t color) {
+    FB_TOUCH();
     for (uint32_t j = 0; j < h; j++)
         for (uint32_t i = 0; i < w; i++)
             fb_pixel(x + i, y + j, color);
@@ -77,6 +88,7 @@ static uint8_t dim_lut[256];
 static int     dim_pct = 100;
 
 void fb_set_dim(int pct) {
+    FB_TOUCH();
     if (pct < 0)   pct = 0;
     if (pct > 100) pct = 100;
     dim_pct = pct;
@@ -92,12 +104,17 @@ static inline uint32_t dim_px(uint32_t c) {
 }
 
 static inline void vram_copy(volatile uint32_t *d, const uint32_t *s, uint32_t n) {
+#ifdef __wasm__
+    memcpy((void *)d, s, (uint64_t)n * 4);
+#else
     uint64_t c = n;
     uint32_t *dd = (uint32_t *)d;
     __asm__ volatile("rep movsl" : "+D"(dd), "+S"(s), "+c"(c) : : "memory");
+#endif
 }
 
 void fb_blit(const uint32_t *src) {
+    FB_TOUCH();
     if (!fb) return;
     for (uint32_t y = 0; y < fh; y++) {
         volatile uint32_t *d = fb  + (uint64_t)y * pitch_px;
@@ -109,6 +126,7 @@ void fb_blit(const uint32_t *src) {
 
 void fb_present_rect(const uint32_t *src, int stride, int x, int y, int w, int h,
                      int lw, int lh, int ox, int oy, int ow, int oh) {
+    FB_TOUCH();
     if (!fb || !src || w <= 0 || h <= 0 || lw <= 0 || lh <= 0 || ow <= 0 || oh <= 0) return;
     if (ow == lw && oh == lh) {
         int px0 = ox + x, px1 = ox + x + w;
@@ -176,6 +194,7 @@ int fb_capture(uint32_t *dst) {
 
 void fb_blit_scaled(const uint32_t *src, uint32_t sw, uint32_t sh,
                     uint32_t dx, uint32_t dy, uint32_t dw, uint32_t dh) {
+    FB_TOUCH();
     if (!fb) return;
     if (dx || dy || dx + dw < fw || dy + dh < fh) {
         for (uint32_t y = 0; y < fh; y++) {
