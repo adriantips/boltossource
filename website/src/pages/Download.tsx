@@ -20,6 +20,21 @@ const requirements = [
   ['Network', 'Intel e1000, or virtio-net'],
 ]
 
+const smallBuilds = [
+  {
+    kind: 'WebAssembly', t: 'In your browser', href: '/try/', cta: 'Start it',
+    body: 'The desktop kernel compiled to WebAssembly: log in, open the Terminal, play DOOM. Nothing is kept when you close the tab.',
+  },
+  {
+    kind: 'Kernel only', t: 'boltkernel', href: 'https://github.com/adriantips/boltkernel', cta: 'Repository',
+    body: 'Just the kernel: boot chain, memory, a preemptive scheduler, ring 3, Plan 9 namespaces and a shell, in about 180 KB.',
+  },
+  {
+    kind: 'Microkernel', t: 'boltmicro', href: 'https://github.com/adriantips/boltossource/tree/main/micro', cta: 'Source',
+    body: 'A separate real-time microkernel after MMURTL. Message exchanges, fixed priorities, and drivers that run and crash in ring 3.',
+  },
+]
+
 const ways = [
   {
     t: 'QEMU',
@@ -115,6 +130,19 @@ export default function Download() {
                 Repository <ArrowUpRight className="size-4" />
               </a>
             </div>
+          </div>
+        </Reveal>
+        <Reveal className="mt-4">
+          <div id="small" className="grid scroll-mt-28 gap-4 md:grid-cols-3">
+            {smallBuilds.map(b => (
+              <a key={b.t} href={b.href} target={b.href.startsWith('http') ? '_blank' : undefined} rel="noreferrer"
+                 className="group flex flex-col rounded-3xl border border-line p-7 transition-colors hover:border-white/40">
+                <p className="font-mono text-[11px] text-fog">{b.kind}</p>
+                <h3 className="mt-4 text-[24px] font-medium tracking-[-0.03em]">{b.t}</h3>
+                <p className="mt-3 flex-1 text-[15px] leading-relaxed text-smoke">{b.body}</p>
+                <span className="mt-6 inline-flex items-center gap-2 text-[14px] text-white">{b.cta} <ArrowUpRight className="size-4" /></span>
+              </a>
+            ))}
           </div>
         </Reveal>
         <Reveal className="mt-4">

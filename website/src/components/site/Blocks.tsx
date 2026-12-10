@@ -93,6 +93,6 @@ export function Button({ to, children, variant = 'solid', className, download }:
     className,
   )
   if (to.startsWith('http')) return <a href={to} className={cls} target={download ? undefined : '_blank'} rel="noreferrer">{children}</a>
-  if (download || to.startsWith('/dl/')) return <a href={to} className={cls}>{children}</a>
+  if (download || to.startsWith('/dl/') || to.startsWith('/try')) return <a href={to} className={cls}>{children}</a>
   return <Link to={to} className={cls}>{children}</Link>
 }
