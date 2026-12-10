@@ -195,7 +195,7 @@ SRCS=(
     kernel/vfs.c kernel/proc.c kernel/elf.c kernel/pe.c kernel/blk.c
     fs/ns.c fs/devnet.c fs/devfb.c net/9p.c kernel/cmd_ns.c
     net/netif.c net/driver.c net/eth.c net/arp.c net/ip.c net/icmp.c net/udp.c net/netaddr.c
-    net/tcp.c net/dns.c net/crypto.c net/tls.c net/p256.c net/p384.c net/rsa.c net/x509.c net/inflate.c net/http.c
+    net/tcp.c net/dns.c net/crypto.c net/ed25519.c net/tls.c net/p256.c net/p384.c net/rsa.c net/x509.c net/inflate.c net/http.c
     net/ip6.c net/icmp6.c net/nd6.c
     net/wifi.c net/wpa.c net/wifi_sta.c net/firmware.c net/firewall.c net/dhcp.c net/netcfg.c net/ntp.c
     drivers/e1000.c drivers/rtl8139.c drivers/rtl8169.c drivers/pcnet.c drivers/ne2k.c drivers/virtio_net.c drivers/virtio_pci.c drivers/virtio_blk.c drivers/virtio_input.c drivers/wifi_sim.c drivers/backlight.c kernel/power.c kernel/sleep.c
