@@ -446,22 +446,86 @@ static const manpage_t MAN[] = {
   "Fetch a URL from a ring-3 program over a real socket -- the demonstration\n"
   "that the socket syscalls work outside the kernel." },
 { "ssh", "ssh [-p PORT] [-w PASSWORD] [USER@]HOST [COMMAND...]",
-  "Connect to an SSH-2 server. With a command it runs that one command and\n"
-  "exits with its status; without one it is a shell, and the keyboard goes to\n"
-  "the far end until Ctrl+D. USER defaults to whoever is signed in here.\n"
+  "Connect to an SSH-2 server: another BoltOS or any OpenSSH sshd. With a\n"
+  "command it runs that one command and exits with its status; without one\n"
+  "it is a shell, and the keyboard goes to the far end until it logs out.\n"
+  "USER defaults to whoever is signed in here.\n"
   "\n"
-  "-w gives the password on the command line, for scripts; otherwise it is\n"
-  "asked for. The server's host key is checked against /etc/ssh/known_hosts:\n"
-  "a host that is not there is added and its fingerprint printed, and a host\n"
-  "whose key has CHANGED is refused outright rather than asked about --\n"
-  "that question has one safe answer and asking it teaches people to press y.\n"
-  "`sshkey known` lists what is remembered and `sshkey forget HOST` drops one,\n"
-  "which is what a legitimately rebuilt machine needs." },
+  "If ~/.ssh/id_ed25519 exists (see ssh-keygen) it logs in with that key\n"
+  "first. Otherwise, or if the key is refused, it asks for a password\n"
+  "(password or keyboard-interactive, whichever the server takes). -w gives\n"
+  "the password on the command line, for scripts.\n"
+  "\n"
+  "Host keys can be ssh-ed25519, ecdsa-sha2-nistp256 or RSA (rsa-sha2-256\n"
+  "and -512). Ciphers: aes128/256-gcm, aes128/256-ctr with hmac-sha2-256 or\n"
+  "its -etm form; key exchange curve25519-sha256 with strict KEX.\n"
+  "The server's host key is checked against /etc/ssh/known_hosts: a new host\n"
+  "is added and its fingerprint printed, and a host whose key has CHANGED is\n"
+  "refused outright. `sshkey known` lists what is remembered and\n"
+  "`sshkey forget HOST` drops one ([HOST]:PORT for other ports)." },
+{ "ssh-keygen", "ssh-keygen [-f]",
+  "Makes your ed25519 key in ~/.ssh/id_ed25519 (OpenSSH's own format, so it\n"
+  "can be copied to or from a Mac or Linux box) and prints the public line\n"
+  "for the other machine's ~/.ssh/authorized_keys. With a key already there\n"
+  "it just prints it; -f replaces it.\n"
+  "\n"
+  "BoltOS's own sshd also reads ~/.ssh/authorized_keys (ed25519 lines)." },
 { "sshd", "sshd [PORT]",
   "The SSH-2 server: a real encrypted shell on this machine. Needs `sudo` for\n"
   "port 22. `sshkey` shows the fingerprint to check on first connection." },
 { "sshkey", "sshkey",
   "The host key's SHA-256 fingerprint, stable across reboots." },
+{ "bind", "bind [-b|-a] [-c] NEW OLD",
+  "Plan 9's bind. Afterwards OLD shows what NEW holds, in this namespace only.\n"
+  "Plain bind replaces OLD; -b and -a make OLD a union directory with NEW in\n"
+  "front of or behind what was there, and ls lists both. -c lets new files\n"
+  "be created in NEW. NEW can be a device: '#I' is the network (/net), '#f'\n"
+  "the framebuffer, '#s' the /srv board. Quote the #, the shell reads it as\n"
+  "a comment.\n"
+  "\n"
+  "  bind -a '#I' /net       the network as files\n"
+  "  bind /n/pi/net /net     use another machine's network instead\n"
+  "  bind -bc /tmp/mine /bin put your own programs first\n"
+  "\n"
+  "Binds belong to the namespace, not the disk: see rfork, ns, unmount." },
+{ "mount", "mount [-b|-a] [-c] SOURCE OLD [ANAME]",
+  "Attach a 9P2000 file server at OLD. SOURCE is tcp!HOST!PORT (port 564 if\n"
+  "left out) or /srv/NAME from `srv`. Works against BoltOS's exportfs, Plan 9,\n"
+  "9front, u9fs, diod and the Python and Go 9P servers. Files are fetched\n"
+  "when read and written back when written; a file that reports length 0\n"
+  "(a device, like a remote /net/tcp/clone) is opened live instead.\n"
+  "\n"
+  "  mount tcp!10.0.2.2!5640 /n/mac\n"
+  "  bind /n/mac/net /net    dial out through the other machine" },
+{ "unmount", "unmount [NEW] OLD",
+  "Undo a bind or mount at OLD. With NEW only that member of a union goes." },
+{ "rfork", "rfork [nNm]",
+  "Change this session's namespace. n copies it, so later binds are yours\n"
+  "alone; N starts from an empty one (just the disk); m forbids any further\n"
+  "mounts or devices, which makes a cheap sandbox: bind what a program may\n"
+  "see, rfork m, then run it. Programs get the same thing from the\n"
+  "SYS_RFORK syscall. Every ssh login already starts with its own copy." },
+{ "ns", "ns",
+  "Print the current namespace as the bind and mount lines that build it." },
+{ "srv", "srv tcp!HOST!PORT NAME",
+  "Dial a 9P server once and post the connection as /srv/NAME, so several\n"
+  "mounts (and other sessions) can share it: mount /srv/NAME DIR." },
+{ "exportfs", "exportfs [-r] [-p PORT] [DIR]",
+  "Serve DIR (default /) over 9P2000 on PORT (default 564, which needs\n"
+  "sudo). It serves this namespace's view, so a bound /net goes too. -r\n"
+  "refuses writes. No authentication: keep it on networks you trust. Any key\n"
+  "stops it.\n"
+  "\n"
+  "From Linux: mount -t 9p -o trans=tcp,port=5640 HOST /mnt\n"
+  "From Plan 9: srv tcp!HOST!5640 bolt; mount /srv/bolt /n/bolt" },
+{ "dial", "dial tcp!HOST!PORT [TEXT]",
+  "Make a TCP connection using only files: ask /net/cs to translate the\n"
+  "address, open /net/tcp/clone, write \"connect\" to it, then talk over\n"
+  "/net/tcp/N/data. TEXT is sent first (\\r and \\n work) and the reply is\n"
+  "printed. Because it only uses files, it dials through whichever /net is\n"
+  "bound, a remote machine's included.\n"
+  "\n"
+  "  dial tcp!example.com!80 'GET / HTTP/1.0\\r\\nHost: example.com\\r\\n\\r\\n'" },
 { "ping", "ping HOST",
   "ICMP echo, with the round-trip time." },
 { "ping6", "ping6 [ADDRESS]",
