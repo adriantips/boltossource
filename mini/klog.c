@@ -17,6 +17,10 @@ static int ready;
 static volatile uint32_t *prev_len = (volatile uint32_t *)(uintptr_t)(MINI_LOG_BASE + PREV_OFF);
 static volatile char     *prev = (volatile char *)(uintptr_t)(MINI_LOG_BASE + PREV_OFF + 4);
 
+// A watchdog reset drops whatever the cache still holds, so each write goes on to RAM
+static inline void to_ram(volatile const void *p) {
+    __asm__ volatile("dc cvac, %0\n\tdsb sy" :: "r"(p) : "memory");
+}
 void klog_init(void) {
     if (hdr[0] == LOG_MAGIC && hdr[1] && hdr[1] <= LOG_CAP) {
         uint32_t n = hdr[1] < PREV_CAP ? hdr[1] : PREV_CAP, s = hdr[1] - n;
@@ -29,6 +33,7 @@ void klog_init(void) {
     hdr[2] = boots;
     hdr[3] = 0;
     hdr[0] = LOG_MAGIC;
+    to_ram(hdr);
     ready = 1;
 }
 
@@ -40,6 +45,8 @@ void kputc(char c) {
     if (ready && loglen < LOG_CAP) {
         text[loglen++] = c;
         hdr[1] = loglen;
+        to_ram(&text[loglen - 1]);
+        to_ram(hdr);
     }
 }
 
