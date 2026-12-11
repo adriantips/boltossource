@@ -305,11 +305,123 @@ static int gcm_open(blk_enc enc, const void *ks, const uint8_t iv[12],
     return diff ? -1 : 0;
 }
 
+// Mini's ARM cores mostly have the AES and PMULL instructions: with them a byte of GCM costs a few
+// cycles instead of a few hundred, which is most of what a download spends on a slow core
+#if defined(__aarch64__) && ((defined(BOLT_MINI) && !defined(BOLT_PKG)) || defined(CRYPTO_HW_TEST))
+#include <arm_neon.h>
+#define GCM_HW 1
+#ifdef CRYPTO_HW_TEST
+int gcm_hw_on = 1;
+static int gcm_hw(void) { return gcm_hw_on; }
+#else
+static int gcm_hw(void) {
+    static int have = -1;
+    if (have < 0) {
+        uint64_t v;
+        __asm__ volatile("mrs %0, ID_AA64ISAR0_EL1" : "=r"(v));
+        have = ((v >> 4) & 0xF) >= 2;            // 2 = AES and PMULL both
+    }
+    return have;
+}
+#endif
+
+#define HW __attribute__((target("aes")))
+
+HW static inline uint8x16_t hw_enc(const uint8_t *rk, int rounds, uint8x16_t b) {
+    for (int i = 0; i < rounds - 1; i++) b = vaesmcq_u8(vaeseq_u8(b, vld1q_u8(rk + 16 * i)));
+    b = vaeseq_u8(b, vld1q_u8(rk + 16 * (rounds - 1)));
+    return veorq_u8(b, vld1q_u8(rk + 16 * rounds));
+}
+
+static inline uint64x2_t clmul(uint64_t a, uint64_t b) {
+    return vreinterpretq_u64_p128(vmull_p64((poly64_t)a, (poly64_t)b));
+}
+
+// bytes with their bits flipped make GCM's field a plain polynomial, x^k at bit k
+HW static inline uint8x16_t hw_gmul(uint8x16_t a, uint8x16_t b) {
+    uint64x2_t A = vreinterpretq_u64_u8(a), B = vreinterpretq_u64_u8(b);
+    uint64_t a0 = vgetq_lane_u64(A, 0), a1 = vgetq_lane_u64(A, 1);
+    uint64_t b0 = vgetq_lane_u64(B, 0), b1 = vgetq_lane_u64(B, 1);
+    uint64x2_t lo = clmul(a0, b0), hi = clmul(a1, b1), mid = veorq_u64(clmul(a0, b1), clmul(a1, b0));
+    uint64_t p0 = vgetq_lane_u64(lo, 0), p1 = vgetq_lane_u64(lo, 1) ^ vgetq_lane_u64(mid, 0);
+    uint64_t p2 = vgetq_lane_u64(hi, 0) ^ vgetq_lane_u64(mid, 1), p3 = vgetq_lane_u64(hi, 1);
+    // x^128 = x^7 + x^2 + x + 1, folded twice
+    uint64x2_t t = clmul(p3, 0x87), u = clmul(p2, 0x87), v = clmul(vgetq_lane_u64(t, 1), 0x87);
+    uint64_t r0 = p0 ^ vgetq_lane_u64(u, 0) ^ vgetq_lane_u64(v, 0);
+    uint64_t r1 = p1 ^ vgetq_lane_u64(u, 1) ^ vgetq_lane_u64(t, 0);
+    return vreinterpretq_u8_u64(vcombine_u64(vcreate_u64(r0), vcreate_u64(r1)));
+}
+
+HW static inline uint8x16_t hw_load(const uint8_t *p, uint32_t n) {
+    if (n >= 16) return vld1q_u8(p);
+    uint8_t b[16] = {0};
+    memcpy(b, p, n);
+    return vld1q_u8(b);
+}
+
+HW static uint8x16_t hw_ghash(uint8x16_t hr, const uint8_t *aad, uint32_t alen, const uint8_t *ct, uint32_t clen) {
+    uint8x16_t y = vdupq_n_u8(0);
+    for (uint32_t off = 0; off < alen; off += 16)
+        y = hw_gmul(veorq_u8(y, vrbitq_u8(hw_load(aad + off, alen - off))), hr);
+    for (uint32_t off = 0; off < clen; off += 16)
+        y = hw_gmul(veorq_u8(y, vrbitq_u8(hw_load(ct + off, clen - off))), hr);
+    uint8_t lb[16];
+    uint64_t abits = (uint64_t)alen * 8, cbits = (uint64_t)clen * 8;
+    for (int i = 0; i < 8; i++) { lb[i] = (uint8_t)(abits >> (56 - 8 * i)); lb[8 + i] = (uint8_t)(cbits >> (56 - 8 * i)); }
+    y = hw_gmul(veorq_u8(y, vrbitq_u8(vld1q_u8(lb))), hr);
+    return vrbitq_u8(y);
+}
+
+HW static void hw_gctr(const uint8_t *rk, int rounds, const uint8_t j0[16], const uint8_t *in, uint32_t len, uint8_t *out) {
+    uint8_t ctr[16];
+    memcpy(ctr, j0, 16);
+    uint32_t c = (uint32_t)ctr[12] << 24 | (uint32_t)ctr[13] << 16 | (uint32_t)ctr[14] << 8 | ctr[15];
+    for (uint32_t off = 0; off < len; off += 16) {
+        c++;
+        ctr[12] = (uint8_t)(c >> 24); ctr[13] = (uint8_t)(c >> 16); ctr[14] = (uint8_t)(c >> 8); ctr[15] = (uint8_t)c;
+        uint8x16_t s = hw_enc(rk, rounds, vld1q_u8(ctr));
+        uint32_t n = len - off;
+        if (n >= 16) vst1q_u8(out + off, veorq_u8(vld1q_u8(in + off), s));
+        else {
+            uint8_t b[16];
+            vst1q_u8(b, s);
+            for (uint32_t i = 0; i < n; i++) out[off + i] = in[off + i] ^ b[i];
+        }
+    }
+}
+
+HW static void hw_seal(const uint8_t *rk, int rounds, const uint8_t iv[12], const uint8_t *aad, uint32_t aadlen,
+                       const uint8_t *pt, uint32_t len, uint8_t *ct, uint8_t tag[16]) {
+    uint8x16_t hr = vrbitq_u8(hw_enc(rk, rounds, vdupq_n_u8(0)));
+    uint8_t j0[16];
+    memcpy(j0, iv, 12); j0[12] = 0; j0[13] = 0; j0[14] = 0; j0[15] = 1;
+    hw_gctr(rk, rounds, j0, pt, len, ct);
+    uint8x16_t s = hw_ghash(hr, aad, aadlen, ct, len);
+    vst1q_u8(tag, veorq_u8(s, hw_enc(rk, rounds, vld1q_u8(j0))));
+}
+
+HW static int hw_open(const uint8_t *rk, int rounds, const uint8_t iv[12], const uint8_t *aad, uint32_t aadlen,
+                      const uint8_t *ct, uint32_t len, const uint8_t tag[16], uint8_t *pt) {
+    uint8x16_t hr = vrbitq_u8(hw_enc(rk, rounds, vdupq_n_u8(0)));
+    uint8_t j0[16];
+    memcpy(j0, iv, 12); j0[12] = 0; j0[13] = 0; j0[14] = 0; j0[15] = 1;
+    uint8x16_t want = veorq_u8(hw_ghash(hr, aad, aadlen, ct, len), hw_enc(rk, rounds, vld1q_u8(j0)));
+    uint8_t w[16], diff = 0;
+    vst1q_u8(w, want);
+    for (int i = 0; i < 16; i++) diff |= w[i] ^ tag[i];
+    hw_gctr(rk, rounds, j0, ct, len, pt);
+    return diff ? -1 : 0;
+}
+#endif
+
 void aes_gcm_seal(const uint8_t key[16], const uint8_t iv[12],
                   const uint8_t *aad, uint32_t aadlen,
                   const uint8_t *pt, uint32_t ptlen,
                   uint8_t *ct, uint8_t tag[16]) {
     aes128_ctx ks; aes128_init(&ks, key);
+#ifdef GCM_HW
+    if (gcm_hw()) { hw_seal(ks.rk, 10, iv, aad, aadlen, pt, ptlen, ct, tag); return; }
+#endif
     gcm_core(aes128_blk, &ks, iv, aad, aadlen, pt, ptlen, ct, tag);
 }
 
@@ -318,6 +430,9 @@ int aes_gcm_open(const uint8_t key[16], const uint8_t iv[12],
                  const uint8_t *ct, uint32_t ctlen,
                  const uint8_t tag[16], uint8_t *pt) {
     aes128_ctx ks; aes128_init(&ks, key);
+#ifdef GCM_HW
+    if (gcm_hw()) return hw_open(ks.rk, 10, iv, aad, aadlen, ct, ctlen, tag, pt);
+#endif
     return gcm_open(aes128_blk, &ks, iv, aad, aadlen, ct, ctlen, tag, pt);
 }
 
@@ -329,6 +444,9 @@ void aes256_gcm_seal(const uint8_t key[32], const uint8_t iv[12],
                      const uint8_t *pt, uint32_t ptlen,
                      uint8_t *ct, uint8_t tag[16]) {
     aes256_ctx ks; aes256_init(&ks, key);
+#ifdef GCM_HW
+    if (gcm_hw()) { hw_seal(ks.rk, 14, iv, aad, aadlen, pt, ptlen, ct, tag); return; }
+#endif
     gcm_core(aes256_blk, &ks, iv, aad, aadlen, pt, ptlen, ct, tag);
 }
 int aes256_gcm_open(const uint8_t key[32], const uint8_t iv[12],
@@ -336,6 +454,9 @@ int aes256_gcm_open(const uint8_t key[32], const uint8_t iv[12],
                     const uint8_t *ct, uint32_t ctlen,
                     const uint8_t tag[16], uint8_t *pt) {
     aes256_ctx ks; aes256_init(&ks, key);
+#ifdef GCM_HW
+    if (gcm_hw()) return hw_open(ks.rk, 14, iv, aad, aadlen, ct, ctlen, tag, pt);
+#endif
     return gcm_open(aes256_blk, &ks, iv, aad, aadlen, ct, ctlen, tag, pt);
 }
 
