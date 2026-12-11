@@ -61,7 +61,7 @@ static void cmd_about(void) {
     uint64_t used, total; kheap_usage(&used, &total);
     out(C_ACC, "        __        BoltOS Mini %s", mini_version());
     out(C_ACC, "     __/ /        %s", g_board_name);
-    out(C_ACC, "    /_  __/       CPU    4x Cortex-A53%s", board_cpu_mhz() ? "" : " (emulated)");
+    out(C_ACC, "    /_  __/       CPU    %s%s", board_cpu_name(), g_plat == PLAT_QEMU ? " (emulated)" : "");
     if (board_cpu_mhz()) out(C_ACC, "     / /_         clock  %u MHz", board_cpu_mhz());
     out(C_ACC, "    /__/          RAM    %lu MiB, heap %lu of %lu KiB in use", (unsigned long)(g_ram_size >> 20),
         (unsigned long)(used >> 10), (unsigned long)(total >> 10));
@@ -296,7 +296,7 @@ static void run(char *line) {
             (unsigned long)(total ? used * 100 / total : 0));
     }
     else if (!strcmp(line, "cpu")) out(C_TEXT, "load %d%% over the last second%s", shell_cpu_load(),
-                                       board_cpu_mhz() ? "" : " (in QEMU)");
+                                       g_plat == PLAT_QEMU ? " (in QEMU)" : "");
     else if (!strcmp(line, "net") || !strcmp(line, "ifconfig") || !strcmp(line, "ip")) cmd_net();
     else if (!strcmp(line, "usb") || !strcmp(line, "lsusb")) {
         char *b = kmalloc(4096);

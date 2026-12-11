@@ -564,8 +564,9 @@ static void s_draw(int x, int y, int w, int h) {
         const char *k[] = { "Board", "Processor", "Memory", "Screen", "Up", "Fonts" };
         char v[6][64];
         snprintf(v[0], 64, "%s", g_board_name);
-        if (board_cpu_mhz()) snprintf(v[1], 64, "4 x Cortex-A53 at %u MHz", board_cpu_mhz());
-        else snprintf(v[1], 64, "Cortex-A53, emulated");
+        if (board_cpu_mhz()) snprintf(v[1], 64, "%s at %u MHz", board_cpu_name(), board_cpu_mhz());
+        else if (g_plat == PLAT_QEMU) snprintf(v[1], 64, "Cortex-A53, emulated");
+        else snprintf(v[1], 64, "%s", board_cpu_name());
         snprintf(v[2], 64, "%lu MiB", (unsigned long)(g_ram_size >> 20));
 #ifdef MINI_RELEASE
         snprintf(v[3], 64, "%d x %d", scr_w, scr_h);

@@ -541,9 +541,10 @@ static void draw_facts(int x, int y) {
     if (sp) *sp = 0;
     int tc_mc = board_temp_mc();
     if (board_cpu_mhz() && tc_mc > -1000000)
-        snprintf(v[2], sizeof v[2], "4 x Cortex-A53, %u MHz, %d\xB0" "C", board_cpu_mhz(), (tc_mc + 500) / 1000);
-    else if (board_cpu_mhz()) snprintf(v[2], sizeof v[2], "4 x Cortex-A53, %u MHz", board_cpu_mhz());
-    else snprintf(v[2], sizeof v[2], "Cortex-A53 (QEMU)");
+        snprintf(v[2], sizeof v[2], "%s, %u MHz, %d\xB0" "C", board_cpu_name(), board_cpu_mhz(), (tc_mc + 500) / 1000);
+    else if (board_cpu_mhz()) snprintf(v[2], sizeof v[2], "%s, %u MHz", board_cpu_name(), board_cpu_mhz());
+    else if (g_plat == PLAT_QEMU) snprintf(v[2], sizeof v[2], "Cortex-A53 (QEMU)");
+    else snprintf(v[2], sizeof v[2], "%s", board_cpu_name());
     uint64_t used, total; kheap_usage(&used, &total);
     snprintf(v[3], sizeof v[3], "%lu MiB, heap %lu / %lu MiB", (unsigned long)(g_ram_size >> 20),
              (unsigned long)(used >> 20), (unsigned long)(total >> 20));

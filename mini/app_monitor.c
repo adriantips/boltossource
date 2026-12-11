@@ -41,7 +41,8 @@ static void m_draw(int x, int y, int w, int h) {
     snprintf(b, sizeof b, "%d%%", shell_cpu_load());
     font_draw(FONT_DISPLAY, S(44), x0 + S(16), y0 + S(40) + font_ascent(FONT_DISPLAY, S(44)), b, -1, th.text, 255);
     if (board_cpu_mhz()) snprintf(b, sizeof b, "4 cores, %u MHz", board_cpu_mhz());
-    else snprintf(b, sizeof b, "emulated by QEMU");
+    else if (g_plat == PLAT_QEMU) snprintf(b, sizeof b, "emulated by QEMU");
+    else snprintf(b, sizeof b, "4 cores");
     text_r(x0 + cw - S(16), y0 + S(20), b, FONT_REGULAR, S(12), th.faint);
     int tmc = board_temp_mc();
     if (tmc > -1000000) {
