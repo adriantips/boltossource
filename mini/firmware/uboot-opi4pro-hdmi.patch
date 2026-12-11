@@ -1,0 +1,488 @@
+diff --git a/board/sunxi/board.c b/board/sunxi/board.c
+index 94c7a69..5477069 100644
+--- a/board/sunxi/board.c
++++ b/board/sunxi/board.c
+@@ -1424,3 +1424,34 @@ int board_fit_config_name_match(const char *name)
+ 	return ret;
+ }
+ #endif /* CONFIG_SPL_LOAD_FIT */
++
++#if defined(CONFIG_CONSOLE_RECORD) && !defined(CONFIG_SPL_BUILD)
++#include <command.h>
++#include <membuf.h>
++#include <mapmem.h>
++
++/* conlog ADDR: what the console has printed since the last call, to ADDR, size in filesize */
++static int do_conlog(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
++{
++	const int max = 0x40000;
++	char *buf;
++	int n;
++
++	if (argc < 2)
++		return CMD_RET_USAGE;
++	buf = map_sysmem(hextoul(argv[1], NULL), max + 64);
++	n = membuf_get((struct membuf *)&gd->console_out, buf, max);
++	if (n < 0)
++		n = 0;
++	if (gd->flags & GD_FLG_RECORD_OVF)
++		n += sprintf(buf + n, "\n(the console record ran out of room here)\n");
++	gd->flags &= ~GD_FLG_RECORD_OVF;
++	env_set_hex("filesize", n);
++	unmap_sysmem(buf);
++	return 0;
++}
++
++U_BOOT_CMD(conlog, 2, 0, do_conlog,
++	   "copy the console record to memory",
++	   "addr");
++#endif
+diff --git a/drivers/video/drm/sunxi_device/sunxi_tcon.c b/drivers/video/drm/sunxi_device/sunxi_tcon.c
+index 1992070..b620666 100644
+--- a/drivers/video/drm/sunxi_device/sunxi_tcon.c
++++ b/drivers/video/drm/sunxi_device/sunxi_tcon.c
+@@ -458,6 +458,90 @@ static void _sunxi_tcon_hdmi_calc_judge_line(struct sunxi_tcon *hwtcon,
+ 			hwtcon->id, hwtcon->judge_line);
+ }
+ 
++#ifdef CONFIG_MACH_SUN60I_A733
++/*
++ * The A733 clk driver can only gate, so the pixel clock gets set by hand:
++ * hdmi-tv (CCU 0x1684) = PLL_VIDEO0 (24 MHz x N) / 4x-div / M / P,
++ * laid out like Allwinner's own ccu-sun60iw2.c.
++ */
++#define A733_CCU		0x02002000UL
++#define A733_PLL_VIDEO0		(A733_CCU + 0x0120)
++#define A733_HDMI_TV		(A733_CCU + 0x1684)
++
++static unsigned long a733_hdmi_tv_get(void)
++{
++	u32 pll = readl(A733_PLL_VIDEO0), tv = readl(A733_HDMI_TV);
++	u64 f;
++
++	/* anything we can't read for sure counts as wrong */
++	if (!(pll & BIT(31)) || (pll & 3) || !(tv & BIT(31)) || ((tv >> 24) & 7))
++		return 0;
++	f = 24000000ULL * (((pll >> 8) & 0xff) + 1);
++	return div_u64(f, (((pll >> 20) & 7) + 1) * ((tv & 0x1f) + 1) *
++			  (((tv >> 8) & 0x1f) + 1));
++}
++
++static void a733_hdmi_tv_set(unsigned long rate)
++{
++	unsigned long cur = a733_hdmi_tv_get(), err, best_err = ~0UL;
++	int n, d, mp, m, bn = 0, bd = 0, bm = 0, bp = 0, i;
++	u32 reg;
++
++	if (cur && (cur > rate ? cur - rate : rate - cur) <= rate / 1000) {
++		printf("hdmi-tv: already %lu Hz\n", cur);
++		return;
++	}
++	for (n = 53; n <= 105; n++) {
++		for (d = 1; d <= 8; d++) {
++			u64 f = 24000000ULL * n;
++
++			if (div_u64(f, d) > 1200000000ULL)
++				continue;
++			mp = (int)div_u64(f + (u64)d * rate / 2, (u64)d * rate);
++			if (mp < 1 || mp > 32 * 32)
++				continue;
++			for (m = 32; m >= 1; m--)
++				if (mp % m == 0 && mp / m <= 32)
++					break;
++			if (!m)
++				continue;
++			err = (unsigned long)div_u64(f, (u64)d * mp);
++			err = err > rate ? err - rate : rate - err;
++			if (err < best_err) {
++				best_err = err;
++				bn = n; bd = d; bm = m; bp = mp / m;
++			}
++		}
++	}
++	if (!bn) {
++		printf("hdmi-tv: no way to make %lu Hz\n", rate);
++		return;
++	}
++
++	/* outputs off and no fractional mode, then the new N, then wait for lock */
++	clrbits_le32(A733_PLL_VIDEO0, BIT(26) | BIT(27));
++	clrbits_le32(A733_CCU + 0x0128, BIT(31));
++	clrbits_le32(A733_CCU + 0x012c, BIT(27));
++	reg = readl(A733_PLL_VIDEO0);
++	reg &= ~(GENMASK(15, 8) | GENMASK(22, 20) | 3);
++	reg |= ((bn - 1) << 8) | ((bd - 1) << 20) | BIT(31) | BIT(30);
++	writel(reg, A733_PLL_VIDEO0);
++	clrbits_le32(A733_PLL_VIDEO0, BIT(29));
++	setbits_le32(A733_PLL_VIDEO0, BIT(29));
++	for (i = 0; i < 2000 && !(readl(A733_PLL_VIDEO0) & BIT(28)); i++)
++		udelay(10);
++	setbits_le32(A733_PLL_VIDEO0, BIT(26) | BIT(27));
++
++	reg = readl(A733_HDMI_TV);
++	reg &= ~(GENMASK(26, 24) | GENMASK(12, 8) | GENMASK(4, 0));
++	reg |= BIT(31) | ((bp - 1) << 8) | (bm - 1);
++	writel(reg, A733_HDMI_TV);
++	printf("hdmi-tv: %lu Hz for %lu (PLL_VIDEO0 %d MHz / %d / %d / %d)%s\n",
++	       a733_hdmi_tv_get(), rate, 24 * bn, bd, bm, bp,
++	       readl(A733_PLL_VIDEO0) & BIT(28) ? "" : ", PLL not locked");
++}
++#endif
++
+ static int _sunxi_tcon_hdmi_clk_prepare(struct sunxi_tcon *hwtcon,
+ 		unsigned long pclk)
+ {
+@@ -469,6 +553,9 @@ static int _sunxi_tcon_hdmi_clk_prepare(struct sunxi_tcon *hwtcon,
+ 	if (!IS_ERR_OR_NULL(hwtcon->rst_bus_tcon))
+ 		clk_prepare_enable(hwtcon->rst_bus_tcon);
+ 
++#ifdef CONFIG_MACH_SUN60I_A733
++	a733_hdmi_tv_set(pclk);
++#endif
+ 	/* set rate */
+ 	clk_set_rate(hwtcon->mclk, pclk);
+ 	rate_diff = (clk_round_rate(hwtcon->mclk, pclk) - pclk);
+diff --git a/drivers/video/drm/sunxi_drm_hdmi.c b/drivers/video/drm/sunxi_drm_hdmi.c
+index 5e4f250..0922937 100644
+--- a/drivers/video/drm/sunxi_drm_hdmi.c
++++ b/drivers/video/drm/sunxi_drm_hdmi.c
+@@ -15,6 +15,10 @@
+ #include <dm.h>
+ #include <reset.h>
+ #include <power/regulator.h>
++#include <fs.h>
++#include <mapmem.h>
++#include <stdio.h>
++#include <vsprintf.h>
+ 
+ #include "sunxi_device/sunxi_hdmi.h"
+ #include "sunxi_device/sunxi_tcon.h"
+@@ -285,7 +289,7 @@ static int _sunxi_drv_hdmi_read_edid(struct sunxi_drm_hdmi *hdmi)
+ {
+ 	struct i2c_msg msgs[2];
+ 	u8 *edid_data = NULL, read_addr = 0x0, edid_block = 0x1;
+-	int i = 0;
++	int i = 0, ret;
+ 
+ 	edid_data = kzalloc(512, GFP_KERNEL);
+ 	if (IS_ERR_OR_NULL(edid_data)) {
+@@ -305,7 +309,9 @@ static int _sunxi_drv_hdmi_read_edid(struct sunxi_drm_hdmi *hdmi)
+ 		msgs[1].flags = I2C_M_RD;
+ 		msgs[1].len = 128;
+ 		msgs[1].buf = edid_data + (i * 128);
+-		sunxi_hdmi_i2cm_xfer(msgs, ARRAY_SIZE(msgs));
++		ret = sunxi_hdmi_i2cm_xfer(msgs, ARRAY_SIZE(msgs));
++		if (ret < 0)
++			printf("hdmi: reading EDID block %d failed (%d)\n", i, ret);
+ 
+ 		if (i != 0)
+ 			continue;
+@@ -313,7 +319,8 @@ static int _sunxi_drv_hdmi_read_edid(struct sunxi_drm_hdmi *hdmi)
+ 		if (edid_data[0x7E] == 0)
+ 			break;
+ 
+-		edid_block = edid_data[0x7E] + 0x1;
++		/* the buffer holds 4 blocks, whatever the screen claims */
++		edid_block = edid_data[0x7E] < 4 ? edid_data[0x7E] + 0x1 : 4;
+ 	}
+ 
+ 	hdmi->hdmi_ctrl.drv_edid_data = (struct edid *)edid_data;
+@@ -862,6 +869,183 @@ int _sunxi_drm_hdmi_mode_set(struct sunxi_drm_connector *conn,
+ /*******************************************************************************
+  * drm sunxi hdmi connect helper functions
+  ******************************************************************************/
++/* what this U-Boot can put on the wire, and what BoltOS Mini can draw */
++static bool _shdmi_mode_ok(const struct drm_display_mode *mode)
++{
++	return mode->clock <= 594000 && !(mode->flags & DRM_MODE_FLAG_INTERLACE) &&
++	       mode->hdisplay <= 4096 && mode->vdisplay <= 2160;
++}
++
++/* 60 Hz is the pick when there's a choice: a 144 Hz monitor still does 60 */
++static bool _shdmi_mode_calm(const struct drm_display_mode *mode)
++{
++	return _shdmi_mode_ok(mode) && drm_mode_vrefresh(mode) <= 60;
++}
++
++/*
++ * UBOOT.LOG gets what the screen said about itself, and SCREEN.TXT on the
++ * card can overrule it, for small screens whose EDID is missing or wrong.
++ */
++static void _shdmi_log_edid(const u8 *e, int hpd)
++{
++	char name[14] = "";
++	int i, j, blocks = 1;
++
++	printf("hdmi: hot-plug %s, ", hpd ? "high" : "low");
++	if (!e) {
++		printf("no EDID\n");
++		return;
++	}
++	if (e[0] != 0x00 || e[1] != 0xff || e[6] != 0xff || e[7] != 0x00) {
++		printf("no EDID header in what came back:\n");
++	} else {
++		for (i = 0x36; i < 0x7e; i += 18)
++			if (!e[i] && !e[i + 1] && e[i + 3] == 0xfc)
++				for (j = 0; j < 13 && e[i + 5 + j] != '\n'; j++)
++					name[j] = e[i + 5 + j] >= ' ' && e[i + 5 + j] < 0x7f ? e[i + 5 + j] : '?';
++		printf("EDID %d.%d from %c%c%c product %04x \"%s\", %d extension block(s)\n",
++		       e[0x12], e[0x13], '@' + ((e[8] >> 2) & 0x1f),
++		       '@' + (((e[8] & 3) << 3) | (e[9] >> 5)), '@' + (e[9] & 0x1f),
++		       e[10] | e[11] << 8, name, e[0x7e]);
++		blocks = e[0x7e] < 4 ? e[0x7e] + 1 : 4;
++	}
++	for (i = 0; i < blocks * 128; i += 32) {
++		printf("hdmi: edid %03x:", i);
++		for (j = 0; j < 32; j++)
++			printf(" %02x", e[i + j]);
++		printf("\n");
++	}
++}
++
++/* an HDMI screen has the HDMI Licensing block (OUI 00-0c-03) in a CEA extension */
++static bool _shdmi_edid_is_hdmi(const u8 *e)
++{
++	int b, i;
++
++	for (b = 1; b <= e[0x7e] && b < 4; b++) {
++		const u8 *x = e + b * 128;
++
++		if (x[0] != 0x02 || x[2] < 4)
++			continue;
++		for (i = 4; i < x[2] && i + 3 < 128; i += (x[i] & 0x1f) + 1)
++			if ((x[i] >> 5) == 3 && x[i + 1] == 0x03 && x[i + 2] == 0x0c && x[i + 3] == 0x00)
++				return true;
++	}
++	return false;
++}
++
++/*
++ * SCREEN.TXT: "800x480" or "480x800@60 rb" (CVT, like the Pi's hdmi_cvt), or
++ * an X modeline "31.04 480 520 530 610 800 813 816 848 -hsync -vsync", and
++ * "dvi" or "hdmi" if the screen is fussy about that. '#' starts a comment.
++ * 1 = a mode, 0 = a file without a (good) mode, -1 = no file.
++ */
++static int _shdmi_screen_txt(struct drm_display_mode *out, int *dvi)
++{
++	struct drm_display_mode m;
++	char buf[512], *s = buf, *w, *e;
++	int num[9], nn = 0, wd = 0, ht = 0, hz = 60, rb = 0, hs = 1, vs = 1, len;
++	loff_t n = 0;
++
++	*dvi = -1;
++	if (fs_set_blk_dev("mmc", "0:1", FS_TYPE_FAT) || !fs_exists("SCREEN.TXT"))
++		return -1;
++	if (fs_set_blk_dev("mmc", "0:1", FS_TYPE_FAT) ||
++	    fs_read("SCREEN.TXT", map_to_sysmem(buf), 0, sizeof(buf) - 1, &n) || n <= 0)
++		return -1;
++	buf[n] = 0;
++	for (;;) {
++		while (*s && (*s <= ' ' || *s == ','))
++			s++;
++		if (*s == '#') {
++			while (*s && *s != '\n')
++				s++;
++			continue;
++		}
++		if (!*s)
++			break;
++		for (w = s; *s > ' ' && *s != ',' && *s != '#'; s++)
++			if (*s >= 'A' && *s <= 'Z')
++				*s += 'a' - 'A';
++		len = s - w;
++		if (len == 3 && !strncmp(w, "dvi", 3)) {
++			*dvi = 1;
++		} else if (len == 4 && !strncmp(w, "hdmi", 4)) {
++			*dvi = 0;
++		} else if (len == 2 && !strncmp(w, "rb", 2)) {
++			rb = 1;
++		} else if (len == 6 && (w[0] == '+' || w[0] == '-') && !strncmp(w + 2, "sync", 4)) {
++			if (w[1] == 'h')
++				hs = w[0] == '+';
++			else
++				vs = w[0] == '+';
++		} else if (*w >= '0' && *w <= '9') {
++			int a = simple_strtoul(w, &e, 10), f = 0, k = 0;
++
++			if (*e == 'x') {
++				wd = a;
++				ht = simple_strtoul(e + 1, &e, 10);
++				if (*e == '@')
++					hz = simple_strtoul(e + 1, &e, 10);
++			} else if (nn < 9) {
++				/* the clock is in MHz, maybe with a fraction */
++				if (*e == '.')
++					for (e++; *e >= '0' && *e <= '9'; e++)
++						if (k < 3) {
++							f = f * 10 + *e - '0';
++							k++;
++						}
++				while (k++ < 3)
++					f *= 10;
++				num[nn] = nn ? a : a * 1000 + f;
++				nn++;
++			}
++		}
++	}
++
++	memset(&m, 0, sizeof(m));
++	if (nn == 9) {
++		m.clock = num[0];
++		m.hdisplay = num[1];
++		m.hsync_start = num[2];
++		m.hsync_end = num[3];
++		m.htotal = num[4];
++		m.vdisplay = num[5];
++		m.vsync_start = num[6];
++		m.vsync_end = num[7];
++		m.vtotal = num[8];
++		m.flags = (hs ? DRM_MODE_FLAG_PHSYNC : DRM_MODE_FLAG_NHSYNC) |
++			  (vs ? DRM_MODE_FLAG_PVSYNC : DRM_MODE_FLAG_NVSYNC);
++	} else if (wd > 0 && ht > 0 && hz > 0) {
++		struct drm_display_mode *cvt = drm_cvt_mode(wd, ht, hz, rb, false, false);
++
++		if (!cvt)
++			return 0;
++		memcpy(&m, cvt, sizeof(m));
++		drm_mode_destroy(cvt);
++	} else {
++		printf("hdmi: SCREEN.TXT has no mode in it\n");
++		return 0;
++	}
++	m.type = DRM_MODE_TYPE_USERDEF;
++	m.vrefresh = drm_mode_vrefresh(&m);
++	snprintf(m.name, sizeof(m.name), "%dx%d", m.hdisplay, m.vdisplay);
++	if (m.hdisplay <= 0 || m.hsync_start < m.hdisplay || m.hsync_end <= m.hsync_start ||
++	    m.htotal < m.hsync_end || m.vdisplay <= 0 || m.vsync_start < m.vdisplay ||
++	    m.vsync_end <= m.vsync_start || m.vtotal < m.vsync_end || m.clock < 10000 ||
++	    !_shdmi_mode_ok(&m)) {
++		printf("hdmi: SCREEN.TXT's %dx%d at %d Hz doesn't add up, so it's left out\n",
++		       m.hdisplay, m.vdisplay, m.vrefresh);
++		return 0;
++	}
++	printf("hdmi: SCREEN.TXT asks for %dx%d@%d: %d kHz, H %d %d %d %d, V %d %d %d %d, %chsync %cvsync\n",
++	       m.hdisplay, m.vdisplay, m.vrefresh, m.clock, m.hdisplay, m.hsync_start,
++	       m.hsync_end, m.htotal, m.vdisplay, m.vsync_start, m.vsync_end, m.vtotal,
++	       m.flags & DRM_MODE_FLAG_PHSYNC ? '+' : '-', m.flags & DRM_MODE_FLAG_PVSYNC ? '+' : '-');
++	memcpy(out, &m, sizeof(m));
++	return 1;
++}
++
+ int _sunxi_drm_hdmi_get_modes(struct sunxi_drm_connector *conn,
+ 		struct display_state *state)
+ {
+@@ -870,7 +1054,7 @@ int _sunxi_drm_hdmi_get_modes(struct sunxi_drm_connector *conn,
+ 	struct drm_display_mode *sel_mode = &conn_state->mode;
+ 	struct drm_display_mode *mode;
+ 	int rate = 0x0;
+-	int mode_num = 0;
++	int mode_num = 0, dvi, forced;
+ 	struct edid *edid = NULL;
+ 
+ 	if (IS_ERR_OR_NULL(hdmi)) {
+@@ -879,10 +1063,29 @@ int _sunxi_drm_hdmi_get_modes(struct sunxi_drm_connector *conn,
+ 	}
+ 
+ 	edid = hdmi->hdmi_ctrl.drv_edid_data;
++	_shdmi_log_edid(IS_ERR_OR_NULL(edid) ? NULL : (u8 *)edid,
++			hdmi->hdmi_ctrl.drv_hpd_state);
+ 	if (!IS_ERR_OR_NULL(edid)) {
+ 		mode_num += drm_add_edid_modes(conn, edid);
+ 		hdmi_trace("drm hdmi get mode num: %d\n", mode_num);
+ 	}
++	printf("hdmi: %d modes from the EDID\n", mode_num);
++	list_for_each_entry(mode, &conn->probed_modes, head)
++		printf("hdmi:   %dx%d@%d, %d kHz%s\n", mode->hdisplay, mode->vdisplay,
++		       drm_mode_vrefresh(mode), mode->clock,
++		       mode->type & DRM_MODE_TYPE_PREFERRED ? ", preferred" : "");
++
++	/* a screen that only speaks DVI gets DVI, as on Linux */
++	if (mode_num && !_shdmi_edid_is_hdmi((u8 *)edid)) {
++		hdmi->disp_config.dvi_hdmi = DISP_DVI;
++		printf("hdmi: no HDMI block in the EDID, so DVI\n");
++	}
++
++	forced = _shdmi_screen_txt(sel_mode, &dvi);
++	if (dvi >= 0)
++		hdmi->disp_config.dvi_hdmi = dvi ? DISP_DVI : DISP_HDMI;
++	if (forced > 0)
++		goto exit;
+ 
+ 	if (mode_num == 0) {
+ 		memcpy(sel_mode, &_sunxi_hdmi_default_modes[0],
+@@ -891,16 +1094,39 @@ int _sunxi_drm_hdmi_get_modes(struct sunxi_drm_connector *conn,
+ 		goto exit;
+ 	}
+ 
+-	list_for_each_entry(mode, &conn->probed_modes, head) {
+-		if (mode->type & DRM_MODE_TYPE_PREFERRED) {
+-			memcpy(sel_mode, mode, sizeof(struct drm_display_mode));
+-			break;
+-		}
+-	}
++	/*
++	 * The screen's own mode at 60 Hz or less, else its size at 60 Hz or
++	 * less, else its own mode anyway (small panels run theirs at 62 Hz and
++	 * have nothing else), else the biggest mode we can drive.
++	 */
++	{
++		struct drm_display_mode *pref = NULL, *sel = NULL;
+ 
+-	if (!sel_mode->hdisplay && !list_empty(&conn->probed_modes)) {
+-		mode = list_first_entry(&conn->probed_modes, struct drm_display_mode, head);
+-		memcpy(sel_mode, mode, sizeof(struct drm_display_mode));
++		list_for_each_entry(mode, &conn->probed_modes, head)
++			if (mode->type & DRM_MODE_TYPE_PREFERRED) {
++				pref = mode;
++				break;
++			}
++		if (pref && _shdmi_mode_calm(pref))
++			sel = pref;
++		if (!sel && pref)
++			list_for_each_entry(mode, &conn->probed_modes, head)
++				if (_shdmi_mode_calm(mode) &&
++				    mode->hdisplay == pref->hdisplay &&
++				    mode->vdisplay == pref->vdisplay &&
++				    (!sel || drm_mode_vrefresh(mode) > drm_mode_vrefresh(sel)))
++					sel = mode;
++		if (!sel && pref && _shdmi_mode_ok(pref))
++			sel = pref;
++		if (!sel)
++			list_for_each_entry(mode, &conn->probed_modes, head)
++				if (_shdmi_mode_ok(mode) &&
++				    (!sel || mode->hdisplay * mode->vdisplay > sel->hdisplay * sel->vdisplay ||
++				     (mode->hdisplay * mode->vdisplay == sel->hdisplay * sel->vdisplay &&
++				      drm_mode_vrefresh(mode) > drm_mode_vrefresh(sel))))
++					sel = mode;
++		if (sel)
++			memcpy(sel_mode, sel, sizeof(struct drm_display_mode));
+ 	}
+ 
+ 	if (!sel_mode->hdisplay)
+@@ -909,8 +1135,9 @@ int _sunxi_drm_hdmi_get_modes(struct sunxi_drm_connector *conn,
+ 
+ exit:
+ 	rate = drm_mode_vrefresh(sel_mode);
+-	pr_err("drm hdmi get mode: %dx%d@%dHz\n",
+-			sel_mode->hdisplay, sel_mode->vdisplay, rate);
++	pr_err("drm hdmi get mode: %dx%d@%dHz, %s\n",
++			sel_mode->hdisplay, sel_mode->vdisplay, rate,
++			hdmi->disp_config.dvi_hdmi == DISP_DVI ? "DVI" : "HDMI");
+ 	return 0;
+ }
+ 
+@@ -918,12 +1145,11 @@ static int _sunxi_drm_hdmi_mode_valid(struct sunxi_drm_connector *conn,
+ 		struct display_state *state)
+ {
+ 	struct connector_state *conn_state = &state->conn_state;
+-	int rate = drm_mode_vrefresh(&conn_state->mode);
+ 
+ 	hdmi_inf("drm hdmi check mode valid\n");
+ 
+-	/* check frame rate support */
+-	if (rate > 60) {
++	/* the TX's limit is its clock, not the rate: small panels run at 62 Hz */
++	if (conn_state->mode.clock > 594000) {
+ 		return MODE_BAD;
+ 	}
+ 
