@@ -1,8 +1,10 @@
 # BoltOS Mini
 
 BoltOS Mini is BoltOS for small ARM boards. The first one is the **Orange Pi
-Zero3** (Allwinner H618, four Cortex-A53 cores, 1 GB). Like the rest of
-BoltOS it's written from scratch, here as an AArch64 kernel of about 2.7 MB
+Zero3** (Allwinner H618, four Cortex-A53 cores, 1 GB). The same kernel also
+knows the **Orange Pi 4 Pro**, though it hasn't run on one yet (see "The
+Orange Pi 4 Pro" below). Like the rest of BoltOS it's written from scratch,
+here as an AArch64 kernel of about 2.7 MB
 (most of it fonts and the wireless chip's firmware). It's up about a quarter
 of a second after U-Boot hands over (about five seconds from plugging in),
 and it has eight apps built in:
@@ -684,6 +686,97 @@ are swapped, `?madctl=HEX` if the picture is mirrored, `?mhz=20` if long
 wires give a noisy picture (`?mhz=50` for more speed on short ones),
 `?fill=RRGGBB` for a test colour, `?mode=1` to force it on.
 
+## The Orange Pi 4 Pro
+
+The kernel also knows the **Orange Pi 4 Pro** (Allwinner A733: two
+Cortex-A76 and six Cortex-A55 cores, LPDDR5) and tells the two boards apart
+by the device tree U-Boot hands it. Everything here was written from the
+A733's U-Boot and Linux drivers and tested in QEMU, not on the board. A
+serial console helps on the first boot (UART0 on the three-pin debug header,
+115200 baud), but the card keeps the logs too: U-Boot writes UBOOT.LOG, Mini
+writes BOOTLOG.TXT, and if Mini hangs, its watchdog restarts the board after
+16 s and U-Boot saves the log Mini had in RAM as MINI.LOG.
+
+Power it from a USB-C supply of 5 V and 3 A or more, not from the Mac. The
+Zero3 runs off a laptop's USB port; the 4 Pro browns out on one before
+anything reaches the screen. Its USB-C port is only power to Mini, too.
+
+What it does there:
+
+- **HDMI** at the screen's own resolution. U-Boot reads the EDID, takes the
+  screen's preferred mode (or the same size at 60 Hz, if a monitor's own
+  mode is faster and it offers one), sets the pixel clock to match, puts the
+  picture up and hands over its framebuffer. Mini draws straight into it.
+  Without an EDID it's 1080p, and a screen whose EDID has no HDMI block gets
+  plain DVI. Small screens often have no EDID or a wrong one: a line in
+  SCREEN.TXT on the card overrules it, like the Pi's `hdmi_cvt` (`480x800@60
+  dvi`, `800x480`, `480x800@60 rb` for reduced blanking, or an X modeline
+  such as `31.04 480 520 530 610 800 813 816 848 -hsync -vsync`). There's no
+  mode switching and no hot-plug, so plug the screen in before powering on.
+- **Four cores**: the one it starts on, both Cortex-A76s, and another A55.
+- **The SD card**, as on the Zero3.
+- **Gigabit Ethernet**: a DesignWare EQoS MAC this time (`mini/eqos.c`), with
+  the same Motorcomm YT8531 PHY.
+- **The USB 2.0 ports**, for keyboards, mice, hubs and sticks. The blue USB
+  3.0 port's controller isn't supported yet.
+- The first **1 GB of RAM**, as on the Zero3.
+- **A 3.5" SPI screen** on the 40-pin header, wired to the same pins as on
+  the Zero3 (SCK 23, MOSI 19, MISO 21, CS 24, DC 22, reset 18, backlight 16,
+  touch CS 26). It's SPI3 here (PE1 to PE3, with PE12, PD23, PL2 and PL5 as
+  plain pins), fed by the CPU at 24 MHz, and it becomes the main screen at
+  480 × 320 instead of U-Boot's HDMI framebuffer. Mini asks the panel who it
+  is (RDID4): an ST7796S gets the Zero3's settings and 16-bit pixels, an
+  ILI9488 its own settings and 18-bit pixels. A panel that doesn't answer
+  (MISO unwired) still goes on, with 18-bit pixels, which both take; if it
+  only answers with DC and reset swapped, they're driven that way. The
+  panel turns navy as soon as Mini reaches it, and `[lcd]` in the log says
+  what it found, and whether the header's PD, PE and PL banks run at 1.8 V.
+
+Not yet: Wi-Fi and Bluetooth (an AIC8800 here), HDMI sound, the USB-C link to the
+Mac (screen sharing works over Ethernet instead), Firefox (its hypervisor
+relies on the H618's GIC-400), clock speed and temperature readings, DMA for
+the SPI screen, and I2C.
+
+To make a card:
+
+```bash
+bash mini/firmware/build-uboot-opi4pro.sh
+bash build-mini.sh
+bash mini/tools/flash-card.sh disk4 build/mini/sdcard-opi4pro.img
+```
+
+The first line is needed once. It builds U-Boot 2026.07 and TF-A with the
+A733 patches from Armbian's Orange Pi 4 Pro port (pinned in the script) into
+`mini/firmware/u-boot-opi4pro-with-spl.bin`, and from then on `build-mini.sh`
+makes `sdcard-opi4pro.img` next to the Zero3's card. Mini's changes to the
+board's U-Boot are in `uboot-opi4pro.config`: no boot delay, BOLTOS.BIN off
+the card, DRAM training on every boot instead of a cache in the SPI flash,
+and TF-A at the bottom of RAM where it sits on the Zero3 (its stock place,
+0x48000000, is inside Mini's memory). `uboot-opi4pro-hdmi.patch` is the
+display part: the A733's clock driver can only switch clocks on and off, so
+without it every mode ran on whatever pixel clock the chip came up with, and
+only 1080p had a chance. This U-Boot is 1.5 MB, so the card's
+FAT partition starts at 4 MiB. A new kernel goes on by copying BOLTOS.BIN
+onto that partition, or through Settings, Updates. A new U-Boot goes in
+front of it without touching the card's files:
+
+```bash
+bash mini/tools/flash-card.sh --boot-only disk4 mini/firmware/u-boot-opi4pro-with-spl.bin
+```
+
+In UBOOT.LOG (or on the serial console), U-Boot says whether hot-plug was
+high, prints the screen's EDID with its maker and name, lists the modes in
+it, then `drm hdmi get mode: WxH@Hz, HDMI` (or DVI), then `hdmi-tv: ... Hz`
+for the pixel clock, then `simplefb: handoff ... OK` just
+before Mini's banner. Mini logs the size, clock and refresh it found
+(`[hdmi] U-Boot's 1024x600 framebuffer at ..., 51.20 MHz, 60 Hz`) and lists
+the cores it took by MPIDR (600 and 700 are the A76s). `GET /hdmi` shows the
+same with the clock and TCON registers. In dev builds, `GET /eth` on the Pi's web page shows the
+Ethernet registers, and `/eth?phy=TX,RX&mac=TX,RX&rxc=0|1` moves the RGMII
+clock delays without a rebuild (the PHY's in 150 ps steps, the MAC's in
+180 ps); they're kept across restarts. If the link comes up but nothing gets
+through, that's the first thing to try.
+
 ## How it works
 
 ```
@@ -805,7 +898,8 @@ bash build-mini.sh
 This uses the same toolchain as the TV edition: clang and ld.lld from
 `build/.tools/env` (see TV.md, "Building it"), because clang targets AArch64
 without anything extra. The output is `build/mini/boltos.bin` (the kernel),
-`build/mini/sdcard.img` (a whole card) and, in `build/mini/pkg/`, each
+`build/mini/sdcard.img` (a whole card; `sdcard-opi4pro.img` too once the
+4 Pro's firmware is built) and, in `build/mini/pkg/`, each
 package's `.bpk` with the `index.json` boltos.dev serves.
 
 To publish a package, put both in the site's R2 bucket (`boltos-packages`,
