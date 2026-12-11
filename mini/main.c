@@ -16,6 +16,25 @@
 
 const char *mini_version(void) { return BOLT_VERSION " (" BOLT_BUILD_ID ")"; }
 
+// No serial console on the 4 Pro yet, so the card keeps a copy of the log.
+// A boot that hung in a step and got reset by the watchdog goes without that step this time
+static int step(uint32_t n, const char *what) {
+    if (!klog_step(n)) return 1;
+    kprintf("[boot] an earlier boot hung while %s, so this one skips it\n", what);
+    return 0;
+}
+
+static void card_log(void) {
+    static char buf[49152];
+    static int first = 1;
+    if (g_plat != PLAT_A733) return;
+    board_poll();   // each step of the boot buys another 16 s from the watchdog
+    if (fs_mount() != 0) return;
+    if (first) { first = 0; kprintf("[card] saving this log as BOOTLOG.TXT\n"); }
+    uint32_t n = klog_snapshot(buf, sizeof buf);
+    if (n) fs_write("/BOOTLOG.TXT", buf, n);
+}
+
 int mini_uptime_str(char *out, int cap) {
     uint64_t s = now_ms() / 1000;
     int d = (int)(s / 86400), h = (int)(s / 3600 % 24), m = (int)(s / 60 % 60);
@@ -85,13 +104,15 @@ void kmain(uint64_t dtb) {
             (unsigned long)(g_ram_size >> 20), klog_boot_count());
     kprintf("==================================================\n");
     uint64_t el; __asm__ volatile("mrs %0, CurrentEL" : "=r"(el));
-    kprintf("[ok] EL%lu, MMU and caches on, dtb at %lx\n", el >> 2, dtb);
+    extern uint32_t hyp_present;
+    kprintf("[ok] EL%lu%s, MMU and caches on, dtb at %lx\n", el >> 2, hyp_present ? " (came in at EL2, kept for guests)" : "", dtb);
 
     kheap_init();
     board_init();
     irq_on();
     kprintf("[ok] GIC and timer (1 kHz); CPU %u MHz\n", board_cpu_mhz());
     cores_init();
+    card_log();
 
     font_init();
     kprintf("[%4lu ms] fonts\n", now_ms() - t0);
@@ -100,34 +121,50 @@ void kmain(uint64_t dtb) {
     screen_init(sw, sh);
     display_show();
     kprintf("[%4lu ms] screen\n", now_ms() - t0);
+    card_log();
 
     int link = musb_init();
     if (link == 0) kprintf("[ok] USB-C port is a network adapter to the Mac\n");
     kprintf("[%4lu ms] USB-C\n", now_ms() - t0);
     usbh_init();
     kprintf("[%4lu ms] USB host\n", now_ms() - t0);
+    card_log();
     if (g_plat == PLAT_QEMU) virtio_init();
     if (eth_init() == 0) kprintf("[%4lu ms] Ethernet\n", now_ms() - t0);
+    card_log();
     net_init();
     netsvc_init();
     inet_init();
     shell_init();
-    if (fs_mount() == 0) { fs_keep_restore(); wcn_keep_firmware(); }
+    if (step(1, "reading the kept settings") && fs_mount() == 0) { fs_keep_restore(); wcn_keep_firmware(); }
     void shell_settings_restore(void);
-    shell_settings_restore();
-    sound_init();
-    update_init();
+    if (step(2, "restoring the settings")) shell_settings_restore();
+    if (step(3, "starting sound")) sound_init();
+    if (step(4, "checking for updates")) update_init();
     kprintf("[%4lu ms] the card's files\n", now_ms() - t0);
     void pkg_init(void);
-    pkg_init();
+    if (step(5, "loading packages")) pkg_init();
     kprintf("[%4lu ms] shell (wallpaper)\n", now_ms() - t0);
     board_led(1, 1);
     kprintf("[ok] up in %lu ms (%lu since power-on)\n", now_ms() - t0, now_ms());
+    int log_to_card = step(6, "saving the boot log");
+    if (log_to_card) card_log();
+    step(0, 0);
 
     splash_start();
     extern volatile uint64_t g_loop_ms;
+    uint64_t next_card_log = now_ms() + 5000, next_alive = now_ms() + 15000;
     for (;;) {
         g_loop_ms = now_ms();
+        // a line now and then, so a log that stops says when the loop did
+        if (g_plat == PLAT_A733 && g_loop_ms >= next_alive && g_loop_ms - t0 < 300000) {
+            next_alive = g_loop_ms + 15000;
+            kprintf("[alive] %lu s up, %u turns of the main loop\n", (unsigned long)(g_loop_ms / 1000), g_perf.loops);
+        }
+        if (log_to_card && g_plat == PLAT_A733 && g_loop_ms >= next_card_log && g_loop_ms - t0 < 300000) {
+            next_card_log = g_loop_ms + 5000;
+            card_log();
+        }
         uint64_t t_turn = now_us();
         mini_pump();
         uint64_t t_pump = now_us();

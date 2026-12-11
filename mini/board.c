@@ -2,12 +2,16 @@
 #include "mini.h"
 #include "kprintf.h"
 #include "string.h"
+#include "stdio.h"
 
 int g_plat;
 const char *g_board_name = "unknown board";
 uint64_t g_ram_base = 0x40000000ull, g_ram_size = 0x40000000ull;
 static int psci_hvc_conduit;
 static int gic_v3;
+const void *g_fdt;
+static uint64_t cpu_mpidr[4] = { 0, 1, 2, 3 };
+static char cpu_name[48] = "4 x Cortex-A53";
 
 uint64_t psci_smc(uint64_t fn, uint64_t a, uint64_t b, uint64_t c);
 uint64_t psci_hvc(uint64_t fn, uint64_t a, uint64_t b, uint64_t c);
@@ -34,12 +38,67 @@ void h6_gpio_out(int bank, int pin, int val) {
 
 static void h6_wdt_feed(void) { w32(H6_WDT + 0x10, (0x0A57u << 1) | 1u); }
 
+// The A733: new addresses for everything, and a pin controller with 0x80 per bank.
+#define A7_UART0      0x02500000u
+#define A7_PIO        0x02000000u
+#define A7_WDT        0x02050000u   // Allwinner's "v103": ctrl 0x0C, cfg 0x10, mode 0x14
+#define A7_GICD       0x03400000u
+#define A7_GICR       0x03460000u
+#define A7_BANK(n)    (A7_PIO + 0x80u + (uint32_t)(n) * 0x80u)
+#define A7_WDT_KEY    0x16AA0000u
+
+static void a7_field(uintptr_t base, int pin, int bits, uint32_t v) {
+    int per = 32 / bits;
+    uintptr_t r = base + (uintptr_t)(pin / per) * 4;
+    int sh = (pin % per) * bits;
+    uint32_t m = ((1u << bits) - 1) << sh;
+    w32(r, (r32(r) & ~m) | ((v << sh) & m));
+}
+void a733_pin_func(int bank, int pin, int func)   { a7_field(A7_BANK(bank) + 0x00, pin, 4, (uint32_t)func); }
+void a733_pin_drive(int bank, int pin, int level) { a7_field(A7_BANK(bank) + 0x20, pin, 4, (uint32_t)level); }
+void a733_pin_pull(int bank, int pin, int pull)   { a7_field(A7_BANK(bank) + 0x30, pin, 2, (uint32_t)pull); }
+int  a733_pin_get(int bank, int pin) { return (int)(r32(A7_BANK(bank) + 0x10) >> pin) & 1; }
+
+// Some of the A733's bus gates drop any write that doesn't carry their key, and the key
+// bits always read back as 0: so it's read, key, gate, one write (Allwinner's ccu_gate.c)
+#define A7_CCU        0x02002000u
+void a733_gate_on(uint32_t reg, uint32_t key, uint32_t bits) {
+    w32(A7_CCU + reg, r32(A7_CCU + reg) | key | bits);
+}
+
+static void a7_gpio_out(int bank, int pin, int val) {
+    if (val) set32(A7_BANK(bank) + 0x10, 1u << pin);
+    else     clr32(A7_BANK(bank) + 0x10, 1u << pin);
+    a733_pin_func(bank, pin, 1);
+}
+
+void board_gpio_out(int bank, int pin, int val) {
+    if (g_plat == PLAT_A733) a7_gpio_out(bank, pin, val);
+    else if (g_plat == PLAT_H618) h6_gpio_out(bank, pin, val);
+}
+
+// The always-on pins (PL, PM) have a little pin controller of their own, 0x30 per bank.
+#define A7_RPIO       0x07025000u
+#define A7_RBANK(n)   (A7_RPIO + (uint32_t)(n) * 0x30u)
+void a733_rpin_func(int bank, int pin, int func) { a7_field(A7_RBANK(bank) + 0x00, pin, 4, (uint32_t)func); }
+int  a733_rpin_get(int bank, int pin) { return (int)(r32(A7_RBANK(bank) + 0x10) >> pin) & 1; }
+void a733_rpin_out(int bank, int pin, int val) {
+    if (val) set32(A7_RBANK(bank) + 0x10, 1u << pin);
+    else     clr32(A7_RBANK(bank) + 0x10, 1u << pin);
+    a733_rpin_func(bank, pin, 1);
+}
+
+static void a7_wdt_feed(void) { w32(A7_WDT + 0x0C, (0x0A57u << 1) | 1u); }
+
+static uintptr_t uart16550(void) { return g_plat == PLAT_A733 ? A7_UART0 : H6_UART0; }
+
 #define PL011         0x09000000u
 
 void uart_putc(char c) {
-    if (g_plat == PLAT_H618) {
-        for (int i = 0; i < 100000 && !(r32(H6_UART0 + 0x14) & 0x20); i++) { }
-        w32(H6_UART0, (uint8_t)c);
+    if (g_plat == PLAT_H618 || g_plat == PLAT_A733) {
+        uintptr_t u = uart16550();
+        for (int i = 0; i < 100000 && !(r32(u + 0x14) & 0x20); i++) { }
+        w32(u, (uint8_t)c);
     } else if (g_plat == PLAT_QEMU) {
         for (int i = 0; i < 100000 && (r32(PL011 + 0x18) & 0x20); i++) { }
         w32(PL011, (uint8_t)c);
@@ -47,16 +106,76 @@ void uart_putc(char c) {
 }
 
 int uart_getc(void) {
-    if (g_plat == PLAT_H618) return (r32(H6_UART0 + 0x14) & 1) ? (int)(r32(H6_UART0) & 0xFF) : -1;
+    if (g_plat == PLAT_H618 || g_plat == PLAT_A733) {
+        uintptr_t u = uart16550();
+        return (r32(u + 0x14) & 1) ? (int)(r32(u) & 0xFF) : -1;
+    }
     if (g_plat == PLAT_QEMU) return (r32(PL011 + 0x18) & 0x10) ? -1 : (int)(r32(PL011) & 0xFF);
     return -1;
 }
 
+static int big_core(const void *fdt, int node) {
+    const char *c = fdt_node_str(fdt, node, "compatible");
+    if (c && (strstr(c, "cortex-a7") || strstr(c, "cortex-x"))) return 1;
+    uint32_t dmips = 0;
+    return fdt_node_u32(fdt, node, "capacity-dmips-mhz", &dmips) && dmips >= 1024;
+}
+
+static const char *core_kind(const void *fdt, int node) {
+    const char *c = fdt_node_str(fdt, node, "compatible");
+    const char *k = c ? strstr(c, "cortex-") : 0;
+    return k ? k + 7 : 0;
+}
+
+// Which cores the pool gets: the big ones first, then whatever else is there.
+static void read_cpus(const void *fdt) {
+    uint64_t me;
+    __asm__ volatile("mrs %0, mpidr_el1" : "=r"(me));
+    me &= 0xFF00FFFFFFull;
+    struct { uint64_t mpidr; int node; int big; } c[16];
+    int n = 0;
+    for (int node = -1, parent = -1; n < 16 && (node = fdt_find_node(fdt, node, "device_type", "cpu", &parent)) >= 0; ) {
+        uint64_t reg;
+        if (!fdt_node_okay(fdt, node) || !fdt_node_reg(fdt, node, parent, 0, &reg, 0)) continue;
+        c[n].mpidr = reg; c[n].node = node; c[n].big = big_core(fdt, node);
+        // U-Boot's A733 tree calls 400 and 500 A76s too; the chip's two are 600 and 700
+        if (g_plat == PLAT_A733) c[n].big = (reg & 0xFF00) >= 0x600;
+        n++;
+    }
+    if (n < 2) return;
+    int used = 1, boot = -1;
+    for (int i = 0; i < n; i++) if (c[i].mpidr == me) boot = i;
+    if (boot < 0) return;
+    cpu_mpidr[0] = me;
+    for (int pass = 1; pass >= 0; pass--)
+        for (int i = 0; i < n && used < 4; i++)
+            if (i != boot && c[i].big == pass) cpu_mpidr[used++] = c[i].mpidr;
+    for (int i = used; i < 4; i++) cpu_mpidr[i] = ~0ull;
+    if (g_plat != PLAT_A733) return;
+    int nbig = 0, nlittle = 0;
+    const char *kbig = 0, *klittle = 0;
+    for (int u = 0; u < used; u++)
+        for (int i = 0; i < n; i++) {
+            if (c[i].mpidr != cpu_mpidr[u]) continue;
+            if (c[i].big) { nbig++; kbig = core_kind(fdt, c[i].node); }
+            else { nlittle++; klittle = core_kind(fdt, c[i].node); }
+        }
+    if (nbig && nlittle && kbig && klittle)
+        snprintf(cpu_name, sizeof cpu_name, "%d x Cortex-%.3s + %d x Cortex-%.3s", nbig, kbig, nlittle, klittle);
+    else
+        snprintf(cpu_name, sizeof cpu_name, "%d cores", used);
+}
+
+static uint64_t boot_ms;
+
 void board_early(uint64_t dtb) {
     const void *fdt = (const void *)(uintptr_t)dtb;
     if (fdt_valid(fdt)) {
+        g_fdt = fdt;
         if (fdt_compat_has(fdt, "allwinner,sun50i-h618") ||
             fdt_compat_has(fdt, "allwinner,sun50i-h616")) g_plat = PLAT_H618;
+        else if (fdt_compat_has(fdt, "allwinner,sun60i-a733") ||
+                 fdt_compat_has(fdt, "arm,sun60iw2p1")) g_plat = PLAT_A733;
         else if (fdt_compat_has(fdt, "linux,dummy-virt")) g_plat = PLAT_QEMU;
         const char *model = fdt_model(fdt);
         uint64_t b, s;
@@ -71,7 +190,9 @@ void board_early(uint64_t dtb) {
         static char model_copy[64];
         if (model) { strncpy(model_copy, model, sizeof model_copy - 1); model = model_copy; }
         if (g_plat == PLAT_H618) g_board_name = model ? model : "Allwinner H618";
+        else if (g_plat == PLAT_A733) g_board_name = model ? model : "Allwinner A733";
         else if (g_plat == PLAT_QEMU) g_board_name = "QEMU virt (on your Mac)";
+        read_cpus(fdt);
     } else {
         g_plat = PLAT_QEMU;
         g_board_name = "QEMU virt";
@@ -82,6 +203,17 @@ void board_early(uint64_t dtb) {
         h6_gpio_out(BANK_C, 12, 1);
         h6_gpio_out(BANK_C, 13, 0);
     }
+    if (g_plat == PLAT_A733) {
+        // U-Boot leaves this one off, so arm it like the Zero3's: 16 s and then a reset.
+        // A hang comes back as a warm boot, and U-Boot saves the old log as MINI.LOG.
+        // (Its registers sit 4 bytes lower than the H618's: get that wrong and it's 0.5 s, unfed.)
+        w32(A7_WDT + 0x14, A7_WDT_KEY | (0xBu << 4));
+        a7_wdt_feed();
+        w32(A7_WDT + 0x10, A7_WDT_KEY | 1);
+        w32(A7_WDT + 0x14, A7_WDT_KEY | (0xBu << 4) | 1);
+        a7_gpio_out(1, 6, 0);
+    }
+    boot_ms = now_ms();
 }
 
 #define H6_THS        0x05070400u
@@ -124,25 +256,39 @@ int board_sensor_mc(int i) {
 }
 
 void board_init(void) {
-    if (g_plat == PLAT_H618) gic_init(0x03021000u, 0x03022000u, 0);
-    else                     gic_init(0x08000000u, 0x08010000u, gic_v3);
+    if (g_plat == PLAT_H618)      gic_init(0x03021000u, 0x03022000u, 0);
+    else if (g_plat == PLAT_A733) gic_init(A7_GICD, A7_GICR, 1);
+    else                          gic_init(0x08000000u, gic_v3 ? 0x080A0000u : 0x08010000u, gic_v3);
     timer_init();
     if (g_plat == PLAT_H618) ths_init();
 }
 
 void board_poll(void) {
     extern volatile uint64_t g_loop_ms;
-    if (g_plat == PLAT_H618 && now_ms() - g_loop_ms < 30000) h6_wdt_feed();
+    // the counter may run on through a warm reset, so the boot's two minutes count from here
+    uint64_t t = now_ms();
+    // in its first 5 minutes the 4 Pro gives a stuck loop 10 s, not 30: the sooner the reset,
+    // the sooner U-Boot saves the log as MINI.LOG
+    uint64_t stuck = g_plat == PLAT_A733 && t - boot_ms < 300000 ? 10000 : 30000;
+    if (g_loop_ms ? t - g_loop_ms >= stuck : t - boot_ms >= 120000) return;
+    if (g_plat == PLAT_H618) h6_wdt_feed();
+    else if (g_plat == PLAT_A733) a7_wdt_feed();
 }
 
 void board_led(int green, int on) {
+    if (g_plat == PLAT_A733 && green) a7_gpio_out(1, 6, on);   // one LED on the 4 Pro, PB6
     if (g_plat != PLAT_H618) return;
     h6_gpio_out(BANK_C, green ? 13 : 12, on);
 }
 
 int board_cpu_on(int cpu, uint64_t entry, uint64_t ctx) {
-    return (int)(int64_t)psci(0xC4000003u, (uint64_t)cpu, entry, ctx);
+    if (cpu < 0 || cpu > 3 || cpu_mpidr[cpu] == ~0ull) return -1;
+    return (int)(int64_t)psci(0xC4000003u, cpu_mpidr[cpu], entry, ctx);
 }
+
+const char *board_cpu_name(void) { return cpu_name; }
+uint64_t board_cpu_mpidr(int cpu) { return cpu >= 0 && cpu < 4 ? cpu_mpidr[cpu] : ~0ull; }
+int board_gic_v3(void) { return g_plat == PLAT_A733 || gic_v3; }
 
 void board_reboot(void) {
     kprintf("[mini] restarting\n");
@@ -151,6 +297,9 @@ void board_reboot(void) {
     if (g_plat == PLAT_H618) {
         w32(H6_WDT + 0x14, 1);
         w32(H6_WDT + 0x18, 1);
+    } else if (g_plat == PLAT_A733) {
+        w32(A7_WDT + 0x10, A7_WDT_KEY | 1);
+        w32(A7_WDT + 0x14, A7_WDT_KEY | 1);
     }
     for (;;) wfi();
 }
@@ -161,10 +310,28 @@ void board_poweroff(void) {
     board_led(1, 0);
     psci(0x84000008u, 0, 0, 0);
     if (g_plat == PLAT_H618) w32(H6_WDT + 0x18, 0);
+    if (g_plat == PLAT_A733) w32(A7_WDT + 0x14, A7_WDT_KEY);
     for (;;) wfi();
 }
 
+// Nothing set the A733's CPU clock, so count it: a dependent add a cycle, eight a turn
+static void spin8(void *out) {   // 8 dependent adds a turn, so the time says the clock
+    uint64_t n = 1000000, x = 0, t0 = now_us();
+    __asm__ volatile("1: add %0, %0, #1\n add %0, %0, #1\n add %0, %0, #1\n add %0, %0, #1\n"
+                     "   add %0, %0, #1\n add %0, %0, #1\n add %0, %0, #1\n add %0, %0, #1\n"
+                     "   subs %1, %1, #1\n b.ne 1b" : "+r"(x), "+r"(n) :: "cc");
+    uint64_t dt = now_us() - t0;
+    __atomic_store_n((volatile uint32_t *)out, dt ? (uint32_t)(8000000ull / dt) : 1u, __ATOMIC_RELEASE);
+}
+
+static uint32_t a7_mhz(void) {
+    static uint32_t mhz;
+    if (!mhz) { volatile uint32_t got = 0; spin8((void *)&got); mhz = got; }
+    return mhz;
+}
+
 uint32_t board_cpu_mhz(void) {
+    if (g_plat == PLAT_A733) return a7_mhz();
     if (g_plat != PLAT_H618) return 0;
     uint32_t v = r32(H6_CCU + 0x000);
     uint32_t n = ((v >> 8) & 0xFF) + 1, p = (v >> 16) & 3;

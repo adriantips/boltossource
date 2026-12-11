@@ -319,7 +319,8 @@ static void run(char *line) {
         sscanf(arg, "%7s %7s", which, st);
         int green = !strcmp(which, "green"), on = !strcmp(st, "on");
         if ((!green && strcmp(which, "red")) || (!on && strcmp(st, "off"))) out(C_WARN, "usage: led green|red on|off");
-        else if (g_plat != PLAT_H618) out(C_WARN, "There are no LEDs on a QEMU machine.");
+        else if (g_plat != PLAT_H618 && g_plat != PLAT_A733) out(C_WARN, "There are no LEDs on a QEMU machine.");
+        else if (g_plat == PLAT_A733 && !green) out(C_WARN, "The 4 Pro has one LED: led green on|off.");
         else { board_led(green, on); out(C_OK, "%s LED %s.", green ? "Green" : "Red", on ? "on" : "off"); }
     }
     else if (!strcmp(line, "passwd")) {

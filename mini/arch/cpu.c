@@ -15,10 +15,29 @@
 
 static uint64_t l1[512] __attribute__((aligned(4096)));
 static uint64_t l2_ram[512] __attribute__((aligned(4096)));
+static uint64_t l2_hi[2][512] __attribute__((aligned(4096)));
 
 void mmu_enable(void);
 
-void mmu_init(void) {
+// RAM past 2 GiB only gets mapped 2 MiB at a time, for what U-Boot left up there.
+static int map_high(uint64_t base, uint64_t size) {
+    uint64_t gb = base >> 30;
+    if (!size || gb < 2 || gb > 3 || base + size > 0x100000000ull) return -1;
+    for (uint64_t a = base & ~0x1FFFFFull; a < base + size; a += 0x200000ull) {
+        uint64_t *t = l2_hi[(a >> 30) - 2];
+        t[(a >> 21) & 511] = a | PTE_BLOCK | PTE_AF | PTE_ISH | PTE_ATTR(ATTR_WB) | PTE_PXN | PTE_UXN;
+        l1[a >> 30] = (uint64_t)(uintptr_t)t | PTE_TABLE;
+    }
+    return 0;
+}
+
+void mmu_init(uint64_t dtb) {
+    if (dtb >= 0x80000000ull && dtb < 0x100000000ull) {
+        // Still uncached here, so the header's size can be read where U-Boot put it.
+        const volatile uint8_t *h = (const volatile uint8_t *)(uintptr_t)dtb;
+        uint64_t n = ((uint64_t)h[4] << 24) | ((uint64_t)h[5] << 16) | ((uint64_t)h[6] << 8) | h[7];
+        map_high(dtb, n && n < 0x200000 ? n : 0x10000);
+    }
     l1[0] = 0x00000000ull | PTE_BLOCK | PTE_AF | PTE_ATTR(ATTR_DEV) | PTE_PXN | PTE_UXN;
     l1[1] = (uint64_t)(uintptr_t)l2_ram | PTE_TABLE;
     for (int i = 0; i < 512; i++) {
@@ -126,7 +145,8 @@ void cores_init(void) {
     }
     int n = 0;
     for (int c = 1; c < 4; c++) n += pooled[c];
-    kprintf("[ok] %d more core%s waiting for work\n", n, n == 1 ? "" : "s");
+    kprintf("[ok] %d more core%s waiting for work (MPIDR %lx, %lx, %lx)\n", n, n == 1 ? "" : "s",
+            (unsigned long)board_cpu_mpidr(1), (unsigned long)board_cpu_mpidr(2), (unsigned long)board_cpu_mpidr(3));
 }
 
 static int post_job(int cpu, void (*fn)(void *), void *arg) {
@@ -222,8 +242,9 @@ void trap(struct frame *f, uint64_t kind) {
 
 static uintptr_t gicd, gicc;
 static int gic3;
-#define GICR_V3  0x080A0000u
-#define GICR_SGI (GICR_V3 + 0x10000u)
+static uintptr_t gicr;
+#define GICR_V3  gicr
+#define GICR_SGI (gicr + 0x10000u)
 #define GICD_CTLR        0x000
 #define GICD_TYPER       0x004
 #define GICD_ISENABLER   0x100
@@ -236,7 +257,22 @@ static int gic3;
 #define GICC_IAR         0x0C
 #define GICC_EOIR        0x10
 
+// This core's redistributor: the frame whose GICR_TYPER affinity is our MPIDR.
+static uintptr_t gicr_mine(uintptr_t base) {
+    uint64_t mp;
+    __asm__ volatile("mrs %0, mpidr_el1" : "=r"(mp));
+    uint32_t aff = (uint32_t)(mp & 0xFFFFFFu) | (uint32_t)((mp >> 32) & 0xFFu) << 24;
+    for (int i = 0; i < 64; i++) {
+        uintptr_t f = base + (uintptr_t)i * 0x20000u;
+        uint64_t typer = r32(f + 0x08) | (uint64_t)r32(f + 0x0C) << 32;
+        if ((uint32_t)(typer >> 32) == aff) return f;
+        if (typer & (1u << 4)) break;
+    }
+    return base;
+}
+
 static void gic3_init(void) {
+    gicr = gicr_mine(gicc);
     w32(gicd + GICD_CTLR, 0);
     while (r32(gicd + GICD_CTLR) & (1u << 31)) { }
     int lines = ((r32(gicd + GICD_TYPER) & 0x1F) + 1) * 32;

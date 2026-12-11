@@ -32,6 +32,7 @@ in_el1:
     stp     xzr, xzr, [x2], #16
     b       1b
 2:
+    mov     x0, x19
     bl      mmu_init
     ldr     x2, =hyp_present
     str     w21, [x2]

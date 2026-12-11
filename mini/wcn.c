@@ -163,6 +163,8 @@ static int fw_on_card(int i) {
 }
 
 void wcn_keep_firmware(void) {
+    // the UWE5622 lives on the Zero3; the 4 Pro's Wi-Fi is another chip
+    if (g_plat != PLAT_H618) return;
     if (!fs_ready() || FW[WCN_FW_MODEM].end == FW[WCN_FW_MODEM].start) return;
     for (int i = 0; i < WCN_NFW; i++) {
         if (fw_on_card(i)) continue;

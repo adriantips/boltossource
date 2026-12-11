@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-enum { PLAT_UNKNOWN = 0, PLAT_QEMU, PLAT_H618 };
+enum { PLAT_UNKNOWN = 0, PLAT_QEMU, PLAT_H618, PLAT_A733 };
 extern int g_plat;
 extern const char *g_board_name;
 extern uint64_t g_ram_base, g_ram_size;
@@ -35,7 +35,7 @@ static inline void     clr32(uintptr_t a, uint32_t m) { w32(a, r32(a) & ~m); }
 #define MINI_HIGH_BASE   MINI_BIG_BASE
 #define MINI_HIGH_SIZE   0x20000000ull
 
-void  mmu_init(void);
+void  mmu_init(uint64_t dtb);
 void  cores_init(void);
 int   core_pooled(int cpu);
 int   core_busy(int cpu);
@@ -75,6 +75,19 @@ int  uart_getc(void);
 int  board_temp_mc(void);
 int  board_sensor_mc(int i);
 uint32_t board_cpu_mhz(void);
+const char *board_cpu_name(void);
+uint64_t board_cpu_mpidr(int cpu);
+int board_gic_v3(void);
+void board_gpio_out(int bank, int pin, int val);
+void a733_pin_func(int bank, int pin, int func);
+void a733_pin_pull(int bank, int pin, int pull);
+void a733_pin_drive(int bank, int pin, int level);
+int  a733_pin_get(int bank, int pin);
+void a733_gate_on(uint32_t reg, uint32_t key, uint32_t bits);
+void a733_rpin_func(int bank, int pin, int func);
+void a733_rpin_out(int bank, int pin, int val);
+int  a733_rpin_get(int bank, int pin);
+extern const void *g_fdt;
 
 void     klog_init(void);
 uint32_t klog_snapshot(char *out, uint32_t cap);
