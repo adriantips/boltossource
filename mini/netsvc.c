@@ -709,6 +709,9 @@ static void http_handle(int i) {
         char *buf = kmalloc(4096);
         if (path[4] == '?') twi_init(path[9] - '0');
         if (buf) { twi_report(buf, 4096); http_text(c, 200, buf); kfree(buf); }
+    } else if (strncmp(path, "/eth", 4) == 0 && (path[4] == 0 || path[4] == '?')) {
+        char *buf = kmalloc(4096);
+        if (buf) { eqos_tune(path + 4, buf, 4096); http_text(c, 200, buf); kfree(buf); }
     } else if (strncmp(path, "/hdmi", 5) == 0 && (path[5] == 0 || path[5] == '?')) {
         int hdmi_debug(const char *path, char *out, int cap);
         char *buf = kmalloc(4096);

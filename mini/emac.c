@@ -142,6 +142,7 @@ static int eth_tx(netif_t *nif, const void *frame, int len) {
 }
 
 int eth_init(void) {
+    if (g_plat == PLAT_A733) return eqos_init();
     if (g_plat != PLAT_H618) return -1;
     for (int p = 0; p <= 16; p++) {
         if (p == 6) continue;
@@ -213,6 +214,7 @@ static void phy_poll(void) {
 }
 
 void eth_poll(void) {
+    if (g_plat == PLAT_A733) { eqos_poll(); return; }
     if (!present) return;
     phy_poll();
     int n = 0;
@@ -230,10 +232,11 @@ void eth_poll(void) {
     if (n) { dsb(); set32(EMAC + E_RX_CTL1, 1u << 31); }
 }
 
-int eth_link(void) { return link ? speed : 0; }
-netif_t *eth_netif(void) { return present ? &eth0 : 0; }
+int eth_link(void) { return g_plat == PLAT_A733 ? eqos_link() : link ? speed : 0; }
+netif_t *eth_netif(void) { return g_plat == PLAT_A733 ? eqos_netif() : present ? &eth0 : 0; }
 
 int eth_debug(char *out, int cap) {
+    if (g_plat == PLAT_A733) return eqos_debug(out, cap);
     if (!present) return snprintf(out, (size_t)cap, "eth: no PHY\n");
     int n = snprintf(out, (size_t)cap, "eth: phy %08x @%d bmcr %04x bmsr %04x anar %04x anlpar %04x gctl %04x gsts %04x spec %04x\n",
                      phy_id, phy, mdio_rd(phy, 0), mdio_rd(phy, 1), mdio_rd(phy, 4), mdio_rd(phy, 5),

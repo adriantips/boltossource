@@ -160,6 +160,7 @@ void kmain(uint64_t dtb) {
         if (g_plat == PLAT_A733 && g_loop_ms >= next_alive && g_loop_ms - t0 < 300000) {
             next_alive = g_loop_ms + 15000;
             kprintf("[alive] %lu s up, %u turns of the main loop\n", (unsigned long)(g_loop_ms / 1000), g_perf.loops);
+            eqos_say();
         }
         if (log_to_card && g_plat == PLAT_A733 && g_loop_ms >= next_card_log && g_loop_ms - t0 < 300000) {
             next_card_log = g_loop_ms + 5000;

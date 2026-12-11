@@ -87,6 +87,7 @@ void a733_gate_on(uint32_t reg, uint32_t key, uint32_t bits);
 void a733_rpin_func(int bank, int pin, int func);
 void a733_rpin_out(int bank, int pin, int val);
 int  a733_rpin_get(int bank, int pin);
+void eqos_say(void);
 
 // What U-Boot left on the HDMI port (A733): a framebuffer we just keep drawing into.
 typedef struct { uint64_t base, size; int w, h, stride; } bootfb_t;
@@ -244,6 +245,12 @@ void eth_poll(void);
 int  eth_link(void);
 struct mini_netif *eth_netif(void);
 int  eth_debug(char *out, int cap);
+int  eqos_init(void);
+void eqos_poll(void);
+int  eqos_link(void);
+struct mini_netif *eqos_netif(void);
+int  eqos_debug(char *out, int cap);
+int  eqos_tune(const char *q, char *out, int cap);
 
 int  qemu_ramfb_init(uint32_t *fb, int w, int h);
 int  virtio_init(void);
