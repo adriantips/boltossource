@@ -82,11 +82,94 @@ void board_gpio_out(int bank, int pin, int val) {
 #define A7_RPIO       0x07025000u
 #define A7_RBANK(n)   (A7_RPIO + (uint32_t)(n) * 0x30u)
 void a733_rpin_func(int bank, int pin, int func) { a7_field(A7_RBANK(bank) + 0x00, pin, 4, (uint32_t)func); }
+static void rpin_pull(int bank, int pin, int pull) { a7_field(A7_RBANK(bank) + 0x24, pin, 2, (uint32_t)pull); }
 int  a733_rpin_get(int bank, int pin) { return (int)(r32(A7_RBANK(bank) + 0x10) >> pin) & 1; }
 void a733_rpin_out(int bank, int pin, int val) {
     if (val) set32(A7_RBANK(bank) + 0x10, 1u << pin);
     else     clr32(A7_RBANK(bank) + 0x10, 1u << pin);
     a733_rpin_func(bank, pin, 1);
+}
+
+// The AXP8191 PMIC sits on PL0 (clock) and PL1 (data). Mini wiggles them by hand, slowly,
+// and puts the pins back as it found them when it's done.
+#define PMIC_SCL 0
+#define PMIC_SDA 1
+static void i2c_line(int pin, int high) {
+    if (high) a733_rpin_func(0, pin, 0);
+    else { clr32(A7_RBANK(0) + 0x10, 1u << pin); a733_rpin_func(0, pin, 1); }
+    delay_us(5);
+}
+static void i2c_clock_up(void) {
+    i2c_line(PMIC_SCL, 1);
+    for (int i = 0; i < 100 && !a733_rpin_get(0, PMIC_SCL); i++) delay_us(5);   // it may stretch
+}
+static void i2c_start(void) { i2c_line(PMIC_SDA, 1); i2c_clock_up(); i2c_line(PMIC_SDA, 0); i2c_line(PMIC_SCL, 0); }
+static void i2c_stop(void)  { i2c_line(PMIC_SDA, 0); i2c_clock_up(); i2c_line(PMIC_SDA, 1); }
+static int i2c_put(uint8_t b) {
+    for (int i = 7; i >= 0; i--) { i2c_line(PMIC_SDA, (b >> i) & 1); i2c_clock_up(); i2c_line(PMIC_SCL, 0); }
+    i2c_line(PMIC_SDA, 1);
+    i2c_clock_up();
+    int ack = !a733_rpin_get(0, PMIC_SDA);
+    i2c_line(PMIC_SCL, 0);
+    return ack;
+}
+static uint8_t i2c_get(void) {
+    uint8_t v = 0;
+    i2c_line(PMIC_SDA, 1);
+    for (int i = 0; i < 8; i++) { i2c_clock_up(); v = (uint8_t)(v << 1 | a733_rpin_get(0, PMIC_SDA)); i2c_line(PMIC_SCL, 0); }
+    i2c_clock_up(); i2c_line(PMIC_SCL, 0);   // no ack: one byte is all we want
+    return v;
+}
+static int pmic_rd(int addr, uint8_t reg, uint8_t *v) {
+    i2c_start();
+    int ok = i2c_put((uint8_t)(addr << 1)) && i2c_put(reg);
+    if (ok) { i2c_start(); ok = i2c_put((uint8_t)(addr << 1 | 1)); if (ok) *v = i2c_get(); }
+    i2c_stop();
+    return ok ? 0 : -1;
+}
+static int pmic_wr(int addr, uint8_t reg, uint8_t v) {
+    i2c_start();
+    int ok = i2c_put((uint8_t)(addr << 1)) && i2c_put(reg) && i2c_put(v);
+    i2c_stop();
+    return ok ? 0 : -1;
+}
+
+static uint32_t pmic_cfg, pmic_pull;
+static void pmic_open(void) {
+    pmic_cfg = r32(A7_RBANK(0)); pmic_pull = r32(A7_RBANK(0) + 0x24);
+    rpin_pull(0, PMIC_SCL, 1); rpin_pull(0, PMIC_SDA, 1);
+    i2c_line(PMIC_SDA, 1);
+    for (int i = 0; i < 9; i++) { i2c_line(PMIC_SCL, 0); i2c_clock_up(); }   // free a stuck bus
+    i2c_stop();
+}
+static void pmic_close(void) { w32(A7_RBANK(0), pmic_cfg); w32(A7_RBANK(0) + 0x24, pmic_pull); }
+
+// Wi-Fi and Bluetooth hang off two 1.8 V rails: bldo5 feeds the PG pins, cldo1 the PM ones.
+// Only ever bldo5 and cldo1, and only to switch on one that's off at 1.8 V; bldo1 also feeds
+// the PCIe side and stays alone.
+int a733_wifi_rails(void) {
+    if (g_plat != PLAT_A733) return -1;
+    pmic_open();
+    const int addr = 0x36;
+    uint8_t type = 0, en = 0, b5 = 0, c1 = 0;
+    int bad = pmic_rd(addr, 0x03, &type) | pmic_rd(addr, 0x21, &en) | pmic_rd(addr, 0x2E, &b5) | pmic_rd(addr, 0x2F, &c1);
+    if (bad) kprintf("[pmic] the AXP8191 didn't answer at %02x: leaving the Wi-Fi rails as they are\n", addr);
+    else {
+        kprintf("[pmic] AXP8191 (type %02x): bldo5 %s at %d mV, cldo1 %s at %d mV\n", type,
+                (en & 4) ? "on" : "off", 500 + (b5 & 0x1F) * 100, (en & 8) ? "on" : "off", 500 + (c1 & 0x1F) * 100);
+        uint8_t want = en;
+        if (!(en & 4)) { pmic_wr(addr, 0x2E, (uint8_t)((b5 & ~0x1F) | 13)); want |= 4; }
+        if (!(en & 8) && (c1 & 0x1F) == 13) want |= 8;
+        if (want != en) {
+            pmic_wr(addr, 0x21, want);
+            delay_ms(5);
+            pmic_rd(addr, 0x21, &en); pmic_rd(addr, 0x2E, &b5);
+            kprintf("[pmic] now bldo5 %s at %d mV, cldo1 %s\n", (en & 4) ? "on" : "off",
+                    500 + (b5 & 0x1F) * 100, (en & 8) ? "on" : "off");
+        }
+    }
+    pmic_close();
+    return bad ? -1 : 0;
 }
 
 static void a7_wdt_feed(void) { w32(A7_WDT + 0x0C, (0x0A57u << 1) | 1u); }

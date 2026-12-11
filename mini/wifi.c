@@ -32,6 +32,14 @@ enum {
 #define HDR             12
 
 
+// The 4 Pro's AIC8800D80 has a driver of its own (aicwifi.c); these lines hand over to it
+#define AIC(call) do { if (g_plat == PLAT_A733) return call; } while (0)
+int  aic_start(void); void aic_stop(void); int aic_state(void); const char *aic_why(void);
+int  aic_scan(void); int aic_scanning(void); int aic_nets(const wifi_net_t **out);
+int  aic_connect(const char *ssid, const char *pass); void aic_disconnect(void); void aic_leave(void);
+void aic_poll(void); const char *aic_ssid(void); int aic_rssi(void); netif_t *aic_netif(void);
+int  aic_debug(char *out, int cap);
+
 static netif_t wlan;
 static struct {
     int state;
@@ -60,13 +68,13 @@ static struct {
     uint32_t rx_frames, tx_frames, tx_nocredit, eapol;
 } F;
 
-int wifi_state(void) { return F.state; }
-const char *wifi_why(void) { return F.why; }
-const char *wifi_ssid(void) { return F.state >= WIFI_CONNECTING ? F.ssid : ""; }
-int wifi_rssi(void) { return F.rssi; }
-netif_t *wifi_netif(void) { return wlan.name ? &wlan : 0; }
-int wifi_scanning(void) { return F.scanning; }
-int wifi_nets(const wifi_net_t **out) { *out = F.nets; return F.nnets; }
+int wifi_state(void) { AIC(aic_state()); return F.state; }
+const char *wifi_why(void) { AIC(aic_why()); return F.why; }
+const char *wifi_ssid(void) { AIC(aic_ssid()); return F.state >= WIFI_CONNECTING ? F.ssid : ""; }
+int wifi_rssi(void) { AIC(aic_rssi()); return F.rssi; }
+netif_t *wifi_netif(void) { AIC(aic_netif()); return wlan.name ? &wlan : 0; }
+int wifi_scanning(void) { AIC(aic_scanning()); return F.scanning; }
+int wifi_nets(const wifi_net_t **out) { AIC(aic_nets(out)); *out = F.nets; return F.nnets; }
 
 static void say(int state, const char *why) {
     F.state = state;
@@ -123,8 +131,9 @@ static int download_ini(int sec, const uint8_t *data, int len) {
     return st == -9 || st == -10 || st == -11 || st == -100 ? -1 : 0;
 }
 
-static void scan_result(int channel, int8_t rssi, const uint8_t *f, int len) {
-    if (len < 36) return;
+// A beacon or probe answer as a network: 0 if it names one
+int wifi_parse_beacon(int channel, int8_t rssi, const uint8_t *f, int len, wifi_net_t *out) {
+    if (len < 36) return -1;
     const uint8_t *bssid = f + 16;
     uint16_t capab = get16(f + 34);
     wifi_net_t n;
@@ -156,7 +165,14 @@ static void scan_result(int channel, int8_t rssi, const uint8_t *f, int len) {
     }
     if (rsn_psk) n.security = WIFI_SEC_WPA2;
     else if (rsn_other || wpa1) n.security = WIFI_SEC_OTHER;
-    if (!n.ssid[0]) return;
+    if (!n.ssid[0]) return -1;
+    *out = n;
+    return 0;
+}
+
+static void scan_result(int channel, int8_t rssi, const uint8_t *f, int len) {
+    wifi_net_t n;
+    if (wifi_parse_beacon(channel, rssi, f, len, &n)) return;
     for (int i = 0; i < F.nnets; i++)
         if (!strcmp(F.nets[i].ssid, n.ssid)) {
             if (n.rssi > F.nets[i].rssi) F.nets[i] = n;
@@ -166,6 +182,7 @@ static void scan_result(int channel, int8_t rssi, const uint8_t *f, int len) {
 }
 
 int wifi_scan(void) {
+    AIC(aic_scan());
     if (F.state < WIFI_READY || F.scanning) return -1;
     static const uint16_t five[] = { 36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124,
                                      128, 132, 136, 140, 149, 153, 157, 161, 165 };
@@ -407,6 +424,7 @@ static void rx(int chn, const uint8_t *p, int len) {
 static int fw_ready;
 
 int wifi_start(void) {
+    AIC(aic_start());
     if (F.state >= WIFI_READY || F.state == WIFI_STARTING) return 0;
     F.state = WIFI_STARTING;
     F.why[0] = 0;
@@ -508,6 +526,7 @@ static int join(const wifi_net_t *n, const uint8_t *pmk) {
 }
 
 int wifi_connect(const char *ssid, const char *pass) {
+    AIC(aic_connect(ssid, pass));
     if (F.state < WIFI_READY) return -1;
     const wifi_net_t *n = 0;
     for (int i = 0; i < F.nnets; i++) if (!strcmp(F.nets[i].ssid, ssid)) n = &F.nets[i];
@@ -524,6 +543,7 @@ int wifi_connect(const char *ssid, const char *pass) {
 }
 
 void wifi_leave(void) {
+    if (g_plat == PLAT_A733) { aic_leave(); return; }
     wifi_disconnect();
     left_on_purpose = 1;
     keep_put("wifi", 0, -1);
@@ -542,6 +562,7 @@ static void rejoin(void) {
 }
 
 void wifi_disconnect(void) {
+    if (g_plat == PLAT_A733) { aic_disconnect(); return; }
     if (F.state < WIFI_CONNECTING) return;
     uint8_t r[2] = { 3, 0 };
     wlan.up = 0; wlan.ip = 0;
@@ -552,6 +573,7 @@ void wifi_disconnect(void) {
 }
 
 void wifi_stop(void) {
+    if (g_plat == PLAT_A733) { aic_stop(); return; }
     if (F.state < WIFI_READY) return;
     if (F.state >= WIFI_CONNECTING) wifi_disconnect();
     uint8_t m = MODE_STATION;
@@ -563,6 +585,7 @@ void wifi_stop(void) {
 static int ip_due;
 static void tell_ip(void);
 void wifi_poll(void) {
+    if (g_plat == PLAT_A733) { aic_poll(); return; }
     if (F.state == WIFI_OFF) return;
     if (F.scanning && now_ms() > F.scan_end) F.scanning = 0;
     if (ip_due && F.state == WIFI_CONNECTED) tell_ip();
@@ -618,6 +641,7 @@ static void tell_ip(void) {
 }
 
 int wifi_debug(char *out, int cap) {
+    AIC(aic_debug(out, cap));
     return snprintf(out, (size_t)cap, "wifi: state %d (%s), ctx %d, lut %d%s, credits %d %d %d %d%s, rx %u tx %u (no credit %u), eapol %u, hs %d\n",
                     F.state, F.why, F.ctx, F.lut, F.lut_ok ? "" : " (none)", F.flow[0], F.flow[1], F.flow[2], F.flow[3],
                     F.no_credit ? " (not needed)" : "", (unsigned)F.rx_frames, (unsigned)F.tx_frames, (unsigned)F.tx_nocredit,

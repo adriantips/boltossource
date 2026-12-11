@@ -31,3 +31,4 @@ int  wifi_rssi(void);
 netif_t *wifi_netif(void);
 void wifi_got_ip(netif_t *nif);
 int  wifi_debug(char *out, int cap);
+int  wifi_parse_beacon(int channel, int8_t rssi, const uint8_t *f, int len, wifi_net_t *out);

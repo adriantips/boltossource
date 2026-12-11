@@ -7,6 +7,7 @@
 #include "bt.h"
 #include "update.h"
 #include "sound.h"
+#include "wlan.h"
 
 #ifdef MINI_RELEASE
 enum { P_NET, P_BT, P_LOOK, P_DISPLAY, P_SOUND, P_TIME, P_UPDATE, P_ABOUT, P_POWER, NPAGES };
@@ -21,7 +22,18 @@ static int page, in_page, item, confirm;
 static char pw_edit[9]; static int pw_editing, pw_len;
 
 static int btop;
-enum { DO_NONE, DO_DISPLAY, DO_BT_ON, DO_BT_OFF, DO_BT_SCAN, DO_BT_PAIR, DO_BT_FORGET, DO_BT_CANCEL, DO_LCD };
+enum { DO_NONE, DO_DISPLAY, DO_BT_ON, DO_BT_OFF, DO_BT_SCAN, DO_BT_PAIR, DO_BT_FORGET, DO_BT_CANCEL, DO_LCD,
+       DO_WIFI_ON, DO_WIFI_OFF, DO_JOIN, DO_LEAVE };
+
+// Wi-Fi sits on the Network page on the 4 Pro; the Zero3 stays on its cable
+static int wifi_here(void) { return g_plat == PLAT_A733; }
+static int wsel = -1, wtyping, wlen, wtop;
+static char wpass[64];
+static uint64_t last_scan;
+static int wifi_rows(void) {
+    const wifi_net_t *n;
+    return wifi_state() >= WIFI_READY ? wifi_nets(&n) : 0;
+}
 static int todo, todo_arg;
 static int dpick = -1;
 static uint64_t bt_last_scan;
@@ -32,7 +44,7 @@ static int bt_row_y(int i, int ly, int np);
 
 static int items(void) {
     switch (page) {
-    case P_NET:  return 0;
+    case P_NET:  return wifi_here() ? 1 + wifi_rows() : 0;
     case P_BT:   return 1 + (bt_state() >= BT_READY ? bt_device_count() : 0);
     case P_LOOK: return 2;
     case P_DISPLAY:
@@ -86,6 +98,21 @@ static void change(int dir) {
     if (page == P_LOOK || (page == P_TIME && item == 2)) shell_settings_save();
 }
 
+static void wifi_activate(void) {
+    if (item == 0) { todo = wifi_state() >= WIFI_READY || wifi_state() == WIFI_STARTING ? DO_WIFI_OFF : DO_WIFI_ON; return; }
+    const wifi_net_t *n;
+    int k = wifi_nets(&n);
+    if (item - 1 >= k) return;
+    const wifi_net_t *w = &n[item - 1];
+    if (wifi_state() >= WIFI_CONNECTING && !strcmp(wifi_ssid(), w->ssid)) {
+        if (confirm == item + 1) { todo = DO_LEAVE; confirm = 0; } else confirm = item + 1;
+        return;
+    }
+    wsel = item - 1;
+    if (w->security == WIFI_SEC_WPA2) { wtyping = 1; wlen = 0; wpass[0] = 0; }
+    else todo = DO_JOIN;
+}
+
 static void bt_activate(void) {
     if (item == 0) { todo = bt_state() >= BT_READY ? DO_BT_OFF : DO_BT_ON; return; }
     const bt_device_t *d = bt_device(item - 1);
@@ -103,6 +130,7 @@ static void update_activate(void) {
 }
 
 static void activate(void) {
+    if (page == P_NET) { wifi_activate(); return; }
     if (page == P_BT) { bt_activate(); return; }
     if (page == P_UPDATE) { update_activate(); return; }
     if (page == P_DISPLAY) {
@@ -120,7 +148,7 @@ static void activate(void) {
     } else change(1);
 }
 
-static void s_open(void) { in_page = 0; confirm = 0; pw_editing = 0; dpick = -1; }
+static void s_open(void) { in_page = 0; confirm = 0; pw_editing = 0; dpick = -1; wtyping = 0; }
 
 void settings_show_updates(void) {
     shell_open(&app_settings);
@@ -128,11 +156,18 @@ void settings_show_updates(void) {
 }
 
 int settings_esc(void) {
+    if (wtyping) { wtyping = 0; wsel = -1; memset(wpass, 0, sizeof wpass); wlen = 0; return 1; }
     if (pw_editing) { pw_editing = 0; return 1; }
     return 0;
 }
 
 static void s_key(const input_ev_t *e) {
+    if (wtyping) {
+        if (e->key == KEY_CHAR && wlen < 63 && e->ch >= 32 && e->ch < 127 && !(e->mods & MOD_CTRL)) { wpass[wlen++] = (char)e->ch; wpass[wlen] = 0; }
+        else if (e->key == KEY_BACKSPACE && wlen) wpass[--wlen] = 0;
+        else if (e->key == KEY_ENTER && wlen >= 8) { wtyping = 0; todo = DO_JOIN; }
+        return;
+    }
     if (pw_editing) {
         if (e->key == KEY_CHAR && pw_len < 8 && e->ch > 32 && e->ch < 127) { pw_edit[pw_len++] = (char)e->ch; pw_edit[pw_len] = 0; }
         else if (e->key == KEY_BACKSPACE && pw_len) pw_edit[--pw_len] = 0;
@@ -174,6 +209,12 @@ static void s_key(const input_ev_t *e) {
 
 static int list_x, list_y, list_w, row_h, pane_x, pane_y, pane_w;
 
+// the Wi-Fi block sits under the Ethernet lines: its switch, then the networks
+static int wifi_row_y(int i) {
+    int wy = pane_y + S(160);
+    return i == 0 ? wy : wy + S(66) + (i - 1 - wtop) * WROW;
+}
+
 static void s_pointer(const input_ev_t *e, int x, int y, int w, int h) {
     (void)x; (void)y; (void)w; (void)h;
     static int was;
@@ -182,6 +223,18 @@ static void s_pointer(const input_ev_t *e, int x, int y, int w, int h) {
     if (!click) return;
     for (int i = 0; i < NPAGES; i++)
         if (ui_hit(e->x, e->y, list_x, list_y + i * row_h, list_w, row_h)) { page = i; in_page = 0; confirm = 0; return; }
+    if (page == P_NET) {
+        if (wtyping) return;
+        for (int i = 0; i < items(); i++) {
+            if (i > 0 && i - 1 < wtop) continue;
+            if (ui_hit(e->x, e->y, pane_x, wifi_row_y(i), pane_w, S(38))) {
+                in_page = 1;
+                if (item == i) activate(); else { item = i; confirm = 0; }
+                return;
+            }
+        }
+        return;
+    }
     if (page == P_BT) {
         int np = bt_npaired(), ly = pane_y + S(56), off = bt_row_y(btop, ly, np) - bt_row_y(0, ly, np);
         for (int i = 0; i < items(); i++) {
@@ -208,10 +261,14 @@ static void heading(int x, int y, const char *t, const char *sub) {
     if (sub) text_l(x, y + S(28), sub, FONT_REGULAR, S(13), th.sub);
 }
 
-static void draw_net(int hy) {
+static void draw_wifi(int bottom, int sel);
+
+static void draw_net(int hy, int bottom, int sel) {
     netif_t *e = eth_netif();
     int sp = eth_link();
-    heading(pane_x, hy, "Network", sp ? "Online by Ethernet." : "Plug a network cable into the Ethernet socket.");
+    const char *sub = sp ? "Online by Ethernet." : "Plug a network cable into the Ethernet socket.";
+    if (wifi_here() && !sp) sub = wifi_state() == WIFI_CONNECTED ? "Online by Wi-Fi." : "Plug in a network cable, or join a Wi-Fi network.";
+    heading(pane_x, hy, "Network", sub);
     char ip[16] = "", gw[16] = "", dns[16] = "";
     if (e && e->ip) { net_fmt_ip(e->ip, ip); net_fmt_ip(e->gw, gw); net_fmt_ip(e->dns, dns); }
     const char *k[] = { "Ethernet", "Address", "Router", "DNS", "Clock" };
@@ -225,6 +282,66 @@ static void draw_net(int hy) {
         text_l(pane_x + S(14), pane_y + i * S(30), k[i], FONT_MEDIUM, S(14), th.sub);
         text_l(pane_x + S(130), pane_y + i * S(30), v[i], FONT_REGULAR, S(14), th.text);
     }
+    if (wifi_here()) draw_wifi(bottom, sel);
+}
+
+static void bars(int x, int cy, int rssi, uint32_t c) {
+    int n = rssi >= -55 ? 4 : rssi >= -67 ? 3 : rssi >= -75 ? 2 : 1;
+    for (int i = 0; i < 4; i++) {
+        int bh = S(4) + i * S(3);
+        gfx_fill(x + i * S(5), cy + S(7) - bh, S(3), bh, i < n ? c : th.line);
+    }
+}
+
+static void draw_wifi(int bottom, int sel) {
+    char b[120], ip[16] = "";
+    int st = wifi_state(), wy = wifi_row_y(0);
+    netif_t *wl = wifi_netif();
+    if (wl && wl->ip) net_fmt_ip(wl->ip, ip);
+    const wifi_net_t *n;
+    int k = wifi_nets(&n);
+    if (wtyping && wsel >= 0 && wsel < k) {
+        char dots[70];
+        int d = 0;
+        for (int i = 0; i < wlen && d < 60; i++) dots[d++] = '\x95';
+        dots[d++] = '_'; dots[d] = 0;
+        snprintf(b, sizeof b, "The password for %s", n[wsel].ssid);
+        text_l(pane_x + S(14), wy, b, FONT_MEDIUM, S(14), th.text);
+        ui_row(pane_x, wy + S(26), pane_w, "Password", dots, 1);
+        text_l(pane_x + S(14), wy + S(76), wlen < 8 ? "At least 8 characters.  Esc goes back." :
+               "Return joins.  Esc goes back.", FONT_REGULAR, S(12), th.faint);
+        return;
+    }
+    if (st == WIFI_OFF) snprintf(b, sizeof b, "Off.");
+    else if (st == WIFI_CONNECTED) snprintf(b, sizeof b, "Connected to %s%s%s", wifi_ssid(), ip[0] ? "  " "\xB7" "  " : "", ip);
+    else if (st == WIFI_READY && wifi_scanning() && !k) snprintf(b, sizeof b, "Looking for networks" TXT_ELLIPSIS);
+    else snprintf(b, sizeof b, "%s", wifi_why());
+    if (todo == DO_JOIN) snprintf(b, sizeof b, "Joining" TXT_ELLIPSIS);
+    if (todo == DO_WIFI_ON) snprintf(b, sizeof b, "Starting" TXT_ELLIPSIS);
+    ui_row(pane_x, wy, pane_w, "Wi-Fi", 0, sel == 0);
+    toggle(pane_x + pane_w - S(12), wy, st >= WIFI_READY || st == WIFI_STARTING || todo == DO_WIFI_ON,
+           st == WIFI_STARTING || todo == DO_WIFI_ON);
+    text_fit_l(pane_x + S(14), wy + S(42), b, pane_w - S(28), FONT_REGULAR, S(13), th.sub);
+    if (st < WIFI_READY) return;
+    int ly = wy + S(66), rows = (bottom - S(16) - ly) / WROW;
+    if (rows < 1) rows = 1;
+    if (sel > 0) {                                      // keep the chosen one in view
+        if (sel - 1 < wtop) wtop = sel - 1;
+        if (sel - 1 >= wtop + rows) wtop = sel - rows;
+    }
+    if (wtop > k - rows) wtop = k - rows > 0 ? k - rows : 0;
+    for (int i = wtop; i < k && i < wtop + rows; i++) {
+        int ry = ly + (i - wtop) * WROW;
+        int here = st >= WIFI_CONNECTING && !strcmp(wifi_ssid(), n[i].ssid);
+        ui_row(pane_x, ry, pane_w, n[i].ssid, 0, sel == i + 1);
+        int rx = pane_x + pane_w - S(36), cy = ry + S(19);
+        bars(rx, cy, n[i].rssi, th.text);
+        if (n[i].security != WIFI_SEC_OPEN) ui_glyph(G_LOCK, rx - S(16), cy - S(1), S(18), th.sub);
+        const char *note = here ? (st == WIFI_CONNECTED ? (confirm == i + 2 ? "Return again to leave" : "Connected") : "Joining" TXT_ELLIPSIS)
+                         : n[i].security == WIFI_SEC_OTHER ? "Not supported" : 0;
+        if (note) text_r(rx - S(32), cy, note, FONT_REGULAR, S(13), here ? th.accent : th.faint);
+    }
+    if (!k && !wifi_scanning()) text_l(pane_x + S(14), ly + S(10), "No networks in range.", FONT_REGULAR, S(13), th.sub);
 }
 
 static void toggle(int x, int y, int on, int busy) {
@@ -389,16 +506,34 @@ static int s_tick(void) {
         case DO_BT_PAIR:  bt_pair(a); break;
         case DO_BT_FORGET: bt_forget(a); break;
         case DO_BT_CANCEL: bt_cancel(a); break;
+        case DO_WIFI_ON:  wifi_start(); last_scan = 0; break;
+        case DO_WIFI_OFF: wifi_stop(); break;
+        case DO_LEAVE:    wifi_leave(); break;
+        case DO_JOIN: {
+            const wifi_net_t *n;
+            int k = wifi_nets(&n);
+            if (wsel >= 0 && wsel < k) wifi_connect(n[wsel].ssid, wpass);
+            memset(wpass, 0, sizeof wpass); wlen = 0; wsel = -1;
+            break;
+        }
         }
         return 1;
+    }
+    // while the Network page is up, look again now and then
+    if (page == P_NET && wifi_here() && cur_is_settings() && wifi_state() >= WIFI_READY && !wifi_scanning() && !wtyping &&
+        now_ms() - last_scan > 20000) {
+        last_scan = now_ms();
+        wifi_scan();
     }
     if (page == P_BT && cur_is_settings() && bt_state() >= BT_READY && !bt_scanning() && now_ms() - bt_last_scan > 13000) {
         bt_last_scan = now_ms();
         bt_scan();
     }
     netif_t *eth = eth_netif();
+    const wifi_net_t *wn;
     int sig = eth_link() * 1000 + (int)(eth ? eth->ip : 0) + bt_state() * 100000 + bt_device_count() * 7 +
               bt_scanning() * 3 + bt_changes() * 13;
+    if (wifi_here()) sig += wifi_state() * 3000000 + wifi_nets(&wn) * 17 + wifi_scanning() * 5;
     if (sig != last_sig) { last_sig = sig; return 1; }
     return 0;
 }
@@ -425,7 +560,7 @@ static void s_draw(int x, int y, int w, int h) {
     pane_y = hy + S(64);
     int sel = in_page ? item : -1;
     switch (page) {
-    case P_NET:  draw_net(hy); break;
+    case P_NET:  draw_net(hy, y + h, sel); break;
     case P_BT:   draw_bt(hy, y + h, sel); break;
     case P_UPDATE: draw_update(hy, y + h, sel); break;
     case P_LOOK:

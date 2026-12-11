@@ -87,6 +87,7 @@ void a733_gate_on(uint32_t reg, uint32_t key, uint32_t bits);
 void a733_rpin_func(int bank, int pin, int func);
 void a733_rpin_out(int bank, int pin, int val);
 int  a733_rpin_get(int bank, int pin);
+int  a733_wifi_rails(void);
 void eqos_say(void);
 
 // What U-Boot left on the HDMI port (A733): a framebuffer we just keep drawing into.

@@ -14,6 +14,11 @@
 #define SMHC_BGR    (CCU + 0x84C)
 #define PLL_PERI0   (CCU + 0x020)
 
+// The A733 moved the clocks; the controller itself stayed at 0x04021000
+#define A7_CCU       0x02002000u
+#define A7_SMHC1_CLK (A7_CCU + 0xD10)
+#define A7_SMHC1_BGR (A7_CCU + 0xD1C)
+
 #define GCTRL   0x00
 #define CLKCR   0x04
 #define TMOUT   0x08
@@ -29,7 +34,9 @@
 #define FTRGL   0x40
 #define FUNS    0x44
 #define DBGC    0x50
+#define CSDC    0x54
 #define NTSR    0x5C
+#define THLDC   0x100
 #define SAMPDL  0x144
 #define FIFO    0x200
 
@@ -96,9 +103,27 @@ static void pio_drive(int bank, int pin, int lvl) {
 }
 void h6_gpio_out(int bank, int pin, int val);
 
-void sdio_module_reset(int hold) { h6_gpio_out(BANK_G, 18, !hold); }
+// WL_REG_ON: PG18 on the Zero3, PM1 on the 4 Pro
+void sdio_module_reset(int hold) {
+    if (g_plat == PLAT_A733) a733_rpin_out(1, 1, !hold);
+    else h6_gpio_out(BANK_G, 18, !hold);
+}
+
+// The 4 Pro: rails on, Bluetooth out of reset (PM2) so its half of the chip can take
+// its patch too, then a clean power cycle of the whole module. Bank G finds its own
+// voltage on this chip, so no 1.8 V switch to flip.
+static void power_up_a733(void) {
+    sdio_module_reset(1);
+    a733_wifi_rails();
+    a733_rpin_out(1, 2, 1);
+    for (int p = 0; p <= 5; p++) { a733_pin_func(6, p, 2); a733_pin_pull(6, p, 1); a733_pin_drive(6, p, 2); }
+    delay_ms(20);
+    sdio_module_reset(0);
+    delay_ms(100);
+}
 
 static void power_up(void) {
+    if (g_plat == PLAT_A733) { power_up_a733(); return; }
     sdio_module_reset(1);
     w32(RTC + 0x60, (1u << 16) | (2u << 1) | 1u);
     pio_func(BANK_G, 10, 3);
@@ -120,9 +145,24 @@ static int update_clock(void) {
     return -1;
 }
 
+// Same deal as the SD slot: a plain second divider, and the controller's own /2 after it
+static int set_clock_a733(uint32_t hz) {
+    uint32_t src = hz <= 400000 ? 24000000u : 400000000u, sel = hz <= 400000 ? 0 : 1;
+    uint32_t want = hz * 2, div = (src + want - 1) / want, n = 0;
+    while (div > 16) { n++; div = (div + 1) / 2; }
+    if (n > 3) return -1;
+    w32(A7_SMHC1_CLK, (1u << 31) | (sel << 24) | (((1u << n) - 1) << 8) | (div - 1));
+    H.hz = src / (1u << n) / div / 2;
+    set32(MMC1 + NTSR, 1u << 31);
+    mw(SAMPDL, 1u << 7);
+    mw(CLKCR, (mr(CLKCR) & ~0xFFu & ~C_LOWPOWER) | C_ON | 1u);
+    return update_clock();
+}
+
 static int set_clock(uint32_t hz) {
     mw(CLKCR, mr(CLKCR) & ~C_ON);
     if (update_clock()) return -1;
+    if (g_plat == PLAT_A733) return set_clock_a733(hz);
     uint32_t src, sel;
     if (hz <= 400000) { src = 24000000; sel = 0; }
     else {
@@ -152,6 +192,11 @@ static void host_reset(void) {
     mw(DBGC, 0xDEB);
     mw(FUNS, 0xCEAAu << 16);
     mw(GCTRL, mr(GCTRL) | G_AHB);
+    if (g_plat == PLAT_A733) {
+        delay_ms(20);
+        mw(THLDC, (512u << 16) | (1u << 2) | 1u);
+        mw(CSDC, 3);
+    }
 }
 
 static int wait_rint(uint32_t bits, uint32_t ms) {
@@ -265,14 +310,23 @@ int sdio_irq_pending(void) {
 }
 
 int sdio_init(void) {
-    if (g_plat != PLAT_H618) return -1;
+    if (g_plat != PLAT_H618 && g_plat != PLAT_A733) return -1;
     memset(&H, 0, sizeof H);
-    clr32(SMHC_BGR, 1u << 17);
-    clr32(SMHC_BGR, 1u << 1);
-    power_up();
-    w32(SMHC1_CLK, (1u << 31) | (1u << 8) | 14u);
-    set32(SMHC_BGR, 1u << 1);
-    set32(SMHC_BGR, 1u << 17);
+    if (g_plat == PLAT_A733) {
+        clr32(A7_SMHC1_BGR, 1u << 16);
+        clr32(A7_SMHC1_BGR, 1u << 0);
+        power_up();
+        w32(A7_SMHC1_CLK, (1u << 31) | (1u << 8) | 14u);
+        set32(A7_SMHC1_BGR, 1u << 0);
+        set32(A7_SMHC1_BGR, 1u << 16);
+    } else {
+        clr32(SMHC_BGR, 1u << 17);
+        clr32(SMHC_BGR, 1u << 1);
+        power_up();
+        w32(SMHC1_CLK, (1u << 31) | (1u << 8) | 14u);
+        set32(SMHC_BGR, 1u << 1);
+        set32(SMHC_BGR, 1u << 17);
+    }
     delay_us(100);
     host_reset();
     mw(CTYPE, 0);
@@ -303,7 +357,7 @@ int sdio_init(void) {
     sdio_writeb(0, 0x07, (uint8_t)((sdio_readb(0, 0x07, 0) & ~3) | 2));
     mw(CTYPE, 1);
     uint32_t speed = 25000000;
-    if (hs & 1) { sdio_writeb(0, 0x13, (uint8_t)(hs | 2)); speed = 50000000; }
+    if ((hs & 1) && g_plat != PLAT_A733) { sdio_writeb(0, 0x13, (uint8_t)(hs | 2)); speed = 50000000; }   // 4 Pro: 25 until the sample delay is tuned
     set_clock(speed);
     kprintf("[sdio] card at %u kHz, 4-bit: rca %04x, ocr %06x, %d functions, CCCR %x SD %x cap %02x%s\n",
             (unsigned)(H.hz / 1000), H.rca, (unsigned)H.ocr, nfn, cccr, sdrev, cap, (hs & 1) ? ", high speed" : "");
@@ -328,5 +382,6 @@ int sdio_enable_irq(int fn) {
 int sdio_debug(char *out, int cap) {
     return snprintf(out, (size_t)cap, "sdio: %s, %u kHz, rca %04x, errors %u (last cmd %d: %x), rint %08x stas %08x clk %08x\n",
                     H.up ? "up" : "down", (unsigned)(H.hz / 1000), H.rca, (unsigned)H.errors, H.last_cmd,
-                    (unsigned)H.last_err, (unsigned)mr(RINT), (unsigned)mr(STAS), (unsigned)r32(SMHC1_CLK));
+                    (unsigned)H.last_err, (unsigned)mr(RINT), (unsigned)mr(STAS),
+                    (unsigned)r32(g_plat == PLAT_A733 ? A7_SMHC1_CLK : SMHC1_CLK));
 }

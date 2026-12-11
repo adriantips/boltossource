@@ -49,7 +49,7 @@ SRCS+=(net/http.c net/tls.c net/crypto.c net/wpa.c net/x509.c net/rsa.c net/p256
        net/inflate.c kernel/html.c kernel/dom.c kernel/layout.c kernel/js.c kernel/image.c
        mini/netcompat.c mini/webutil.c mini/flow.c mini/app_browser.c mini/player.c
        mini/mp4.c mini/h264.c mini/h264mb.c mini/h264pred.c mini/h264dbk.c mini/h264tab.c)
-for f in mini/sdio.c mini/wcn.c mini/wifi.c mini/bt.c mini/hid.c mini/emac.c mini/eqos.c mini/inet.c mini/net.c mini/netsvc.c mini/vnc.c mini/virtio.c mini/musb.c mini/usbdev.c \
+for f in mini/sdio.c mini/wcn.c mini/wifi.c mini/aicwifi.c mini/bt.c mini/hid.c mini/emac.c mini/eqos.c mini/inet.c mini/net.c mini/netsvc.c mini/vnc.c mini/virtio.c mini/musb.c mini/usbdev.c \
          mini/ohci.c mini/usbhost.c mini/shell.c mini/ui.c \
          mini/app_terminal.c mini/app_monitor.c mini/app_notes.c mini/app_clock.c \
          mini/app_settings.c mini/app_packages.c mini/sdcard.c mini/store.c mini/dl.c mini/update.c \
@@ -158,6 +158,44 @@ else
 EMPTY("wcnmodem_bin") EMPTY("wifi_ini_bin") EMPTY("bt_pskey_bin") EMPTY("bt_rf_bin")
 NOFW
     OBJS+=("$B/obj/nofw.o")
+fi
+
+# The 4 Pro's AIC8800D80: two Wi-Fi builds (the chip says which it wants) and the
+# Bluetooth patch, all poked in over SDIO by mini/aicwifi.c.
+AIC_DIR=build/mini-fw/aic8800d80
+AIC_FILES=(
+    "fmacfw_8800d80_u02.bin:55b5a20865aca7cd2edaae1733a36da45d2b0b29060bc243d8e9ec212e139f6c"
+    "fmacfw_8800d80_h_u02.bin:ae8d548df96c132c445f888b91eab5ef03c19991b8bdef4fc12ebfcbf9f953e7"
+    "fw_adid_8800d80_u02.bin:a526cbd02fcdc495f049f3ad6b5933cb08cd984b16790c716a060d582fee1a56"
+    "fw_patch_8800d80_u02.bin:4ad4eede4d347c45ed61b23508e7843dc884f0e411bf957f95410001d0cfc4d0"
+    "fw_patch_table_8800d80_u02.bin:5ff184105fdc4c4679e026418f4da293efec8df02a3a3ca22cee723c17df4a60"
+)
+mkdir -p "$AIC_DIR"
+AIC_OK=1
+[ "${BOLTOS_NO_FW:-0}" = 1 ] && AIC_FILES=() && AIC_OK=0
+for spec in ${AIC_FILES[@]+"${AIC_FILES[@]}"}; do
+    f="${spec%%:*}"; want="${spec#*:}"
+    if [ ! -f "$AIC_DIR/$f" ]; then
+        curl -fsSL --max-time 60 -o "$AIC_DIR/$f.tmp" \
+            "https://raw.githubusercontent.com/orangepi-xunlong/firmware/$FW_COMMIT/aic8800d80/$f" 2>/dev/null \
+            && mv "$AIC_DIR/$f.tmp" "$AIC_DIR/$f" || rm -f "$AIC_DIR/$f.tmp"
+    fi
+    got=$(shasum -a 256 "$AIC_DIR/$f" 2>/dev/null | cut -d' ' -f1 || true)
+    if [ "$got" != "$want" ]; then AIC_OK=0; rm -f "$AIC_DIR/$f"; fi
+done
+AIC_SYMS="fmacfw_8800d80_u02_bin fmacfw_8800d80_h_u02_bin fw_adid_8800d80_u02_bin fw_patch_8800d80_u02_bin fw_patch_table_8800d80_u02_bin"
+if [ "$AIC_OK" = 1 ]; then
+    for spec in "${AIC_FILES[@]}"; do
+        f="${spec%%:*}"; o="$(echo "$f" | tr '.-' '__')"
+        ( cd "$AIC_DIR" && llvm-objcopy -I binary -O elf64-littleaarch64 "$f" "$o.o" )
+        OBJS+=("$AIC_DIR/$o.o")
+    done
+    echo "      Wi-Fi/Bluetooth firmware: AIC8800D80, $(( $(cat "$AIC_DIR"/*.bin | wc -c) / 1024 )) KiB"
+else
+    echo "      Wi-Fi/Bluetooth firmware: no AIC8800D80 files: the 4 Pro builds without Wi-Fi"
+    { for n in $AIC_SYMS; do printf '__asm__(".globl _binary_%s_start\\n.globl _binary_%s_end\\n_binary_%s_start:\\n_binary_%s_end:\\n");\n' "$n" "$n" "$n" "$n"; done; } \
+        | clang "${CFLAGS[@]}" -x c - -o "$B/obj/noaic.o"
+    OBJS+=("$B/obj/noaic.o")
 fi
 
 echo "[3/5] link"
