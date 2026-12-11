@@ -23,8 +23,14 @@ if [ "$BOOT_ONLY" = 1 ]; then
     if [ "$(head -c 12 "$IMG" | tail -c 8)" = "eGON.BT0" ]; then SKIP=0
     elif [ "$(dd if="$IMG" bs=512 skip=16 count=1 2>/dev/null | head -c 12 | tail -c 8)" = "eGON.BT0" ]; then SKIP=16
     else echo "ERROR: $IMG has no eGON boot header"; exit 1; fi
-    SECS=$(( ($(wc -c < "$IMG") + 511) / 512 - SKIP ))
-    [ "$SECS" -le 2032 ] || SECS=2032
+    if [ "$SKIP" = 16 ]; then   # a whole card image: just the part before its first partition
+        SECS=$(( $(od -An -tu4 -j454 -N4 "$IMG" | tr -d ' ') - 16 ))
+    else SECS=$(( ($(wc -c < "$IMG") + 511) / 512 )); fi
+    # the card's own files start here, and the 4 Pro's U-Boot is bigger than the Zero3's
+    ROOM=$(diskutil info "/dev/${DISK}s1" 2>/dev/null | awk '/Partition Offset/ {print int($3 / 512) - 16; exit}')
+    [ -n "$ROOM" ] || { echo "ERROR: /dev/$DISK has no first partition, so its layout is unknown. Flash the whole image."; exit 1; }
+    [ "$SECS" -gt 0 ] && [ "$SECS" -le "$ROOM" ] \
+        || { echo "ERROR: the boot area needs $SECS sectors and /dev/$DISK has room for $ROOM. Flash the whole image."; exit 1; }
     echo "About to write the boot area (8 KiB in, $SECS sectors) of /dev/$DISK; its files stay:"
     echo "$LIST" | sed -n "/^\/dev\/$DISK /,/^$/p" | sed "s/^/    /"
     echo "    from: $IMG"
