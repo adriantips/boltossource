@@ -425,6 +425,53 @@ void board_poweroff(void) {
 }
 
 // Nothing set the A733's CPU clock, so count it: a dependent add a cycle, eight a turn
+// U-Boot leaves the A733's A55s and their L3 (the DSU) at 494 MHz and its A76s on the 26 MHz
+// crystal. Orange Pi's tables for this chip (efuse bin vf0400, 26 MHz crystal) top out at A76
+// 2002 MHz on dcdc3 at 1050 mV, A55 1794 and L3 1274 MHz on dcdc5 at 1000 mV. Like their kernel:
+// rails up first, then each cluster borrows the crystal while its PLL moves.
+#define A7_CPUPLL  0x08870000u
+#define A7_PLL_L   (A7_CPUPLL + 0x1000)
+#define A7_PLL_B   (A7_CPUPLL + 0x2000)
+#define A7_PLL_DSU (A7_CPUPLL + 0x3000)
+
+static int rail_mv(uint8_t v) { v &= 0x7F; return v <= 0x46 ? 500 + v * 10 : 1220 + (v - 0x47) * 20; }
+
+static int rail_up(uint8_t reg, int mv, int *was) {   // only ever up, and checked
+    uint8_t v;
+    if (pmic_rd(0x36, reg, &v)) return -1;
+    *was = rail_mv(v);
+    if (*was >= mv) return 0;
+    uint8_t want = (uint8_t)((v & 0x80) | ((mv - 500) / 10));
+    if (pmic_wr(0x36, reg, want) || pmic_rd(0x36, reg, &v) || v != want) return -1;
+    return 0;
+}
+
+static int pll_wait(uint32_t pll, uint32_t bit, int set) {
+    for (int i = 0; i < 7000; i++) { if (!!(r32(pll) & bit) == set) return 0; delay_us(10); }
+    return -1;
+}
+
+static int pll_go(uint32_t pll, uint32_t n) {
+    uint32_t v = (r32(pll) & ~(0xFFu << 8)) | (n << 8) | (1u << 31) | (1u << 30) | (1u << 29) | (1u << 27);
+    w32(pll, v);
+    w32(pll, v | (1u << 26));                                  // latch the new N
+    return pll_wait(pll, 1u << 26, 0) || pll_wait(pll, 1u << 28, 1) ? -1 : 0;
+}
+
+static int pll_move(uint32_t pll, uint32_t n) {
+    uint32_t clk = pll + 0x1C, c = r32(clk), old = r32(pll);
+    w32(clk, c & ~(7u << 24));                                 // the crystal for a moment
+    delay_us(5);
+    if (pll_go(pll, n)) {                                      // didn't lock: put it all back
+        pll_go(pll, (old >> 8) & 0xFF);
+        if (!(old & (1u << 31))) w32(pll, old);
+        w32(clk, c);
+        return -1;
+    }
+    w32(clk, (c & ~((7u << 24) | (3u << 16))) | (3u << 24));  // back on the PLL, undivided
+    return 0;
+}
+
 static void spin8(void *out) {   // 8 dependent adds a turn, so the time says the clock
     uint64_t n = 1000000, x = 0, t0 = now_us();
     __asm__ volatile("1: add %0, %0, #1\n add %0, %0, #1\n add %0, %0, #1\n add %0, %0, #1\n"
@@ -434,10 +481,41 @@ static void spin8(void *out) {   // 8 dependent adds a turn, so the time says th
     __atomic_store_n((volatile uint32_t *)out, dt ? (uint32_t)(8000000ull / dt) : 1u, __ATOMIC_RELEASE);
 }
 
+void board_cpus_up(void) {
+    if (g_plat != PLAT_A733) return;
+    int lw = 0, bw = 0;
+    pmic_open();
+    int lr = rail_up(0x16, 1000, &lw), br = rail_up(0x14, 1050, &bw);
+    pmic_close();
+    delay_us(3000);                                            // 250 uV/us, with room to settle
+    int l = lr ? -2 : pll_move(A7_PLL_L, 69);                  // 26 MHz x 69 = 1794
+    int d = lr ? -2 : pll_move(A7_PLL_DSU, 49);                // x 49 = 1274
+    int b = br ? -2 : pll_move(A7_PLL_B, 77);                  // x 77 = 2002
+    int ln = lr ? lw : lw > 1000 ? lw : 1000, bn = br ? bw : bw > 1050 ? bw : 1050;
+    static const char *const say[] = { "won't lock, kept", "kept (its rail didn't answer)" };
+    kprintf("[cpu] dcdc5 (A55, L3) %d -> %d mV, dcdc3 (A76) %d -> %d mV; A55 %s, L3 %s, A76 %s\n", lw, ln, bw, bn,
+            l ? say[-1 - l] : "1794 MHz", d ? say[-1 - d] : "1274 MHz", b ? say[-1 - b] : "2002 MHz");
+}
+
 static uint32_t a7_mhz(void) {
     static uint32_t mhz;
     if (!mhz) { volatile uint32_t got = 0; spin8((void *)&got); mhz = got; }
     return mhz;
+}
+
+// Every core's clock, once they're all waiting for work.
+void board_cores_log(void) {
+    if (g_plat != PLAT_A733) return;
+    volatile uint32_t got[4] = { 0 };
+    spin8((void *)&got[0]);
+    for (int c = 1; c < 4; c++)
+        if (core_run(c, spin8, (void *)&got[c]) == 0)
+            for (uint64_t end = now_ms() + 200; !__atomic_load_n(&got[c], __ATOMIC_ACQUIRE) && now_ms() < end; ) __asm__ volatile("yield");
+    uint64_t isar;
+    __asm__ volatile("mrs %0, ID_AA64ISAR0_EL1" : "=r"(isar));
+    kprintf("[cpu] cores run at about %u, %u, %u, %u MHz (MPIDR 0, %lx, %lx, %lx); AES and PMULL %s\n", got[0], got[1], got[2], got[3],
+            (unsigned long)board_cpu_mpidr(1), (unsigned long)board_cpu_mpidr(2), (unsigned long)board_cpu_mpidr(3),
+            ((isar >> 4) & 0xF) >= 2 ? "yes" : "no");
 }
 
 uint32_t board_cpu_mhz(void) {

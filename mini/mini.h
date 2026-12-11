@@ -75,6 +75,8 @@ int  uart_getc(void);
 int  board_temp_mc(void);
 int  board_sensor_mc(int i);
 uint32_t board_cpu_mhz(void);
+void     board_cpus_up(void);          /* 4 Pro: the CPU PLLs and rails up to the vendor maximum */
+void     board_cores_log(void);        /* 4 Pro: each core's clock, measured */
 const char *board_cpu_name(void);
 uint64_t board_cpu_mpidr(int cpu);
 int board_gic_v3(void);

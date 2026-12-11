@@ -110,6 +110,8 @@ void kmain(uint64_t dtb) {
     kheap_init();
     board_init();
     irq_on();
+    if (g_plat == PLAT_A733 && step(8, "raising the CPU clocks")) board_cpus_up();
+    klog_step(0);
     kprintf("[ok] GIC and timer (1 kHz); CPU %u MHz\n", board_cpu_mhz());
     cores_init();
     card_log();
@@ -147,6 +149,7 @@ void kmain(uint64_t dtb) {
     kprintf("[%4lu ms] shell (wallpaper)\n", now_ms() - t0);
     board_led(1, 1);
     kprintf("[ok] up in %lu ms (%lu since power-on)\n", now_ms() - t0, now_ms());
+    board_cores_log();
     int log_to_card = step(6, "saving the boot log");
     if (log_to_card) card_log();
     step(0, 0);
