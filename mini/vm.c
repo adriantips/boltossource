@@ -683,7 +683,8 @@ static void release_cb(void) {
 
 int vm_supported(void) {
     static int known = -1;
-    if (known < 0) known = hyp_present && hyp_call(HYP_PING, 0) == 0x4B56;
+    // The guest's interrupts go through the GIC-400's virtual CPU interface, which the A733 doesn't have.
+    if (known < 0) known = hyp_present && g_plat != PLAT_A733 && hyp_call(HYP_PING, 0) == 0x4B56;
     return known;
 }
 
@@ -698,6 +699,7 @@ static int fail(const char *fmt, const char *a) {
 
 int vm_start(const vm_config *c) {
     if (VM.state == VM_LOADING || VM.state == VM_RUNNING) return 0;
+    if (g_plat == PLAT_A733) return fail("Firefox doesn't run on the A733 yet", 0);
     if (!vm_supported()) return fail("This machine started BoltOS without its hypervisor level (EL2)", 0);
     VM.cfg = *c;
     snprintf(VM.kname, sizeof VM.kname, "%s", c->kernel);
