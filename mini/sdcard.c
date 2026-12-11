@@ -10,6 +10,11 @@
 #define SMHC0_CLK   (CCU + 0x830)
 #define SMHC_BGR    (CCU + 0x84C)
 #define PLL_PERI0   (CCU + 0x020)
+#define A7_CCU      0x02002000u
+#define A7_SMHC0_CLK (A7_CCU + 0xD00)
+#define A7_SMHC0_BGR (A7_CCU + 0xD0C)
+#define CSDC    0x54
+#define THLDC   0x100
 
 #define GCTRL   0x00
 #define CLKCR   0x04
@@ -74,7 +79,7 @@ static inline void mw(uint32_t r, uint32_t v) { w32(MMC0 + r, v); }
 static struct {
     int up, hc;
     uint16_t rca;
-    uint32_t hz, cid[4], csd[4];
+    uint32_t hz, cid[4], csd[4], fifo;
     uint64_t sectors;
     uint32_t errors, last_err, retries;
     int last_cmd;
@@ -91,9 +96,25 @@ static int update_clock(void) {
     return -1;
 }
 
+// The A733's module clock has a plain second divider, and the card clock must go through
+// the controller's own /2 (a divider of 0 is undefined there).
+static int set_clock_a733(uint32_t hz) {
+    uint32_t src = hz <= 400000 ? 24000000u : 400000000u, sel = hz <= 400000 ? 0 : 1;
+    uint32_t want = hz * 2, div = (src + want - 1) / want, n = 0;
+    while (div > 16) { n++; div = (div + 1) / 2; }
+    if (n > 3) return -1;
+    w32(A7_SMHC0_CLK, (1u << 31) | (sel << 24) | (((1u << n) - 1) << 8) | (div - 1));
+    C.hz = src / (1u << n) / div / 2;
+    set32(MMC0 + NTSR, 1u << 31);
+    mw(SAMPDL, 1u << 7);
+    mw(CLKCR, (mr(CLKCR) & ~0xFFu & ~C_LOWPOWER) | C_ON | 1u);
+    return update_clock();
+}
+
 static int set_clock(uint32_t hz) {
     mw(CLKCR, mr(CLKCR) & ~C_ON);
     if (update_clock()) return -1;
+    if (g_plat == PLAT_A733) return set_clock_a733(hz);
     uint32_t src, sel;
     if (hz <= 400000) { src = 24000000; sel = 0; }
     else {
@@ -123,6 +144,20 @@ static void host_reset(void) {
     mw(DBGC, 0xDEB);
     mw(FUNS, 0xCEAAu << 16);
     mw(GCTRL, mr(GCTRL) | G_AHB);
+    if (g_plat == PLAT_A733) {
+        delay_ms(20);
+        mw(THLDC, (512u << 16) | (1u << 2) | 1u);
+        mw(CSDC, 3);
+    }
+}
+
+// Fill the idle FIFO until it says full, then empty it: how deep is it?
+static uint32_t fifo_words(void) {
+    uint32_t n = 0;
+    while (n < 1024 && !(mr(STAS) & S_FIFO_FULL)) { mw(FIFO, 0); n++; }
+    mw(GCTRL, mr(GCTRL) | G_FIFO_RESET);
+    for (int i = 0; i < 1000 && (mr(GCTRL) & G_FIFO_RESET); i++) delay_us(1);
+    return n;
 }
 
 static int wait_rint(uint32_t bits, uint32_t ms) {
@@ -166,7 +201,8 @@ static int command(int idx, uint32_t arg, uint32_t flags, uint32_t *resp,
             uint32_t s = mr(STAS);
             if (write) {
                 if (s & S_FIFO_FULL) { if (now_ms() > end) err = -0x20000; continue; }
-                uint32_t room = 64 - ((s >> 17) & 0x3FFF);
+                // top it up to the brim: 64 words on the H618, 256 on the A733 (it was counted at start)
+                uint32_t depth = C.fifo ? C.fifo : 64, lvl = (s >> 17) & 0x3FFF, room = lvl < depth ? depth - lvl : 1;
                 while (room-- && i < words) mw(FIFO, w[i++]);
             } else {
                 uint32_t lvl = (s >> 17) & 0x3FFF;
@@ -184,6 +220,9 @@ static int command(int idx, uint32_t arg, uint32_t flags, uint32_t *resp,
         if (flags & CMD_LONG) { resp[1] = mr(RESP0 + 4); resp[2] = mr(RESP0 + 8); resp[3] = mr(RESP0 + 12); }
     }
     if (err) {
+        if (g_plat == PLAT_A733)
+            kprintf("[sd] CMD%d failed (%x): rint %x, status %x\n", idx, (unsigned)-err,
+                    (unsigned)mr(RINT), (unsigned)mr(STAS));
         C.errors++; C.last_err = (uint32_t)-err; C.last_cmd = idx;
         mw(GCTRL, mr(GCTRL) | G_RESET);
         for (int i = 0; i < 1000 && (mr(GCTRL) & G_RESET); i++) delay_us(10);
@@ -225,18 +264,27 @@ int sd_init(void) {
         kprintf("[sd] QEMU's disk: %lu MiB\n", (unsigned long)(C.sectors >> 11));
         return 0;
     }
-    if (g_plat != PLAT_H618) return -1;
+    if (g_plat != PLAT_H618 && g_plat != PLAT_A733) return -1;
     memset(&C, 0, sizeof C);
-    for (int p = 0; p <= 5; p++) {
-        uintptr_t r = PIO + 5 * 0x24u + (uintptr_t)(p / 8) * 4u;
-        int sh = (p % 8) * 4;
-        w32(r, (r32(r) & ~(0xFu << sh)) | (2u << sh));
+    if (g_plat == PLAT_A733) {
+        for (int p = 0; p <= 5; p++) a733_pin_func(5, p, 2);
+        clr32(A7_SMHC0_BGR, 1u << 16);
+        clr32(A7_SMHC0_BGR, 1u << 0);
+        w32(A7_SMHC0_CLK, (1u << 31) | (1u << 8) | 14u);
+        set32(A7_SMHC0_BGR, 1u << 0);
+        set32(A7_SMHC0_BGR, 1u << 16);
+    } else {
+        for (int p = 0; p <= 5; p++) {
+            uintptr_t r = PIO + 5 * 0x24u + (uintptr_t)(p / 8) * 4u;
+            int sh = (p % 8) * 4;
+            w32(r, (r32(r) & ~(0xFu << sh)) | (2u << sh));
+        }
+        clr32(SMHC_BGR, 1u << 16);
+        clr32(SMHC_BGR, 1u << 0);
+        w32(SMHC0_CLK, (1u << 31) | (1u << 8) | 14u);
+        set32(SMHC_BGR, 1u << 0);
+        set32(SMHC_BGR, 1u << 16);
     }
-    clr32(SMHC_BGR, 1u << 16);
-    clr32(SMHC_BGR, 1u << 0);
-    w32(SMHC0_CLK, (1u << 31) | (1u << 8) | 14u);
-    set32(SMHC_BGR, 1u << 0);
-    set32(SMHC_BGR, 1u << 16);
     delay_us(100);
     host_reset();
     mw(CTYPE, 0);
@@ -274,6 +322,7 @@ int sd_init(void) {
     extern int sd_read(uint64_t lba, void *buf, uint32_t n);
     if (sd_read(0, probe, 1) != 0 && hs) { set_clock(25000000); hs = 0; }
     if (sd_read(0, probe, 1) != 0) { C.up = 0; kprintf("[sd] the card won't read\n"); return -1; }
+    if (g_plat == PLAT_A733) kprintf("[sd] the controller's FIFO holds %u words\n", (unsigned)(C.fifo = fifo_words()));
     kprintf("[sd] card: %lu MiB, %s, %u kHz, 4-bit%s\n", (unsigned long)(C.sectors >> 11),
             C.hc ? "SDHC/SDXC" : "SDSC", (unsigned)(C.hz / 1000), hs ? ", high speed" : "");
     return 0;
@@ -281,7 +330,7 @@ int sd_init(void) {
 
 uint64_t sd_sectors(void) { return C.up ? C.sectors : 0; }
 
-#define MAX_RUN 256u
+#define MAX_RUN (g_plat == PLAT_A733 ? 1024u : 256u)   // the 4 Pro's card likes long runs
 
 static int xfer(int write, uint64_t lba, void *buf, uint32_t n) {
     if (!C.up) return -1;
@@ -301,10 +350,27 @@ static int xfer(int write, uint64_t lba, void *buf, uint32_t n) {
         int idx = write ? (k > 1 ? 25 : 24) : (k > 1 ? 18 : 17);
         uint32_t r;
         int err = -1;
+        // the 4 Pro's first write is still news, so it goes in the log
+        static int first_write = 1;
+        int tell = write && first_write && g_plat == PLAT_A733;
+        uint64_t t1 = now_us();
+        if (g_plat == PLAT_A733) board_poll();   // a card that's getting somewhere isn't a hang
+        if (tell) kprintf("[sd] first write: CMD%d, %u sectors at %lu\n", idx, (unsigned)k, (unsigned long)lba);
         for (int tries = 0; tries < 3 && err; tries++) {
             if (tries) { C.retries++; delay_ms(5); }
+            if (tries && write && C.fifo > 1) {   // bursts upset it: back to a word at a time, for good
+                C.fifo = 1;
+                kprintf("[sd] a burst write failed, so writes go a word at a time again\n");
+            }
             err = command(idx, arg, R1, &r, p, k * 512, write);
         }
+        if (tell && !err) {
+            first_write = 0;
+            kprintf("[sd] first write went through in %lu us\n", (unsigned long)(now_us() - t1));
+        }
+        if (g_plat == PLAT_A733 && now_us() - t1 > 200000)
+            kprintf("[sd] slow: CMD%d, %u sectors at %lu took %lu ms\n", idx, (unsigned)k, (unsigned long)lba,
+                    (unsigned long)((now_us() - t1) / 1000));
         if (err) {
             kprintf("[sd] %s of %u sectors at %lu failed (%x)\n", write ? "write" : "read", (unsigned)k,
                     (unsigned long)lba, (unsigned)-err);
