@@ -32,12 +32,22 @@
 #define CTX_H_SYS      89
 #define CTX_Q          110
 #define CTX_HQ         174
-#define CTX_WORDS      238
+/* a GICv3 guest's virtual CPU interface, which only EL2 can reach */
+#define CTX_ICH_ON     238
+#define CTX_ICH_HCR    239
+#define CTX_ICH_VMCR   240
+#define CTX_ICH_AP0    241
+#define CTX_ICH_AP1    242
+#define CTX_ICH_ELRSR  243
+#define CTX_ICH_MISR   244
+#define CTX_ICH_LR     245
+#define CTX_WORDS      249
 
 #define HYP_PING       0x4B560000
 #define HYP_RUN        0x4B560001
 #define HYP_TLBI       0x4B560002
 #define HYP_INIT       0x4B560003
+#define HYP_GIC3       0x4B560004
 
 #define EXIT_SYNC      0
 #define EXIT_IRQ       1

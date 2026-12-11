@@ -167,6 +167,9 @@ host_call:
     add     x2, x2, #1
     cmp     x0, x2
     b.eq    3f
+    add     x2, x2, #1
+    cmp     x0, x2
+    b.eq    4f
     mov     x0, #-1
     eret
 1:  mov     x0, #0x4B56
@@ -195,6 +198,14 @@ host_call:
     msr     sctlr_el2, x2
     isb
     mov     x0, #0
+    eret
+// GICv3 only: system registers for EL1 too, and how many list registers there are
+4:  mrs     x2, S3_4_C12_C9_5           // ICC_SRE_EL2
+    orr     x2, x2, #0xF
+    msr     S3_4_C12_C9_5, x2
+    isb
+    msr     S3_4_C12_C11_0, xzr         // ICH_HCR_EL2
+    mrs     x0, S3_4_C12_C11_1          // ICH_VTR_EL2
     eret
 
 run_guest:
@@ -248,6 +259,23 @@ run_guest:
     msr     fpcr, x4
     add     x5, x0, #CTX_Q * 8
     LOAD_FP x5
+    add     x5, x0, #CTX_ICH_ON * 8     // ON, HCR, VMCR, AP0, AP1, ELRSR, MISR, LR0-3
+    ldr     x2, [x5]
+    cbz     x2, 5f
+    ldp     x2, x3, [x5, #24]
+    msr     S3_4_C12_C8_0, x2           // ICH_AP0R0_EL2
+    msr     S3_4_C12_C9_0, x3           // ICH_AP1R0_EL2
+    ldr     x2, [x5, #16]
+    msr     S3_4_C12_C11_7, x2          // ICH_VMCR_EL2
+    ldp     x2, x3, [x5, #56]
+    msr     S3_4_C12_C12_0, x2          // ICH_LR0_EL2
+    msr     S3_4_C12_C12_1, x3
+    ldp     x2, x3, [x5, #72]
+    msr     S3_4_C12_C12_2, x2
+    msr     S3_4_C12_C12_3, x3
+    ldr     x2, [x5, #8]
+    msr     S3_4_C12_C11_0, x2          // ICH_HCR_EL2
+5:
     ldp     x3, x4, [x0, #CTX_PC * 8]
     msr     elr_el2, x3
     msr     spsr_el2, x4
@@ -310,6 +338,25 @@ guest_exit:
     SAVE_SYS x5
     add     x5, x0, #CTX_Q * 8
     SAVE_FP x5
+    add     x5, x0, #CTX_ICH_ON * 8
+    ldr     x2, [x5]
+    cbz     x2, 6f
+    mrs     x2, S3_4_C12_C12_0
+    mrs     x3, S3_4_C12_C12_1
+    stp     x2, x3, [x5, #56]
+    mrs     x2, S3_4_C12_C12_2
+    mrs     x3, S3_4_C12_C12_3
+    stp     x2, x3, [x5, #72]
+    mrs     x2, S3_4_C12_C11_7
+    str     x2, [x5, #16]
+    mrs     x2, S3_4_C12_C8_0
+    mrs     x3, S3_4_C12_C9_0
+    stp     x2, x3, [x5, #24]
+    mrs     x2, S3_4_C12_C11_5          // ICH_ELRSR_EL2
+    mrs     x3, S3_4_C12_C11_2          // ICH_MISR_EL2
+    stp     x2, x3, [x5, #40]
+    msr     S3_4_C12_C11_0, xzr         // the host never sees the guest's interface
+6:
 
     mov     x2, #(1 << 31)
     msr     hcr_el2, x2

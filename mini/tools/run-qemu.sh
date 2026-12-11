@@ -16,6 +16,7 @@ for a in "$@"; do
     --headless) DISPLAY_ARGS=(-display none) ;;
     --hvf)      ACCEL=(-accel hvf -cpu host); GIC=3 ;;
     --virt)     VIRT=",virtualization=on"; ACCEL=(-accel tcg,thread=multi -cpu cortex-a53); GIC=2 ;;
+    --virt3)    VIRT=",virtualization=on"; ACCEL=(-accel tcg,thread=multi -cpu cortex-a53); GIC=3 ;;
     --ohci)     EXTRA+=(-device pci-ohci,id=ohci -device usb-hub,bus=ohci.0,port=1
                         -device usb-kbd,bus=ohci.0,port=1.1 -device usb-mouse,bus=ohci.0,port=1.2) ;;
     *)          EXTRA+=("$a") ;;
