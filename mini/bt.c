@@ -142,6 +142,54 @@ static void say(const char *fmt, ...) {
 static inline uint16_t g16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
 static inline void p16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 
+// The 4 Pro's Bluetooth is a plain H4 UART: UART1 on PG6-PG9, RTS/CTS on, and its
+// patch comes in with the Wi-Fi load (aicwifi.c). 24 MHz / 16 / 1 is 1.5 Mbaud on the nose.
+#define A7_UART1  0x02500400u
+#define A7_CCU    0x02002000u
+int aic_bt_ready(void);
+static int uart_up, chip_wait;
+static void rx(int chn, const uint8_t *p, int len);
+
+static void uart_init(uint32_t baud) {
+    clr32(A7_CCU + 0xE04, 1u << 0);
+    set32(A7_CCU + 0xE04, 1u << 16);
+    set32(A7_CCU + 0xE04, 1u << 0);
+    for (int p = 6; p <= 9; p++) { a733_pin_func(6, p, 2); a733_pin_pull(6, p, 1); }
+    a733_rpin_out(1, 3, 1);                   // bt_wake: stay up
+    uintptr_t u = A7_UART1;
+    w32(u + 0x08, 0x07);
+    for (int i = 0; i < 1000 && (r32(u + 0x7C) & 1); i++) delay_us(10);
+    uint32_t div = (24000000u / 16 + baud / 2) / baud;
+    w32(u + 0x0C, 0x80);
+    w32(u + 0x00, div & 0xFF);
+    w32(u + 0x04, div >> 8);
+    w32(u + 0x0C, 0x03);
+    w32(u + 0x04, 0);
+    w32(u + 0x08, 0x87);                      // FIFOs on, RTS drops at half full
+    w32(u + 0x10, 0x22);                      // auto flow control, RTS up
+    while (r32(u + 0x14) & 1) (void)r32(u);
+    uart_up = 1;
+}
+
+static int uart_send(const uint8_t *b, int n) {
+    for (int i = 0; i < n; i++) {
+        uint64_t end = now_ms() + 100;
+        while (!(r32(A7_UART1 + 0x7C) & 2)) if (now_ms() > end) return -1;   // the chip may hold CTS
+        w32(A7_UART1, b[i]);
+    }
+    return 0;
+}
+
+static void uart_pump(void) {
+    uint8_t b[256];
+    int n = 0;
+    while (n < (int)sizeof b && (r32(A7_UART1 + 0x14) & 1)) b[n++] = (uint8_t)r32(A7_UART1);
+    if (n) rx(0, b, n);
+}
+
+static int hci_tx(const uint8_t *b, int n) { return g_plat == PLAT_A733 ? uart_send(b, n) : wcn_send(CH_TX, b, n); }
+static void transport_poll(void) { if (g_plat == PLAT_A733 && uart_up) uart_pump(); }
+
 static void cmd_pump(void) {
     while (B.cmd_credits > 0 && B.qh != B.qt) {
         uint8_t b[4 + 255];
@@ -149,7 +197,7 @@ static void cmd_pump(void) {
         p16(b + 1, B.q[B.qh].op);
         b[3] = B.q[B.qh].len;
         memcpy(b + 4, B.q[B.qh].p, B.q[B.qh].len);
-        if (wcn_send(CH_TX, b, 4 + B.q[B.qh].len)) return;
+        if (hci_tx(b, 4 + B.q[B.qh].len)) return;
         B.cmd_credits--;
         B.cmds++;
         B.qh = (B.qh + 1) % 16;
@@ -171,7 +219,7 @@ static int cmd_wait(uint16_t op, const void *p, int len, uint32_t ms) {
     B.wait_op = op; B.got = 0;
     if (cmd(op, p, len)) { B.wait_op = 0; return -1; }
     uint64_t end = now_ms() + ms;
-    while (!B.got && now_ms() < end) { mini_pump(); cmd_pump(); delay_us(100); }
+    while (!B.got && now_ms() < end) { mini_pump(); transport_poll(); cmd_pump(); delay_us(100); }
     B.wait_op = 0;
     if (!B.got) { kprintf("[bt] command %04x: no answer\n", op); return -1; }
     return B.status;
@@ -188,7 +236,7 @@ static int acl_send(link_t *l, uint16_t cid, const uint8_t *data, int len) {
     memcpy(b + 9, data, (size_t)len);
     if (B.acl_credits <= 0) return -1;
     B.acl_credits--;
-    return wcn_send(CH_TX, b, 9 + len);
+    return hci_tx(b, 9 + len);
 }
 
 static void fmt_addr(const uint8_t *a, char *out) {
@@ -1223,12 +1271,34 @@ static void give_up(int i, const char *why) {
     say("%s %s", nm, why);
 }
 
+static int hci_up(void);
+
+// the 4 Pro: once the chip has its patch, the controller is plain HCI from reset on
+static int start_a733(void) {
+    uart_init(1500000);
+    B.cmd_credits = 1;
+    B.qh = B.qt = 0;
+    B.rxn = 0;
+    if (cmd_wait(OP_RESET, 0, 0, 1500)) {
+        kprintf("[bt] nothing at 1.5 Mbaud; trying 115200\n");
+        uart_init(115200);
+        B.cmd_credits = 1;
+    }
+    return hci_up();
+}
+
 int bt_start(void) {
     if (B.state == BT_READY || B.state == BT_STARTING) return 0;
     B.state = BT_STARTING;
     B.changes++;
     keep_put("btoff", 0, -1);
     shell_request_frame();
+    if (g_plat == PLAT_A733) {
+        int r = aic_bt_ready();
+        if (r < 0) { B.state = BT_FAILED; say("The Wi-Fi and Bluetooth chip didn't start"); return -1; }
+        if (!r) { chip_wait = 1; say("Starting the Bluetooth chip\x85"); return 0; }
+        return start_a733();
+    }
     if (wcn_start()) { B.state = BT_FAILED; say("%s", wcn_why()); return -1; }
     wcn_set_rx(CH_RX, rx);
     B.cmd_credits = 1;
@@ -1252,6 +1322,10 @@ int bt_start(void) {
     uint8_t en[3] = { 0, 0, 1 };
     if (cmd_wait(OP_VSC_ENABLE, en, 3, 2000) < 0) { B.state = BT_FAILED; say("The Bluetooth controller wouldn't start"); return -1; }
     delay_ms(20);
+    return hci_up();
+}
+
+static int hci_up(void) {
     if (cmd_wait(OP_RESET, 0, 0, 3000)) { B.state = BT_FAILED; say("The Bluetooth controller didn't reset"); return -1; }
 
     if (cmd_wait(OP_READ_BDADDR, 0, 0, 1000) == 0) memcpy(B.addr, B.rsp + 1, 6);
@@ -1368,8 +1442,7 @@ void bt_stop(void) {
     for (int i = 0; i < B.ndev; i++) if (B.lk[i].handle >= 0) drop_link(i, 0x15);
     uint8_t scan = 0;
     cmd_wait(OP_WRITE_SCAN, &scan, 1, 1000);
-    uint8_t dis[3] = { 0, 0, 0 };
-    cmd_wait(OP_VSC_ENABLE, dis, 3, 1000);
+    if (g_plat != PLAT_A733) { uint8_t dis[3] = { 0, 0, 0 }; cmd_wait(OP_VSC_ENABLE, dis, 3, 1000); }
     for (int i = 0; i < B.ndev; i++) { B.lk[i].handle = -1; if (B.dev[i].state > BTD_PAIRED) B.dev[i].state = BTD_PAIRED; }
     B.scanning = 0; B.pairing = 0;
     B.state = BT_OFF;
@@ -1392,12 +1465,21 @@ int bt_forget(int vi) {
 
 void bt_poll(void) {
     static int autostarted;
-    if (!autostarted && B.state == BT_OFF && now_ms() > 4000 && g_plat == PLAT_H618) {
+    if (!autostarted && B.state == BT_OFF && now_ms() > 4000 && (g_plat == PLAT_H618 || g_plat == PLAT_A733)) {
         autostarted = 1;
         if (keep_get("bt", 0, 0) >= 0 && keep_get("btoff", 0, 0) < 0) bt_start();
         return;
     }
+    if (chip_wait) {
+        int r = aic_bt_ready();
+        if (!r) return;
+        chip_wait = 0;
+        if (r < 0) { B.state = BT_FAILED; say("The Wi-Fi and Bluetooth chip didn't start"); return; }
+        start_a733();
+        return;
+    }
     if (B.state != BT_READY) return;
+    transport_poll();
     cmd_pump();
     if (B.scanning && now_ms() > B.scan_end) {
         if (B.le_scanning) { uint8_t se[2] = { 0, 0 }; cmd(OP_LE_SCAN_ENABLE, se, 2); B.le_scanning = 0; }
