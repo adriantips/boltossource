@@ -60,6 +60,8 @@
 #define DRQ_AHUB1 4
 #define DMA_LAST  0xFFFFF800u
 
+enum { HW_NONE, HW_H618, HW_JACK };
+
 #define RING   65536
 #define PERIOD 4096
 #define NPER   (RING / PERIOD)
@@ -244,7 +246,8 @@ static int hdmi_ready(void) {
 }
 
 static void outputs_stop(void) {
-    if (S.hw) {
+    if (S.hw == HW_JACK) jack_stop();
+    if (S.hw == HW_H618) {
         w32(DMA_CH(CH_CODEC), 0);
         w32(DMA_CH(CH_HDMI), 0);
         clr32(DAC_FIFOC, 1u << 4);
@@ -266,6 +269,12 @@ static void outputs_start(void) {
     S.last_us = S.t0_us = now_us();
     S.meas_us = S.last_us; S.meas_rd = 0;
     if (!S.hw) return;
+    if (S.hw == HW_JACK) {
+        if (S.want_line && jack_start(S.rate, S.ring, RING * 4, NPER) == 0) S.lineout = 1;
+        S.last_us = S.t0_us = S.meas_us = now_us();
+        kprintf("[sound] %d Hz out:%s\n", S.rate, S.lineout ? " headphone jack" : "");
+        return;
+    }
     if (pll_set(S.rate) < 0) return;
     S.hdmi_seen = hdmi_ready();
     if (S.want_line) {
@@ -291,7 +300,7 @@ static uint32_t hw_pos(void) {
         uint64_t f = (now_us() - S.t0_us) * (uint64_t)S.rate / 1000000u;
         return (uint32_t)(f % RING);
     }
-    uint32_t a = r32(DMA_CH(ch) + 0x10), b = (uint32_t)(uintptr_t)S.ring;
+    uint32_t a = S.hw == HW_JACK ? jack_dma_src() : r32(DMA_CH(ch) + 0x10), b = (uint32_t)(uintptr_t)S.ring;
     if (a < b || a >= b + RING * 4) return S.last_pos;
     return (a - b) / 4;
 }
@@ -367,7 +376,7 @@ static int beep_fill(int16_t *lr, int frames, void *ctx) {
 void sound_pump(void) {
     if (!S.up || S.in_pump) return;
     S.in_pump = 1;
-    if (S.hw && !!hdmi_ready() != S.hdmi_seen) outputs_start();
+    if (S.hw == HW_H618 && !!hdmi_ready() != S.hdmi_seen) outputs_start();
     advance();
     int budget = 8192;
     while (S.fill && budget > 0) {
@@ -406,8 +415,8 @@ void sound_init(void) {
     if (!S.ring || !S.raw) { kprintf("[sound] no memory for the ring\n"); return; }
     S.ring = (int16_t *)(((uintptr_t)S.ring + 63) & ~(uintptr_t)63);
     memset(S.raw, 0, RING * 4);
-    S.hw = g_plat == PLAT_H618;
-    if (S.hw) {
+    S.hw = g_plat == PLAT_H618 ? HW_H618 : g_plat == PLAT_A733 && jack_init() == 0 ? HW_JACK : HW_NONE;
+    if (S.hw == HW_H618) {
         S.desc_codec = dma_alloc(NPER * 32, 64);
         S.desc_hdmi = dma_alloc(NPER * 32, 64);
         dma_gate();
@@ -415,7 +424,8 @@ void sound_init(void) {
     S.rate = 44100;
     S.up = 1;
     outputs_start();
-    kprintf("[sound] %s, volume %d%%%s\n", S.hw ? "H618 codec + audio hub" : "no sound hardware (timed)", S.vol,
+    kprintf("[sound] %s, volume %d%%%s\n", S.hw == HW_H618 ? "H618 codec + audio hub" : S.hw == HW_JACK ? "ES8389 headphone jack"
+            : "no sound hardware (timed)", S.vol,
             S.mute ? " (muted)" : "");
 }
 
@@ -516,7 +526,7 @@ void sound_beep(int hz, int ms) {
 void sound_describe(char *out, int cap) {
     if (!S.up) { snprintf(out, (size_t)cap, "No sound"); return; }
     const char *o[3]; int k = 0;
-    if (S.lineout) o[k++] = "Line out";
+    if (S.lineout) o[k++] = S.hw == HW_JACK ? "Headphones" : "Line out";
     if (S.hdmi) o[k++] = "HDMI";
     if (uac_playing()) o[k++] = "USB speaker";
     if (!k && !S.hw) { snprintf(out, (size_t)cap, "No sound hardware here"); return; }
@@ -554,6 +564,7 @@ int sound_debug(const char *q, char *out, int cap) {
     if ((a = arg(q, "line="))) sound_set_lineout(atoi(a));
     if ((a = arg(q, "usb="))) sound_set_usb(atoi(a));
     if ((a = arg(q, "bclk="))) { S.bclk_div = atoi(a); outputs_start(); }
+    if ((a = arg(q, "swap="))) jack_swap(atoi(a));
     if ((a = arg(q, "rate="))) { int r = atoi(a); if (r == 44100 || r == 48000) { S.fill = 0; S.rate = r; outputs_start(); } }
     if (arg(q, "restart")) outputs_start();
     if ((a = arg(q, "rec="))) {
@@ -568,7 +579,15 @@ int sound_debug(const char *q, char *out, int cap) {
     }
     if (S.up) advance();
     int n = 0;
-    n += snprintf(out + n, (size_t)(cap - n), "sound: %s, rate %d, measured %d frames/s\n", S.hw ? "H618" : "timed",
+#ifdef MINI_NET_KERNEL
+    if (g_plat == PLAT_A733 && S.up && S.hw == HW_NONE && arg(q, "jackinit") && jack_init() == 0) {   // another go, no restart
+        S.hw = HW_JACK;
+        outputs_start();
+    }
+    if (g_plat == PLAT_A733) n += jack_poke(q, out + n, cap - n);
+#endif
+    n += snprintf(out + n, (size_t)(cap - n), "sound: %s, rate %d, measured %d frames/s\n",
+                  S.hw == HW_H618 ? "H618" : S.hw == HW_JACK ? "A733 jack" : "timed",
                   S.rate, S.measured);
     n += snprintf(out + n, (size_t)(cap - n), "outputs: line %d (want %d), hdmi %d (want %d, shown %d, hdmi-mode %d)\n",
                   S.lineout, S.want_line, S.hdmi, S.want_hdmi, hdmi_shown() != 0, hdmi_sink_hdmi());
@@ -577,7 +596,8 @@ int sound_debug(const char *q, char *out, int cap) {
                   S.fill ? "yes" : "none", S.starved ? " (starved)" : "", S.vol, S.mute ? " muted" : "");
     if (S.rec.buf || S.rec.len) n += snprintf(out + n, (size_t)(cap - n), "recording: %u of %u bytes%s\n", S.rec.len, S.rec.cap,
                                               S.rec.on ? "" : " (done: GET /sound.wav)");
-    if (S.hw) {
+    if (S.hw == HW_JACK) n += jack_debug(out + n, cap - n);
+    if (S.hw == HW_H618) {
         n += snprintf(out + n, (size_t)(cap - n), "pll %08x pat %08x codec1x %08x codec-bgr %08x hub %08x hub-bgr %08x\n",
                       r32(PLL_AUDIO), r32(PLL_AUDIO_PAT), r32(CODEC_1X_CLK), r32(CODEC_BGR), r32(HUB_CLK), r32(HUB_BGR));
         n += snprintf(out + n, (size_t)(cap - n), "codec dpc %08x fifoc %08x fifos %08x cnt %08x dac %08x mixer %08x ramp %08x\n",

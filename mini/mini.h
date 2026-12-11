@@ -90,6 +90,7 @@ void a733_rpin_func(int bank, int pin, int func);
 void a733_rpin_out(int bank, int pin, int val);
 int  a733_rpin_get(int bank, int pin);
 int  a733_wifi_rails(void);
+int  a733_audio_rail(void);
 void eqos_say(void);
 
 // What U-Boot left on the HDMI port (A733): a framebuffer we just keep drawing into.

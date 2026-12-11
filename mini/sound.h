@@ -1,8 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-// Sound out: the H618's line out and HDMI, fed from one ring by two DMA channels,
-// and a USB speaker reading the same ring.
+// Sound out: the H618's line out and HDMI, fed from one ring by two DMA channels, the
+// 4 Pro's headphone jack off the same ring, and a USB speaker reading it too.
 enum { SND_LINEOUT = 1, SND_HDMI = 2, SND_USB = 4 };
 
 typedef int (*sound_fill_fn)(int16_t *lr, int frames, void *ctx);
@@ -47,6 +47,15 @@ typedef struct {
     uint32_t epoch;
 } sound_tap_t;
 void sound_tap(sound_tap_t *t);
+
+// The Orange Pi 4 Pro's audio jack (jack.c): an ES8389 behind the A733's I2S4.
+int      jack_init(void);
+int      jack_start(int rate, const int16_t *ring, uint32_t bytes, int periods);
+void     jack_stop(void);
+uint32_t jack_dma_src(void);
+void     jack_swap(int on);
+int      jack_debug(char *out, int cap);
+int      jack_poke(const char *q, char *out, int cap);
 
 int  hdmi_audio(int rate);
 int  hdmi_sink_hdmi(void);

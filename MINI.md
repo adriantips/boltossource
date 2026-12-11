@@ -288,8 +288,7 @@ controllers just pair. Paired devices are under My Devices and reconnect
 by themselves; Backspace twice forgets one. Classic and Bluetooth LE
 keyboards, mice and controllers work; a controller's D-pad or left stick
 is the arrow keys and its first four buttons are Return, Esc, Backspace
-and Tab. Headphones and speakers can't be used yet, as Mini has no sound
-output.
+and Tab. Bluetooth headphones and speakers can't be used yet.
 
 ## Code: Python, C and C++
 
@@ -390,6 +389,11 @@ ring by DMA, at 44.1 or 48 kHz (whichever the music is):
   than DVI, so Mini now uses HDMI mode with an AVI infoframe that says
   full-range RGB. A DVI-only screen may not like that: turn **HDMI sound**
   off in Settings and it goes back to DVI.
+- **Headphones**, on the Orange Pi 4 Pro's 3.5 mm jack. That's an Everest
+  ES8389 codec on TWI7 (PJ22/PJ23), fed by the A733's I2S4 (PK0 to PK4) with
+  the A733 making MCLK at 256 × the rate. Mini powers the codec's rail
+  (bldo2) if it's off, and `[jack]` in the log says whether it answered.
+  Settings calls this row **Headphones** on the 4 Pro.
 
 **Settings → Sound** has the volume, mute, the two outputs and a test beep.
 The volume lives in the decoder, so it's the same on both outputs.

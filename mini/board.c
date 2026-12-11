@@ -144,6 +144,28 @@ static void pmic_open(void) {
 }
 static void pmic_close(void) { w32(A7_RBANK(0), pmic_cfg); w32(A7_RBANK(0) + 0x24, pmic_pull); }
 
+// The audio jack's codec bus (TWI7, PJ22/PJ23) runs off bldo2. Orange Pi's kernel switches it on
+// at whatever voltage it already holds, and so does Mini, and only between 1.8 and 3.3 V.
+int a733_audio_rail(void) {
+    if (g_plat != PLAT_A733) return -1;
+    pmic_open();
+    const int addr = 0x36;
+    uint8_t en = 0, b2 = 0;
+    int bad = pmic_rd(addr, 0x20, &en) | pmic_rd(addr, 0x2B, &b2);
+    int mv = 500 + (b2 & 0x1F) * 100;
+    if (bad) kprintf("[pmic] the AXP8191 didn't answer: leaving bldo2 as it is\n");
+    else if (en & 0x80) kprintf("[pmic] bldo2 on at %d mV\n", mv);
+    else if (mv < 1800 || mv > 3300) kprintf("[pmic] bldo2 off at %d mV: an odd voltage, so it stays off\n", mv);
+    else {
+        pmic_wr(addr, 0x20, (uint8_t)(en | 0x80));
+        delay_ms(5);
+        pmic_rd(addr, 0x20, &en);
+        kprintf("[pmic] bldo2 was off, now %s at %d mV\n", (en & 0x80) ? "on" : "still off", mv);
+    }
+    pmic_close();
+    return bad || !(en & 0x80) ? -1 : 0;
+}
+
 // Wi-Fi and Bluetooth hang off two 1.8 V rails: bldo5 feeds the PG pins, cldo1 the PM ones.
 // Only ever bldo5 and cldo1, and only to switch on one that's off at 1.8 V; bldo1 also feeds
 // the PCIe side and stays alone.

@@ -638,14 +638,16 @@ static void s_draw(int x, int y, int w, int h) {
         gfx_rrect(vx, pane_y + S(17), vw, S(3), S(1), th.line, 255);
         gfx_rrect(vx, pane_y + S(17), vw * (sound_muted() ? 0 : sound_volume()) / 100, S(3), S(1), th.accent, 255);
         ui_row(pane_x, pane_y + S(46), pane_w, "Mute", sound_muted() ? "On" : "Off", sel == 1);
-        ui_row(pane_x, pane_y + S(92), pane_w, "Line out", sound_lineout_wanted() ? "On" : "Off", sel == 2);
+        int pro = g_plat == PLAT_A733;
+        ui_row(pane_x, pane_y + S(92), pane_w, pro ? "Headphones" : "Line out", sound_lineout_wanted() ? "On" : "Off", sel == 2);
         ui_row(pane_x, pane_y + S(138), pane_w, "HDMI sound", sound_hdmi_wanted() ? "On" : "Off", sel == 3);
         const char *spk = uac_name();
         if (spk) snprintf(v, sizeof v, "%.20s  %s", spk, sound_usb_wanted() ? "On" : "Off");
         ui_row(pane_x, pane_y + S(184), pane_w, "USB speaker", spk ? v : "None plugged in", sel == 4);
         ui_row(pane_x, pane_y + S(230), pane_w, "Test sound", "Return plays a beep", sel == 5);
         int ty = pane_y + S(296);
-        text_l(pane_x + S(14), ty, "Line out is on the 13-pin header: the audio jack on the expansion board.",
+        text_l(pane_x + S(14), ty, pro ? "Headphones play through the board's 3.5 mm audio jack."
+                                       : "Line out is on the 13-pin header: the audio jack on the expansion board.",
                FONT_REGULAR, S(12), th.faint);
         text_l(pane_x + S(14), ty + S(20), "HDMI sound plays through the monitor or TV. It puts HDMI in HDMI mode; turn it off for",
                FONT_REGULAR, S(12), th.faint);
