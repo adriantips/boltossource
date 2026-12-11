@@ -80,6 +80,8 @@ void     klog_init(void);
 uint32_t klog_snapshot(char *out, uint32_t cap);
 uint32_t klog_previous(char *out, uint32_t cap);
 uint32_t klog_boot_count(void);
+int      klog_step(uint32_t n);
+uint64_t klog_quiet_since(void);
 int      keep_get(const char *tag, void *out, int cap);
 void     keep_put(const char *tag, const void *data, int len);
 

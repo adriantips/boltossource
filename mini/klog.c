@@ -11,8 +11,9 @@
 
 static volatile uint32_t *hdr = (volatile uint32_t *)(uintptr_t)MINI_LOG_BASE;
 static volatile char     *text = (volatile char *)(uintptr_t)(MINI_LOG_BASE + 16);
-static uint32_t loglen, boots;
+static uint32_t loglen, boots, skip;
 static int ready;
+static volatile uint64_t said_ms;
 
 static volatile uint32_t *prev_len = (volatile uint32_t *)(uintptr_t)(MINI_LOG_BASE + PREV_OFF);
 static volatile char     *prev = (volatile char *)(uintptr_t)(MINI_LOG_BASE + PREV_OFF + 4);
@@ -21,17 +22,20 @@ static volatile char     *prev = (volatile char *)(uintptr_t)(MINI_LOG_BASE + PR
 static inline void to_ram(volatile const void *p) {
     __asm__ volatile("dc cvac, %0\n\tdsb sy" :: "r"(p) : "memory");
 }
+
 void klog_init(void) {
     if (hdr[0] == LOG_MAGIC && hdr[1] && hdr[1] <= LOG_CAP) {
         uint32_t n = hdr[1] < PREV_CAP ? hdr[1] : PREV_CAP, s = hdr[1] - n;
         for (uint32_t i = 0; i < n; i++) prev[i] = text[s + i];
         *prev_len = n;
     } else *prev_len = 0;
+    uint32_t was = hdr[0] == LOG_MAGIC ? hdr[3] : 0;
+    skip = (was >> 8 | (was & 31 ? 1u << (was & 31) : 0)) & 0xFFFFFEu;
     boots = (hdr[0] == LOG_MAGIC) ? hdr[2] + 1 : 1;
     loglen = 0;
     hdr[1] = 0;
     hdr[2] = boots;
-    hdr[3] = 0;
+    hdr[3] = skip << 8;
     hdr[0] = LOG_MAGIC;
     to_ram(hdr);
     ready = 1;
@@ -39,8 +43,18 @@ void klog_init(void) {
 
 uint32_t klog_boot_count(void) { return boots; }
 
+// The boot step we're in rides in the log header, which outlives a watchdog reset.
+// A step some boot never left says so from then on (until the power goes), and the caller skips it.
+int klog_step(uint32_t n) {
+    hdr[3] = skip << 8 | (n & 31);
+    to_ram(hdr);
+    return n && n < 24 && (skip >> n & 1);
+}
+
+uint64_t klog_quiet_since(void) { return said_ms; }
+
 void kputc(char c) {
-    if (c == '\n') uart_putc('\r');
+    if (c == '\n') { uart_putc('\r'); said_ms = now_ms(); }
     uart_putc(c);
     if (ready && loglen < LOG_CAP) {
         text[loglen++] = c;
