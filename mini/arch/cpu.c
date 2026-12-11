@@ -211,6 +211,21 @@ static const char *ec_name(uint32_t ec) {
 }
 
 volatile uint64_t g_loop_ms;
+extern uint8_t __stack_top[];
+
+// Where the interrupted code was, and who called it: x29 chains the frames up the boot stack
+static void stall_say(struct frame *f, const char *what, uint64_t ms) {
+    kprintf("[stall] %s for %lu ms: pc %lx lr %lx, called from", what, (unsigned long)ms, f->elr, f->x[30]);
+    uint64_t lo = (uint64_t)(uintptr_t)f, hi = (uint64_t)(uintptr_t)__stack_top, fp = f->x[29];
+    if (hi - lo <= 0x100000)
+        for (int i = 0; i < 10 && fp > lo && fp + 16 <= hi && !(fp & 7); i++) {
+            const uint64_t *p = (const uint64_t *)(uintptr_t)fp;
+            kprintf(" %lx", p[1]);
+            if (p[0] <= fp) break;
+            fp = p[0];
+        }
+    kprintf("\n");
+}
 
 void trap(struct frame *f, uint64_t kind) {
     if (kind == 1) {
@@ -219,8 +234,13 @@ void trap(struct frame *f, uint64_t kind) {
         uint64_t t = now_ms();
         if (g_loop_ms && t - g_loop_ms > 6000 && t - told > 6000) {
             told = t;
-            kprintf("[stall] the main loop hasn't run for %lu ms: pc %lx lr %lx\n",
-                    (unsigned long)(t - g_loop_ms), f->elr, f->x[30]);
+            stall_say(f, "the main loop hasn't run", t - g_loop_ms);
+        }
+        // the 4 Pro has no serial wire to watch, so a boot that goes quiet says where it is
+        uint64_t quiet = t - klog_quiet_since();
+        if (g_plat == PLAT_A733 && !g_loop_ms && quiet > 3000 && t - told > 3000) {
+            told = t;
+            stall_say(f, "the boot has been quiet", quiet);
         }
         return;
     }
