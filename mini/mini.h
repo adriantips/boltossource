@@ -87,6 +87,11 @@ void a733_gate_on(uint32_t reg, uint32_t key, uint32_t bits);
 void a733_rpin_func(int bank, int pin, int func);
 void a733_rpin_out(int bank, int pin, int val);
 int  a733_rpin_get(int bank, int pin);
+
+// What U-Boot left on the HDMI port (A733): a framebuffer we just keep drawing into.
+typedef struct { uint64_t base, size; int w, h, stride; } bootfb_t;
+extern bootfb_t g_bootfb;
+int  mmu_map_fb(uint64_t base, uint64_t size);
 extern const void *g_fdt;
 
 void     klog_init(void);
@@ -126,6 +131,7 @@ void screen_pointer_poll(void);
 int  hdmi_beam_near(int y0, int y1);
 int  screen_resize(int w, int h);
 void screen_scanout(int on);
+void screen_fixed(uint32_t *fb, int w, int h);
 
 typedef struct {
     uint16_t w, h, hz;

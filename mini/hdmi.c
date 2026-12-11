@@ -211,6 +211,9 @@ static int hw_up, showing, plugged;
 static int slept;
 static video_mode_t shown;
 static int sink_hdmi = 1, edid_dvi, aud_rate;
+static int fixed;
+// On the 4 Pro the SPI screen wins over U-Boot's HDMI, which has never lit there
+static int lcd_main(void) { return fixed && lcd_on(); }
 
 // HDMI mode (not DVI) is what carries sound. EDID never reads on the Zero3, so it's on unless switched off.
 static int hdmi_mode(void) { return sink_hdmi && !edid_dvi; }
@@ -237,6 +240,7 @@ static int ddc_probe(void) {
 
 int hdmi_connected(void) {
     if (!hw_up) return 0;
+    if (fixed) return 1;
     if (hr(PHY_STAT0) & ST0_HPD) { hpd_less = 0; return 1; }
     hpd_less = ddc_probe();
     return hpd_less;
@@ -423,7 +427,44 @@ static void pmic_enable_dldo1(void) {
     kprintf("[hdmi] pmic: DLDO1 on at 3.3 V (HDMI PHY rail)\n");
 }
 
+// The A733: U-Boot put a picture up and left us its framebuffer. No mode changes, no hot plug.
+// The A733's pixel clock is hdmi-tv: PLL_VIDEO0 (24 MHz x N) / 4x div / M / P.
+// Over the TCON's frame size that's the refresh U-Boot ended up with.
+#define A7_PLL_VIDEO0 0x02002120u
+#define A7_HDMI_TV    0x02003684u
+#define A7_TCON_TV0   0x05730000u
+static void fixed_timing(void) {
+    if (g_plat != PLAT_A733) return;
+    uint32_t pll = r32(A7_PLL_VIDEO0), tv = r32(A7_HDMI_TV);
+    uint32_t ht = ((r32(A7_TCON_TV0 + 0xA0) >> 16) & 0x1FFF) + 1;
+    uint32_t vt = ((r32(A7_TCON_TV0 + 0xA4) >> 16) & 0x1FFF) / 2;
+    if (!(pll & (1u << 31)) || (pll & 3) || !(tv & (1u << 31)) || ((tv >> 24) & 7) || ht < 2 || !vt) return;
+    uint64_t f = 24000000ull * (((pll >> 8) & 0xFF) + 1) / (((pll >> 20) & 7) + 1)
+                 / ((tv & 0x1F) + 1) / (((tv >> 8) & 0x1F) + 1);
+    shown.khz = (uint32_t)(f / 1000);
+    shown.hz = (uint16_t)((f + (uint64_t)ht * vt / 2) / ((uint64_t)ht * vt));
+}
+
+static int fixed_init(void) {
+    if (!g_bootfb.base) {
+        kprintf("[hdmi] U-Boot left no framebuffer, so HDMI stays dark (Screen Sharing still works)\n");
+        return -1;
+    }
+    fixed = hw_up = plugged = showing = 1;
+    memset(&shown, 0, sizeof shown);
+    shown.w = (uint16_t)g_bootfb.w; shown.h = (uint16_t)g_bootfb.h;
+    fixed_timing();
+    modes[0] = shown; nmodes = 1;
+    screen_fixed((uint32_t *)(uintptr_t)g_bootfb.base, g_bootfb.w, g_bootfb.h);
+    if (shown.hz)
+        kprintf("[hdmi] U-Boot's %dx%d framebuffer at %lx, %u.%02u MHz, %d Hz\n", g_bootfb.w, g_bootfb.h,
+                (unsigned long)g_bootfb.base, shown.khz / 1000, shown.khz % 1000 / 10, shown.hz);
+    else kprintf("[hdmi] U-Boot's %dx%d framebuffer at %lx\n", g_bootfb.w, g_bootfb.h, (unsigned long)g_bootfb.base);
+    return 0;
+}
+
 int hdmi_init(void) {
+    if (g_plat == PLAT_A733 || (g_plat == PLAT_QEMU && g_bootfb.base)) return fixed_init();
     if (g_plat != PLAT_H618) return -1;
     pmic_enable_dldo1();
     clocks_on();
@@ -454,7 +495,7 @@ const char *hdmi_monitor(void) { return plugged ? (monitor[0] ? monitor : "A mon
 const video_mode_t *hdmi_shown(void) { return showing ? &shown : 0; }
 
 void hdmi_off(void) {
-    if (!hw_up) return;
+    if (!hw_up || fixed) return;
     w32(TCON_TV + 0x90, 0);
     w32(TCON_TV + 0x00, 0);
     if (showing) phy_power_off();
@@ -464,6 +505,7 @@ void hdmi_off(void) {
 
 int hdmi_show(const video_mode_t *m, const uint32_t *fb) {
     if (!hw_up || !m) return -1;
+    if (fixed) return m->w == shown.w && m->h == shown.h ? 0 : -1;
     hdmi_off();
     pixel_clock(m->khz);
 
@@ -568,7 +610,7 @@ int hdmi_sink_hdmi(void) { return hdmi_mode(); }
 void hdmi_set_sink_hdmi(int on) {
     if (sink_hdmi == !!on) return;
     sink_hdmi = !!on;
-    if (!showing) return;
+    if (!showing || fixed) return;
     video_mode_t m = shown;
     hdmi_show(&m, g_front);
 }
@@ -576,7 +618,7 @@ void hdmi_set_sink_hdmi(int on) {
 // Sound from the audio hub's I2S1: 2 channels, 16 bits in 32-bit slots, CTS counted by the controller.
 int hdmi_audio(int rate) {
     aud_rate = rate;
-    if (!hw_up || !showing) return -1;
+    if (!hw_up || !showing || fixed) return -1;
     if (!rate || !hdmi_mode()) {
         hmod(0x4001, 0x08, 0x08);
         hw(0x3100, 0x00);
@@ -606,7 +648,7 @@ int hdmi_audio(int rate) {
 }
 
 int hdmi_beam_near(int y0, int y1) {
-    if (!showing) return 0;
+    if (!showing || fixed) return 0;
     int vt = shown.h + shown.vfp + shown.vs + shown.vbp;
     int line = (int)(r32(TCON_TV + 0xFC) & 0xFFF);
     int a = y0 - 48, b = y1 + (vt - shown.h) + 48;
@@ -618,7 +660,7 @@ int hdmi_beam_near(int y0, int y1) {
 }
 
 void hdmi_retarget(const uint32_t *fb) {
-    if (!showing) return;
+    if (!showing || fixed) return;
     w32(DE_UI + 0x10, (uint32_t)(uintptr_t)fb);
     w32(DE_TOP + 0x10, 1);
     screen_scanout(1);
@@ -641,7 +683,7 @@ static disp_pick_t option(int i) {
 
 void display_label(int i, char *out, int cap) {
     if (i <= 0) {
-        if (plugged) snprintf(out, (size_t)cap, "Automatic  " "\xB7" "  %d x %d", modes[0].w, modes[0].h);
+        if (plugged && !lcd_main()) snprintf(out, (size_t)cap, "Automatic  " "\xB7" "  %d x %d", modes[0].w, modes[0].h);
         else if (lcd_on()) snprintf(out, (size_t)cap, "Automatic  " "\xB7" "  %d x %d", LCD_W, LCD_H);
         else snprintf(out, (size_t)cap, "Automatic");
         return;
@@ -668,6 +710,13 @@ static int same_timing(const video_mode_t *a, const video_mode_t *b) {
 static void display_apply(void) {
     const video_mode_t *m = 0;
     int w = scr_w, h = scr_h;
+    if (fixed) {
+        w = lcd_main() ? LCD_W : shown.w; h = lcd_main() ? LCD_H : shown.h;
+        if ((scr_w != w || scr_h != h) && screen_resize(w, h) != 0) return;
+        screen_scanout(!lcd_main());
+        shell_request_frame();
+        return;
+    }
     if (plugged && nmodes) {
         m = &modes[0];
         for (int i = 0; pick.w && i < nmodes; i++)
@@ -722,9 +771,14 @@ void display_start(int *w, int *h) {
     disp_pick_t p;
     if (keep_get("disp", &p, (int)sizeof p) == (int)sizeof p && p.w <= 1920 && p.h <= 1200) pick = p;
     hdmi_init();
-    int lcd = lcd_start();
+    int lcd = 0;
+    // a boot that hung bringing the panel up goes without it next time, like main.c's steps
+    if (klog_step(7)) kprintf("[boot] an earlier boot hung while starting the SPI screen, so this one skips it\n");
+    else lcd = lcd_start();
+    klog_step(0);
     hpd_seen = plugged;
-    if (plugged && nmodes) {
+    if (lcd_main()) { *w = LCD_W; *h = LCD_H; }
+    else if (plugged && nmodes) {
         const video_mode_t *m = &modes[0];
         for (int i = 0; pick.w && i < nmodes; i++)
             if (modes[i].w == pick.w && modes[i].h == pick.h && modes[i].hz == pick.hz) m = &modes[i];
@@ -738,7 +792,7 @@ void display_show(void) {
 }
 
 void display_poll(void) {
-    if (!hw_up || now_ms() - last_poll < 500) return;
+    if (!hw_up || fixed || now_ms() - last_poll < 500) return;
     last_poll = now_ms();
     int now = hdmi_connected();
     if (now != hpd_seen) { hpd_seen = now; return; }
@@ -761,7 +815,7 @@ int  display_lit(void) { return !hw_up || showing || lcd_lit(); }
 int  display_plugged(void) { return plugged || lcd_on(); }
 int display_sleep(void) {
     int did = lcd_sleep();
-    if (!hw_up || !showing) return did;
+    if (!hw_up || !showing || fixed) return did;
     hdmi_off();
     slept = 1;
     return 1;
@@ -773,7 +827,11 @@ void display_wake(void) {
 }
 
 void display_status(char *out, int cap) {
-    if (g_plat == PLAT_QEMU) snprintf(out, (size_t)cap, "%d x %d in QEMU's window and over Screen Sharing.", scr_w, scr_h);
+    if (lcd_main() && lcd_lit()) snprintf(out, (size_t)cap, "The 3.5\" SPI screen on the header, %d x %d.", LCD_W, LCD_H);
+    else if (lcd_main()) snprintf(out, (size_t)cap, "The screen is asleep. Any key, click or touch wakes it.");
+    else if (fixed && shown.hz) snprintf(out, (size_t)cap, "HDMI at %d x %d and %d Hz, the screen's mode as U-Boot found it.", shown.w, shown.h, shown.hz);
+    else if (fixed) snprintf(out, (size_t)cap, "HDMI at %d x %d, the mode U-Boot picked at power-on.", shown.w, shown.h);
+    else if (g_plat == PLAT_QEMU) snprintf(out, (size_t)cap, "%d x %d in QEMU's window and over Screen Sharing.", scr_w, scr_h);
     else if (showing && plugged && lcd_lit()) snprintf(out, (size_t)cap, "%s on the HDMI port at %d x %d, and the SPI screen.", hdmi_monitor(), shown.w, shown.h);
     else if (showing && plugged) snprintf(out, (size_t)cap, "%s on the HDMI port, at %d x %d and %d Hz.", hdmi_monitor(), shown.w, shown.h, shown.hz);
     else if (lcd_lit()) snprintf(out, (size_t)cap, "The 3.5\" SPI screen on the header, %d x %d%s.", LCD_W, LCD_H,
@@ -813,6 +871,17 @@ int hdmi_debug(const char *path, char *out, int cap) {
     uint32_t a, v;
     const char *p;
     if (!hw_up) return snprintf(out, (size_t)cap, "HDMI isn't up (platform %d)\n", g_plat);
+    if (fixed && g_plat == PLAT_A733)
+        return snprintf(out, (size_t)cap, "U-Boot's framebuffer: %dx%d, stride %d, at %lx (%lu KiB)\n"
+                        "pixel clock %u kHz, %d Hz\nPLL_VIDEO0 %08x  HDMI_TV %08x\n"
+                        "TCON_TV0 ctl %08x  size %08x  ht %08x  vt %08x  sync %08x\n",
+                        g_bootfb.w, g_bootfb.h, g_bootfb.stride, (unsigned long)g_bootfb.base,
+                        (unsigned long)(g_bootfb.size >> 10), shown.khz, shown.hz,
+                        r32(A7_PLL_VIDEO0), r32(A7_HDMI_TV), r32(A7_TCON_TV0 + 0x90), r32(A7_TCON_TV0 + 0x9C),
+                        r32(A7_TCON_TV0 + 0xA0), r32(A7_TCON_TV0 + 0xA4), r32(A7_TCON_TV0 + 0xA8));
+    if (fixed) return snprintf(out, (size_t)cap, "U-Boot's framebuffer: %dx%d, stride %d, at %lx (%lu KiB)\n",
+                               g_bootfb.w, g_bootfb.h, g_bootfb.stride, (unsigned long)g_bootfb.base,
+                               (unsigned long)(g_bootfb.size >> 10));
     if ((p = hexarg(q, "wb=", &a)) && *p == ',' && hexarg(p, ",", &v) && a < 0x10000) {
         hw(a, (uint8_t)v);
         return snprintf(out, (size_t)cap, "HDMI+%04x <- %02x, now %02x\n", a, v & 0xFF, hr(a));

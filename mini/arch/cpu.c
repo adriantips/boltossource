@@ -31,6 +31,12 @@ static int map_high(uint64_t base, uint64_t size) {
     return 0;
 }
 
+int mmu_map_fb(uint64_t base, uint64_t size) {
+    if (map_high(base, size) != 0) return -1;
+    __asm__ volatile("dsb ishst\ntlbi vmalle1is\ndsb ish\nisb" ::: "memory");
+    return 0;
+}
+
 void mmu_init(uint64_t dtb) {
     if (dtb >= 0x80000000ull && dtb < 0x100000000ull) {
         // Still uncached here, so the header's size can be read where U-Boot put it.

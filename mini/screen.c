@@ -133,6 +133,11 @@ void screen_pointer(int x, int y, int shown) {
 
 static void *front_raw, *back_raw;
 static int scanout;
+static uint32_t *fixed_fb;
+static int fixed_w, fixed_h;
+
+// A framebuffer someone else scans out (U-Boot's, on the A733): the front buffer is just that.
+void screen_fixed(uint32_t *fb, int w, int h) { fixed_fb = fb; fixed_w = w; fixed_h = h; }
 
 static void front_flush(int x, int y, int w, int h) {
     if (!scanout || w <= 0 || h <= 0) return;
@@ -156,17 +161,18 @@ void screen_scanout(int on) {
 static int alloc_buffers(int w, int h) {
     uint64_t bytes = (uint64_t)w * h * 4;
     int tw = (w + SCR_TILE - 1) / SCR_TILE, th = (h + SCR_TILE - 1) / SCR_TILE;
+    int fx = fixed_fb && w == fixed_w && h == fixed_h;
     void *b = kmalloc(bytes);
-    void *f = kmalloc(bytes + 4096);
+    void *f = fx ? 0 : kmalloc(bytes + 4096);
     uint32_t *tg = (uint32_t *)kmalloc((uint64_t)tw * th * 4);
-    if (!b || !f || !tg) {
+    if (!b || (!fx && !f) || !tg) {
         if (b) kfree(b);
         if (f) kfree(f);
         if (tg) kfree(tg);
         kprintf("[screen] no memory for %dx%d\n", w, h);
         return -1;
     }
-    uint32_t *fa = (uint32_t *)(((uintptr_t)f + 4095) & ~(uintptr_t)4095);
+    uint32_t *fa = fx ? fixed_fb : (uint32_t *)(((uintptr_t)f + 4095) & ~(uintptr_t)4095);
     memset(b, 0, bytes);
     memset(fa, 0, bytes);
     if (back_raw) kfree(back_raw);
@@ -185,7 +191,9 @@ static int alloc_buffers(int w, int h) {
 
 int screen_init(int w, int h) {
     if (alloc_buffers(w, h) != 0) return -1;
-    if (g_plat == PLAT_QEMU && qemu_ramfb_init(g_front, w, h) == 0)
+    if (fixed_fb && g_front == fixed_fb)
+        kprintf("[screen] %dx%d, drawn straight into U-Boot's HDMI framebuffer\n", w, h);
+    else if (g_plat == PLAT_QEMU && qemu_ramfb_init(g_front, w, h) == 0)
         kprintf("[screen] %dx%d, shown in QEMU's window (ramfb)\n", w, h);
     else
         kprintf("[screen] %dx%d in RAM (see it over VNC or HDMI)\n", w, h);

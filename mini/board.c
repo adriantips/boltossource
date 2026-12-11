@@ -10,6 +10,7 @@ uint64_t g_ram_base = 0x40000000ull, g_ram_size = 0x40000000ull;
 static int psci_hvc_conduit;
 static int gic_v3;
 const void *g_fdt;
+bootfb_t g_bootfb;
 static uint64_t cpu_mpidr[4] = { 0, 1, 2, 3 };
 static char cpu_name[48] = "4 x Cortex-A53";
 
@@ -166,6 +167,31 @@ static void read_cpus(const void *fdt) {
         snprintf(cpu_name, sizeof cpu_name, "%d cores", used);
 }
 
+// U-Boot's HDMI picture, handed over as a simple-framebuffer node in /chosen.
+static void read_bootfb(const void *fdt) {
+    for (int node = -1, parent = -1; (node = fdt_find_node(fdt, node, "compatible", "simple-framebuffer", &parent)) >= 0; ) {
+        uint64_t base, size;
+        uint32_t w = 0, h = 0, stride = 0;
+        const char *fmt = fdt_node_str(fdt, node, "format");
+        if (!fdt_node_okay(fdt, node) || !fdt_node_reg(fdt, node, parent, 0, &base, &size)) continue;
+        if (!fdt_node_u32(fdt, node, "width", &w) || !fdt_node_u32(fdt, node, "height", &h) ||
+            !fdt_node_u32(fdt, node, "stride", &stride)) continue;
+        if (!fmt || (strcmp(fmt, "x8r8g8b8") && strcmp(fmt, "a8r8g8b8"))) {
+            kprintf("[board] U-Boot's framebuffer is %s, and Mini only draws x8r8g8b8\n", fmt ? fmt : "?");
+            continue;
+        }
+        if (w < 320 || h < 200 || w > 4096 || h > 2160 || stride != w * 4 || (base & 0xFFF) ||
+            size < (uint64_t)stride * h || base < 0x80000000ull || base + size > 0x100000000ull) {
+            kprintf("[board] U-Boot's framebuffer (%ux%u, stride %u at %lx) doesn't fit Mini\n",
+                    w, h, stride, (unsigned long)base);
+            continue;
+        }
+        if (mmu_map_fb(base, size) != 0) continue;
+        g_bootfb = (bootfb_t){ base, size, (int)w, (int)h, (int)stride };
+        return;
+    }
+}
+
 static uint64_t boot_ms;
 
 void board_early(uint64_t dtb) {
@@ -193,6 +219,7 @@ void board_early(uint64_t dtb) {
         else if (g_plat == PLAT_A733) g_board_name = model ? model : "Allwinner A733";
         else if (g_plat == PLAT_QEMU) g_board_name = "QEMU virt (on your Mac)";
         read_cpus(fdt);
+        if (g_plat == PLAT_A733 || g_plat == PLAT_QEMU) read_bootfb(fdt);
     } else {
         g_plat = PLAT_QEMU;
         g_board_name = "QEMU virt";
