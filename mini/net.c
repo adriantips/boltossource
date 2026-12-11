@@ -60,10 +60,14 @@ uint32_t net_parse_ip(const char *s, int *ok) {
     return ip;
 }
 
+// eight bytes a go in our own byte order, then swapped once: the ones' complement sum doesn't mind
 static uint32_t csum_add(uint32_t sum, const uint8_t *p, int len) {
-    while (len > 1) { sum += (uint32_t)((p[0] << 8) | p[1]); p += 2; len -= 2; }
-    if (len) sum += (uint32_t)(p[0] << 8);
-    return sum;
+    uint64_t s = 0;
+    for (; len >= 8; p += 8, len -= 8) { uint64_t w; memcpy(&w, p, 8); s += (w & 0xFFFFFFFFu) + (w >> 32); }
+    for (; len >= 2; p += 2, len -= 2) { uint16_t w; memcpy(&w, p, 2); s += w; }
+    if (len) s += p[0];
+    while (s >> 16) s = (s & 0xFFFF) + (s >> 16);
+    return sum + (uint32_t)(((s & 0xFF) << 8) | (s >> 8));
 }
 static uint16_t csum_fold(uint32_t sum) {
     while (sum >> 16) sum = (sum & 0xFFFF) + (sum >> 16);
