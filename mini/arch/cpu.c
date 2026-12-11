@@ -370,13 +370,25 @@ typedef void (*irq_fn)(void);
 static irq_fn handlers[256];
 void irq_register(int irq, irq_fn fn) { if (irq >= 0 && irq < 256) { handlers[irq] = fn; gic_enable(irq); } }
 
+static void gic_disable(int irq) {
+    if (gic3 && irq < 32) w32(GICR_SGI + 0x180, 1u << irq);
+    else w32(gicd + GICD_ICENABLER + (irq / 32) * 4, 1u << (irq % 32));
+}
+
 void irq_dispatch(void) {
+    int same = 0; uint32_t last = ~0u;
     for (;;) {
         uint64_t iar64 = 0;
         if (gic3) __asm__ volatile("mrs %0, S3_0_C12_C12_0" : "=r"(iar64));
         uint32_t iar = gic3 ? (uint32_t)iar64 : r32(gicc + GICC_IAR);
         uint32_t id = iar & 0x3FF;
         if (id >= 1020) return;
+        // a line nobody quiets would keep this loop busy forever; say which one and shut it
+        same = id == last ? same + 1 : 0; last = id;
+        if (same == 200000) {
+            kprintf("[irq] %u keeps firing and nothing quiets it; switching it off\n", id);
+            gic_disable((int)id);
+        }
         if (id == TIMER_PPI) {
             g_ticks++;
             timer_arm();
