@@ -198,6 +198,11 @@ done
 echo "[5/5] microSD image"
 "$PYTHON" mini/tools/mkcard.py "$B/sdcard.img" --uboot mini/firmware/u-boot-sunxi-with-spl.bin \
     --kernel "$B/boltos.bin"
+# Same kernel, the 4 Pro's firmware in front (mini/firmware/build-uboot-opi4pro.sh makes it).
+if [ -f mini/firmware/u-boot-opi4pro-with-spl.bin ]; then
+    "$PYTHON" mini/tools/mkcard.py "$B/sdcard-opi4pro.img" --board opi4pro \
+        --uboot mini/firmware/u-boot-opi4pro-with-spl.bin --kernel "$B/boltos.bin"
+fi
 
 case "${1:-}" in
 run)
