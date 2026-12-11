@@ -238,8 +238,10 @@ enum { T_FREE = 0, T_SYN_RCVD, T_SYN_SENT, T_ESTAB, T_CLOSE_WAIT, T_FIN_WAIT1, T
 #define TF_ACK 0x10
 
 #define SBUF  (256 * 1024)
-#define CBUF  (32 * 1024)
-#define RBUF  (64 * 1024)
+#define CBUF  (128 * 1024)
+#define RBUF  (256 * 1024)          // a power of two: the ring's indexes run free
+#define WS    2                     // our window scale: RBUF fits in 16 bits shifted by this
+#define OOO_N 8
 #define TCB_N 16
 #define RTO_MIN 200
 #define RTO_MAX 3000
@@ -261,7 +263,13 @@ struct tcb {
     uint32_t rto;
     int      dupacks;
     uint64_t last_rx, dead_at;
+    uint8_t  snd_ws, rcv_ws, ws_ok;  // window scales: theirs, ours, and whether both sides said so
+    int      nooo;                   // segments that came early, kept in the ring past rcv_nxt
+    uint32_t ooo_s[OOO_N], ooo_e[OOO_N];
 };
+
+static int seq_lt(uint32_t a, uint32_t b) { return (int32_t)(a - b) < 0; }
+static int seq_le(uint32_t a, uint32_t b) { return (int32_t)(a - b) <= 0; }
 
 static struct tcb tcbs[TCB_N];
 static uint16_t listeners[8];
@@ -287,19 +295,88 @@ static void tcb_free(struct tcb *c) {
 
 static uint32_t rx_space(struct tcb *c) { return RBUF - (c->r_head - c->r_tail); }
 
+static void ring_put(struct tcb *c, uint32_t at, const uint8_t *d, uint32_t n) {
+    uint32_t o = at % RBUF, first = RBUF - o < n ? RBUF - o : n;
+    memcpy(c->rbuf + o, d, first);
+    memcpy(c->rbuf, d + first, n - first);
+}
+
+// early ranges that touch become one; a full list still grows the ranges it has
+static void ooo_tidy(struct tcb *c) {
+    for (int i = 0; i < c->nooo; i++)
+        for (int j = i + 1; j < c->nooo; j++)
+            if (seq_le(c->ooo_s[j], c->ooo_e[i]) && seq_le(c->ooo_s[i], c->ooo_e[j])) {
+                if (seq_lt(c->ooo_s[j], c->ooo_s[i])) c->ooo_s[i] = c->ooo_s[j];
+                if (seq_lt(c->ooo_e[i], c->ooo_e[j])) c->ooo_e[i] = c->ooo_e[j];
+                c->nooo--; c->ooo_s[j] = c->ooo_s[c->nooo]; c->ooo_e[j] = c->ooo_e[c->nooo];
+                i = -1;
+                break;
+            }
+}
+
+static void ooo_add(struct tcb *c, uint32_t s, uint32_t e) {
+    if (c->nooo == OOO_N) {
+        for (int i = 0; i < c->nooo; i++)
+            if (seq_le(s, c->ooo_e[i]) && seq_le(c->ooo_s[i], e)) {
+                if (seq_lt(s, c->ooo_s[i])) c->ooo_s[i] = s;
+                if (seq_lt(c->ooo_e[i], e)) c->ooo_e[i] = e;
+                ooo_tidy(c);
+                return;
+            }
+        return;                      // no room: it comes again
+    }
+    c->ooo_s[c->nooo] = s; c->ooo_e[c->nooo] = e; c->nooo++;
+    ooo_tidy(c);
+}
+
+// rcv_nxt moved: anything kept that it reached joins the stream
+static void ooo_catch_up(struct tcb *c) {
+    for (int i = 0; i < c->nooo; i++)
+        if (seq_le(c->ooo_s[i], c->rcv_nxt)) {
+            if (seq_lt(c->rcv_nxt, c->ooo_e[i])) { c->r_head += c->ooo_e[i] - c->rcv_nxt; c->rcv_nxt = c->ooo_e[i]; }
+            c->nooo--; c->ooo_s[i] = c->ooo_s[c->nooo]; c->ooo_e[i] = c->ooo_e[c->nooo];
+            i = -1;
+        }
+}
+
+// MSS and window scale from a SYN's options
+static void syn_opts(struct tcb *c, const uint8_t *t, int hl) {
+    c->ws_ok = 0;
+    for (int o = 20; o + 1 < hl; ) {
+        uint8_t kind = t[o];
+        if (kind == 0) break;
+        if (kind == 1) { o++; continue; }
+        uint8_t ol = t[o + 1];
+        if (ol < 2) break;
+        if (kind == 2 && ol == 4 && o + 4 <= hl) c->mss = be16(t + o + 2);
+        if (kind == 3 && ol == 3 && o + 3 <= hl) { c->ws_ok = 1; c->snd_ws = t[o + 2] > 14 ? 14 : t[o + 2]; }
+        o += ol;
+    }
+    if (c->mss > 1460) c->mss = 1460;
+    if (c->ws_ok) c->rcv_ws = WS;
+    else c->snd_ws = c->rcv_ws = 0;
+}
+
 static int seg_send(struct tcb *c, uint8_t flags, uint32_t seq, uint32_t off, int len) {
     uint8_t f[1514];
     uint8_t *t = f + 34;
-    int hl = (flags & TF_SYN) ? 24 : 20;
+    // a client's SYN offers scaling; a SYN-ACK only answers it
+    int ws = (flags & TF_SYN) && (c->client || c->ws_ok);
+    int hl = (flags & TF_SYN) ? (ws ? 28 : 24) : 20;
     put16(t, c->lport); put16(t + 2, c->rport);
     put32(t + 4, seq);
     put32(t + 8, c->rcv_nxt);
     t[12] = (uint8_t)((hl / 4) << 4);
     t[13] = flags;
-    uint32_t win = rx_space(c); if (win > 0xFFFF) win = 0xFFFF;
+    uint32_t win = rx_space(c);
+    if (!(flags & TF_SYN)) win >>= c->rcv_ws;     // a SYN's own window is never scaled
+    if (win > 0xFFFF) win = 0xFFFF;
     put16(t + 14, (uint16_t)win);
     put16(t + 16, 0); put16(t + 18, 0);
-    if (flags & TF_SYN) { t[20] = 2; t[21] = 4; put16(t + 22, 1460); }
+    if (flags & TF_SYN) {
+        t[20] = 2; t[21] = 4; put16(t + 22, 1460);
+        if (ws) { t[24] = 1; t[25] = 3; t[26] = 3; t[27] = WS; }
+    }
     for (int i = 0; i < len; i++) t[hl + i] = c->sbuf[(c->s_start + off + (uint32_t)i) % c->scap];
     uint8_t ph[12];
     put32(ph, c->lip); put32(ph + 4, c->rip); ph[8] = 0; ph[9] = PROTO_TCP; put16(ph + 10, (uint16_t)(hl + len));
@@ -387,16 +464,7 @@ static void tcp_input(netif_t *nif, const uint8_t *eth, uint32_t src, uint32_t d
         c->nif = nif; c->lip = dst; c->rip = src; c->lport = dport; c->rport = sport;
         memcpy(c->rmac, eth + 6, 6);
         c->mss = 536;
-        for (int o = 20; o + 1 < hl; ) {
-            uint8_t kind = t[o];
-            if (kind == 0) break;
-            if (kind == 1) { o++; continue; }
-            uint8_t ol = t[o + 1];
-            if (ol < 2) break;
-            if (kind == 2 && ol == 4 && o + 4 <= hl) c->mss = be16(t + o + 2);
-            o += ol;
-        }
-        if (c->mss > 1460) c->mss = 1460;
+        syn_opts(c, t, hl);
         c->iss = mini_rand() ^ (uint32_t)now_us();
         c->snd_una = c->iss; c->snd_nxt = c->snd_max = c->iss + 1;
         c->rcv_nxt = seq + 1;
@@ -409,6 +477,7 @@ static void tcp_input(netif_t *nif, const uint8_t *eth, uint32_t src, uint32_t d
         return;
     }
 
+    if (!(fl & TF_SYN)) wnd <<= c->snd_ws;
     c->last_rx = now_ms();
     if (fl & TF_RST) {
         if (c->state == T_SYN_SENT && (!(fl & TF_ACK) || ack != c->iss + 1)) return;
@@ -420,16 +489,7 @@ static void tcp_input(netif_t *nif, const uint8_t *eth, uint32_t src, uint32_t d
     if (c->state == T_SYN_SENT) {
         if ((fl & TF_ACK) && ack != c->iss + 1) return;
         if (!(fl & TF_SYN) || !(fl & TF_ACK)) return;
-        for (int o = 20; o + 1 < hl; ) {
-            uint8_t kind = t[o];
-            if (kind == 0) break;
-            if (kind == 1) { o++; continue; }
-            uint8_t ol = t[o + 1];
-            if (ol < 2) break;
-            if (kind == 2 && ol == 4 && o + 4 <= hl) c->mss = be16(t + o + 2);
-            o += ol;
-        }
-        if (c->mss > 1460) c->mss = 1460;
+        syn_opts(c, t, hl);
         c->rcv_nxt = seq + 1;
         c->snd_una = ack;
         c->snd_wnd = wnd;
@@ -472,11 +532,21 @@ static void tcp_input(netif_t *nif, const uint8_t *eth, uint32_t src, uint32_t d
     }
 
     if (dlen > 0) {
-        if (seq == c->rcv_nxt && (c->state == T_ESTAB || c->state == T_FIN_WAIT1 || c->state == T_FIN_WAIT2)) {
-            uint32_t take = (uint32_t)dlen;
-            if (take > rx_space(c)) take = rx_space(c);
-            for (uint32_t i = 0; i < take; i++) c->rbuf[(c->r_head++) % RBUF] = data[i];
-            c->rcv_nxt += take;
+        if (c->state == T_ESTAB || c->state == T_FIN_WAIT1 || c->state == T_FIN_WAIT2) {
+            const uint8_t *d = data;
+            uint32_t n = (uint32_t)dlen, at = seq;
+            if (seq_lt(at, c->rcv_nxt)) {             // part of it we have already
+                uint32_t skip = c->rcv_nxt - at;
+                if (skip >= n) n = 0;
+                else { d += skip; n -= skip; at = c->rcv_nxt; }
+            }
+            uint32_t off = at - c->rcv_nxt, room = rx_space(c);
+            if (n && off < room) {
+                if (n > room - off) n = room - off;
+                ring_put(c, c->r_head + off, d, n);
+                if (!off) { c->r_head += n; c->rcv_nxt += n; ooo_catch_up(c); }
+                else ooo_add(c, at, at + n);           // early: kept until the gap fills
+            }
         }
         send_ack(c);
     }
@@ -553,12 +623,15 @@ int tcp_avail(tcb_t *c) { return c && c->rbuf ? (int)(c->r_head - c->r_tail) : 0
 
 int tcp_read(tcb_t *c, void *buf, int cap) {
     if (!c || !c->rbuf) return -1;
-    int was_full = rx_space(c) < 1460;
-    int n = 0;
-    uint8_t *o = (uint8_t *)buf;
-    while (n < cap && c->r_tail != c->r_head) o[n++] = c->rbuf[(c->r_tail++) % RBUF];
+    int was_full = rx_space(c) < 1460u << c->rcv_ws;
+    uint32_t have = c->r_head - c->r_tail, n = cap > 0 ? (uint32_t)cap : 0;
+    if (n > have) n = have;
+    uint32_t o = c->r_tail % RBUF, first = RBUF - o < n ? RBUF - o : n;
+    memcpy(buf, c->rbuf + o, first);
+    memcpy((uint8_t *)buf + first, c->rbuf, n - first);
+    c->r_tail += n;
     if (was_full && n) send_ack(c);
-    return n;
+    return (int)n;
 }
 
 int tcp_open(tcb_t *c) { return c && (c->state == T_ESTAB || c->state == T_CLOSE_WAIT); }
