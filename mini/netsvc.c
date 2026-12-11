@@ -422,7 +422,15 @@ static void up_pump(void) {
     }
     if (up.got >= up.len) {
         char msg[200];
-        if (up.kind == 1) {
+        if (up.kind == 5) {
+            // a new BOLTOS.BIN over the network, for boards with no DFU window (dev builds only)
+            const uint8_t *k = up.buf;
+            if (up.len < 0x40 || k[0x38] != 'A' || k[0x39] != 'R' || k[0x3A] != 'M' || k[0x3B] != 0x64)
+                snprintf(msg, sizeof msg, "that isn't an ARM64 kernel");
+            else if (fs_install_kernel(up.buf, (uint32_t)up.len)) snprintf(msg, sizeof msg, "can't write BOLTOS.BIN: %s", fs_why());
+            else { snprintf(msg, sizeof msg, "installed, %lu bytes: restarting", (unsigned long)up.len); reboot_at = now_ms() + 500; }
+            kprintf("[http] kernel: %s\n", msg);
+        } else if (up.kind == 1) {
             pkg_install_file(up.buf, (uint32_t)up.len, msg, sizeof msg);
         } else if (up.kind == 4) {
             firmware_write(up.buf, (uint32_t)up.len, msg, sizeof msg);
@@ -460,6 +468,11 @@ static int up_begin(int i, const char *path) {
     } else if (!strcmp(path, "/firmware")) {
         up.kind = 4; up.cap = (uint32_t)up.len;
         if (up.len > (1016u << 10) || !(up.buf = kmalloc(up.cap + 1))) { up_finish("too big"); return 0; }
+#ifdef MINI_NET_KERNEL
+    } else if (!strcmp(path, "/kernel")) {
+        up.kind = 5; up.cap = (uint32_t)up.len;
+        if (up.len > (16u << 20) || !(up.buf = kmalloc(up.cap + 1))) { up_finish("too big"); return 0; }
+#endif
     } else if (!strcmp(path, "/pkg")) {
         up.kind = 1; up.cap = (uint32_t)up.len;
         if (up.len > (16u << 20) || !(up.buf = kmalloc(up.cap + 1))) { up_finish("too big"); return 0; }
@@ -500,6 +513,12 @@ static void http_handle(int i) {
         if (up_begin(i, path) == 0) return;
         http_text(c, 503, "busy, or no Content-Length\n");
     }
+#ifdef MINI_NET_KERNEL
+    else if (!strcmp(method, "POST") && !strcmp(path, "/kernel")) {
+        if (up_begin(i, path) == 0) return;
+        http_text(c, 503, "busy, or no Content-Length\n");
+    }
+#endif
     else if (strcmp(path, "/") == 0) http_page(c);
     else if (strncmp(path, "/time", 5) == 0) {
         long t = 0, tz = 0;

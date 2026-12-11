@@ -469,6 +469,12 @@ def main(argv):
     data = open(a.kernel, "rb").read() if a.kernel else b""
     if data and data[0x38:0x3C] != b"ARM\x64":
         raise SystemExit("%s is not an ARM64 kernel image" % a.kernel)
+    # a board on the LAN with no DFU window (the 4 Pro) takes the kernel over HTTP
+    if a.cmd == "install" and running():
+        r = http("/kernel", data=data, timeout=120)
+        if r is not None and r.startswith(b"installed"):
+            print("  %s" % r.decode(errors="replace").strip())
+            return
     if a.cmd in ("boot", "install") and running():
         ask_reboot()
 
