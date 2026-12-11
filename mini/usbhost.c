@@ -22,6 +22,7 @@
 #define HC_RHDESCA   0x48
 #define HC_RHSTATUS  0x50
 #define HC_RHPORT(n) (0x54 + 4 * (n))
+static void a733_phy_say(uintptr_t ohci);
 
 #define PS_CCS   (1u << 0)
 #define PS_PES   (1u << 1)
@@ -150,6 +151,9 @@ static void aim_ed(ed_t *ed, int addr, int ep, int low, int mps) {
     ed->ctrl = (uint32_t)addr | ((uint32_t)ep << 7) | (low ? (1u << 13) : 0) | ((uint32_t)mps << 16);
 }
 
+// What the last failed control transfer looked like: 0xF in a TD means the host never got to it
+static struct { int n, timeout; uint8_t cc[4]; uint32_t ctl, stat, port, fm; } cfail;
+
 static int control(hc_t *h, int addr, int low, int mps, const uint8_t setup[8], void *data, int len) {
     int in = setup[0] & 0x80;
     td_t *t = h->ctrl_td;
@@ -183,6 +187,12 @@ static int control(hc_t *h, int addr, int low, int mps, const uint8_t setup[8], 
     }
     int ok = (ed->headp & ~0xFu) == ed->tailp && !(ed->headp & 1);
     for (int i = 0; i < n; i++) if (TD_CC(&t[i]) != 0) ok = 0;
+    if (!ok) {
+        cfail.n = n; cfail.timeout = !(ed->headp & 1) && (ed->headp & ~0xFu) != ed->tailp;
+        for (int i = 0; i < n && i < 4; i++) cfail.cc[i] = (uint8_t)TD_CC(&t[i]);
+        cfail.ctl = hr(h, HC_CONTROL); cfail.stat = hr(h, HC_INTSTAT); cfail.fm = hr(h, HC_FMNUMBER);
+        cfail.port = hr(h, HC_RHPORT(0));
+    }
     int got = len;
     if (len && t[1].cbp) got = (int)(t[1].cbp - dma_addr(db));
     ed->headp = ed->tailp = 0;
@@ -938,7 +948,11 @@ static int enumerate(int hc, int low, int parent, int port) {
     }
     return slot;
 fail:
-    kprintf("[usb] a device on %s port %d did not enumerate\n", hcs[hc].name, port + 1);
+    kprintf("[usb] a device on %s port %d did not enumerate (%s speed; last try %s, TD codes %x %x %x; "
+            "control %08x intstat %08x frame %08x port %08x)\n", hcs[hc].name, port + 1, low ? "low" : "full",
+            cfail.timeout ? "timed out" : "failed", cfail.cc[0], cfail.cc[1], cfail.n > 2 ? cfail.cc[2] : 0,
+            cfail.ctl, cfail.stat, cfail.fm, cfail.port);
+    if (g_plat == PLAT_A733) a733_phy_say(hcs[hc].base);
     d->used = 0;
     return -1;
 }
@@ -988,6 +1002,8 @@ static void root_poll(int hci) {
         if (!(ps & PS_CSC) && !fresh) continue;
         h->port_tried[p] = 1;
         hw(h, HC_RHPORT(p), PS_CSC);
+        if (ps & PS_CSC)
+            kprintf("[usb] %s port %d: %s\n", h->name, p + 1, ps & PS_CCS ? "something plugged in" : "pulled out");
         if (h->port_dev[p] >= 0) { dev_free(h->port_dev[p]); h->port_dev[p] = -1; }
         if (!(ps & PS_CCS)) { h->port_tried[p] = 0; continue; }
         delay_ms(100);
@@ -1064,6 +1080,107 @@ static void h618_port_up(int n) {
     w32(op + 0x40, 0);
 }
 
+// The A733's two USB 2.0 hosts. The blue USB 3.0 port is a DWC3, which Mini can't drive yet.
+#define A7_CCU    0x02002000u
+#define A7_USBPHY 0x04100400u
+static const uintptr_t a7_ohci[2] = { 0x04101400u, 0x04200400u };
+static const uintptr_t a7_ehci[2] = { 0x04101000u, 0x04200000u };
+static const uintptr_t a7_pmu[2]  = { 0x04101800u, 0x04200800u };
+
+static uint32_t a7_gates0[3], a7_clk0[2], a7_tune0[2];
+
+// The hosts reach RAM through the "MSI lite 2" bridge, and two of the gates on the way
+// only listen to a write that carries their key (Allwinner's ccu-sun60iw2.c)
+static void a733_usb_bus(void) {
+    a7_gates0[0] = r32(A7_CCU + 0x5C0); a7_gates0[1] = r32(A7_CCU + 0x5E0); a7_gates0[2] = r32(A7_CCU + 0x5A4);
+    a733_gate_on(0x5C0, 0x010000FFu, 1u << 9);    // usb-sys-ahb
+    a733_gate_on(0x5E0, 0x41055800u, 1u << 31);   // msilite2-mbus
+    set32(A7_CCU + 0x5A4, (1u << 16) | (1u << 17));
+    set32(A7_CCU + 0x5A4, 1u);
+    w32(A7_CCU + 0x1340, (r32(A7_CCU + 0x1340) & ~(7u << 24)) | (1u << 31));   // the PHYs' 24 MHz
+}
+
+static void a733_port_up(int n) {
+    uintptr_t clk = A7_CCU + 0x1300 + 8u * (uint32_t)n, bus = A7_CCU + 0x1304 + 8u * (uint32_t)n;
+    a7_clk0[n] = r32(clk);
+    // Allwinner's order, which its own driver says decides whether a port enumerates on these
+    // chips: the PHY stays in reset until the controller is clocked and the PHY powered up
+    clr32(clk, 1u << 30);
+    delay_us(10);
+    set32(bus, (1u << 16) | (1u << 20));
+    set32(bus, (1u << 0) | (1u << 4));
+    // bit 29 gates the PHY's clock on the H616 and A523; Allwinner's A733 list leaves it out
+    w32(clk, (r32(clk) & ~(3u << 24)) | (1u << 29) | (1u << 31));
+    delay_us(10);
+    // only the first PHY has its control here, as mainline's A523 driver has it
+    if (n == 0) {
+        w32(A7_USBPHY + 0x10, (r32(A7_USBPHY + 0x10) | (1u << 5)) & ~(1u << 3));
+        clr32(A7_USBPHY + 0x20, 1u);
+    }
+    clr32(a7_pmu[n] + 0x10, 1u << 3);
+    set32(clk, 1u << 30);
+    delay_us(100);
+    // Orange Pi's DT gives both ports phy_range 0x188, which its driver turns into this
+    // transmit tuning (voltage 8, rise 0, pre-emphasis 1, resistance 2)
+    a7_tune0[n] = r32(a7_pmu[n] + 0x18);
+    w32(a7_pmu[n] + 0x18, (a7_tune0[n] & ~0xF3Fu) | 0x806u);
+    // the A733's own set: OHCI bulk-out bypass, INCR16 (not INCR8), INCR4, INCRX align, UTMI
+    set32(a7_pmu[n], (1u << 15) | (1u << 11) | (1u << 9) | (1u << 8) | 1u);
+    uintptr_t op = a7_ehci[n] + (r32(a7_ehci[n]) & 0xFF);
+    w32(op + 0x00, 1u << 1);
+    for (int i = 0; i < 1000 && (r32(op) & 2); i++) delay_us(10);
+    w32(op + 0x40, 0);
+}
+
+static void a733_phy_say(uintptr_t ohci) {
+    static const char *const ls[] = { "SE0 (nothing there)", "K (low speed?)", "J (full speed)", "both high (?)" };
+    for (int k = 0; k < 2; k++) if (ohci == a7_ohci[k]) {
+        uintptr_t op = a7_ehci[k] + (r32(a7_ehci[k]) & 0xFF);
+        uint32_t ps = r32(op + 0x44);
+        kprintf("[usb] usb%d's PHY: ctl %08x tune %08x, clock %08x; EHCI sees portsc %08x, lines %s\n", k,
+                r32(a7_pmu[k] + 0x10), r32(a7_pmu[k] + 0x18), r32(A7_CCU + 0x1300 + 8u * (uint32_t)k), ps,
+                ls[(ps >> 10) & 3]);
+    }
+}
+
+// Where an OHCI is in time, in ticks of its 12 MHz: frames done, plus how far into this one
+static uint64_t ohci_at(uintptr_t b, uint64_t *us) {
+    uint32_t ra, fn, rb;
+    do { ra = r32(b + 0x38) & 0x3FFF; fn = r32(b + HC_FMNUMBER) & 0xFFFF; rb = r32(b + 0x38) & 0x3FFF; } while (rb > ra);
+    *us = now_us();
+    return (uint64_t)fn * 12000u + 11999u - ra;
+}
+static uint32_t ohci_khz(uintptr_t b) {
+    uint64_t u0, u1;
+    uint64_t a = ohci_at(b, &u0);
+    while (now_us() - u0 < 20000) { }
+    uint64_t z = ohci_at(b, &u1);
+    uint64_t ticks = z >= a ? z - a : z + 65536ull * 12000u - a;   // the frame number wraps at 65536
+    return (uint32_t)(ticks * 1000u / (u1 - u0));
+}
+// The A733's crystal can be 19.2, 24 or 26 MHz. Its full-speed bits come from this 12 MHz,
+// and a device only follows a host within a quarter of a percent: an 8% fast clock looks
+// like a device that never answers. So each source gets timed, and the truest one stays.
+static void a733_pick_12m(int n) {
+    uintptr_t clk = A7_CCU + 0x1300 + 8u * (uint32_t)n;
+    static const uint32_t muxes[2] = { 0, 1 };
+    uint32_t khz[2], best = 1, err = ~0u;
+    for (int i = 0; i < 2; i++) {
+        clr32(clk, 1u << 31);
+        w32(clk, (r32(clk) & ~(3u << 24)) | (muxes[i] << 24));
+        set32(clk, 1u << 31);
+        delay_us(500);
+        khz[i] = ohci_khz(a7_ohci[n]);
+        uint32_t e = khz[i] > 12000 ? khz[i] - 12000 : 12000 - khz[i];
+        if (e < err) { err = e; best = muxes[i]; }
+    }
+    clr32(clk, 1u << 31);
+    w32(clk, (r32(clk) & ~(3u << 24)) | (best << 24));
+    set32(clk, 1u << 31);
+    kprintf("[usb] usb%d's 12 MHz: source 0 runs at %u kHz, source 1 at %u kHz (it was on %u): keeping %u%s\n",
+            n, khz[0], khz[1], (a7_clk0[n] >> 24) & 3u, best, err > 30 ? ", and even that's off" : "");
+}
+
 uintptr_t qemu_pci_find(uint8_t cls, uint8_t sub, uint8_t progif, int *irq);
 
 int usbh_init(void) {
@@ -1071,6 +1188,18 @@ int usbh_init(void) {
         h6_gpio_out(2, 16, 1);
         static const char *names[] = { "usb0", "USB-A port", "header USB2", "header USB3" };
         for (int n = 1; n <= 3; n++) { h618_port_up(n); hc_start(ohci_base[n], names[n]); }
+    } else if (g_plat == PLAT_A733) {
+        board_gpio_out(1, 7, 0);
+        a733_usb_bus();
+        static const char *names[] = { "usb0", "usb1" };
+        for (int n = 0; n < 2; n++) { a733_port_up(n); if (!hc_start(a7_ohci[n], names[n])) a733_pick_12m(n); }
+        kprintf("[usb] A733 gates: ahb %08x -> %08x, mbus %08x -> %08x, msi-lite2 %08x -> %08x, ref %08x; "
+                "usb0 %08x %08x pmu %08x, usb1 %08x %08x pmu %08x\n",
+                a7_gates0[0], r32(A7_CCU + 0x5C0), a7_gates0[1], r32(A7_CCU + 0x5E0), a7_gates0[2], r32(A7_CCU + 0x5A4),
+                r32(A7_CCU + 0x1340), r32(A7_CCU + 0x1300), r32(A7_CCU + 0x1304), r32(a7_pmu[0]),
+                r32(A7_CCU + 0x1308), r32(A7_CCU + 0x130C), r32(a7_pmu[1]));
+        kprintf("[usb] as U-Boot left them: clk %08x %08x, phy tune %08x %08x (now %08x %08x)\n",
+                a7_clk0[0], a7_clk0[1], a7_tune0[0], a7_tune0[1], r32(a7_pmu[0] + 0x18), r32(a7_pmu[1] + 0x18));
     } else if (g_plat == PLAT_QEMU) {
         uintptr_t b = qemu_pci_find(0x0C, 0x03, 0x10, 0);
         if (b) hc_start(b, "QEMU OHCI");
@@ -1128,6 +1257,14 @@ int usbh_debug(char *out, int cap) {
         }
         n += snprintf(out + n, (size_t)(cap - n), "ccu usb_bgr %08x  pio PC cfg2 %08x dat %08x\n",
                       r32(CCU + 0xA8C), r32(0x0300B000u + 2 * 0x24 + 8), r32(0x0300B000u + 2 * 0x24 + 0x10));
+    } else if (g_plat == PLAT_A733) {
+        for (int k = 0; k < 2; k++) {
+            uintptr_t e = a7_ehci[k], op = e + (r32(e) & 0xFF);
+            n += snprintf(out + n, (size_t)(cap - n), "ehci%d: cap %08x cmd %08x sts %08x cfg %08x portsc %08x pmu %08x pmu+10 %08x "
+                          "clk %08x bus %08x phyctl %08x\n", k, r32(e), r32(op), r32(op + 4), r32(op + 0x40), r32(op + 0x44),
+                          r32(a7_pmu[k]), r32(a7_pmu[k] + 0x10), r32(A7_CCU + 0x1300 + 8u * (uint32_t)k),
+                          r32(A7_CCU + 0x1304 + 8u * (uint32_t)k), r32(A7_USBPHY + 0x10 + 8u * (uint32_t)k));
+        }
     }
     return n;
 }
