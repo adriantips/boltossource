@@ -102,3 +102,97 @@ int fdt_memory(const void *fdt, uint64_t *base, uint64_t *size) {
     *base = b; *size = s;
     return 1;
 }
+
+// Node offsets below are from the start of the structure block, pointing at a node's BEGIN token.
+static const uint8_t *sblock(const void *fdt) { return (const uint8_t *)fdt + be32((const uint8_t *)fdt + 8); }
+static const char *strings(const void *fdt) { return (const char *)fdt + be32((const uint8_t *)fdt + 12); }
+
+const void *fdt_node_prop(const void *fdt, int node, const char *prop, int *len) {
+    if (!fdt_valid(fdt) || node < 0) return 0;
+    const uint8_t *p = sblock(fdt) + node;
+    if (be32(p) != FDT_BEGIN_NODE) return 0;
+    p += 4;
+    p += (strlen((const char *)p) + 4) & ~3u;
+    for (int guard = 0; guard < 4096; guard++) {
+        uint32_t tok = be32(p);
+        if (tok == FDT_NOP) { p += 4; continue; }
+        if (tok != FDT_PROP) return 0;
+        uint32_t l = be32(p + 4), nameoff = be32(p + 8);
+        if (strcmp(strings(fdt) + nameoff, prop) == 0) {
+            if (len) *len = (int)l;
+            return p + 12;
+        }
+        p += 12 + ((l + 3) & ~3u);
+    }
+    return 0;
+}
+
+const char *fdt_node_str(const void *fdt, int node, const char *prop) {
+    int len = 0;
+    const char *v = (const char *)fdt_node_prop(fdt, node, prop, &len);
+    return (v && len > 0 && v[len - 1] == 0) ? v : 0;
+}
+
+static int in_list(const void *fdt, int node, const char *prop, const char *val) {
+    int len = 0;
+    const char *v = (const char *)fdt_node_prop(fdt, node, prop, &len);
+    for (int i = 0; v && i < len; i += (int)strlen(v + i) + 1)
+        if (strcmp(v + i, val) == 0) return 1;
+    return 0;
+}
+
+// The next node after `from` (-1: from the top) whose string list `prop` holds `val`.
+int fdt_find_node(const void *fdt, int from, const char *prop, const char *val, int *parent) {
+    if (!fdt_valid(fdt)) return -1;
+    const uint8_t *s = sblock(fdt), *p = s;
+    int stack[16], depth = -1;
+    for (int guard = 0; guard < 200000; guard++) {
+        int off = (int)(p - s);
+        uint32_t tok = be32(p); p += 4;
+        if (tok == FDT_BEGIN_NODE) {
+            depth++;
+            if (depth < 16) stack[depth] = off;
+            p += (strlen((const char *)p) + 4) & ~3u;
+            if (off > from && depth < 16 && in_list(fdt, off, prop, val)) {
+                if (parent) *parent = depth > 0 ? stack[depth - 1] : -1;
+                return off;
+            }
+        } else if (tok == FDT_END_NODE) {
+            depth--;
+        } else if (tok == FDT_PROP) {
+            p += 8 + ((be32(p) + 3) & ~3u);
+        } else if (tok != FDT_NOP) {
+            break;
+        }
+    }
+    return -1;
+}
+
+int fdt_node_okay(const void *fdt, int node) {
+    const char *st = fdt_node_str(fdt, node, "status");
+    return !st || !strcmp(st, "okay") || !strcmp(st, "ok");
+}
+
+int fdt_node_u32(const void *fdt, int node, const char *prop, uint32_t *out) {
+    int len = 0;
+    const uint8_t *v = fdt_node_prop(fdt, node, prop, &len);
+    if (!v || len < 4) return 0;
+    *out = be32(v);
+    return 1;
+}
+
+int fdt_node_reg(const void *fdt, int node, int parent, int idx, uint64_t *addr, uint64_t *size) {
+    uint32_t na = 2, ns = 1;
+    fdt_node_u32(fdt, parent, "#address-cells", &na);
+    fdt_node_u32(fdt, parent, "#size-cells", &ns);
+    int len = 0;
+    const uint8_t *reg = fdt_node_prop(fdt, node, "reg", &len);
+    if (!reg || na > 2 || ns > 2 || len < (int)(4 * (na + ns) * (uint32_t)(idx + 1))) return 0;
+    reg += 4 * (na + ns) * (uint32_t)idx;
+    uint64_t a = 0, z = 0;
+    for (uint32_t i = 0; i < na; i++) a = (a << 32) | be32(reg + 4 * i);
+    for (uint32_t i = 0; i < ns; i++) z = (z << 32) | be32(reg + 4 * (na + i));
+    *addr = a;
+    if (size) *size = z;
+    return 1;
+}

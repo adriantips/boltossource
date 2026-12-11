@@ -89,6 +89,12 @@ int         fdt_compat_has(const void *fdt, const char *s);
 int         fdt_memory(const void *fdt, uint64_t *base, uint64_t *size);
 const char *fdt_prop_str(const void *fdt, const char *path, const char *prop);
 const char *fdt_model(const void *fdt);
+int         fdt_find_node(const void *fdt, int from, const char *prop, const char *val, int *parent);
+const void *fdt_node_prop(const void *fdt, int node, const char *prop, int *len);
+const char *fdt_node_str(const void *fdt, int node, const char *prop);
+int         fdt_node_okay(const void *fdt, int node);
+int         fdt_node_u32(const void *fdt, int node, const char *prop, uint32_t *out);
+int         fdt_node_reg(const void *fdt, int node, int parent, int idx, uint64_t *addr, uint64_t *size);
 
 #include "gfx.h"
 extern surface_t g_back;
