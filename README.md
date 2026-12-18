@@ -14,7 +14,7 @@ It comes in three editions that share most of their code:
 | --- | --- | --- | --- |
 | Desktop | x86-64 PCs and VMs, BIOS or UEFI | [GUIDE.md](GUIDE.md) | `bash build.sh` |
 | TV | a small x86-64 PC on a TV's HDMI port | [TV.md](TV.md) | `bash build-tv.sh` |
-| Mini | Orange Pi Zero3 (AArch64) | [MINI.md](MINI.md) | `bash build-mini.sh` |
+| Mini | Orange Pi Zero3 and Orange Pi 4 Pro (AArch64) | [MINI.md](MINI.md) | `bash build-mini.sh` |
 
 Prebuilt images are at [boltos.dev/download](https://boltos.dev/download), and
 more screenshots are in the [gallery](https://boltos.dev/gallery).
@@ -276,7 +276,10 @@ Install steps and limits are in [TV.md](TV.md). The code is in [`tv/`](tv).
 
 BoltOS Mini is a separate AArch64 kernel for the Orange Pi Zero3 (Allwinner
 H618, four Cortex-A53 cores, 1 GB). It's up about a quarter of a second after
-U-Boot hands over.
+U-Boot hands over. The same kernel runs on the Orange Pi 4 Pro (Allwinner
+A733), with its Cortex-A76s at 2 GHz, Ethernet, USB, the SD card, a SPI
+screen and the headphone jack; HDMI and Firefox aren't there yet (see
+[MINI.md](MINI.md#the-orange-pi-4-pro)).
 
 ![BoltOS Mini](website/public/shots/mini_home.webp)
 

@@ -1,9 +1,9 @@
 # BoltOS Mini
 
-BoltOS Mini is BoltOS for small ARM boards. The first one is the **Orange Pi
-Zero3** (Allwinner H618, four Cortex-A53 cores, 1 GB). The same kernel also
-knows the **Orange Pi 4 Pro**, though it hasn't run on one yet (see "The
-Orange Pi 4 Pro" below). Like the rest of BoltOS it's written from scratch,
+BoltOS Mini is BoltOS for small ARM boards. It runs on the **Orange Pi
+Zero3** (Allwinner H618, four Cortex-A53 cores, 1 GB) and the **Orange Pi 4
+Pro** (Allwinner A733, two Cortex-A76 and six Cortex-A55 cores), one kernel
+for both (see "The Orange Pi 4 Pro" below). Like the rest of BoltOS it's written from scratch,
 here as an AArch64 kernel of about 2.7 MB
 (most of it fonts and the wireless chip's firmware). It's up about a quarter
 of a second after U-Boot hands over (about five seconds from plugging in),
@@ -688,12 +688,12 @@ wires give a noisy picture (`?mhz=50` for more speed on short ones),
 
 ## The Orange Pi 4 Pro
 
-The kernel also knows the **Orange Pi 4 Pro** (Allwinner A733: two
+The same kernel runs on the **Orange Pi 4 Pro** (Allwinner A733: two
 Cortex-A76 and six Cortex-A55 cores, LPDDR5) and tells the two boards apart
-by the device tree U-Boot hands it. Everything here was written from the
-A733's U-Boot and Linux drivers and tested in QEMU, not on the board. A
-serial console helps on the first boot (UART0 on the three-pin debug header,
-115200 baud), but the card keeps the logs too: U-Boot writes UBOOT.LOG, Mini
+by the device tree U-Boot hands it. The port was written from the A733's
+U-Boot and Linux drivers, then brought up on a real board one boot at a
+time. A serial console helps (UART0 on the three-pin debug header, 115200
+baud), but the card keeps the logs too: U-Boot writes UBOOT.LOG, Mini
 writes BOOTLOG.TXT, and if Mini hangs, its watchdog restarts the board after
 16 s and U-Boot saves the log Mini had in RAM as MINI.LOG.
 
@@ -701,41 +701,57 @@ Power it from a USB-C supply of 5 V and 3 A or more, not from the Mac. The
 Zero3 runs off a laptop's USB port; the 4 Pro browns out on one before
 anything reaches the screen. Its USB-C port is only power to Mini, too.
 
-What it does there:
+Working on the board:
 
-- **HDMI** at the screen's own resolution. U-Boot reads the EDID, takes the
-  screen's preferred mode (or the same size at 60 Hz, if a monitor's own
-  mode is faster and it offers one), sets the pixel clock to match, puts the
-  picture up and hands over its framebuffer. Mini draws straight into it.
-  Without an EDID it's 1080p, and a screen whose EDID has no HDMI block gets
-  plain DVI. Small screens often have no EDID or a wrong one: a line in
-  SCREEN.TXT on the card overrules it, like the Pi's `hdmi_cvt` (`480x800@60
-  dvi`, `800x480`, `480x800@60 rb` for reduced blanking, or an X modeline
-  such as `31.04 480 520 530 610 800 813 816 848 -hsync -vsync`). There's no
-  mode switching and no hot-plug, so plug the screen in before powering on.
-- **Four cores**: the one it starts on, both Cortex-A76s, and another A55.
-- **The SD card**, as on the Zero3.
-- **Gigabit Ethernet**: a DesignWare EQoS MAC this time (`mini/eqos.c`), with
-  the same Motorcomm YT8531 PHY.
-- **The USB 2.0 ports**, for keyboards, mice, hubs and sticks. The blue USB
-  3.0 port's controller isn't supported yet.
-- The first **1 GB of RAM**, as on the Zero3.
+- **Four cores at full speed**: the one it starts on, both Cortex-A76s and
+  another A55. U-Boot leaves the A76s on the 26 MHz crystal and the A55s at
+  494 MHz, so Mini raises the CPU rails on the AXP8191 PMIC and sets the
+  PLLs to Orange Pi's own maximums: 2.0 GHz for the A76s, 1.8 GHz for the
+  A55s and 1.27 GHz for the shared L3. It times every core after boot and
+  logs what it got.
+- **The SD card**, as on the Zero3, with writes that fill the controller's
+  whole FIFO: about 10.7 MB/s both ways.
+- **Ethernet**: a DesignWare EQoS MAC this time (`mini/eqos.c`), with the
+  same Motorcomm YT8531 PHY. The MAC makes its own transmit clock, because
+  the PHY's 125 MHz output isn't wired to it on this board, whatever the
+  vendor's device tree says. Tried at 100 Mbit, where downloads run at 60 to
+  74 Mbit/s. Gigabit should work but hasn't been tried.
+- **The USB 2.0 ports**, for keyboards, mice, hubs and sticks. A port only
+  enumerates if its PHY comes out of reset after the controller's clocks
+  are on, the order Allwinner's own driver uses. The blue USB 3.0 port's
+  controller isn't supported yet.
 - **A 3.5" SPI screen** on the 40-pin header, wired to the same pins as on
   the Zero3 (SCK 23, MOSI 19, MISO 21, CS 24, DC 22, reset 18, backlight 16,
   touch CS 26). It's SPI3 here (PE1 to PE3, with PE12, PD23, PL2 and PL5 as
-  plain pins), fed by the CPU at 24 MHz, and it becomes the main screen at
-  480 × 320 instead of U-Boot's HDMI framebuffer. Mini asks the panel who it
-  is (RDID4): an ST7796S gets the Zero3's settings and 16-bit pixels, an
-  ILI9488 its own settings and 18-bit pixels. A panel that doesn't answer
-  (MISO unwired) still goes on, with 18-bit pixels, which both take; if it
-  only answers with DC and reset swapped, they're driven that way. The
-  panel turns navy as soon as Mini reaches it, and `[lcd]` in the log says
-  what it found, and whether the header's PD, PE and PL banks run at 1.8 V.
+  plain pins), fed by the CPU, and it becomes the main screen at 480 × 320.
+  SPI3's FIFO holds 64 bytes, not the 128 the datasheet claims, and bytes
+  past that vanish without a word, so Mini measures it at boot. It then
+  tries clocks from 40 MHz down, checks each one by writing the panel's
+  registers and reading them back, and runs one notch below the fastest
+  that passes: 20 MHz on jumper wires, a whole screen in 123 ms. Mini asks
+  the panel who it is (RDID4): an ST7796S gets the Zero3's settings and
+  16-bit pixels, an ILI9488 its own settings and 18-bit pixels.
+- **Headphones** on the 3.5 mm jack (see "Sound").
+- The first **1 GB of RAM**, as on the Zero3.
 
-Not yet: Wi-Fi and Bluetooth (an AIC8800 here), HDMI sound, the USB-C link to the
-Mac (screen sharing works over Ethernet instead), Firefox (its hypervisor
-relies on the H618's GIC-400), clock speed and temperature readings, DMA for
-the SPI screen, and I2C.
+Written, but not tried on the board yet:
+
+- **Wi-Fi and Bluetooth**, an AIC8800D80 here (`mini/aicwifi.c`). The
+  firmware goes in over SDIO, then Mini does the WPA2 handshake itself.
+  Settings, Network gets a Wi-Fi block on the 4 Pro. Bluetooth is plain HCI
+  on UART1 once the firmware is in.
+
+Not working yet:
+
+- **HDMI**. U-Boot is meant to read the EDID, set the pixel clock to the
+  screen's preferred mode, put the picture up and hand its framebuffer to
+  Mini (1080p without an EDID, and a line in SCREEN.TXT overrules it, like
+  the Pi's `hdmi_cvt`: `480x800@60 dvi`, `800x480`, or an X modeline). So
+  far the only screen tried, a small 4" HDMI panel, stayed dark, so use the
+  SPI screen for now.
+- HDMI sound, the USB-C link to the Mac (screen sharing works over Ethernet
+  instead), Firefox (its machine still expects the H618's GIC-400),
+  temperature readings, DMA for the SPI screen, and I2C on the header.
 
 To make a card:
 
