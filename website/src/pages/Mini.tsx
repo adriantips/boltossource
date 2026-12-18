@@ -146,7 +146,7 @@ function Features() {
   )
 }
 
-const dlIcons = { 'mini-card': HardDrive, 'mini-src': Code2 } as const
+const dlIcons = { 'mini-card': HardDrive, 'mini-card-4pro': HardDrive, 'mini-src': Code2 } as const
 
 function Install() {
   return (

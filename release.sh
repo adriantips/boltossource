@@ -94,6 +94,9 @@ mini)
         BOLTOS_NO_FW=1 BOLTOS_BUILD_DIR=build/release-mini-release bash build-mini.sh release
         EXTRA_KERNEL=build/release-mini-release/boltos.bin
         gzip -9 -n -c build/release-mini/sdcard.img > iso/boltos-mini-sdcard.img.gz
+        # the 4 Pro's card, when its U-Boot has been built (mini/firmware/build-uboot-opi4pro.sh)
+        [ -f build/release-mini/sdcard-opi4pro.img ] && \
+            gzip -9 -n -c build/release-mini/sdcard-opi4pro.img > iso/boltos-mini-opi4pro-sdcard.img.gz
     fi ;;
 tv)
     bash build-tv.sh
@@ -155,4 +158,4 @@ if [ "$DEPLOY_SITE" = 1 ]; then
 fi
 
 echo "== $NAME $VERSION is on $SITE/update/$CHANNEL.json"
-echo "   commit $VFILE${EXTRA_KERNEL:+ and iso/boltos-mini-sdcard.img.gz}"
+echo "   commit $VFILE${EXTRA_KERNEL:+ and iso/boltos-mini-*sdcard.img.gz}"

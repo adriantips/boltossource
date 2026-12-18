@@ -115,8 +115,9 @@ export const miniKeys = [
 ]
 
 export const miniLimits = [
-  'HDMI carries the picture only, not sound, and sizes stop at 1920 × 1200, so a 4K monitor gets its largest mode under that. A small SPI panel on the pin header would need a driver of its own.',
-  'No sound. Videos play silently, in Firefox too, and Bluetooth headphones and speakers can’t be used.',
+  'HDMI carries the picture only, not sound, and sizes stop at 1920 × 1200, so a 4K monitor gets its largest mode under that. A 3.5” SPI panel on the pin header works too.',
+  'Sound is new: the Zero3’s line out and HDMI sound have only run in QEMU so far, and Bluetooth headphones and speakers can’t be used yet. The 4 Pro’s headphone jack works.',
+  'On the Orange Pi 4 Pro, HDMI hasn’t lit a screen yet, so it uses a SPI panel on the pin header, and Firefox, Wi-Fi and Bluetooth aren’t there yet. Gigabit Ethernet has only been tried at 100 Mbit.',
   'Firefox is a download of about 310 MB the first time, and its first start, read off the card, takes the better part of a minute. It has no settings page of its own yet.',
   'Wi-Fi is switched off for now, so the Pi goes online over Ethernet. The image here has no Bluetooth: its firmware is Unisoc’s, not ours to hand out; build from source and the build fetches it from Orange Pi. Bluetooth pairing is new and has met few devices.',
   'Code’s Python, C and C++ are interpreters written for Mini, not CPython or a compiler: most programs a course or a book has run as they would, but Python has no generators (yield) yet, C has no goto, and C++ has no stringstream or user-defined template specializations.',
@@ -130,10 +131,19 @@ export const miniDownloads: MiniDownload[] = [
     id: 'mini-card',
     name: 'microSD card for the Zero3',
     file: 'boltos-mini-sdcard.img.gz',
-    size: '≈ 1.7 MB',
+    size: '≈ 2.1 MB',
     href: '/dl/boltos-mini-sdcard.img.gz',
     blurb: 'The whole card: U-Boot and BoltOS Mini, ready for an HDMI monitor or the Mac’s Screen Sharing. Without the Bluetooth firmware, which isn’t ours to hand out — Ethernet and the USB-C link to the Mac work as they are.',
     bestFor: 'An Orange Pi Zero3 and a Mac (balenaEtcher, dd)',
+  },
+  {
+    id: 'mini-card-4pro',
+    name: 'microSD card for the 4 Pro',
+    file: 'boltos-mini-opi4pro-sdcard.img.gz',
+    size: '≈ 2.4 MB',
+    href: '/dl/boltos-mini-opi4pro-sdcard.img.gz',
+    blurb: 'The same kernel with the Orange Pi 4 Pro’s own U-Boot in front. The screen is a 3.5” SPI panel on the pin header for now, with a USB keyboard and Ethernet; HDMI, Wi-Fi and Firefox aren’t there yet. Power it from a 5 V, 3 A supply.',
+    bestFor: 'An Orange Pi 4 Pro and a SPI screen (wiring in MINI.md)',
   },
   {
     id: 'mini-src',

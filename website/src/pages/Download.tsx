@@ -68,6 +68,7 @@ export default function Download() {
   const images = downloads.filter(d => d.kind === 'image')
   const source = downloads.filter(d => d.kind === 'source')
   const miniCard = miniDownloads[0]
+  const miniPro = miniDownloads.find(d => d.id === 'mini-card-4pro')!
 
   return (
     <>
@@ -178,7 +179,7 @@ export default function Download() {
             <div className="grid gap-8 lg:grid-cols-[1.1fr_1fr] lg:items-center">
               <div>
                 <p className="font-mono text-[11px] text-smoke">BoltOS Mini</p>
-                <h3 className="mt-4 flex items-center gap-3 text-[28px] font-medium tracking-[-0.035em]"><Cpu className="size-7" strokeWidth={1.4} /> For the Orange Pi Zero3</h3>
+                <h3 className="mt-4 flex items-center gap-3 text-[28px] font-medium tracking-[-0.035em]"><Cpu className="size-7" strokeWidth={1.4} /> For the Orange Pi Zero3 and 4 Pro</h3>
                 <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-smoke">
                   BoltOS on a small ARM board: Code with Python, C and C++, Firefox, YouTube, Bluetooth and a language model on the
                   board itself. Write the card image to a microSD card and use an HDMI monitor or your Mac as the
@@ -187,6 +188,9 @@ export default function Download() {
                 <div className="mt-6 flex flex-wrap gap-2">
                   <a href={miniCard.href} className="inline-flex h-12 items-center gap-2 rounded-full bg-white px-5 text-[14px] font-medium text-black transition-colors hover:bg-white/85">
                     <ArrowDownToLine className="size-4" /> {miniCard.file} <span className="text-black/50">{miniCard.size}</span>
+                  </a>
+                  <a href={miniPro.href} className="inline-flex h-12 items-center gap-2 rounded-full border border-line-strong px-5 text-[14px] font-medium transition-colors hover:bg-white hover:text-black">
+                    <ArrowDownToLine className="size-4" /> {miniPro.file} <span className="text-fog">{miniPro.size}</span>
                   </a>
                   <a href={mini.tree} target="_blank" rel="noreferrer" className="inline-flex h-12 items-center gap-2 rounded-full border border-line-strong px-5 text-[14px] font-medium transition-colors hover:bg-white hover:text-black">
                     Build it yourself <ArrowUpRight className="size-4" />

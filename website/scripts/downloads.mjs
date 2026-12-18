@@ -5,7 +5,7 @@ const root = path.resolve(import.meta.dirname, '..')
 const iso = path.resolve(root, '..', 'iso')
 const out = path.join(root, 'dist', 'dl')
 const PART = 20 * 1024 * 1024
-const files = ['boltostv-usb.img.gz', 'boltos-tv.iso', 'boltos-mini-sdcard.img.gz']
+const files = ['boltostv-usb.img.gz', 'boltos-tv.iso', 'boltos-mini-sdcard.img.gz', 'boltos-mini-opi4pro-sdcard.img.gz']
 
 fs.mkdirSync(out, { recursive: true })
 const manifest = {}
