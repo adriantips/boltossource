@@ -15,8 +15,9 @@ one() { local s=$1.c; [ ! -d $1 ] || s="$1/*.c"; case $1 in
     check) gcc -O2 -s -Wall -Wextra -o "$O/thunder-check" ../user/check.c -lm -lpthread ;;
     rescue) gcc -O2 -s -Wall -Wextra -o "$O/thunder-rescue" ../user/rescue.c ;;
     veil) gcc -O2 -s -Wall -o "$O/thunder-veil" ../user/thunder-veil.c ;;
+    xrandr) gcc -O2 -s -Wall -Wextra -Wno-misleading-indentation -o "$O/xrandr" ../user/xrandr.c -lXrandr -lX11 -lm ;;
     *) gcc $F -s -o "$O/thunder-$1" $s $T $L ;; esac || echo "thunder-$1" >> "$O/failed"; }
-rm -f "$O/failed"; A=${ONLY:-shell settings welcome greeter offer store calc calendar clock monitor pdf secrets sharing lock init veil check rescue $(ls ../extras 2>/dev/null)}
+rm -f "$O/failed"; A=${ONLY:-shell settings welcome greeter offer store calc calendar clock monitor pdf secrets sharing lock init veil check rescue xrandr $(ls ../extras 2>/dev/null)}
 for x in $A; do one $x & while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n; done; done; wait
 [ ! -f "$O/failed" ] || { echo "didn't compile: $(tr '\n' ' ' < "$O/failed")"; exit 1; }
 echo compiled
