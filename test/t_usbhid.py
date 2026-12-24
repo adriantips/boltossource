@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """USB keyboard and mouse, with no PS/2 controller to fall back on."""
-import os, re, sys, time
+import os, re, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from boltvm import BoltVM, find_ovmf
+from boltvm import BoltVM, find_ovmf, ROOT
 
 
 def counters(vm, timeout=60):
@@ -20,6 +20,25 @@ def counters(vm, timeout=60):
     return got, out
 
 
+def wheel_at():
+    """Where the kernel counts wheel clicks, or None without llvm-nm."""
+    tools = os.environ.get("BOLTOS_TOOLS") or os.path.join(ROOT, "build", ".tools", "env", "bin")
+    nm = shutil.which("llvm-nm") or shutil.which("llvm-nm", path=tools)
+    if not nm:
+        return None
+    out = subprocess.run([nm, os.path.join(ROOT, "build", "kernel.elf")], capture_output=True, text=True).stdout
+    m = re.search(r"^(\w+) b wheelacc$", out, re.M)
+    return int(m.group(1), 16) - 0xFFFFFFFF80000000 if m else None
+
+
+def spin(vm, way, n):
+    for down in (True, False) * n:
+        vm._cmd({"execute": "input-send-event", "arguments": {"events": [
+            {"type": "btn", "data": {"button": way, "down": down}}]}})
+        time.sleep(0.05)
+    time.sleep(0.3)
+
+
 def run(uefi=False, hub=False):
     devs = (["usb-hub,port=1", "usb-kbd,id=ukbd,port=1.1",
              "usb-mouse,id=umouse,port=1.2"] if hub else
@@ -33,12 +52,12 @@ def run(uefi=False, hub=False):
                 assert bad not in log, \
                     "a BAR was refused on the UEFI path: %r\n%s" % (bad, log[-2000:])
 
-        kb = re.search(r"\[xhci\] slot (\d+) iface (\d+): boot keyboard armed on "
+        kb = re.search(r"\[xhci\] slot (\d+) iface (\d+): keyboard armed on "
                        r"DCI (\d+) \((\d+)-byte reports\)", log)
         assert kb, ("no USB keyboard was armed. Either the device did not "
                     "enumerate or its endpoint was refused; the xhci lines "
                     "above say which:\n" + log[-2000:])
-        ms = re.search(r"\[xhci\] slot (\d+) iface (\d+): boot mouse armed on "
+        ms = re.search(r"\[xhci\] slot (\d+) iface (\d+): mouse armed on "
                        r"DCI (\d+) \((\d+)-byte reports\)", log)
         assert ms, "no USB mouse was armed:\n" + log[-2000:]
         print("  ok: keyboard on slot %s DCI %s, mouse on slot %s DCI %s"
@@ -82,6 +101,20 @@ def run(uefi=False, hub=False):
         print("  ok: %d keyboard and %d mouse reports crossed the wire"
               % (after["keyboard"] - before["keyboard"],
                  after["mouse"] - before["mouse"]))
+
+        at = None if uefi else wheel_at()     # UEFI puts the kernel wherever it fits
+        if at:
+            def clicks():
+                r = vm._cmd({"execute": "human-monitor-command", "arguments": {"command-line": "xp /1dw 0x%x" % at}})
+                n = int(re.search(r":\s*(-?\d+)", str(r)).group(1))
+                return n - (1 << 32) if n >> 31 == 1 else n
+            a = clicks(); spin(vm, "wheel-up", 3)
+            b = clicks(); spin(vm, "wheel-down", 2)
+            c = clicks()
+            # PS/2 counts down as positive, and that's what the desktop expects
+            assert (b - a, c - b) == (-3, 2), \
+                "3 clicks up and 2 down came out as %d and %d" % (b - a, c - b)
+            print("  ok: the wheel turns the right way round")
 
     return 0
 

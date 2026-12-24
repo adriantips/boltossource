@@ -8,7 +8,8 @@ int  xhci_irq_driven(void);
 void xhci_report(void);
 
 struct xhci_hid {
-    uint8_t  slot, dci, proto;   // proto 1 keyboard, 2 boot mouse, 3 report-mode pointer
+    uint8_t  slot, dci;
+    uint8_t  keys, points;       // a receiver can do both
     uint8_t  absolute;
     uint16_t rptlen;
     uint32_t reports;

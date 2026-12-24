@@ -101,12 +101,6 @@ void kbd_keys_clear(void) {
     for (int i = 0; i < 256; i++) kdown[i] = 0;
 }
 
-void kbd_raw_inject(int sc, int pressed, int ext) {
-    key_state((uint8_t)sc, ext, pressed);
-    if (raw_on)
-        raw_push((uint16_t)(sc & 0x7F) | (pressed ? 0 : 0x100) | (ext ? 0x200 : 0));
-}
-
 #define ARSZ 16
 static volatile uint8_t aring[ARSZ];
 static volatile uint8_t arhead, artail;
@@ -226,8 +220,6 @@ int kbd_ctrl_down(void)  { return ctrl;  }
 int kbd_alt_down(void)   { return alt;   }
 int kbd_shift_down(void) { return shift; }
 int kbd_win_down(void)   { return win;   }
-
-void kbd_inject(char c) { push(c); }
 
 int kbd_trygetc(void) {
     if (rhead == rtail) return -1;

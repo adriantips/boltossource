@@ -55,6 +55,9 @@
 #define portsc_neutral(v)  ((v) & ~PORTSC_WMASK)
 
 #define W_RECOVERY_US    10000ull
+#define W_SLOW_US        50000ull   // old low and full speed things want longer after a reset
+#define W_ADDRESS_US     10000ull   // the spec gives a device 2 ms to get used to its new address
+#define USB_TRIES        4
 
 #define IR0_IMAN        0x00
 #define IR0_IMOD        0x04
@@ -68,6 +71,7 @@
 #define TRB_STATUS      4
 #define TRB_LINK        6
 #define TRB_ENABLE_SLOT 9
+#define TRB_DISABLE_SLOT 10u
 #define TRB_ADDRESS_DEV 11
 #define TRB_CONFIG_EP   12
 #define TRB_EVAL_CTX    13
@@ -409,7 +413,7 @@ static void take_ownership(uint32_t hcc1) {
     }
 }
 
-static int port_reset(uint32_t p) {
+static int port_reset(uint32_t p, int again) {
     uint32_t sc = op_rd(OP_PORTSC(p));
     if (!(sc & PORTSC_CCS)) return 0;
 
@@ -419,7 +423,7 @@ static int port_reset(uint32_t p) {
         sc = op_rd(OP_PORTSC(p));
     }
 
-    if (sc & PORTSC_PED) {
+    if ((sc & PORTSC_PED) && ((sc >> 10) & 0xF) >= 4 && !again) {   // USB 3 comes up by itself
         op_wr(OP_PORTSC(p), portsc_neutral(sc) | (sc & PORTSC_RW1CS));
         delay_us(W_RECOVERY_US);
         return 1;
@@ -438,7 +442,7 @@ static int port_reset(uint32_t p) {
                 xh.fail_reset++;
                 return 0;
             }
-            delay_us(W_RECOVERY_US);
+            delay_us(((s >> 10) & 0xF) < 3 ? W_SLOW_US : W_RECOVERY_US);
             return 1;
         }
         if (expired) {
@@ -498,28 +502,44 @@ static int get_config(struct usbdev *d, uint8_t index, uint8_t *buf, uint16_t ca
     return total;
 }
 
-static void hid_attach(struct usbdev *d, const uint8_t *cfg, uint16_t total);
+static int hid_attach(struct usbdev *d, const uint8_t *cfg, uint16_t total);
 static void hub_attach(struct usbdev *d, const struct usbpath *path);
 static void bind_drivers(struct usbdev *d, int ncfg, const uint16_t *lens);
-static void enumerate_device(const struct usbpath *path);
+static int enumerate_device(const struct usbpath *path);
 
 static uint8_t cfgbuf[MAX_CFG][CFG_MAX];
 
+// Not everything answers the first time it's asked.
 static void enumerate_port(uint32_t p) {
-    if (!port_reset(p)) return;
-    struct usbpath path;
-    memset(&path, 0, sizeof path);
-    path.root_port = (uint8_t)(p + 1);
-    path.speed     = (uint8_t)((op_rd(OP_PORTSC(p)) >> 10) & 0xF);
-    enumerate_device(&path);
+    for (int go = 0; go < USB_TRIES; go++) {
+        if (go) delay_us(100000);
+        if (!(op_rd(OP_PORTSC(p)) & PORTSC_CCS)) return;
+        if (!port_reset(p, go)) continue;
+        struct usbpath path;
+        memset(&path, 0, sizeof path);
+        path.root_port = (uint8_t)(p + 1);
+        path.speed     = (uint8_t)((op_rd(OP_PORTSC(p)) >> 10) & 0xF);
+        if (enumerate_device(&path)) return;
+        kprintf("[xhci] port %u: that didn't work, try %d of %d\n", p + 1, go + 1, USB_TRIES);
+    }
 }
 
-static void enumerate_device(const struct usbpath *path) {
+static int give_up(struct usbdev *d) {
+    cmd_exec(0, 0, 0, (TRB_DISABLE_SLOT << 10) | ((uint32_t)d->slot << 24), NULL);
+    xh.dcbaa[d->slot] = 0;
+    dma_free(&d->ep0.buf);
+    dma_free(&d->ctx);
+    memset(d, 0, sizeof *d);
+    return 0;
+}
+
+// 0 means it's worth another go.
+static int enumerate_device(const struct usbpath *path) {
     uint32_t p = (uint32_t)path->root_port - 1;
     uint8_t speed = path->speed;
     if (xh.ndev >= MAX_DEV) {
         kprintf("[xhci] port %u: already %d devices; no room for another\n", p + 1, MAX_DEV);
-        return;
+        return 1;
     }
 
     uint32_t slot = 0;
@@ -527,20 +547,20 @@ static void enumerate_device(const struct usbpath *path) {
     if (cc != CC_SUCCESS || slot == 0 || slot > xh.maxslots) {
         kprintf("[xhci] port %u: enable slot failed (cc=%u)\n", p + 1, cc);
         xh.fail_slot++;
-        return;
+        return 0;
     }
 
     struct usbdev *d = &xh.dev[xh.ndev];
     memset(d, 0, sizeof *d);
     d->slot = (uint8_t)slot; d->port = (uint8_t)(p + 1); d->speed = speed;
     d->max_dci = 1;
-    if (dma_alloc(ctxsz() * 32, &d->ctx) != 0) return;
+    if (dma_alloc(ctxsz() * 32, &d->ctx) != 0) return give_up(d);
     xh.dcbaa[slot] = d->ctx.phys;
-    if (ring_init(&d->ep0, RING_SZ) != 0) return;
+    if (ring_init(&d->ep0, RING_SZ) != 0) return give_up(d);
     struct ring *tr = &d->ep0;
 
     struct dma_buf inctx;
-    if (dma_alloc(ctxsz() * 3, &inctx) != 0) return;
+    if (dma_alloc(ctxsz() * 3, &inctx) != 0) return give_up(d);
     volatile uint32_t *icc  = (volatile uint32_t *)inctx.virt;
     volatile uint32_t *sctx = (volatile uint32_t *)((uint8_t *)inctx.virt + ctxsz());
     volatile uint32_t *ep0  = (volatile uint32_t *)((uint8_t *)inctx.virt + ctxsz() * 2);
@@ -561,15 +581,16 @@ static void enumerate_device(const struct usbpath *path) {
         kprintf("[xhci] port %u slot %u: address device failed (cc=%u)\n", p + 1, slot, cc);
         xh.fail_addr++;
         dma_free(&inctx);
-        return;
+        return give_up(d);
     }
 
+    delay_us(W_ADDRESS_US);
     uint8_t desc[18]; memset(desc, 0, sizeof desc);
     if (control_xfer(d, 0x80, 6, 0x0100, 0, desc, 8) != 0) {
         kprintf("[xhci] port %u slot %u: get device descriptor failed\n", p + 1, slot);
         xh.fail_desc++;
         dma_free(&inctx);
-        return;
+        return give_up(d);
     }
 
     uint32_t real_mps0 = speed == 4 ? (1u << desc[7]) : desc[7];
@@ -589,7 +610,7 @@ static void enumerate_device(const struct usbpath *path) {
 
     if (control_xfer(d, 0x80, 6, 0x0100, 0, desc, 18) != 0) {
         kprintf("[xhci] port %u slot %u: get device descriptor failed\n", p + 1, slot);
-        return;
+        return give_up(d);
     }
 
     d->used = 1;
@@ -632,15 +653,20 @@ static void enumerate_device(const struct usbpath *path) {
 
     if (total == 0) {
         kprintf("[xhci] slot %u: no configuration descriptor; left alone\n", slot);
-        return;
+        return 1;
     }
 
-    if (kc == 3)
-        hid_attach(d, cfg, total);
-    else if (kc == 9)
-        hub_attach(d, path);
-    else
-        bind_drivers(d, ncfg, lens);
+    if (kc == 9) { hub_attach(d, path); return 1; }
+    // A keyboard can live inside something that calls itself a composite device.
+    int hid = 0;
+    for (uint32_t i = 0; i + 8 < total && cfg[i]; i += cfg[i])
+        if (cfg[i + 1] == 4 && cfg[i + 5] == 3) hid = 1;
+    if (!hid || kc != 3) bind_drivers(d, ncfg, lens);
+    for (int c = 0; c < ncfg && hid; c++)
+        if (!d->config || cfgbuf[c][5] == d->config) { hid_attach(d, cfgbuf[c], lens[c]); break; }
+    if (!d->driver && !hid && kc != 8)
+        kprintf("[xhci] slot %u: no driver for %x:%x\n", d->slot, d->vendor, d->product);
+    return 1;
 }
 
 // Class drivers, in order of preference. Within a driver, earlier ids win.
@@ -680,8 +706,6 @@ static void bind_drivers(struct usbdev *d, int ncfg, const uint16_t *lens) {
         if ((d->dev_class ? d->dev_class : d->if_class) == 8)
             kprintf("[xhci] slot %u: mass storage subclass %x proto %x is not "
                     "bulk-only SCSI; left alone\n", d->slot, d->if_sub, d->if_proto);
-        else
-            kprintf("[xhci] slot %u: no driver for %x:%x\n", d->slot, d->vendor, d->product);
         return;
     }
 
@@ -717,24 +741,25 @@ static void bind_drivers(struct usbdev *d, int ncfg, const uint16_t *lens) {
     }
 }
 
-#define MAX_HID 8
+#define MAX_HID 16
 
 struct hidkbd {
     int            used;
-    uint8_t        slot, dci, proto;
+    uint8_t        slot, dci;
     uint8_t        ep_addr;
     uint16_t       rptlen;
     struct ring    tr;
     struct usbdev *dev;
     struct dma_buf rpt;
-    uint8_t        last[8];
     volatile uint32_t halted;
     volatile uint32_t reports;
-    struct hid_pointer ptr;   // proto 3: a report-protocol pointer (tablet, touchscreen, fancy mouse)
+    int            x, y;      // where a tablet last pointed
+    struct hidmap  map;       // what its reports look like
 };
 static struct hidkbd hidk[MAX_HID];
 static int nhid;
 
+// HID usage to set-1 scancode, 0x80 meaning "E0 first".
 static const uint8_t hid_sc[0x68] = {
     [0x04]=0x1E,[0x05]=0x30,[0x06]=0x2E,[0x07]=0x20,[0x08]=0x12,[0x09]=0x21,
     [0x0A]=0x22,[0x0B]=0x23,[0x0C]=0x17,[0x0D]=0x24,[0x0E]=0x25,[0x0F]=0x26,
@@ -749,44 +774,21 @@ static const uint8_t hid_sc[0x68] = {
     [0x39]=0x3A,
     [0x3A]=0x3B,[0x3B]=0x3C,[0x3C]=0x3D,[0x3D]=0x3E,[0x3E]=0x3F,[0x3F]=0x40,
     [0x40]=0x41,[0x41]=0x42,[0x42]=0x43,[0x43]=0x44,[0x44]=0x57,[0x45]=0x58,
+    [0x32]=0x2B,[0x46]=0xB7,[0x47]=0x46,[0x48]=0xC5,[0x49]=0xD2,[0x4A]=0xC7,[0x4B]=0xC9,[0x4C]=0xD3,[0x4D]=0xCF,[0x4E]=0xD1,
+    [0x53]=0x45,[0x54]=0xB5,[0x55]=0x37,[0x56]=0x4A,[0x57]=0x4E,[0x58]=0x9C,[0x59]=0x4F,[0x5A]=0x50,[0x5B]=0x51,[0x5C]=0x4B,[0x5D]=0x4C,[0x5E]=0x4D,
+    [0x5F]=0x47,[0x60]=0x48,[0x61]=0x49,[0x62]=0x52,[0x63]=0x53,[0x64]=0x56,[0x65]=0xDD,
     [0x4F]=0xCD,[0x50]=0xCB,[0x51]=0xD0,[0x52]=0xC8,
 };
 static const uint8_t hid_mod_sc[8] = { 0x1D, 0x2A, 0x38, 0xDB, 0x9D, 0x36, 0xB8, 0xDC };
 
-static void hid_raw(uint8_t usage, int pressed) {
-    if (usage >= 0x68) return;
-    uint8_t sc = hid_sc[usage];
-    if (!sc) return;
-    kbd_raw_inject(sc & 0x7F, pressed, (sc & 0x80) != 0);
-}
-
-static const char hid_unshift[] = "abcdefghijklmnopqrstuvwxyz1234567890\n\x1b\b\t -=[]\\#;'`,./";
-static const char hid_shift[]   = "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()\n\x1b\b\t _+{}|~:\"~<>?";
-static char hid_translate(uint8_t u, int shift, int ctrl) {
-    if (u >= 0x04 && u <= 0x1D) {
-        char lc = (char)('a' + (u - 0x04));
-        if (ctrl) {
-            switch (lc) { case 'a': return KEY_SELALL; case 'c': return KEY_COPY;
-                          case 'v': return KEY_PASTE;  case 'x': return KEY_CUT;
-                          case 's': return KEY_SAVE;   default: return 0; }
-        }
-        return shift ? (char)('A' + (u - 0x04)) : lc;
-    }
-    if (u >= 0x1E && u <= 0x38) {
-        int idx = 26 + (u - 0x1E);
-        return shift ? hid_shift[idx] : hid_unshift[idx];
-    }
-    switch (u) {
-        case 0x4F: return shift ? KEY_SRIGHT : KEY_RIGHT;
-        case 0x50: return shift ? KEY_SLEFT  : KEY_LEFT;
-        case 0x51: return shift ? KEY_SDOWN  : KEY_DOWN;
-        case 0x52: return shift ? KEY_SUP    : KEY_UP;
-        case 0x4A: return shift ? KEY_SHOME  : KEY_HOME;
-        case 0x4D: return shift ? KEY_SEND   : KEY_END;
-        case 0x4B: return KEY_PGUP; case 0x4E: return KEY_PGDN;
-        case 0x4C: return KEY_DEL;
-        default:   return 0;
-    }
+// The same way in as every other keyboard, so shortcuts and layouts work on this one too.
+static void hid_key(uint8_t usage, int down) {
+    static const uint8_t vol[3] = { 0xA0, 0xB0, 0xAE }, play[4] = { 0xA2, 0, 0x90, 0x99 };
+    uint8_t sc = usage < sizeof hid_sc ? hid_sc[usage]
+               : usage >= 0xE0 && usage < 0xE8 ? hid_mod_sc[usage - 0xE0]
+               : usage >= 0x7F && usage < 0x82 ? vol[usage - 0x7F]
+               : usage >= 0xE8 && usage < 0xEC ? play[usage - 0xE8] : 0;
+    if (sc) kbd_feed_set1((uint8_t)((sc & 0x7F) | (down ? 0 : 0x80)), sc >> 7);
 }
 
 static uint32_t ep_interval(uint8_t speed, uint8_t binterval) {
@@ -809,121 +811,92 @@ static void hid_arm(struct hidkbd *h) {
     xh.db[h->slot] = h->dci;
 }
 
-static int hid_iface(struct usbdev *d, const uint8_t *cfg,
-                     uint16_t total, uint32_t at, const struct hid_pointer *ptr) {
-    uint8_t iface = cfg[at + 2], proto = ptr ? 3 : cfg[at + 7];
+// The boot protocol, described the way devices describe their own. For the ones that can't.
+static const uint8_t boot_kbd[] = {
+    0x05,1, 0x09,6, 0xA1,1, 0x05,7, 0x15,0, 0x25,1, 0x19,0xE0, 0x29,0xE7, 0x75,1, 0x95,8, 0x81,2,
+    0x75,8, 0x95,1, 0x81,1, 0x26,0xFF,0, 0x19,0, 0x2A,0xFF,0, 0x95,6, 0x81,0, 0xC0 };
+static const uint8_t boot_mouse[] = {
+    0x05,1, 0x09,2, 0xA1,1, 0x05,9, 0x15,0, 0x25,1, 0x19,1, 0x29,3, 0x75,1, 0x95,3, 0x81,2, 0x95,5, 0x81,1,
+    0x05,1, 0x15,0x81, 0x25,0x7F, 0x09,0x30, 0x09,0x31, 0x09,0x38, 0x75,8, 0x95,3, 0x81,6, 0xC0 };
+
+// Asking for the boot protocol and hoping isn't enough: plenty of devices say yes and carry on as before.
+// So let each one speak the way it describes, and read it that way.
+static int hid_iface(struct usbdev *d, const uint8_t *cfg, uint16_t total, uint32_t at) {
+    static uint8_t rd[4096];
+    uint8_t iface = cfg[at + 2], proto = cfg[at + 7];
+    uint8_t epaddr = 0, binterval = 1;
+    uint32_t mps = 8, rlen = 0;
     if (nhid >= MAX_HID) return 0;
 
-    uint8_t epaddr = 0, binterval = 1; uint32_t mps = 8; int have_ep = 0;
-    for (uint32_t i = at + cfg[at]; i + 6 < total; ) {
-        uint8_t blen = cfg[i], btype = cfg[i + 1];
-        if (blen == 0 || btype == 4) break;
-        if (btype == 5) {
-            uint8_t addr = cfg[i + 2], attr = cfg[i + 3];
-            if ((addr & 0x80) && (attr & 3) == 3) {
-                epaddr = addr;
-                mps = (((uint32_t)cfg[i + 4] | ((uint32_t)cfg[i + 5] << 8)) & 0x7FF);
-                binterval = cfg[i + 6];
-                have_ep = 1;
-                break;
-            }
+    for (uint32_t i = at + cfg[at]; i + 6 < total && cfg[i] && cfg[i + 1] != 4; i += cfg[i]) {
+        if (cfg[i + 1] == 0x21 && i + 8 < total && cfg[i + 6] == 0x22)
+            rlen = cfg[i + 7] | (uint32_t)cfg[i + 8] << 8;
+        if (cfg[i + 1] == 5 && !epaddr && (cfg[i + 2] & 0x80) && (cfg[i + 3] & 3) == 3) {
+            epaddr = cfg[i + 2];
+            mps = (cfg[i + 4] | (uint32_t)cfg[i + 5] << 8) & 0x7FF;
+            binterval = cfg[i + 6];
         }
-        i += blen;
     }
-    if (!have_ep) {
+    uint8_t dci = (uint8_t)((epaddr & 0x0F) * 2 + 1);
+    if (dci < 3) {
         kprintf("[xhci] slot %u iface %u: no interrupt-IN endpoint\n", d->slot, iface);
         return 0;
     }
-
-    uint8_t dci = (uint8_t)((epaddr & 0x0F) * 2 + 1);
-    if (dci < 2 || dci > 31) return 0;
-
-    if (mps < 8)  mps = 8;
-    if (mps > 64) mps = 64;
+    if (mps < 8) mps = 8;
+    if (mps > 1024) mps = 1024;
 
     struct hidkbd *h = &hidk[nhid];
+    memset(h, 0, sizeof *h);
+    if (rlen > sizeof rd) rlen = sizeof rd;
+    int got = rlen ? ctl(d, 0x81, 6, 0x2200, iface, rd, (uint16_t)rlen) : 0, boot = 0;
+    if (got <= 0 || !hid_learn(rd, got, &h->map) || h->map.bytes > 1024) {
+        if (proto != 1 && proto != 2) return 0;
+        boot = 1;
+        hid_learn(proto == 1 ? boot_kbd : boot_mouse, proto == 1 ? sizeof boot_kbd : sizeof boot_mouse, &h->map);
+    }
+    struct hidmap *m = &h->map;
+
     if (ring_init(&h->tr, RING_SZ) != 0) return 0;
-    if (dma_alloc(64, &h->rpt) != 0) return 0;
-    memset(h->rpt.virt, 0, 64);
-    memset(h->last, 0, 8);
-    h->rptlen = (uint16_t)mps;
+    if (dma_alloc(2048, &h->rpt) != 0) return 0;
+    h->rptlen = (uint16_t)(((uint32_t)m->bytes + mps - 1) / mps * mps);   // whole packets, or a long one overruns
 
     struct epcfg e = { dci, ep_interval(d->speed, binterval) << 16,
                        (7u << 3) | (3u << 1) | (mps << 16), (mps << 16) | mps, h->tr.phys };
     if (config_eps(d, &e, 1) != 0) return 0;
 
-    if (!ptr) control_xfer(d, 0x21, 0x0B, 0, iface, NULL, 0);
+    if (boot) control_xfer(d, 0x21, 0x0B, 0, iface, NULL, 0);   // a reset leaves the report protocol on
     control_xfer(d, 0x21, 0x0A, 0, iface, NULL, 0);
 
-    h->used = 1; h->slot = d->slot; h->dci = dci; h->proto = proto;
-    h->ep_addr = epaddr; h->dev = d; h->halted = 0;
-    if (ptr) h->ptr = *ptr;
-    d->driver = "hid";
-    hid_arm(h);
+    h->slot = d->slot; h->dci = dci; h->ep_addr = epaddr; h->dev = d;
+    h->used = 1;
+    if (!d->driver) d->driver = "hid";
     nhid++;
-    if (ptr)
-        kprintf("[xhci] slot %u iface %u: %s pointer armed on DCI %u (%u-byte reports, %u buttons)\n",
-                d->slot, iface, ptr->absolute ? "absolute" : "relative", dci, mps, ptr->nbuttons);
-    else
-        kprintf("[xhci] slot %u iface %u: boot %s armed on DCI %u (%u-byte reports)\n",
-                d->slot, iface, proto == 2 ? "mouse" : "keyboard", dci, mps);
+    hid_arm(h);
+    kprintf("[xhci] slot %u iface %u: %s%s%s armed on DCI %u (%u-byte reports%s)\n", d->slot, iface,
+            m->keys ? "keyboard" : "", m->keys && m->ptr ? " and " : "",
+            !m->ptr ? "" : m->absolute ? "absolute pointer" : "mouse", dci, m->bytes,
+            boot ? ", boot protocol" : "");
     return 1;
 }
 
-// A HID interface that isn't a boot device: read its report descriptor and drive it if it points.
-static int report_pointer(struct usbdev *d, const uint8_t *cfg, uint16_t total, uint32_t at) {
-    uint16_t rlen = 0;
-    for (uint32_t i = at + cfg[at]; i + 8 < total && cfg[i] && cfg[i + 1] != 4; i += cfg[i])
-        if (cfg[i + 1] == 0x21 && cfg[i + 6] == 0x22) rlen = (uint16_t)(cfg[i + 7] | cfg[i + 8] << 8);
-    if (!rlen) return 0;
-    static uint8_t rd[512];
-    if (rlen > sizeof rd) rlen = sizeof rd;
-    if (control_xfer(d, 0x81, 6, 0x2200, cfg[at + 2], rd, rlen) != 0) return 0;
-    struct hid_pointer p;
-    if (!hid_parse_pointer(rd, rlen, &p)) return 0;
-    return hid_iface(d, cfg, total, at, &p);
-}
-
-static void hid_attach(struct usbdev *d, const uint8_t *cfg, uint16_t total) {
-    if (control_xfer(d, 0x00, 9, cfg[5], 0, NULL, 0) != 0) {
-        kprintf("[xhci] slot %u: set configuration %u failed\n", d->slot, cfg[5]);
-        return;
+static int hid_attach(struct usbdev *d, const uint8_t *cfg, uint16_t total) {
+    if (d->config != cfg[5]) {
+        if (d->config || control_xfer(d, 0x00, 9, cfg[5], 0, NULL, 0) != 0) {
+            kprintf("[xhci] slot %u: set configuration %u failed\n", d->slot, cfg[5]);
+            return 0;
+        }
+        d->config = cfg[5];
     }
-    d->config = cfg[5];
-
     int armed = 0, seen = 0;
-    for (uint32_t i = 0; i + 7 < total; ) {
-        uint8_t blen = cfg[i];
-        if (blen == 0) break;
-        if (cfg[i + 1] == 4 && cfg[i + 5] == 3) {
-            seen++;
-            if (cfg[i + 6] == 1 && (cfg[i + 7] == 1 || cfg[i + 7] == 2))
-                armed += hid_iface(d, cfg, total, i, NULL);
-            else if (report_pointer(d, cfg, total, i))
-                armed++;
-        }
-        i += blen;
-    }
-    if (armed || seen == 0) {
-        if (!seen) kprintf("[xhci] slot %u: HID device with no HID interface\n", d->slot);
-        return;
-    }
-
-    for (uint32_t i = 0; i + 7 < total; ) {
-        uint8_t blen = cfg[i];
-        if (blen == 0) break;
-        if (cfg[i + 1] == 4 && cfg[i + 5] == 3 &&
-            (cfg[i + 7] == 1 || cfg[i + 7] == 2)) {
-            kprintf("[xhci] slot %u iface %u: subclass %u is not the boot one; "
-                    "trying it as a %s anyway\n", d->slot, cfg[i + 2], cfg[i + 6],
-                    cfg[i + 7] == 2 ? "mouse" : "keyboard");
-            armed += hid_iface(d, cfg, total, i, NULL);
-        }
-        i += blen;
+    for (uint32_t i = 0; i + 8 < total && cfg[i]; i += cfg[i]) {
+        if (cfg[i + 1] != 4 || cfg[i + 5] != 3 || cfg[i + 3]) continue;
+        seen++;
+        armed += hid_iface(d, cfg, total, i);
     }
     if (!armed)
         kprintf("[xhci] slot %u: %d HID interface%s, none of them a usable "
                 "keyboard or mouse\n", d->slot, seen, seen == 1 ? "" : "s");
+    return armed;
 }
 
 #define HUB_DESC_TYPE      0x29
@@ -953,6 +926,51 @@ static uint8_t hub_port_speed(uint16_t status) {
     if (status & (1u << 9))  return 2;
     if (status & (1u << 10)) return 3;
     return 1;
+}
+
+static int hub_port(struct usbdev *d, const struct usbpath *path, uint16_t port) {
+    uint16_t status = 0, change = 0;
+    if (hub_set_port_feature(d, HUB_PORT_RESET, port) != 0) return 0;
+    int ok = 0;
+    uint64_t deadline = now_us() + W_PORT_US;
+    for (;;) {
+        int expired = now_us() >= deadline;
+        if (hub_port_status(d, port, &status, &change) == 0 &&
+            (change & (1u << HUB_PORT_RESET))) { ok = 1; break; }
+        if (expired) break;
+        delay_us(2000);
+    }
+    if (!ok) {
+        kprintf("[xhci] slot %u port %u: reset did not finish\n", d->slot, port);
+        xh.fail_reset++;
+        return 0;
+    }
+    hub_clear_port_feature(d, HUB_C_PORT_RESET, port);
+    delay_us(W_SLOW_US);
+    if (hub_port_status(d, port, &status, 0) != 0) return 0;
+    if (!(status & (1u << HUB_PORT_ENABLE))) return 0;
+
+    struct usbpath below;
+    memset(&below, 0, sizeof below);
+    below.root_port = path->root_port;
+    below.depth     = (uint8_t)(path->depth + 1);
+    below.route     = path->route | ((uint32_t)(port & 0xF) << (4 * path->depth));
+    below.speed     = hub_port_speed(status);
+    if (below.speed < 3 && d->speed == 3) {
+        below.tt_slot = d->slot;
+        below.tt_port = (uint8_t)port;
+    } else {
+        below.tt_slot = path->tt_slot;
+        below.tt_port = path->tt_port;
+    }
+    return enumerate_device(&below);
+}
+static void hub_child(struct usbdev *d, const struct usbpath *path, uint16_t port) {
+    for (int go = 0; go < USB_TRIES; go++) {
+        if (go) delay_us(100000);
+        if (hub_port(d, path, port)) return;
+        kprintf("[xhci] slot %u port %u: that didn't work, try %d of %d\n", d->slot, port, go + 1, USB_TRIES);
+    }
 }
 
 static void hub_attach(struct usbdev *d, const struct usbpath *path) {
@@ -1014,65 +1032,21 @@ static void hub_attach(struct usbdev *d, const struct usbpath *path) {
             hub_clear_port_feature(d, HUB_C_PORT_CONNECTION, port);
         if (!(status & (1u << HUB_PORT_CONNECTION))) continue;
 
-        if (hub_set_port_feature(d, HUB_PORT_RESET, port) != 0) continue;
-        int ok = 0;
-        uint64_t deadline = now_us() + W_PORT_US;
-        for (;;) {
-            int expired = now_us() >= deadline;
-            if (hub_port_status(d, port, &status, &change) == 0 &&
-                (change & (1u << HUB_PORT_RESET))) { ok = 1; break; }
-            if (expired) break;
-            delay_us(2000);
-        }
-        if (!ok) {
-            kprintf("[xhci] slot %u port %u: reset did not finish\n", d->slot, port);
-            xh.fail_reset++;
-            continue;
-        }
-        hub_clear_port_feature(d, HUB_C_PORT_RESET, port);
-        delay_us(W_RECOVERY_US);
-        if (hub_port_status(d, port, &status, 0) != 0) continue;
-        if (!(status & (1u << HUB_PORT_ENABLE))) continue;
-
-        struct usbpath below;
-        memset(&below, 0, sizeof below);
-        below.root_port = path->root_port;
-        below.depth     = (uint8_t)(path->depth + 1);
-        below.route     = path->route | ((uint32_t)(port & 0xF) << (4 * path->depth));
-        below.speed     = hub_port_speed(status);
-        if (below.speed < 3 && d->speed == 3) {
-            below.tt_slot = d->slot;
-            below.tt_port = (uint8_t)port;
-        } else {
-            below.tt_slot = path->tt_slot;
-            below.tt_port = path->tt_port;
-        }
-        enumerate_device(&below);
+        hub_child(d, path, port);
     }
 }
 
-static void pointer_report(struct hidkbd *h, const uint8_t *r, int got) {
-    const struct hid_pointer *p = &h->ptr;
-    int idb = p->report_id != 0;
-    if (idb && (got < 1 || r[0] != p->report_id)) return;
-    struct hid_field bf = p->buttons;  // buttons sit side by side, one bit each: left, right, middle
-    bf.size = p->nbuttons > 3 ? 3 : p->nbuttons ? p->nbuttons : 1;
-    uint8_t btn = (uint8_t)(hid_get(r, got, &bf, idb) & 7);
-    int x = hid_get(r, got, &p->x, idb), y = hid_get(r, got, &p->y, idb);
-    int wh = p->wheel.valid ? hid_get(r, got, &p->wheel, idb) : 0;
-    if (p->absolute) {
-        int32_t sx = p->x.lmax > p->x.lmin ? p->x.lmax - p->x.lmin : 1;
-        int32_t sy = p->y.lmax > p->y.lmin ? p->y.lmax - p->y.lmin : 1;
+static void hid_report(struct hidkbd *h, const uint8_t *r, int got) {
+    struct hid_move mv;
+    hid_feed(&h->map, r, got, hid_key, &mv);
+    if (!mv.any) return;
+    if (mv.absolute) {
         int w = (int)fb_width(), hgt = (int)fb_height();
-        int ax = (int)((int64_t)(x - p->x.lmin) * (w > 1 ? w - 1 : 1) / sx);
-        int ay = (int)((int64_t)(y - p->y.lmin) * (hgt > 1 ? hgt - 1 : 1) / sy);
-        mouse_inject(ax - mouse_x(), ay - mouse_y(), btn, wh);
-        h->last[0] = 1;
-        h->last[1] = (uint8_t)(ax >> 8); h->last[2] = (uint8_t)ax;
-        h->last[3] = (uint8_t)(ay >> 8); h->last[4] = (uint8_t)ay;
-    } else {
-        mouse_inject(x, y, btn, wh);
+        h->x = (int)((int64_t)mv.x * (w > 1 ? w - 1 : 1) / 32767);
+        h->y = (int)((int64_t)mv.y * (hgt > 1 ? hgt - 1 : 1) / 32767);
+        mv.x = h->x - mouse_x(); mv.y = h->y - mouse_y();
     }
+    mouse_inject(mv.x, mv.y, mv.buttons, -mv.wheel);   // USB counts up as up, PS/2 counts it as down
 }
 
 static int hid_event(uint64_t ptr, uint32_t cc, uint32_t resid) {
@@ -1087,42 +1061,7 @@ static int hid_event(uint64_t ptr, uint32_t cc, uint32_t resid) {
 
         h->reports++;
         uint32_t got = h->rptlen > resid ? h->rptlen - resid : 0;
-        uint8_t *r = (uint8_t *)h->rpt.virt;
-        if (h->proto == 3) {
-            pointer_report(h, r, (int)got);
-        } else if (h->proto == 2) {
-            if (got >= 3) {
-                int dx = (int)(int8_t)r[1], dy = (int)(int8_t)r[2];
-                int wh = got >= 4 ? (int)(int8_t)r[3] : 0;
-                mouse_inject(dx, dy, r[0], wh);
-            }
-        } else if (got >= 3) {
-            int shift = (r[0] & 0x22) != 0;
-            int ctrl  = (r[0] & 0x11) != 0;
-            for (uint32_t i = 2; i < got && i < 8; i++) {
-                uint8_t u = r[i];
-                if (u == 0) continue;
-                int was = 0;
-                for (int j = 2; j < 8; j++) if (h->last[j] == u) { was = 1; break; }
-                if (was) continue;
-                hid_raw(u, 1);
-                char c = hid_translate(u, shift, ctrl);
-                if (c) kbd_inject(c);
-            }
-            for (int j = 2; j < 8; j++) {
-                uint8_t u = h->last[j];
-                if (u == 0) continue;
-                int still = 0;
-                for (uint32_t i = 2; i < got && i < 8; i++) if (r[i] == u) { still = 1; break; }
-                if (!still) hid_raw(u, 0);
-            }
-            uint8_t mchg = (uint8_t)(r[0] ^ h->last[0]);
-            for (int b = 0; b < 8; b++)
-                if (mchg & (1 << b))
-                    kbd_raw_inject(hid_mod_sc[b] & 0x7F, (r[0] >> b) & 1,
-                                   (hid_mod_sc[b] & 0x80) != 0);
-            for (uint32_t i = 0; i < 8; i++) h->last[i] = i < got ? r[i] : 0;
-        }
+        hid_report(h, (const uint8_t *)h->rpt.virt, (int)got);
         hid_arm(h);
         return 1;
     }
@@ -1451,7 +1390,7 @@ void xhci_hid_counts(int *keyboards, int *mice) {
     int kb = 0, ms = 0;
     for (int k = 0; k < nhid; k++) {
         if (!hidk[k].used) continue;
-        if (hidk[k].proto >= 2) ms++; else kb++;
+        kb += hidk[k].map.keys; ms += hidk[k].map.ptr;
     }
     if (keyboards) *keyboards = kb;
     if (mice)      *mice      = ms;
@@ -1515,12 +1454,13 @@ int xhci_hid_get(int i, struct xhci_hid *out) {
     if (out) {
         out->slot    = hidk[i].slot;
         out->dci     = hidk[i].dci;
-        out->proto   = hidk[i].proto;
+        out->keys    = (uint8_t)hidk[i].map.keys;
+        out->points  = (uint8_t)hidk[i].map.ptr;
         out->rptlen  = hidk[i].rptlen;
         out->reports = hidk[i].reports;
-        out->absolute = hidk[i].proto == 3 && hidk[i].ptr.absolute;
-        out->x = hidk[i].last[1] << 8 | hidk[i].last[2];
-        out->y = hidk[i].last[3] << 8 | hidk[i].last[4];
+        out->absolute = (uint8_t)hidk[i].map.absolute;
+        out->x = hidk[i].x;
+        out->y = hidk[i].y;
     }
     return 1;
 }

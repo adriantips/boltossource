@@ -37,7 +37,6 @@ int  kbd_ctrl_down(void);
 int  kbd_alt_down(void);
 int  kbd_shift_down(void);
 int  kbd_win_down(void);
-void kbd_inject(char c);
 int  kbd_trygetc(void);
 char kbd_getc(void);
 
@@ -47,7 +46,6 @@ int  kbd_raw_get(void);
 int  kbd_key_down(int code);
 void kbd_keys_clear(void);
 
-void kbd_raw_inject(int sc, int pressed, int ext);
 void kbd_feed_set1(uint8_t sc, int ext);
 
 static inline int kbd_is_text(unsigned char c) {

@@ -53,7 +53,7 @@ static void list_input(void) {
             xhci_irq_driven() ? "interrupt-driven" : "polled");
     struct xhci_hid h;
     for (int i = 0; xhci_hid_get(i, &h); i++) {
-        const char *kind = h.proto == 1 ? "keyboard" : h.absolute ? "tablet" : "mouse";
+        const char *kind = h.keys && h.points ? "combo" : h.keys ? "keyboard" : h.absolute ? "tablet" : "mouse";
         kprintf("  slot %-2u %-8s DCI %-2u %u-byte reports, %lu delivered", h.slot, kind, h.dci,
                 h.rptlen, (unsigned long)h.reports);
         if (h.absolute && h.reports) kprintf(", last at %d,%d", h.x, h.y);

@@ -103,7 +103,7 @@ def desktop_leg():
         vm.expect("desk-2 = Ctrl+Alt+F2", timeout=30)
 
         vm.key("f2", ctrl=True, alt=True)
-        time.sleep(1.0)
+        time.sleep(5.0)         # the desktop waits for keys.conf to reach the disk first
         vm.clear()
         vm.type("echo should-not-appear\n")
         time.sleep(1.5)
