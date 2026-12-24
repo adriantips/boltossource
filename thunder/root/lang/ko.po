@@ -3354,3 +3354,51 @@ msgstr "가운데"
 
 msgid "Right"
 msgstr "오른쪽"
+
+msgid "A sharper picture"
+msgstr "더 선명한 화면"
+
+msgid "While it starts, this PC only offers pictures up to %d × %d."
+msgstr "시작할 때 이 PC는 %d × %d까지의 화면만 제공합니다."
+
+msgid "Turn off CSM"
+msgstr "CSM 끄기"
+
+msgid "That's the mode for old systems, in the PC's own settings. It's what keeps the picture small"
+msgstr "오래된 시스템을 위한 모드로, PC 자체 설정에 있습니다. 화면이 작은 이유입니다"
+
+msgid "The driver on the graphics card"
+msgstr "그래픽 카드의 드라이버"
+
+msgid "This picture comes from it"
+msgstr "이 화면은 여기에서 나옵니다"
+
+msgid "It was tried, and it didn't help"
+msgstr "시도했지만 도움이 되지 않았습니다"
+
+msgid "It may know bigger pictures"
+msgstr "더 큰 화면을 알고 있을 수도 있습니다"
+
+msgid "Stop using it"
+msgstr "그만 사용하기"
+
+msgid "Try it"
+msgstr "시도하기"
+
+msgid "Restart and try it?"
+msgstr "다시 시작하고 시도할까요?"
+
+msgid "If the screen stays dark, hold the power button for five seconds. The start after that is like before."
+msgstr "화면이 계속 어두우면 전원 버튼을 5초 동안 누르세요. 그다음 시작은 전과 같습니다."
+
+msgid "On ASUS boards press F7, then Boot, CSM, and turn off Launch CSM. F10 saves it."
+msgstr "ASUS 보드에서는 F7을 누른 다음 Boot, CSM으로 가서 Launch CSM을 끄세요. F10으로 저장합니다."
+
+msgid "The picture is like before"
+msgstr "화면이 전과 같습니다"
+
+msgid "The driver on the graphics card didn't work here. Settings, Display knows what else there is."
+msgstr "그래픽 카드의 드라이버가 여기에서는 작동하지 않았습니다. 설정의 디스플레이에 다른 방법이 있습니다."
+
+msgid "It comes from the driver on the graphics card now, at %s."
+msgstr "이제 그래픽 카드의 드라이버에서 %s(으)로 나옵니다."

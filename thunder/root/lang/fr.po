@@ -3360,3 +3360,51 @@ msgstr "Milieu"
 
 msgid "Right"
 msgstr "Droite"
+
+msgid "A sharper picture"
+msgstr "Une image plus nette"
+
+msgid "While it starts, this PC only offers pictures up to %d × %d."
+msgstr "Au démarrage, ce PC ne propose que des images jusqu’à %d × %d."
+
+msgid "Turn off CSM"
+msgstr "Désactiver CSM"
+
+msgid "That's the mode for old systems, in the PC's own settings. It's what keeps the picture small"
+msgstr "C’est le mode pour les anciens systèmes, dans les réglages du PC lui-même. C’est lui qui garde l’image petite"
+
+msgid "The driver on the graphics card"
+msgstr "Le pilote de la carte graphique"
+
+msgid "This picture comes from it"
+msgstr "Cette image vient de lui"
+
+msgid "It was tried, and it didn't help"
+msgstr "Il a été essayé, sans résultat"
+
+msgid "It may know bigger pictures"
+msgstr "Il connaît peut-être de plus grandes images"
+
+msgid "Stop using it"
+msgstr "Ne plus l’utiliser"
+
+msgid "Try it"
+msgstr "Essayer"
+
+msgid "Restart and try it?"
+msgstr "Redémarrer et essayer ?"
+
+msgid "If the screen stays dark, hold the power button for five seconds. The start after that is like before."
+msgstr "Si l’écran reste noir, maintenez le bouton d’alimentation cinq secondes. Le démarrage suivant sera comme avant."
+
+msgid "On ASUS boards press F7, then Boot, CSM, and turn off Launch CSM. F10 saves it."
+msgstr "Sur les cartes ASUS, appuyez sur F7, puis Boot, CSM, et désactivez Launch CSM. F10 enregistre."
+
+msgid "The picture is like before"
+msgstr "L’image est comme avant"
+
+msgid "The driver on the graphics card didn't work here. Settings, Display knows what else there is."
+msgstr "Le pilote de la carte graphique n’a pas fonctionné ici. Paramètres, Affichage indique ce qu’il reste à essayer."
+
+msgid "It comes from the driver on the graphics card now, at %s."
+msgstr "Elle vient maintenant du pilote de la carte graphique, en %s."

@@ -4,5 +4,7 @@ dbus-update-activation-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP >
 (for i in $(seq 50); do thunder-shell && break; sleep 1; [ -d "/proc/$THUNDER_SESSION" ] || break; done) &
 pulseaudio --start --exit-idle-time=-1 >/dev/null 2>&1 &
 /usr/lib/thunder/typing &
+# the loader tried another picture. Is it any good?
+grep -qE 'cardrom=(ok|failed)' /proc/cmdline && (sleep 3; exec thunder-offer picture) &
 # new here? It asks a few things, once
 grep -qs '^welcomed=' ~/.config/thunder/settings || thunder-welcome &

@@ -3360,3 +3360,51 @@ msgstr "Mitte"
 
 msgid "Right"
 msgstr "Rechts"
+
+msgid "A sharper picture"
+msgstr "Ein schärferes Bild"
+
+msgid "While it starts, this PC only offers pictures up to %d × %d."
+msgstr "Beim Start bietet dieser PC nur Bilder bis %d × %d an."
+
+msgid "Turn off CSM"
+msgstr "CSM ausschalten"
+
+msgid "That's the mode for old systems, in the PC's own settings. It's what keeps the picture small"
+msgstr "Das ist der Modus für alte Systeme, in den eigenen Einstellungen des PCs. Er hält das Bild klein"
+
+msgid "The driver on the graphics card"
+msgstr "Der Treiber auf der Grafikkarte"
+
+msgid "This picture comes from it"
+msgstr "Dieses Bild kommt von ihm"
+
+msgid "It was tried, and it didn't help"
+msgstr "Wurde versucht, hat aber nicht geholfen"
+
+msgid "It may know bigger pictures"
+msgstr "Vielleicht kennt er größere Bilder"
+
+msgid "Stop using it"
+msgstr "Nicht mehr verwenden"
+
+msgid "Try it"
+msgstr "Ausprobieren"
+
+msgid "Restart and try it?"
+msgstr "Neu starten und ausprobieren?"
+
+msgid "If the screen stays dark, hold the power button for five seconds. The start after that is like before."
+msgstr "Bleibt der Bildschirm dunkel, halte den Einschaltknopf fünf Sekunden gedrückt. Der Start danach ist wieder wie vorher."
+
+msgid "On ASUS boards press F7, then Boot, CSM, and turn off Launch CSM. F10 saves it."
+msgstr "Bei ASUS-Boards F7 drücken, dann Boot, CSM, und Launch CSM ausschalten. F10 speichert es."
+
+msgid "The picture is like before"
+msgstr "Das Bild ist wie vorher"
+
+msgid "The driver on the graphics card didn't work here. Settings, Display knows what else there is."
+msgstr "Der Treiber auf der Grafikkarte hat hier nicht funktioniert. Einstellungen, Anzeige weiß, was es sonst noch gibt."
+
+msgid "It comes from the driver on the graphics card now, at %s."
+msgstr "Es kommt jetzt vom Treiber auf der Grafikkarte, mit %s."

@@ -294,6 +294,8 @@ static long dp_rd(struct file *f, struct uio *u, u64 *pos) {
     (void)f; static const int CAP2 = 2048; char *b = kzalloc((u64)CAP2); if (!b) return -ENOMEM; extern char g_cmdline[]; const char *p = strstr(g_cmdline, "screen="); int live = g_gpu && g_gpu->mode, n = snprintf(b, 64, "now=%ux%u\n", g_fbw, g_fbh);
     if (p) { char s[16] = { 0 }; for (int i = 0; i < 15 && p[7 + i] && p[7 + i] != ' '; i++) s[i] = p[7 + i]; n += snprintf(b + n, 40, "best=%s\n", s); }
     if (!live) n += snprintf(b + n, 20, "later=1\n"); n += snprintf(b + n, 20, "screens=%d\n", nhead);
+    extern int efi_there(void); if (efi_there()) n += snprintf(b + n, 20, "uefi=1\n"); if (g_more.csm) n += snprintf(b + n, 20, "csm=1\n");
+    if ((p = strstr(g_cmdline, "cardrom="))) { int i = n; while (*p && *p != ' ' && n - i < 20) b[n++] = *p++; b[n++] = '\n'; }      // what became of the card's own driver, says the loader
     for (int i = 1; i < nhead; i++) n += snprintf(b + n, 40, "screen%d=%ux%u\n", i + 1, *hd[i].w, *hd[i].h);
     if (live) for (int i = 0; i < hd->nmode && n < CAP2 - 40; i++) n += snprintf(b + n, 32, "mode=%ux%u\n", hd->modes[i].hd, hd->modes[i].vd);
     else for (u32 i = 0; i < g_more.n && n < CAP2 - 40; i++) n += snprintf(b + n, 32, "mode=%ux%u\n", g_more.wh[i][0], g_more.wh[i][1]);

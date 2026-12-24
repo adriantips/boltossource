@@ -73,10 +73,20 @@ static int file(void) {
     bar = th_add(b, gtk_progress_bar_new(), 0); gtk_widget_set_no_show_all(bar, TRUE); th_add(b, f, 0); if (!bad) yes = th_end(f, th_button(has ? _("Open") : _("Install"), "main", has ? start : doit, NULL)); no = th_end(f, th_button(bad || has ? _("Close") : _("Not now"), NULL, leave, NULL));
     g_signal_connect(win, "delete-event", G_CALLBACK(closing), NULL); g_signal_connect(win, "destroy", G_CALLBACK(gtk_main_quit), NULL); gtk_widget_show_all(win); if (pw || yes) gtk_widget_grab_focus(pw ? pw : yes); gtk_main(); return 0;
 }
+// thunder-offer picture: the last start tried the driver on the graphics card. No answer means no: the loader goes back by itself
+static void answered(int ok, char *o, gpointer d) { (void)o; if (ok && d) th_run("thunder-shell restart"); gtk_main_quit(); }
+static int ask(GtkWidget *d) { gtk_window_set_title(GTK_WINDOW(d), _("Display")); gtk_window_set_icon_name(GTK_WINDOW(d), "thunder-display"); return th_wait(d); }
+static int picture(void) {
+    char *k = th_kern("display"), *c = k ? th_val(k, "cardrom") : NULL, *n = k ? th_val(k, "now") : NULL; if (!c || !n || !th_boss() || !access("/run/thunder/cardrom", F_OK)) return 0;
+    if (!strcmp(c, "failed")) { ask(th_dialog(NULL, _("The picture is like before"), _("The driver on the graphics card didn't work here. Settings, Display knows what else there is."), NULL, NULL, _("Close"), NULL)); th_admin(NULL, answered, NULL, "cardrom", "seen", NULL); gtk_main(); return 0; }
+    if (strcmp(c, "ok")) return 0; char *s = g_strdup_printf(_("It comes from the driver on the graphics card now, at %s."), n);
+    int r = ask(th_dialog(NULL, _("Does this look right?"), s, _("Go back"), NULL, _("Keep it"), NULL)); g_free(s); if (!r) return 0; th_admin(NULL, answered, r == 1 ? NULL : (gpointer)1, "cardrom", r == 1 ? "keep" : "off", NULL); gtk_main(); return 0;
+}
 int main(int argc, char **argv) {
     gtk_init(&argc, &argv); if (argc < 2) return 2;
     if (!strcmp(argv[1], "file")) { if (argc < 3) return 2; what = g_canonicalize_filename(argv[2], NULL); g_set_prgname("thunder-offer"); th_style(); return file(); }
     if (!strcmp(argv[1], "unlock")) { g_set_prgname("thunder-unlock"); th_style(); return unlock(); }
+    if (!strcmp(argv[1], "picture")) { g_set_prgname("thunder-offer"); th_style(); return picture(); }
     if (!strcmp(argv[1], "share")) { g_set_prgname("thunder-share"); th_style(); return share(); }
     id = argv[1]; then = argv + 2; g_set_prgname("thunder-offer"); th_style(); unsigned k = 0; while (why[k].id && strcmp(why[k].id, id)) k++;
     char *name = NULL, *icon = NULL, *about = NULL, *o = NULL, *av[] = { "/usr/bin/thunder", "apps", "--raw", NULL }; g_spawn_sync(NULL, av, NULL, 0, NULL, NULL, &o, NULL, NULL, NULL); char **l = g_strsplit(o ? o : "", "\n", -1);

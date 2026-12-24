@@ -8,6 +8,7 @@ static struct scr { char name[64]; int x; } sc[8]; static int ns; static char *p
 static const char *place(int i) { static char s[8]; if (ns == 2 || ns == 3) return !i ? _("Left") : i == ns - 1 ? _("Right") : _("Middle"); g_snprintf(s, sizeof s, "%d", i + 1); return s; }
 static int bypos(const void *a, const void *b) { return ((const struct scr *)a)->x - ((const struct scr *)b)->x; }
 static void keep(const char *key, const char *v, int first) { char *k = g_strdup_printf("%s-%s", key, out); if (ns > 1) th_set(k, v); if (first) th_set(key, v); g_free(k); }
+static GtkWidget *more; static void sharper(void);
 static char lead[64];                           // plug number one. The sign-in screen looks like that one
 static void see(void); static char *later;      // what the kernel says when only the loader can change the size
 static gboolean tock(gpointer d) { int *n = g_object_get_data(d, "n"); GtkWidget *l = g_object_get_data(d, "l"); if (--*n <= 0) { gtk_dialog_response(d, GTK_RESPONSE_CANCEL); return FALSE; } char *s = g_strdup_printf(ngettext("It goes back to how it was in %d second.", "It goes back to how it was in %d seconds.", *n), *n); gtk_label_set_text(GTK_LABEL(l), s); g_free(s); return TRUE; }
@@ -64,11 +65,29 @@ static void heard(int ok, char *t, gpointer d) {
     int wait = later && g_object_get_data(G_OBJECT(res), "to"); g_free(k); g_free(is); int no = later && !th_boss(); gtk_widget_set_sensitive(res, sizes > 1 && !no); gtk_widget_set_visible(gtk_widget_get_parent(hz), rates > 1); gtk_label_set_text(GTK_LABEL(why), wait ? _("It changes at the next start.") : no ? _("Only somebody who may change the system can do that.") : _("This graphics card keeps the resolution the computer started with.")); gtk_widget_set_visible(why, sizes < 2 || wait || no);
 }
 static void see(void) { th_do(NULL, heard, NULL, "wlr-randr", NULL); }
+// A PC that only offers small pictures while it starts. The way out is in its own settings, or on the graphics card
+static void noted(int ok, char *o, gpointer d) { (void)o; if (!ok) th_say(win, _("That didn't work.")); else if (d) th_run(d); sharper(); }
+static void card(GtkWidget *w, gpointer to) {
+    (void)w; if (!strcmp(to, "try") && !th_ask(win, _("Restart and try it?"), _("If the screen stays dark, hold the power button for five seconds. The start after that is like before."), _("Restart"))) return;
+    int go = strcmp(to, "off") || th_wait(th_dialog(win, _("Restart now?"), _("It changes at the next start."), NULL, _("Later"), _("Restart"), NULL)); th_admin(NULL, noted, go ? "thunder-shell restart" : NULL, "cardrom", to, NULL);
+}
+static void setup(GtkWidget *w, gpointer d) { (void)w; (void)d; if (th_ask(win, _("Restart into the PC's own settings?"), _("On ASUS boards press F7, then Boot, CSM, and turn off Launch CSM. F10 saves it."), _("Restart"))) th_admin(NULL, noted, "thunder-shell restart", "next", "setup", NULL); }
+static void sharper(void) {
+    char *k = th_kern("display"), *c = k ? th_val(k, "cardrom") : NULL, **v = g_strsplit(k ? k : "", "\n", 0); int w = 0, h = 0, a, b, on = c && (!strcmp(c, "ok") || !strcmp(c, "kept")); th_empty(more);
+    for (int i = 0; v[i]; i++) if (sscanf(v[i], "mode=%dx%d", &a, &b) == 2 && a > w) { w = a; h = b; }
+    int fit = k && strstr(k, "later=1") && strstr(k, "uefi=1") && !th_live() && th_boss() && (on || (w && w < 1600)); gtk_widget_set_visible(more, fit); if (fit) {
+        GtkWidget *q = th_card(more, _("A sharper picture")); char *s = g_strdup_printf(_("While it starts, this PC only offers pictures up to %d × %d."), w, h); if (!on) th_add(q, th_wrap(s, "dim", 60), 0); g_free(s);
+        if (!on && strstr(k, "csm=1")) th_row(q, _("Turn off CSM"), _("That's the mode for old systems, in the PC's own settings. It's what keeps the picture small"), th_button(_("Restart"), NULL, setup, NULL));
+        th_row(q, _("The driver on the graphics card"), on ? _("This picture comes from it") : c ? _("It was tried, and it didn't help") : _("It may know bigger pictures"), on ? th_button(_("Stop using it"), NULL, card, "off") : th_button(_("Try it"), NULL, card, "try")); gtk_widget_set_no_show_all(more, FALSE); gtk_widget_show_all(more); gtk_widget_set_no_show_all(more, TRUE);
+    }
+    g_strfreev(v); g_free(k); g_free(c);
+}
 void p_display(GtkWidget *p) {
     static const char *const sz[] = { "100", "100%", "125", "125%", "150", "150%", "175", "175%", "200", "200%", "250", "250%", "300", "300%", NULL }, *const tn[] = { "normal", N_("Upright"), "90", N_("Turned left"), "270", N_("Turned right"), "180", N_("Upside down"), NULL };
     many = th_card(p, NULL); th_row(many, _("Main screen"), _("The one with the panel"), mainone = th_combo(NULL, NULL, setmain, NULL)); th_row(many, _("Order"), _("If the pointer leaves on the wrong side"), swap = th_button(_("Swap left and right"), NULL, swapthem, NULL));
     th_row(many, _("Screen"), _("What's below is only about this one"), which = th_combo(NULL, NULL, setwhich, NULL)); gtk_widget_show_all(many); gtk_widget_hide(many); gtk_widget_set_no_show_all(many, TRUE);
     GtkWidget *c = th_card(p, NULL); th_row(c, _("Resolution"), NULL, res = th_combo(NULL, NULL, setres, NULL)); why = th_add(c, th_wrap("", "dim", 60), 0); gtk_widget_set_no_show_all(why, TRUE);
     gtk_widget_set_no_show_all(th_row(c, _("Refresh rate"), NULL, hz = th_combo(NULL, NULL, sethz, NULL)), TRUE); gtk_widget_show_all(gtk_widget_get_parent(hz)); gtk_widget_hide(gtk_widget_get_parent(hz));
-    th_row(c, _("Size of everything"), _("Bigger is easier to read on a sharp screen"), size = th_combo(sz, NULL, setsize, NULL)); th_row(c, _("Picture"), NULL, turned = th_combo(tn, NULL, setturn, NULL)); see();
+    th_row(c, _("Size of everything"), _("Bigger is easier to read on a sharp screen"), size = th_combo(sz, NULL, setsize, NULL)); th_row(c, _("Picture"), NULL, turned = th_combo(tn, NULL, setturn, NULL));
+    more = th_add(p, th_box(1, 0, 0), 0); gtk_widget_set_no_show_all(more, TRUE); sharper(); see();
 }

@@ -3354,3 +3354,51 @@ msgstr "中间"
 
 msgid "Right"
 msgstr "右"
+
+msgid "A sharper picture"
+msgstr "更清晰的画面"
+
+msgid "While it starts, this PC only offers pictures up to %d × %d."
+msgstr "启动时，这台电脑最大只提供 %d × %d 的画面。"
+
+msgid "Turn off CSM"
+msgstr "关闭 CSM"
+
+msgid "That's the mode for old systems, in the PC's own settings. It's what keeps the picture small"
+msgstr "这是给旧系统用的模式，在电脑自己的设置里。画面小就是因为它"
+
+msgid "The driver on the graphics card"
+msgstr "显卡自带的驱动"
+
+msgid "This picture comes from it"
+msgstr "现在的画面来自它"
+
+msgid "It was tried, and it didn't help"
+msgstr "试过了，没有帮助"
+
+msgid "It may know bigger pictures"
+msgstr "它也许支持更大的画面"
+
+msgid "Stop using it"
+msgstr "不再使用"
+
+msgid "Try it"
+msgstr "试一试"
+
+msgid "Restart and try it?"
+msgstr "重新启动并试一试？"
+
+msgid "If the screen stays dark, hold the power button for five seconds. The start after that is like before."
+msgstr "如果屏幕一直是黑的，请按住电源键五秒。之后再启动就和以前一样。"
+
+msgid "On ASUS boards press F7, then Boot, CSM, and turn off Launch CSM. F10 saves it."
+msgstr "在 ASUS 主板上按 F7，然后进入 Boot、CSM，关闭 Launch CSM。按 F10 保存。"
+
+msgid "The picture is like before"
+msgstr "画面和以前一样"
+
+msgid "The driver on the graphics card didn't work here. Settings, Display knows what else there is."
+msgstr "显卡自带的驱动在这里不起作用。“设置”的“显示”里有其他办法。"
+
+msgid "It comes from the driver on the graphics card now, at %s."
+msgstr "现在的画面来自显卡自带的驱动，大小为 %s。"

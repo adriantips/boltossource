@@ -3360,3 +3360,51 @@ msgstr "Midden"
 
 msgid "Right"
 msgstr "Rechts"
+
+msgid "A sharper picture"
+msgstr "Een scherper beeld"
+
+msgid "While it starts, this PC only offers pictures up to %d × %d."
+msgstr "Bij het opstarten biedt deze pc alleen beelden tot %d × %d aan."
+
+msgid "Turn off CSM"
+msgstr "CSM uitzetten"
+
+msgid "That's the mode for old systems, in the PC's own settings. It's what keeps the picture small"
+msgstr "Dat is de stand voor oude systemen, in de eigen instellingen van de pc. Die houdt het beeld klein"
+
+msgid "The driver on the graphics card"
+msgstr "Het stuurprogramma op de grafische kaart"
+
+msgid "This picture comes from it"
+msgstr "Dit beeld komt ervan"
+
+msgid "It was tried, and it didn't help"
+msgstr "Het is geprobeerd, en het hielp niet"
+
+msgid "It may know bigger pictures"
+msgstr "Misschien kent het grotere beelden"
+
+msgid "Stop using it"
+msgstr "Niet meer gebruiken"
+
+msgid "Try it"
+msgstr "Proberen"
+
+msgid "Restart and try it?"
+msgstr "Opnieuw opstarten en proberen?"
+
+msgid "If the screen stays dark, hold the power button for five seconds. The start after that is like before."
+msgstr "Blijft het scherm donker, houd dan de aan-uitknop vijf seconden ingedrukt. De start daarna is weer zoals eerst."
+
+msgid "On ASUS boards press F7, then Boot, CSM, and turn off Launch CSM. F10 saves it."
+msgstr "Druk op ASUS-borden op F7, dan Boot, CSM, en zet Launch CSM uit. F10 slaat het op."
+
+msgid "The picture is like before"
+msgstr "Het beeld is weer zoals eerst"
+
+msgid "The driver on the graphics card didn't work here. Settings, Display knows what else there is."
+msgstr "Het stuurprogramma op de grafische kaart werkte hier niet. Instellingen, Beeldscherm weet wat er nog meer kan."
+
+msgid "It comes from the driver on the graphics card now, at %s."
+msgstr "Het komt nu van het stuurprogramma op de grafische kaart, met %s."

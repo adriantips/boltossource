@@ -3360,3 +3360,51 @@ msgstr "Meio"
 
 msgid "Right"
 msgstr "Direita"
+
+msgid "A sharper picture"
+msgstr "Uma imagem mais nítida"
+
+msgid "While it starts, this PC only offers pictures up to %d × %d."
+msgstr "Ao iniciar, este PC só oferece imagens de até %d × %d."
+
+msgid "Turn off CSM"
+msgstr "Desligar o CSM"
+
+msgid "That's the mode for old systems, in the PC's own settings. It's what keeps the picture small"
+msgstr "É o modo para sistemas antigos, nas configurações do próprio PC. É ele que deixa a imagem pequena"
+
+msgid "The driver on the graphics card"
+msgstr "O driver da placa de vídeo"
+
+msgid "This picture comes from it"
+msgstr "Esta imagem vem dele"
+
+msgid "It was tried, and it didn't help"
+msgstr "Foi testado e não ajudou"
+
+msgid "It may know bigger pictures"
+msgstr "Talvez ele conheça imagens maiores"
+
+msgid "Stop using it"
+msgstr "Parar de usar"
+
+msgid "Try it"
+msgstr "Testar"
+
+msgid "Restart and try it?"
+msgstr "Reiniciar e testar?"
+
+msgid "If the screen stays dark, hold the power button for five seconds. The start after that is like before."
+msgstr "Se a tela ficar escura, segure o botão de ligar por cinco segundos. O início seguinte será como antes."
+
+msgid "On ASUS boards press F7, then Boot, CSM, and turn off Launch CSM. F10 saves it."
+msgstr "Em placas ASUS, aperte F7, depois Boot, CSM, e desligue Launch CSM. F10 salva."
+
+msgid "The picture is like before"
+msgstr "A imagem está como antes"
+
+msgid "The driver on the graphics card didn't work here. Settings, Display knows what else there is."
+msgstr "O driver da placa de vídeo não funcionou aqui. Configurações, Tela mostra o que mais dá para fazer."
+
+msgid "It comes from the driver on the graphics card now, at %s."
+msgstr "Agora ela vem do driver da placa de vídeo, em %s."

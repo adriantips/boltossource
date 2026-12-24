@@ -3366,3 +3366,51 @@ msgstr "Środkowy"
 
 msgid "Right"
 msgstr "Prawy"
+
+msgid "A sharper picture"
+msgstr "Ostrzejszy obraz"
+
+msgid "While it starts, this PC only offers pictures up to %d × %d."
+msgstr "Podczas uruchamiania ten komputer oferuje obraz tylko do %d × %d."
+
+msgid "Turn off CSM"
+msgstr "Wyłącz CSM"
+
+msgid "That's the mode for old systems, in the PC's own settings. It's what keeps the picture small"
+msgstr "To tryb dla starych systemów, w ustawieniach samego komputera. To on ogranicza rozmiar obrazu"
+
+msgid "The driver on the graphics card"
+msgstr "Sterownik na karcie graficznej"
+
+msgid "This picture comes from it"
+msgstr "Ten obraz pochodzi od niego"
+
+msgid "It was tried, and it didn't help"
+msgstr "Wypróbowano, nie pomogło"
+
+msgid "It may know bigger pictures"
+msgstr "Może znać większe rozmiary obrazu"
+
+msgid "Stop using it"
+msgstr "Przestań używać"
+
+msgid "Try it"
+msgstr "Wypróbuj"
+
+msgid "Restart and try it?"
+msgstr "Uruchomić ponownie i wypróbować?"
+
+msgid "If the screen stays dark, hold the power button for five seconds. The start after that is like before."
+msgstr "Jeśli ekran pozostanie ciemny, przytrzymaj przycisk zasilania przez pięć sekund. Następne uruchomienie będzie jak wcześniej."
+
+msgid "On ASUS boards press F7, then Boot, CSM, and turn off Launch CSM. F10 saves it."
+msgstr "Na płytach ASUS naciśnij F7, potem Boot, CSM i wyłącz Launch CSM. F10 zapisuje."
+
+msgid "The picture is like before"
+msgstr "Obraz jest jak wcześniej"
+
+msgid "The driver on the graphics card didn't work here. Settings, Display knows what else there is."
+msgstr "Sterownik na karcie graficznej tu nie zadziałał. Ustawienia, Ekran podpowiedzą, co jeszcze można zrobić."
+
+msgid "It comes from the driver on the graphics card now, at %s."
+msgstr "Pochodzi teraz od sterownika na karcie graficznej, w %s."

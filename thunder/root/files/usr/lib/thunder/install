@@ -130,6 +130,14 @@ def mode(m):
     if not c or not c[0].startswith('root='): raise No(_("That didn't work."))
     ba.fattext(e, 'thunder/cmdline', ' '.join(c) + '\n'); do('sync')
 
+def cardrom(w):
+    # the picture driver that's on the graphics card itself. The loader starts it if we leave a note
+    e = ba.home()
+    if not e: raise No(_('This only works on an installed ThunderOS.'))
+    if w == 'off': ba.fatdrop(e, 'thunder/cardrom')
+    else: ba.fattext(e, 'thunder/cardrom', {'try': 't', 'keep': 'k'}[w])
+    do('sync')
+
 # ---- the work
 def settle(dev):
     for _i in range(100):
@@ -205,6 +213,7 @@ try:
         for x in disks(): print(x['name'], x['model'], x['size'], 'self' if x['self'] else 'small' if x['small'] else '', ', '.join(x['has']), x['parts'], x['free'], x['beside'], x['old'] or '', sep='\t')
     elif c == 'run': run(json.loads(sys.stdin.readline()))
     elif c == 'mode' and len(sys.argv) == 3: mode(sys.argv[2])
+    elif c == 'cardrom' and sys.argv[2:] in (['try'], ['keep'], ['off']): cardrom(sys.argv[2])
     elif c in ('keep', 'undo'): os.execv('/usr/lib/thunder/update', ['update', c])
     else: print('install disks | list | run | mode SIZE | keep | undo'); sys.exit(2)
 except No as e: print('fail', e, flush=True); sys.exit(1)

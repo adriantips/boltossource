@@ -3354,3 +3354,51 @@ msgstr "中央"
 
 msgid "Right"
 msgstr "右"
+
+msgid "A sharper picture"
+msgstr "もっとくっきりした画面"
+
+msgid "While it starts, this PC only offers pictures up to %d × %d."
+msgstr "起動時、この PC は %d × %d までの画面しか使えません。"
+
+msgid "Turn off CSM"
+msgstr "CSM をオフにする"
+
+msgid "That's the mode for old systems, in the PC's own settings. It's what keeps the picture small"
+msgstr "古いシステム用のモードで、PC 本体の設定にあります。画面が小さいのはこれが原因です"
+
+msgid "The driver on the graphics card"
+msgstr "グラフィックカードのドライバー"
+
+msgid "This picture comes from it"
+msgstr "この画面はこれを使っています"
+
+msgid "It was tried, and it didn't help"
+msgstr "試しましたが、効果はありませんでした"
+
+msgid "It may know bigger pictures"
+msgstr "もっと大きな画面を使えるかもしれません"
+
+msgid "Stop using it"
+msgstr "使うのをやめる"
+
+msgid "Try it"
+msgstr "試す"
+
+msgid "Restart and try it?"
+msgstr "再起動して試しますか？"
+
+msgid "If the screen stays dark, hold the power button for five seconds. The start after that is like before."
+msgstr "画面が暗いままなら、電源ボタンを 5 秒間押し続けてください。次の起動は元どおりになります。"
+
+msgid "On ASUS boards press F7, then Boot, CSM, and turn off Launch CSM. F10 saves it."
+msgstr "ASUS のボードでは F7 を押し、Boot、CSM と進んで Launch CSM をオフにします。F10 で保存します。"
+
+msgid "The picture is like before"
+msgstr "画面は元に戻りました"
+
+msgid "The driver on the graphics card didn't work here. Settings, Display knows what else there is."
+msgstr "グラフィックカードのドライバーはここでは動きませんでした。ほかの方法は「設定」の「ディスプレイ」にあります。"
+
+msgid "It comes from the driver on the graphics card now, at %s."
+msgstr "グラフィックカードのドライバーを使って %s で表示しています。"

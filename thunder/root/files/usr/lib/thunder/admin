@@ -49,6 +49,8 @@ case "$1" in
     power) case $a in quiet|balanced|fast) echo "mode=$a" > $K/power; put power "$a";; *) no;; esac ;;
     display)        # what the loader should start in. With "later" the card can't change it afterwards, so it's the only one who can
         [[ $a =~ ^[0-9]{3,5}x[0-9]{3,5}$ || $a = auto ]] || no; if [ "$b" = later ]; then /usr/lib/thunder/install mode "$a" > /dev/null || no; fi; if [ "$a" = auto ]; then rm -f $T/display; else put display "$a"; fi ;;
+    cardrom)        # the driver on the graphics card: try it at the next start, keep it, or leave it alone. An old loader wouldn't know about it
+        [[ $a =~ ^(try|keep|off|seen)$ ]] || no; [ "$a" = try ] && /usr/lib/thunder/update loader > /dev/null; [ "$a" = seen ] || /usr/lib/thunder/install cardrom "$a" > /dev/null || no; mkdir -p /run/thunder; echo "$a" > /run/thunder/cardrom ;;
     screen)         # and the same picture for the sign-in screen: display, size, which way is up
         [[ $a =~ ^[0-9]{3,5}x[0-9]{3,5}(@[0-9.]{1,12})?$ && $b =~ ^[0-9](\.[0-9]{1,2})?$ && ${4-} =~ ^(normal|90|180|270)$ ]] || no; put screen "display=$a"$'\n'"scale=$b"$'\n'"turn=$4" ;;
     next)           # what the next start should be: setup for the PC's own settings, or a number from the boot list
