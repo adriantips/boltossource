@@ -184,12 +184,22 @@ static void reap(void) {
     }
 }
 
+// Every target hangs up on its way out, so whatever is left got in some other way.
+static void nobody_left(void) {
+    for (int i = 0; i < 16; i++) {
+        uint16_t port = 0; const char *st = 0;
+        if (tcp_conn_dump(i, 0, 0, &port, &st))
+            fz_fail("a connection on port %u is still there (%s)", port, st);
+    }
+}
+
 static void t_listen(const uint8_t *d, uint32_t n) {
     feed = d; feed_len = n; feed_pos = 0; feed_left = 64; feed_v6 = 0;
     tcp_listen(80);
     while (deliver_one()) { }
     reap();
     tcp_unlisten(80);
+    nobody_left();
 }
 
 static void t_listen6(const uint8_t *d, uint32_t n) {
@@ -198,18 +208,20 @@ static void t_listen6(const uint8_t *d, uint32_t n) {
     while (deliver_one()) { }
     reap();
     tcp_unlisten(80);
+    nobody_left();
 }
 
 static void t_connect(const uint8_t *d, uint32_t n) {
     feed = d; feed_len = n; feed_pos = 0; feed_left = 64; feed_v6 = 0;
     struct tcp_conn *c = tcp_connect(PEER4, 80, 200);
-    if (!c) return;
+    if (!c) { nobody_left(); return; }
     char buf[2048];
     tcp_send(c, "GET / HTTP/1.0\r\n\r\n", 18);
     for (int i = 0; i < 4; i++) if (tcp_recv(c, buf, sizeof buf, 50) <= 0) break;
     tcp_is_open(c);
     tcp_peer_port(c);
     tcp_close(c);
+    nobody_left();
 }
 
 int fz_selftest(void) {
@@ -230,6 +242,11 @@ int fz_selftest(void) {
     feed = tcp_corpus[0].d; feed_len = tcp_corpus[0].n; feed_pos = 0; feed_left = 4;
     deliver_one();
     FZ_CHECK(tx_segments == 0);
+
+    uint8_t zero[64];   // port 0 is an empty slot, not somebody listening
+    tcp_input(&the_nif, PEER4, zero, (uint16_t)put_seg(zero, 40000, 0, 1000, 0, TCP_SYN, 64240, 0, 0));
+    FZ_CHECK(tx_segments == 0);
+    FZ_CHECK(!tcp_conn_dump(0, 0, 0, 0, 0));
 
     tcp_listen(80);
     tx_segments = 0;

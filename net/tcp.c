@@ -59,6 +59,7 @@ static int reap_stale(void) {
 }
 
 static int is_listening(uint16_t port) {
+    if (!port) return 0;   // that's an empty slot, not a listener
     for (int i = 0; i < MAX_LISTEN; i++) if (listeners[i] == port) return 1;
     return 0;
 }
