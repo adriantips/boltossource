@@ -1,0 +1,137 @@
+USB mice and keyboards that behave like the awkward real ones. Apply to QEMU 11.1.2, then
+-device usb-mouse,odd=1 (2 or 4) and usb-kbd,odd=1 (2, 3 or 4), or usb_version=1,odd=5 (or 6) for the
+slow ones. test/t_usbawkward.py uses them.
+
+--- a/hw/usb/dev-hid.c
++++ b/hw/usb/dev-hid.c
+@@ -41,6 +41,8 @@
+     USBEndpoint *intr;
+     HIDState hid;
+     uint32_t usb_version;
++    uint32_t odd;
++    int64_t busy;
+     char *display;
+     uint32_t head;
+ };
+@@ -557,6 +559,39 @@
+     0x81, 0x00,		/*   Input (Data, Array) */
+     0xc0,		/* End Collection */
+ };
++
++/* Test hardware for ThunderOS: devices that ignore SET_PROTOCOL, like plenty of real ones.
++ * mouse odd=1: report ID, 16 bit axes. odd=2: report ID 2, 16 buttons, 12 bit axes. keyboard odd=1: report ID. odd=2: one bit per key.
++ * odd=3: as 1, but calls itself a composite device. odd=4: only the boot protocol, and no description at all.
++ * odd=5, with usb_version=1: low speed, and deaf for the 2 ms after getting its address that USB allows. odd=6: also fails its first two tries. */
++#define ODD(us) ((us)->odd && (us)->odd < 4)
++static const uint8_t odd_mouse1[] = { 5,1,9,2,0xa1,1,0x85,1,9,1,0xa1,0, 5,9,0x19,1,0x29,5,0x15,0,0x25,1,0x95,5,0x75,1,0x81,2,0x95,1,0x75,3,0x81,1,
++    5,1,9,0x30,9,0x31,0x16,1,0x80,0x26,0xff,0x7f,0x75,16,0x95,2,0x81,6, 9,0x38,0x15,0x81,0x25,0x7f,0x75,8,0x95,1,0x81,6, 0xc0,0xc0 };
++static const uint8_t odd_mouse2[] = { 5,1,9,2,0xa1,1,0x85,2,9,1,0xa1,0, 5,9,0x19,1,0x29,16,0x15,0,0x25,1,0x95,16,0x75,1,0x81,2,
++    5,1,0x16,1,0xf8,0x26,0xff,7,0x75,12,0x95,2,9,0x30,9,0x31,0x81,6, 0x15,0x81,0x25,0x7f,0x75,8,0x95,1,9,0x38,0x81,6, 5,12,10,0x38,2,0x95,1,0x81,6, 0xc0,0xc0 };
++static const uint8_t odd_kbd1[] = { 5,1,9,6,0xa1,1,0x85,1,5,7,0x19,0xe0,0x29,0xe7,0x15,0,0x25,1,0x75,1,0x95,8,0x81,2,0x95,1,0x75,8,0x81,1,
++    0x95,6,0x75,8,0x15,0,0x26,0xff,0,5,7,0x19,0,0x2a,0xff,0,0x81,0,0xc0, 5,12,9,1,0xa1,1,0x85,3,0x15,0,0x26,0x3c,2,0x19,0,0x2a,0x3c,2,0x75,16,0x95,1,0x81,0,0xc0 };
++static const uint8_t odd_kbd2[] = { 5,1,9,6,0xa1,1,5,7,0x19,0xe0,0x29,0xe7,0x15,0,0x25,1,0x75,1,0x95,8,0x81,2,0x19,0,0x29,0x77,0x95,0x78,0x75,1,0x81,2,0xc0 };
++static const uint8_t *odd_desc(USBHIDState *us, int *n)
++{
++    int k = us->hid.kind == HID_KEYBOARD;
++    const uint8_t *d = k ? ((us->odd & 1) ? odd_kbd1 : odd_kbd2) : (us->odd & 1) ? odd_mouse1 : odd_mouse2;
++    *n = k ? ((us->odd & 1) ? sizeof odd_kbd1 : sizeof odd_kbd2) : (us->odd & 1) ? sizeof odd_mouse1 : sizeof odd_mouse2;
++    return d;
++}
++static int odd_report(USBHIDState *us, uint8_t *b, int len, int room)
++{
++    uint8_t o[16] = { 0 }; int n;
++    if (us->hid.kind == HID_KEYBOARD) {
++        if (us->odd & 1) { o[0] = 1; memcpy(o + 1, b, 8); n = 9; }
++        else { o[0] = b[0]; for (int i = 2; i < 8; i++) { if (b[i] > 3 && b[i] < 0x78) { o[1 + b[i] / 8] |= 1 << (b[i] & 7); } } n = 16; }
++    } else {
++        int x = (int8_t)b[1], y = (int8_t)b[2];
++        if (us->odd & 1) { o[0] = 1; o[1] = b[0]; o[2] = x; o[3] = x >> 8; o[4] = y; o[5] = y >> 8; o[6] = b[3]; n = 7; }
++        else { o[0] = 2; o[1] = b[0]; o[3] = x; o[4] = (x >> 8 & 15) | (y & 15) << 4; o[5] = y >> 4; o[6] = b[3]; n = 8; }
++    }
++    n = MIN(n, room); memcpy(b, o, n); return n;
++}
+ 
+ static void usb_hid_changed(HIDState *hs)
+ {
+@@ -579,10 +614,26 @@
+     HIDState *hs = &us->hid;
+     int ret;
+ 
++    if (us->odd >= 5) {
++        int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++        if (request == (DeviceOutRequest | USB_REQ_SET_ADDRESS)) { static int tries; us->busy = us->odd == 6 && tries++ < 2 ? INT64_MAX : now + 2000000; }
++        else if (now < us->busy) { p->status = USB_RET_IOERROR; return; }
++    }
+     ret = usb_desc_handle_control(dev, p, request, value, index, length, data);
+     if (ret >= 0) {
++        if (us->odd == 3 && request == (DeviceRequest | USB_REQ_GET_DESCRIPTOR) && value >> 8 == USB_DT_DEVICE && p->actual_length > 6) { data[4] = 0xEF; data[5] = 2; data[6] = 1; }
++        if (ODD(us) && request == (DeviceRequest | USB_REQ_GET_DESCRIPTOR) && value >> 8 == USB_DT_CONFIG) {
++            int n; odd_desc(us, &n);
++            for (int i = 0; i + 8 < p->actual_length && data[i]; i += data[i]) { if (data[i + 1] == 0x21) { data[i + 7] = n; } }
++            for (int i = 0; i + 6 < p->actual_length && data[i]; i += data[i]) { if (data[i + 1] == 5) { data[i + 4] = 16; } }
++        }
+         return;
+     }
++    if (ODD(us) && request == (InterfaceRequest | USB_REQ_GET_DESCRIPTOR) && value >> 8 == 0x22) {
++        int n; const uint8_t *d = odd_desc(us, &n); n = MIN(n, length); memcpy(data, d, n); p->actual_length = n; return;
++    }
++    if (us->odd == 4 && request == (InterfaceRequest | USB_REQ_GET_DESCRIPTOR)) { p->status = USB_RET_STALL; return; }
++    if (ODD(us) && request == HID_SET_PROTOCOL) { if (us->odd == 2) { p->status = USB_RET_STALL; } return; }
+ 
+     switch (request) {
+         /* hid specific requests */
+@@ -656,7 +707,7 @@
+ {
+     USBHIDState *us = USB_HID(dev);
+     HIDState *hs = &us->hid;
+-    g_autofree uint8_t *buf = g_malloc(p->iov.size);
++    g_autofree uint8_t *buf = g_malloc0(MAX(p->iov.size, 16));
+     int len = 0;
+ 
+     switch (p->pid) {
+@@ -675,6 +726,7 @@
+             } else if (hs->kind == HID_KEYBOARD) {
+                 len = hid_keyboard_poll(hs, buf, p->iov.size);
+             }
++            if (ODD(us)) { len = odd_report(us, buf, len, p->iov.size); }
+             usb_packet_copy(p, buf, len);
+         } else {
+             goto fail;
+@@ -774,6 +826,12 @@
+     }
+ };
+ 
++static void odd_attach(USBDevice *dev)
++{
++    usb_desc_attach(dev);
++    if (USB_HID(dev)->odd >= 5) { dev->speed = USB_SPEED_LOW; }
++}
++
+ static void usb_hid_class_initfn(ObjectClass *klass, const void *data)
+ {
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+@@ -782,7 +840,7 @@
+     uc->handle_control = usb_hid_handle_control;
+     uc->handle_data    = usb_hid_handle_data;
+     uc->unrealize      = usb_hid_unrealize;
+-    uc->handle_attach  = usb_desc_attach;
++    uc->handle_attach  = odd_attach;
+ }
+ 
+ static const TypeInfo usb_hid_type_info = {
+@@ -818,6 +876,7 @@
+ };
+ 
+ static const Property usb_mouse_properties[] = {
++        DEFINE_PROP_UINT32("odd", USBHIDState, odd, 0),
+         DEFINE_PROP_UINT32("usb_version", USBHIDState, usb_version, 2),
+ };
+ 
+@@ -840,6 +899,7 @@
+ };
+ 
+ static const Property usb_keyboard_properties[] = {
++        DEFINE_PROP_UINT32("odd", USBHIDState, odd, 0),
+         DEFINE_PROP_UINT32("usb_version", USBHIDState, usb_version, 2),
+         DEFINE_PROP_STRING("display", USBHIDState, display),
+ };
