@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Files Settings
+Exec=thunar-settings
+NoDisplay=true

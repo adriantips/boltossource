@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+Comment=Browse your folders
+Exec=thunar %U
+Icon=system-file-manager
+Categories=System;Utility;FileManager;
+MimeType=inode/directory;
+StartupWMClass=thunar
+Keywords=files;folders;explorer;finder;trash;

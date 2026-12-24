@@ -1,0 +1,44 @@
+#!/usr/bin/python3 -I
+# Claude knows which system it's on, just not what it's called. This tells it.
+# Runs after every install and update. Changes the label, nothing else, and if
+# the app looks different one day it's left exactly as it came.
+import hashlib, json, os, re, struct, sys
+APP = sys.argv[1] if len(sys.argv) > 1 else '/usr/lib/claude-desktop/resources/app.asar'
+END = b'//thunderos\n'
+# The welcome page comes from claude.ai, so its title is swapped as it appears. Looks for two minutes, then stops.
+PAGE = rb'''
+;(()=>{const t=()=>{for(const e of document.querySelectorAll("[data-app-platform]"))if(e.textContent.trim()==="Linux")e.textContent="ThunderOS"};
+const o=new MutationObserver(t);o.observe(document,{childList:!0,subtree:!0});setTimeout(()=>o.disconnect(),12e4)})();
+'''
+def main():
+    if not os.path.isfile(APP): return
+    with open(APP, 'rb') as f:
+        f.seek(-len(END), 2)
+        if f.read() == END: return
+        f.seek(0); b = f.read()
+    _, size, _, n = struct.unpack('<4I', b[:16]); head = json.loads(b[16:16 + n]); base = 8 + size; data = b[base:]; new = []; did = [0, 0]
+    def look(d, p):
+        for k, v in d['files'].items():
+            q = p + '/' + k
+            if 'files' in v: look(v, q); continue
+            if 'offset' not in v or not q.endswith('.js') or not q.startswith('/.vite/'): continue
+            o = int(v['offset']); was = data[o:o + v['size']]
+            if q.startswith('/.vite/renderer/'): now, c = re.subn(rb'("em",\{children:"for ?"\}\),)"Linux"', rb'\1"ThunderOS"', was); did[0] += c
+            elif q == '/.vite/build/mainView.js': now = was + PAGE; did[1] += 1
+            else: continue
+            if now != was: new.append((v, now))
+    look(head, '')
+    if not all(did): print('Claude has changed inside, so it keeps its own wording.', *did); return
+    end = len(data); more = b''
+    for v, now in new:
+        v['offset'] = str(end + len(more)); v['size'] = len(now); more += now
+        if 'integrity' in v:
+            s = v['integrity']['blockSize']; v['integrity'].update(hash=hashlib.sha256(now).hexdigest(), blocks=[hashlib.sha256(now[i:i + s]).hexdigest() for i in range(0, len(now), s)])
+    j = json.dumps(head, separators=(',', ':'), ensure_ascii=False).encode(); pad = -len(j) % 4; t = APP + '.new'
+    with open(t, 'wb') as f:
+        f.write(struct.pack('<4I', 4, len(j) + pad + 8, len(j) + pad + 4, len(j)) + j + bytes(pad)); f.write(data); f.write(more + END); f.flush(); os.fsync(f.fileno())
+    os.chmod(t, os.stat(APP).st_mode & 0o7777); os.replace(t, APP); print('Claude for ThunderOS')
+try: main()
+except (OSError, ValueError, KeyError, struct.error) as e:
+    print('Claude keeps its own wording:', e)
+    if os.path.exists(APP + '.new'): os.unlink(APP + '.new')

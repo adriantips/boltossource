@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Text Editor
+Comment=Write and change plain text
+Exec=mousepad %F
+Icon=accessories-text-editor
+Categories=Utility;TextEditor;
+Keywords=notepad;write;txt;code;
+MimeType=text/plain;application/x-shellscript;text/markdown;text/x-python;text/css;application/json;text/x-csrc;text/x-chdr;application/xml;
+StartupWMClass=org.xfce.mousepad

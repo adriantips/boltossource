@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Text Editor Settings
+Exec=mousepad --preferences
+NoDisplay=true

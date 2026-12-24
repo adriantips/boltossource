@@ -1,0 +1,6 @@
+#!/bin/sh
+# Opens things with the program Files would take. Debian's own xdg-open guesses, and hands Word files to the browser
+case "$1" in ''|--*) exec /usr/bin/xdg-open "$@" ;; esac
+[ -n "$WAYLAND_DISPLAY$DISPLAY" ] || exec /usr/bin/xdg-open "$@"
+if [ -e "$1" ]; then set -- "$(realpath -s -- "$1")"; else case "$1" in *:*) ;; *) echo "xdg-open: there's no $1" >&2; exit 2 ;; esac; fi
+gio open "$1" || exit 4

@@ -1,0 +1,20 @@
+#!/usr/bin/python3 -I
+# Documents or Dokumente: the folders at home get their names in your language. Once something is in one of them they all stay,
+# nobody likes a moved shelf. Files shows them on the left as well.
+import os, re, subprocess, urllib.parse
+H = os.path.expanduser('~'); C = os.environ.get('XDG_CONFIG_HOME') or H + '/.config'; D = C + '/user-dirs.dirs'; B = C + '/gtk-3.0/bookmarks'
+def text(p):
+    try: return open(p, encoding='utf8').read()
+    except OSError: return ''
+def now(): return {m[1]: H + '/' + m[2] for m in re.finditer(r'(?m)^XDG_(\w+)_DIR="\$HOME/([^"]+)"', text(D))}
+def uri(p): return 'file://' + urllib.parse.quote(p)
+was = now() or {k: H + '/' + k.title() + 's' * (k[-1] not in 'PC') for k in ('DESKTOP', 'DOCUMENT', 'DOWNLOAD', 'MUSIC', 'PICTURE', 'VIDEO')}; os.makedirs(C + '/gtk-3.0', exist_ok=True)
+if not any(os.path.isdir(p) and os.listdir(p) for p in was.values()):
+    for p in was.values():
+        try: os.rmdir(p)
+        except OSError: pass
+    subprocess.run(['xdg-user-dirs-update', '--force'], stdout=subprocess.DEVNULL)
+open(C + '/user-dirs.locale', 'w').write(os.environ.get('LANG', 'en_US').split('.')[0]); new = now()
+for p in new.values(): os.makedirs(p, exist_ok=True)
+old = {uri(p) for p in was.values()}; b = text(B).split('\n')
+if not os.path.exists(B) or new != was: open(B, 'w').write('\n'.join([uri(new[k]) for k in ('DOCUMENTS', 'DOWNLOAD', 'MUSIC', 'PICTURES', 'VIDEOS') if k in new] + [l for l in b if l and l.split(' ')[0] not in old]) + '\n')

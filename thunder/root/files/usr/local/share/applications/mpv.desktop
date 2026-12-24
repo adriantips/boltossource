@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Video Player
+Comment=Plays films, clips and music
+Exec=/usr/lib/thunder/video %U
+Icon=multimedia-video-player
+Categories=AudioVideo;Audio;Video;Player;
+Keywords=film;movie;video;music;mp3;mp4;
+MimeType=video/mp4;video/webm;video/x-matroska;video/mpeg;video/x-msvideo;video/quicktime;video/ogg;video/x-flv;video/3gpp;audio/mpeg;audio/flac;audio/x-flac;audio/ogg;audio/x-vorbis+ogg;audio/x-opus+ogg;audio/mp4;audio/x-wav;audio/aac;
+StartupWMClass=mpv

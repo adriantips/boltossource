@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Terminal
+Comment=Type commands
+Exec=foot
+Icon=utilities-terminal
+Categories=System;TerminalEmulator;
+Keywords=terminal;command;console;shell;prompt;
+StartupWMClass=foot

@@ -1,0 +1,264 @@
+#!/usr/bin/python3 -I
+# ThunderOS's package manager. "thunder install discord", and so on.
+import grp, os, pwd, re, shutil, signal, struct, subprocess, sys, textwrap
+sys.path.insert(0, '/usr/lib/thunder'); import shop
+HELP = '''thunder, the ThunderOS package manager
+
+  thunder search WORDS        look for an app
+  thunder install NAME..      get it (vscode, discord, modrinth, or any Debian package)
+  thunder remove NAME..       and be rid of it again
+  thunder update              bring ThunderOS and every app up to date
+  thunder update --undo       go back to the ThunderOS from before
+  thunder list                what you've installed
+  thunder apps [CATEGORY]     everything in the catalogue
+  thunder info NAME           what it is and where it comes from
+  thunder open NAME           start it
+  thunder hardware            what's inside this PC
+
+A .deb or .AppImage you downloaded yourself works too: thunder install ./file.deb'''
+tty = sys.stdout.isatty(); signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+def b(s): return f'\033[1m{s}\033[0m' if tty else s
+def dim(s): return f'\033[2m{s}\033[0m' if tty else s
+def die(m): print(m, file=sys.stderr); sys.exit(1)
+def told(l):       # the small scripts in get/ speak English. Here it turns into yours
+    h, _, m = l.rstrip('\n').partition(' '); x = re.fullmatch(r'Downloading (.+), (\d+) of (\d+) MB', m); return f"{h} {shop.tr('Downloading {}, {} of {} MB').format(*x.groups()) if x else shop.tr(m)}\n"
+def boss(): return not os.getuid() or pwd.getpwuid(os.getuid()).pw_name in grp.getgrnam('sudo').gr_mem
+def go(cmd, raw, say=lambda l: l):
+    if cmd[0] == 'sudo' and not boss(): m = shop.tr('Only somebody who may change the system can do that.'); print('fail ' * raw + m); return 1
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stdin=subprocess.DEVNULL if sys.stdin.isatty() else None, text=True, errors='replace', bufsize=1); bad = None; W = min(shutil.get_terminal_size().columns, 100)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)          # the other end hears it too, and knows whether it can stop
+    for l in p.stdout:
+        l = say(l)
+        if raw: print(l, end='', flush=True)
+        l = l.rstrip('\n'); h, _, m = l.partition(' ')
+        if h == 'fail': bad = m; break
+        if raw: continue
+        if h == '!': print(('\r\033[K' if tty else '') + m); continue
+        if not h.isdigit(): continue
+        if tty: n = int(h) * 24 // 100; print(f"\r\033[K{'█' * n}{'░' * (24 - n)} {int(h):3}%  {m[:W - 34]}", end='\n' if h == '100' else '', flush=True)
+        elif h == '100': print(m)
+    p.wait()
+    if bad and not raw: print(('\r\033[K' if tty else '') + bad)
+    return 1 if bad or p.returncode else 0
+def root(*a, raw=False): return go(['sudo', '-n', '/usr/lib/thunder/pkg', *a], raw)
+# ---- files from somewhere else
+def isfile(n, *e): return n.lower().endswith(e) and os.path.isfile(n)
+def called(f): return re.split(r'[-_ .]+(?=v?\d|x86|amd64|linux|latest|appimage)', os.path.basename(f), flags=re.I)[0].replace('-', ' ').replace('_', ' ') or 'App'
+def slug(n): return re.sub(r'[^a-z0-9]+', '-', n.lower()).strip('-') or 'app'
+def peek(f):
+    # what's in it, for the window that asks: kind, id, name, icon, what it is, the small print
+    mb = lambda n: f'{max(n / 1e6, .1):.1f} MB' if n < 1e7 else f'{n / 1e6:.0f} MB'; tr = shop.tr
+    if isfile(f, '.deb'):
+        t = subprocess.run(['dpkg-deb', '-f', f, 'Package', 'Version', 'Architecture', 'Installed-Size', 'Maintainer', 'Description'], capture_output=True, text=True, errors='replace').stdout; d = dict(re.findall(r'^([A-Z][A-Za-z-]+): (.*)$', t, re.M)); n = d.get('Package', '')
+        if not n: return 'bad', '', os.path.basename(f), '', tr("That file isn't whole. Download it again."), ''
+        if d.get('Architecture') not in ('amd64', 'all'): return 'bad', '', n, '', tr('It was made for a different kind of computer.'), ''
+        a = next((a for a in shop.APPS.values() if n in shop.pkgs(a)), None); more = [d.get('Version', ''), mb(int(d.get('Installed-Size') or 0) * 1000), re.sub(r'\s*<.*', '', d.get('Maintainer', ''))]; kind, i, about = 'deb', n, d.get('Description', '')
+    else:
+        with open(f, 'rb') as o: h = o.read(20)
+        n = called(f); i = 'own-' + slug(n)
+        if len(h) < 20 or h[:4] != b'\x7fELF' or h[8:10] != b'AI': return 'bad', '', n, '', tr("That file isn't whole. Download it again."), ''
+        if struct.unpack('<H', h[18:20])[0] != 62: return 'bad', '', n, '', tr('It was made for a different kind of computer.'), ''
+        a = shop.find(n); more = [mb(os.path.getsize(f))]; kind, about = 'image', ''
+    if a: return 'apps', a['id'], a['name'], a.get('icon', a['id']), tr(a['about']), 'has' if shop.has(a, shop.installed()) else ''
+    return kind, i, n, 'package-x-generic', about, ', '.join(x for x in more if x)
+def image(f, raw):
+    # An AppImage wants to mount itself, and nothing here does that. So it gets unpacked once and starts quicker for it
+    def say(p, m): print(p, m, flush=True) if raw or p in ('fail', 100) else None
+    n = called(f); i = slug(n); d = f'{shop.OWN}/{i}'; t = shop.OWN + '/.new'; tr = shop.tr; shutil.rmtree(t, ignore_errors=True); os.makedirs(t)
+    try:
+        if shutil.disk_usage(t).free < os.path.getsize(f) * 4: say('fail', tr('The disk is full.')); return 1
+        say(10, tr('Unpacking {}').format(n)); shutil.copyfile(f, t + '/app'); os.chmod(t + '/app', 0o700); say(30, tr('Unpacking {}').format(n)); r = subprocess.run([t + '/app', '--appimage-extract'], cwd=t, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode; top = t + '/squashfs-root'
+        if r or not os.path.exists(top + '/AppRun'): say('fail', tr("Couldn't unpack {}.").format(n)); return 1
+        e = [x for x in os.listdir(top) if x.endswith('.desktop')]; q = shop.entry(f'{top}/{e[0]}') if e else {}; pic = next((x for x in (q.get('Icon', '') + '.svg', q.get('Icon', '') + '.png', '.DirIcon') if os.path.exists(f'{top}/{x}')), None); shutil.rmtree(d, ignore_errors=True); os.rename(top, d); m = os.path.expanduser('~/.local/share/applications'); os.makedirs(m, exist_ok=True)
+        keep = ''.join(f'{k}={q[k]}\n' for k in ('Comment', 'Categories', 'MimeType', 'StartupWMClass', 'Terminal') if q.get(k)); open(f'{m}/own-{i}.desktop', 'w').write(f"[Desktop Entry]\nType=Application\nName={q.get('Name', n)}\nExec=\"{d}/AppRun\" %U\nIcon={f'{d}/{pic}' if pic else 'application-x-executable'}\n{keep}"); subprocess.run(['update-desktop-database', '-q', m], stderr=subprocess.DEVNULL); say(100, tr('Done')); return 0
+    except OSError as e: say('fail', tr('The disk is full.') if e.errno == 28 else tr("Couldn't unpack {}.").format(n)); return 1
+    finally: shutil.rmtree(t, ignore_errors=True)
+def install(names, raw):
+    files = [n for n in names if isfile(n, '.deb')]; pics = [n for n in names if isfile(n, '.appimage')]; names = [n for n in names if n not in files and n not in pics]
+    for f in pics:
+        if r := image(f, raw): return r
+    if files: raw or print("This .deb runs as root while it installs, so be sure you trust it."); boss() or die(shop.tr('Only somebody who may change the system can do that.')); 
+    for f in files:
+        if r := go(['sudo', '/usr/lib/thunder/deb', os.path.abspath(f)], raw): return r
+    if not names: return 0
+    mine = [a for n in names if (a := shop.find(n)) and 'get' in a]; rest = [n for n in names if not (a := shop.find(n)) or 'get' not in a]; r = 0
+    if not raw:
+        for a in filter(None, map(shop.find, names)):
+            if a.get('free') == 'no': print(dim(f"{a['name']} isn't open source. By installing it you agree to its maker's terms."))
+    if rest: r = root('install', *rest, raw=raw)
+    if not r and any(n.startswith('typing-') for n in rest) and 'WAYLAND_DISPLAY' in os.environ: subprocess.run(['/usr/lib/thunder/typing'])
+    for a in mine: r = r or go(['/usr/lib/thunder/get/' + a['get']], raw, told)
+    return r
+def remove(names, raw):
+    r = 0; names = ['own-' + slug(n) if not shop.find(n) and os.path.isdir(f'{shop.OWN}/{slug(n)}') else n for n in names]
+    for n in [n for n in names if re.fullmatch(r'own-[a-z0-9-]+', n)]:
+        names.remove(n); d = f'{shop.OWN}/{n[4:]}'
+        if os.path.isdir(d): shutil.rmtree(d, ignore_errors=True)
+        f = os.path.expanduser(f'~/.local/share/applications/{n}.desktop'); os.path.exists(f) and os.unlink(f); print('100 Done' if raw else 'Done')
+    for a in [a for n in names if (a := shop.find(n)) and 'get' in a]:
+        # Only what the installer put there. Your worlds and settings stay where they are.
+        d = os.path.dirname(os.path.join(os.path.expanduser('~'), a['ready'])); names = [n for n in names if shop.find(n) is not a]
+        if not d.startswith(os.path.expanduser('~/.local/share/thunder/')): die('no')
+        if not os.path.isdir(d): r = 1; print(f"fail {a['name']} isn't installed." if raw else f"{a['name']} isn't installed."); continue
+        shutil.rmtree(d, ignore_errors=True); f = os.path.expanduser(f"~/.local/share/applications/{a['get']}.desktop"); os.path.exists(f) and os.unlink(f); print('100 Done' if raw else 'Done')
+    return root('remove', *names, raw=raw) if names else r
+def files(a):
+    # its entry in the menu
+    if 'get' in a: return [f for f in [os.path.expanduser(f"~/.local/share/applications/{a['get']}.desktop")] if os.path.exists(f)]
+    if 'pack' in a or 'gives' in a: return [f for f in [f"/usr/share/applications/{a.get('desk', 'thunder-' + a['id'])}.desktop"] if os.path.exists(f)]
+    if shop.opt(a) or 'cmd' in a: return [f for f in [f"/usr/share/applications/{a['id']}.desktop"] if os.path.exists(f)]
+    if 'flat' in a: return [f for f in [f"{shop.FLATS}/exports/share/applications/{a['flat']}.desktop"] if os.path.exists(f)]
+    r = []
+    for p in shop.pkgs(a):
+        for x in ('', ':amd64'):
+            try: r += [l for l in open(f'/var/lib/dpkg/info/{p}{x}.list').read().split('\n') if l.startswith('/usr/share/applications/') and l.endswith('.desktop')]
+            except OSError: pass
+    def rank(f):
+        try: t = open(f).read()
+        except OSError: return 9
+        n = re.search(r'^Name=(.*)', t, re.M); return 5 if re.search(r'^(NoDisplay=true|Terminal=true)', t, re.M) else 0 if n and n[1].lower() == a['name'].lower() else 1
+    return sorted(r, key=rank)
+def found(words):
+    q = [w.lower() for w in words]
+    def score(a): t = f"{a['id']} {a['name']} {a.get('english', '')} {a.get('pkg', '')}".lower(); u = f"{t} {a['about']} {a.get('tags', '')} {shop.CATS.get(a['cat'], '')}".lower(); return 0 if not all(w in u for w in q) else 2 if all(w in t for w in q) else 1
+    return sorted((a for a in shop.APPS.values() if score(a)), key=lambda a: -score(a))
+def debian(words, n=40):
+    if not words or not all(re.fullmatch(r'[\w+.-]{2,40}', w) for w in words): return []
+    if not any(f.endswith('_Packages') or 'Packages' in f for f in os.listdir('/var/lib/apt/lists')): return None
+    r = subprocess.run(['apt-cache', 'search', '--', *map(re.escape, words)], capture_output=True, text=True).stdout.split('\n'); known = {p for a in shop.APPS.values() for p in shop.pkgs(a)}; o = []
+    for l in r:
+        p, _, d = l.partition(' - ')
+        if d and p not in known and not re.search(r'^(lib|python3?-|ruby-|golang-|node-|r-|php-|elpa-|fonts-|gir1|haskell|rust-|librust|texlive|gcc-|g\+\+|task-|xserver|linux-|firmware-|systemd)|-(dev|dbg|doc|docs|data|common|dbgsym|examples|l10n.*|locales?)$', p): o.append((p, d))
+    q = [w.lower() for w in words]          # in its name, then said in so many words, then somewhere in the small print
+    return sorted(o, key=lambda x: (0 if all(w in x[0] for w in q) else 1 if all(re.search(r'\b' + re.escape(w), x[1].lower()) for w in q) else 2, len(x[0])))[:n]
+
+def fresh():
+    # On a stick the whole system gets written anew, so all there is to do here is say so
+    import release
+    try: m = release.fetch()
+    except release.Bad as e: print(e); return 1
+    print(shop.tr('ThunderOS {} is out. On another computer, write it to this stick the way you did the first time. Your files, settings and most programs stay.').format(m['version']) if release.newer(m) else shop.tr('This is the newest version.')); return 0
+def missing(a, raw):
+    # What this stick had before its new system
+    if a: return root('missing', *a[:1], raw=raw) if a[0] in ('get', 'no') else die('thunder missing [get|no]')
+    ours, rest = shop.missing(); n = [x['name'] for x in ours] + rest
+    if n: print(', '.join(n[:8]) if len(n) < 10 else shop.tr('{} and {} more').format(', '.join(n[:8]), len(n) - 8))
+    return 0
+def update(a, raw):
+    if '--look' in a: return look('--quick' in a, '--system' in a)
+    if '--undo' in a: return go(['sudo', '-n', '/usr/lib/thunder/update', 'undo'], raw)
+    r = 0 if '--programs' in a else fresh() if shop.usb() else go(['sudo', '-n', '/usr/lib/thunder/update', 'get'], raw)
+    return r if '--system' in a else root('update', raw=raw) or r
+def look(quick, system):
+    # What's new, for Settings and the shell. The answer is kept, so asking twice is free
+    import json, release
+    f = os.path.expanduser('~/.cache/thunder/look'); v, b = release.now(); s, w = release.state(); o = {}
+    try: o = json.load(open(f))
+    except (OSError, ValueError): pass
+    if not quick:
+        n = o.get('programs'); o = {}
+        try: m = release.fetch(); o = {k: m[k] for k in ('version', 'build', 'size', 'notes')}
+        except release.Bad as e: o['why'] = str(e)
+        if not system: r = subprocess.run(['sudo', '-n', '/usr/lib/thunder/pkg', 'count'], stdin=subprocess.DEVNULL, capture_output=True, text=True).stdout.split('\n')[-2:-1]; n = int(r[0][4:]) if r and re.fullmatch(r'100 \d+', r[0]) else None
+        if n is not None: o['programs'] = n
+        os.makedirs(os.path.dirname(f), exist_ok=True); json.dump(o, open(f, 'w'))
+    print('now=' + v); new = o.get('build', 0) > b
+    if s in ('ready', 'undo'): print('ready=' + w)
+    if 'why' in o: print('why=' + o['why'])
+    if 'programs' in o: print(f"programs={o['programs']}")
+    if new: print(f"new={o['version']}\nsize={o['size']}"); str(o['build']) in release.bad() and print('bad=1'); print('\nnotes=\n' + o['notes'])
+    return 0
+
+def names(f):
+    # pci.ids and usb.ids: a maker per line, what they make indented below
+    import gzip
+    d = {}; v = ''
+    try:
+        for l in gzip.open(f'/usr/share/misc/{f}.ids.gz', 'rt', errors='replace'):
+            if l[:1] in '#\n': continue
+            if l.startswith('C '): break
+            if l.startswith('\t\t'): continue
+            if l[0] == '\t': d[v + ':' + l[1:5]] = l[7:].strip()
+            else: v = l[:4]; d[v] = re.sub(r',? (Inc|Corp|Corporation|Ltd|Co|Technology|Technologies|Semiconductor|Communications)\b\.?,?.*', '', l[6:].strip())
+    except (OSError, EOFError): pass
+    return d
+# (class, what people call it). The rest is plumbing nobody asks about
+PARTS = (('0280', 'Wi-Fi'), ('02', 'Network'), ('03', 'Graphics'), ('0403', 'Sound'), ('0401', 'Sound'), ('0d11', 'Bluetooth'), ('01', 'Disks'), ('0c03', 'USB'))
+def hardware(raw):
+    try: L = [l.split() for l in open('/sys/kernel/thunder/hardware')]
+    except OSError: die("The kernel isn't saying.")
+    n = {k: names(k) for k in ('pci', 'usb')}; out = []
+    try: air = 'driver=1' in open('/sys/kernel/thunder/wifi').read().split('\n')
+    except OSError: air = False
+    try: plain = 'no driver' in open('/sys/kernel/thunder/gpu').read()
+    except OSError: plain = False
+    def name(bus, i): m, _ = i.split(':'); x = n[bus].get(i); v = n[bus].get(m, ''); return f"{v} {x or 'something'}".strip() if v or x else 'Something unknown'
+    for k, at, i, c, *r in L:
+        if k == 'pci':
+            t = next((t for p, t in PARTS if c.startswith(p)), None)
+            # a few makers file their Wi-Fi under plain "network"
+            if t == 'Network' and re.search(r'wi-?fi|wireless|802\.11', name(k, i), re.I): t = 'Wi-Fi'
+            if t: out.append((t, name(k, i), i, "there's no driver for it yet" if t == 'Bluetooth' or t == 'Wi-Fi' and not air else "shows the picture, but can't help draw it yet" if t == 'Graphics' and plain else ''))
+        elif c != '09': out.append(('USB device', name(k, i), i, '' if r and r[0] != '-' else 'nothing uses it'))
+    out.sort(key=lambda x: [t for _, t in PARTS].index(x[0]) if x[0] != 'USB device' else 99)
+    for t, x, i, s in out: print(t, x, i, s, sep='\t') if raw else print(f"{b(t):{20 if tty else 12}}{x} {dim(i)}{'  ' + s if s else ''}")
+    return 0
+
+def main(v):
+    raw = '--raw' in v; v = [x for x in v if x != '--raw']; c, *a = v or ['help']
+    if c in ('install', 'get', 'add') and a: return install(a, raw)
+    if c in ('remove', 'uninstall', 'delete') and a: return remove(a, raw)
+    if c in ('update', 'upgrade') and not set(a) - {'--look', '--quick', '--system', '--programs', '--undo'}: return update(a, raw)
+    if c == 'refresh': return root('refresh', raw=raw)
+    if c == 'missing': return missing(a, raw)
+    if c == 'file' and a: print(*(re.sub(r'[\t\n]', ' ', x) for x in peek(a[0])), sep='\t'); return 0
+    inst = shop.installed()
+    if c == 'apps' and raw:
+        for x in shop.APPS.values(): h = shop.has(x, inst); print(x['id'], x['name'], x['cat'], x.get('icon', x['id']), shop.tr(x['about']), int(h), int(x.get('free') == 'no'), shop.source(x), (files(x) or [''])[0] if h else '', ' '.join([x.get('tags', ''), *shop.pkgs(x)]), int(x.get('top') == 'yes'), x.get('first', ''), sep='\t')
+        for i, n, icon, about, f in shop.own(inst): print(i, n, 'own', icon, about, 1, 0, shop.tr('a file you opened'), f, '', 0, '', sep='\t')
+        return 0
+    if c == 'search' and raw:
+        r = debian(a)
+        if r is None: print('!'); return 0
+        for p, d in r: print(p, int(p in inst), d, sep='\t')
+        return 0
+    if c == 'apps':
+        for k, n in shop.CATS.items():
+            if a and a[0].lower() not in (k, n.lower()): continue
+            print(b(n))
+            for x in shop.APPS.values():
+                if x['cat'] == k: print(f"  {'*' if shop.has(x, inst) else ' '} {x['id']:16} {x['name']:24} {dim(x['about'])}")
+        print(dim('* is installed')); return 0
+    if c == 'search' and a:
+        hits = found(a)
+        for x in hits: print(f"{b(x['id']):24}{' (installed)' if shop.has(x, inst) else ''} {x['name']}. {x['about']}")
+        d = debian(a)
+        if d is None: root('refresh'); d = debian(a) or []
+        if d: print(dim('\nFrom Debian:'))
+        for p, t in d[:25]: print(f"{b(p)}{' (installed)' if p in inst else ''} {dim(t)}")
+        if not hits and not d: print('Nothing by that name.'); return 1
+        return 0
+    if c == 'list':
+        base = shop.base(); mine = {p for x in shop.APPS.values() for p in shop.pkgs(x)}; n = 0
+        for x in shop.APPS.values():
+            if shop.has(x, inst) and shop.probe(x) not in base: n += 1; print(f"{b(x['id']):24} {x['name']} {dim(inst.get(shop.probe(x), ''))}")
+        for i, t, *_x in shop.own(inst):
+            if i.startswith('own-'): n += 1; print(f'{b(i)} {t}')
+        for p in subprocess.run(['apt-mark', 'showmanual'], capture_output=True, text=True).stdout.split():
+            if p not in base and p not in mine: n += 1; print(f'{b(p)} {dim(inst.get(p, ""))}')
+        if not n: print('Nothing yet. Try "thunder install vscode".')
+        return 0
+    if c == 'info' and a:
+        x = shop.find(a[0])
+        if x: print(b(x['name'])); print(textwrap.fill(x['about'])); print('From', shop.source(x) + ('' if x.get('free') != 'no' else '. Not open source')); print('Installed' + (' ' + inst[shop.probe(x)] if shop.probe(x) in inst else '') if shop.has(x, inst) else f"Not installed. thunder install {x['id']}"); return 0
+        if not shop.NAME.fullmatch(a[0]): die('Nothing by that name.')
+        return subprocess.run(['apt-cache', 'show', '--no-all-versions', '--', a[0]]).returncode
+    if c in ('open', 'run', 'start') and a:
+        x = shop.find(a[0]); f = files(x) if x else [o[4] for o in shop.own(inst) if o[0] in (a[0], 'own-' + slug(a[0])) and o[4]]
+        if raw: print(f[0] if f else ''); return 0
+        if not f: die(f"{x['name'] if x else a[0]} isn't installed." if not x or not shop.has(x, inst) else f"{x['name']} has no window to open. It's a command.")
+        os.execvp('gio', ['gio', 'launch', f[0]])
+    if c == 'hardware': return hardware(raw)
+    print(HELP); return 0 if c in ('help', '--help', '-h') else 1
+try: sys.exit(main(sys.argv[1:]))
+except KeyboardInterrupt: print(); sys.exit(130)

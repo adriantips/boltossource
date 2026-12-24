@@ -1,0 +1,6 @@
+#!/bin/bash
+# Files says "eject" and a folder or a disk. The kernel wants to know which plug.
+[ $# -gt 0 ] || { echo "eject: which one? $(sed 's/=.*|/ at /' /sys/kernel/thunder/eject 2>/dev/null | paste -sd, )"; exit 1; }
+w=$(realpath -m -- "${@: -1}"); w=${w#/dev/}
+while IFS= read -r l; do n=${l%%=*}; at=${l##*|}; [ "$w" = "$n" ] || [[ $w = ${n}p* ]] || [ "$w" = "$at" ] || continue; sudo -n /usr/lib/thunder/admin eject "$n" > /dev/null && exit 0; echo "Something still has files open there."; exit 1; done < /sys/kernel/thunder/eject
+echo "eject: there's nothing at $w"; exit 1

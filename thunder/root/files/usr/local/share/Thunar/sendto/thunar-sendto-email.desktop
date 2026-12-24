@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Mail
+Name[de]=E-Mail
+Name[es]=Correo
+Name[fr]=E-mail
+Name[it]=Email
+Name[ja]=メール
+Name[ko]=메일
+Name[nl]=E-mail
+Name[pl]=E-mail
+Name[pt_BR]=E-mail
+Name[zh_CN]=邮件
+Icon=mail-send
+TryExec=thunderbird
+Exec=xdg-email --attach %f

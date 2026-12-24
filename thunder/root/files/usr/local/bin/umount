@@ -1,0 +1,5 @@
+#!/bin/sh
+# The same for "unmount": people can't do that by themselves, but they may send a stick away.
+for w; do :; done
+if [ "$(id -u)" != 0 ]; then case $w in /media/*|/dev/usb*) exec /usr/local/bin/eject "$w";; esac; fi
+exec /usr/bin/umount "$@"
