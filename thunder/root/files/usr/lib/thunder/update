@@ -1,0 +1,159 @@
+#!/usr/bin/python3 -I
+# Updates of ThunderOS itself. "get" brings the new one, the next start puts it in place, and if that doesn't end at a
+# desktop, the one before comes back by itself. boot and keep are for the computer, get and undo are for people.
+import fcntl, filecmp, hashlib, json, os, shutil, subprocess, sys, tarfile, time, urllib.request
+sys.path.insert(0, '/usr/lib/thunder'); import bootarea as ba, release, shop; from release import V, STATE; _ = shop.tr
+NEXT = V + '/next'; OLD = V + '/previous'; OURS = 'usr/share/thunder/ours'; TRIES = V + '/tries'; B = '/usr/lib/thunder/boot'; HERE = '/run/thunder/update-seen'
+class No(Exception): pass
+def say(p, m): print(int(p), m, flush=True)
+def run(*c): return subprocess.run(c, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
+def text(p, d=''):
+    try: return open(p).read()
+    except OSError: return d
+def put(p, s):
+    # all of it or none of it, even if the lights go out
+    with open(p + '.new', 'w') as f: f.write(s); f.flush(); os.fsync(f.fileno())
+    os.replace(p + '.new', p); os.sync()
+def mark(s, v): put(STATE, f'{s} {v}\n')
+def news(t, x): os.makedirs('/run/thunder/news', exist_ok=True); open(f'/run/thunder/news/{int(time.time())}-update', 'w').write(f'{t}\n{x}\nrun=thunder-settings updates\n')
+def oldinit(): os.path.exists(OLD + '/init') and os.unlink(OLD + '/init')         # the kernel starts this one when an update went wrong, so it's only there while one is going on
+def forget():
+    oldinit()
+    for p in (STATE, TRIES):
+        if os.path.exists(p): os.unlink(p)
+    os.sync(); shutil.rmtree(NEXT, ignore_errors=True)
+
+# ---- the kernel. The new one waits next to the old one and gets two chances
+def kernel(src):
+    e = ba.home()
+    if e: ba.fatput(e, src, 'thunder/kernel.new'); os.sync(); ba.fattext(e, 'thunder/try', '2\n'); os.sync()
+def nokernel():
+    e = ba.home()
+    if e: ba.fatdrop(e, 'thunder/try'); os.sync(); ba.fatdrop(e, 'thunder/kernel.new'); os.sync()
+def swap():
+    # At every step of this there's one whole kernel under a name the loader tries
+    e = ba.home(); o = ba.fixed(); t = V + '/kernel.tmp'
+    if e and (k := ba.fatget(e, 'thunder/kernel.new')):
+        if was := ba.fatget(e, 'thunder/kernel.bin'): open(t, 'wb').write(was); ba.fatput(e, t, 'thunder/kernel.old'); os.sync()
+        open(t, 'wb').write(k); ba.fatput(e, t, 'thunder/kernel.bin'); os.sync(); nokernel(); os.unlink(t)
+    if o:
+        with open(o, 'r+b') as f: f.seek(16384 + 64); c = f.read(256).split(b'\0')[0].decode(); f.seek(0); f.write(ba.area(open(B + '/stage2.bin', 'rb').read(), open(B + '/kernel.bin', 'rb').read(), c)); os.fsync(f.fileno())
+
+# ---- getting it
+def load(m, f):
+    h = hashlib.sha256(); d = 0; v = m['version']
+    try:
+        with urllib.request.urlopen(urllib.request.Request(m['url'], headers={'User-Agent': 'ThunderOS'}), timeout=60) as r, open(f, 'wb') as o:
+            while b := r.read(1 << 17): o.write(b); h.update(b); d += len(b); say(2 + 58 * min(1, d / m['size']), _('Downloading {}, {} of {} MB').format('ThunderOS ' + v, d >> 20, m['size'] >> 20))
+    except OSError as e: raise No(_('The disk is full.') if getattr(e, 'errno', 0) == 28 else _("Couldn't download {}. Is the network connected?").format('ThunderOS ' + v))
+    if h.hexdigest() != m['sha256']: raise No(_("The download didn't arrive in one piece. Try again."))
+def get():
+    if release.shop.usb(): raise No(_('On a stick the whole system gets written anew. Settings, Updates says how.'))
+    if os.path.exists('/etc/thunder/live'): raise No(_('ThunderOS is running from the stick. Install it first, then it can update.'))
+    if release.state()[0] not in ('', 'ready'): raise No(_('The last update is still settling in. Try again in a minute.'))
+    say(1, _('Looking')); m = release.fetch(); v = m['version']; f = '/var/cache/thunder/update.tar.xz'; s = os.statvfs('/')
+    if not release.newer(m): return say(100, _('This is the newest version.'))
+    if s.f_bavail * s.f_frsize < m['size'] + 2 * m['room'] + 100e6: raise No(_('The disk is full.'))
+    os.makedirs('/var/cache/thunder', exist_ok=True); n = NEXT + '.new'; shutil.rmtree(n, ignore_errors=True); load(m, f)
+    say(62, _('Unpacking {}').format('ThunderOS ' + v)); os.makedirs(n)
+    with tarfile.open(f) as t: t.extractall(n, filter='fully_trusted')
+    os.unlink(f); json.dump(m, open(n + '/info.json', 'w'))
+    # What it needs from Debian can come right away. The version that's running doesn't mind the company
+    want = sorted(set(text(n + '/debs').split()) - shop.base() - set(shop.installed()))
+    if want:
+        p = subprocess.Popen(['/usr/lib/thunder/pkg', 'install', *want], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, errors='replace')
+        for l in p.stdout:
+            a, _s, b = l.rstrip('\n').partition(' ')
+            if a == 'fail': shutil.rmtree(n); raise No(b)
+            if a.isdigit(): say(70 + int(a) * .25, b)
+        if p.wait(): shutil.rmtree(n); raise No(_("That didn't work."))
+    say(96, _('Finishing up')); shutil.rmtree(NEXT, ignore_errors=True); os.rename(n, NEXT); os.sync(); oldinit(); kernel(NEXT + '/files' + B + '/kernel.bin'); mark('ready', v); say(100, _('ThunderOS {} is ready. It takes over at the next start.').format(v))
+def undo():
+    s = release.state()[0]; v = text(OLD + '/version').strip()
+    if s == 'ready': nokernel(); forget(); return say(100, _('It stays the way it is.'))
+    if s == 'trying': swap(); forget(); s = ''          # made up their mind before its first minute was over
+    if s not in ('', 'undo') or not v: raise No(_("There's no version to go back to."))
+    e = ba.home(); k = not s and e and ba.fatget(e, 'thunder/kernel.old')
+    if k: oldinit(); open(V + '/kernel.tmp', 'wb').write(k); kernel(V + '/kernel.tmp'); os.unlink(V + '/kernel.tmp')
+    mark('undo', v); say(100, _('ThunderOS {} is ready. It takes over at the next start.').format(v))
+
+# ---- at the next start, before there's a desktop
+def walk(d): return [os.path.relpath(os.path.join(p, f), d) for p, ds, fs in os.walk(d) for f in fs + [x for x in ds if os.path.islink(os.path.join(p, x))]]
+def twin(a, b):
+    os.makedirs(os.path.dirname(b), exist_ok=True)
+    if os.path.lexists(b): os.unlink(b)
+    if os.path.islink(a): os.symlink(os.readlink(a), b)
+    else: os.link(a, b)
+def tidy():
+    if os.path.exists(NEXT + '/after.sh'): run('bash', NEXT + '/after.sh')
+    for d in ('/usr/share', '/usr/local/share'): run('update-desktop-database', '-q', d + '/applications')
+    run('gtk-update-icon-cache', '-q', '-f', '/usr/share/icons/hicolor'); run('/usr/lib/thunder/pkg', 'again'); os.sync()
+def move(s, v):
+    # First everything that's about to be replaced gets a second name, then the new files take the old ones' place
+    n = NEXT + '/files'; new = walk(n)
+    if s == 'ready':
+        lines = lambda p: {x[2:] for x in text(p).split('\n') if x}; gone = sorted(x for x in lines('/' + OURS) - lines(f'{n}/{OURS}') if x.startswith('usr/')); fresh = []; shutil.rmtree(OLD, ignore_errors=True); os.makedirs(OLD + '/files')
+        was = {n: h for h, _s, n in (l.partition('  ') for l in text('/usr/share/thunder/etc.sums').split('\n')) if n}
+        for f in new + gone:
+            if f in was and os.path.isfile('/' + f) and hashlib.sha256(open('/' + f, 'rb').read()).hexdigest() != was[f]: os.unlink(f'{n}/{f}')          # somebody made this one their own
+            elif os.path.isfile('/' + f) and os.path.isfile(f'{n}/{f}') and not os.path.islink('/' + f) and os.stat('/' + f).st_mode == os.stat(f'{n}/{f}').st_mode and filecmp.cmp('/' + f, f'{n}/{f}', False): os.unlink(f'{n}/{f}')
+            elif os.path.lexists('/' + f): twin('/' + f, f'{OLD}/files/{f}')
+            elif f in new: fresh.append(f)
+        put(OLD + '/fresh', '\n'.join(fresh)); put(OLD + '/gone', '\n'.join(gone)); put(OLD + '/version', release.now()[0] + '\n'); twin('/usr/sbin/thunder-init', OLD + '/init'); mark('moving', v)
+    for f in walk(n): os.makedirs(os.path.dirname('/' + f), exist_ok=True); os.replace(f'{n}/{f}', '/' + f)
+    for f in text(OLD + '/gone').split('\n'):
+        if f and os.path.lexists('/' + f): os.unlink('/' + f)
+    tidy(); mark('trying', v)
+def restore():
+    d = OLD + '/files'
+    for f in walk(d): twin(f'{d}/{f}', f'/{f}.old'); os.replace(f'/{f}.old', '/' + f)
+    for f in text(OLD + '/fresh').split('\n'):
+        if f and os.path.lexists('/' + f): os.unlink('/' + f)
+    tidy()
+def gaveup(v, moved=1):         # as long as nothing moved in, the version before is still the one from before that
+    b = json.loads(text(NEXT + '/info.json', '{}')).get('build', ''); put(release.BAD, ' '.join({*release.bad(), str(b)})); nokernel(); forget(); moved and shutil.rmtree(OLD, ignore_errors=True)
+    news(_("ThunderOS {} didn't start").format(v), _('So this is the version from before again. Nothing of yours changed.'))
+def boot():
+    s, v = release.state(); failed = 'update=failed' in open('/proc/cmdline').read().split(); first = not os.path.exists(HERE); moved = 0
+    if first: os.makedirs('/run/thunder', exist_ok=True); open(HERE, 'w').close()
+    if s in ('trying', 'back') and first: put(TRIES, str(int(text(TRIES, '0')) + 1))
+    if s == 'ready' and failed: return gaveup(v, 0)
+    if s == 'undo' and failed: return forget()
+    if s == 'trying' and (failed or int(text(TRIES, '0')) > 1): restore(); return gaveup(v)
+    if s in ('ready', 'moving'):
+        try: move(s, v); s = 'trying'; moved = 3
+        except OSError as e: print('update:', e, flush=True); restore(); return gaveup(v)
+    if s == 'undo': restore(); mark('back', v); s = 'back'; moved = 3
+    if not s: return nokernel()
+    watch(); return moved           # 3 says to init: you may be a new one, have another look at yourself
+def watch():
+    # A minute at the desktop makes it official. No desktop after two, and the computer starts over with the version before
+    if os.fork(): return
+    k = open('/run/lock/thunder-update-watch', 'w')
+    try: fcntl.flock(k, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError: os._exit(0)
+    os.setsid(); n = os.open('/dev/null', os.O_RDWR); [os.dup2(n, i) for i in range(3)]; a = time.monotonic(); seen = 0
+    while True:
+        time.sleep(5); l = {text(f'/proc/{p}/comm').strip() for p in os.listdir('/proc') if p.isdigit()}
+        if 'thunder-shell' in l: seen += 1; a = time.monotonic()
+        elif 'thunder-greeter' in l: seen = 0; a = time.monotonic(); text(TRIES) != '0' and put(TRIES, '0')
+        if seen >= 12: g = open('/run/lock/thunder-update', 'w'); fcntl.flock(g, fcntl.LOCK_EX); keep(); os._exit(0)
+        if time.monotonic() - a > 120: put(TRIES, '9'); run('/usr/sbin/reboot'); os._exit(0)
+def keep():
+    s, v = release.state()
+    if s not in ('trying', 'back'): return
+    swap(); forget()
+    if s == 'back': shutil.rmtree(OLD, ignore_errors=True)
+    news(_('This is ThunderOS {} now').format(v), _('Settings knows what changed, and the way back if you need it.') if s == 'trying' else _('The way it was before.'))
+
+try:
+    if os.geteuid(): raise No(_('This needs an administrator.'))
+    os.umask(0o022); os.environ.update(PATH='/usr/sbin:/usr/bin:/sbin:/bin'); os.makedirs(V, exist_ok=True); os.makedirs('/run/lock', exist_ok=True); c = sys.argv[1] if len(sys.argv) == 2 else ''; f = {'get': get, 'undo': undo, 'boot': boot, 'keep': keep}.get(c)
+    if not f: print('update get | undo | boot | keep'); sys.exit(2)
+    k = open('/run/lock/thunder-update', 'w')
+    if c != 'boot':
+        try: fcntl.flock(k, fcntl.LOCK_EX | (fcntl.LOCK_NB if c != 'keep' else 0))
+        except OSError: raise No(_('Something else is being installed right now. Wait for it to finish.'))
+    sys.exit(f() or 0)
+except (No, release.Bad) as e: print('fail', e, flush=True); sys.exit(1)
+except (OSError, RuntimeError, tarfile.TarError, ValueError) as e: print('fail', _('The disk is full.') if getattr(e, 'errno', 0) == 28 else e, flush=True); sys.exit(1)
