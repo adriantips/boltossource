@@ -50,7 +50,7 @@ export function Nav() {
           <Logo />
         </Link>
 
-        <nav className="hidden items-center gap-1 lg:flex">
+        <nav className="hidden items-center gap-1 xl:flex">
           {primary.map(item => (
             <NavLink
               key={item.to}
@@ -58,7 +58,7 @@ export function Nav() {
               onMouseEnter={() => setMega(item.to === '/system')}
               className={({ isActive }) =>
                 cn(
-                  'rounded-full px-3.5 py-2 text-[13.5px] transition-colors',
+                  'whitespace-nowrap rounded-full px-3.5 py-2 text-[13.5px] transition-colors',
                   isActive ? 'text-white' : 'text-smoke hover:text-white',
                 )
               }
@@ -85,7 +85,7 @@ export function Nav() {
             Download <ArrowUpRight className="size-3.5" />
           </Link>
           <button
-            className="grid size-10 place-items-center rounded-full border border-line lg:hidden"
+            className="grid size-10 place-items-center rounded-full border border-line xl:hidden"
             onClick={() => setOpen(o => !o)}
             aria-label={open ? 'Close menu' : 'Open menu'}
             aria-expanded={open}
@@ -105,7 +105,7 @@ export function Nav() {
             transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
             onMouseEnter={() => setMega(true)}
             onMouseLeave={() => setMega(false)}
-            className="mx-auto mt-2 hidden max-w-[1320px] rounded-3xl border border-line bg-black/85 p-3 backdrop-blur-2xl lg:block xl:mx-auto mx-6"
+            className="mx-auto mt-2 hidden max-w-[1320px] rounded-3xl border border-line bg-black/85 p-3 backdrop-blur-2xl xl:block xl:mx-auto mx-6"
           >
             <div className="grid grid-cols-4 gap-1">
               {systems.map(s => (
@@ -136,7 +136,7 @@ export function Nav() {
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="mx-3 mt-2 max-h-[calc(100dvh-90px)] overflow-y-auto rounded-3xl border border-line bg-black/95 p-3 backdrop-blur-2xl sm:mx-6 lg:hidden"
+            className="mx-3 mt-2 max-h-[calc(100dvh-90px)] overflow-y-auto rounded-3xl border border-line bg-black/95 p-3 backdrop-blur-2xl sm:mx-6 xl:hidden"
           >
             {[{ to: '/', label: 'Home' }, ...primary, { to: '/download', label: 'Download' }].map(item => (
               <Link key={item.to} to={item.to} className="flex items-center justify-between rounded-2xl px-4 py-3.5 text-[22px] tracking-tight hover:bg-white/[0.05]">
