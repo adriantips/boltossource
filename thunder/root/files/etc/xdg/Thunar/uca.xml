@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What Files adds to its right-click menu -->
+<actions>
+  <action>
+    <icon>utilities-terminal</icon>
+    <name>Open Terminal Here</name>
+    <name xml:lang="de">Terminal hier öffnen</name>
+    <name xml:lang="es">Abrir terminal aquí</name>
+    <name xml:lang="fr">Ouvrir un terminal ici</name>
+    <name xml:lang="it">Apri terminale qui</name>
+    <name xml:lang="ja">ここで端末を開く</name>
+    <name xml:lang="ko">여기서 터미널 열기</name>
+    <name xml:lang="nl">Terminal hier openen</name>
+    <name xml:lang="pl">Otwórz terminal tutaj</name>
+    <name xml:lang="pt_BR">Abrir terminal aqui</name>
+    <name xml:lang="zh_CN">在此处打开终端</name>
+    <unique-id>thunder-1</unique-id>
+    <command>foot -D %f</command>
+    <description></description>
+    <patterns>*</patterns>
+    <directories/>
+  </action>
+  <action>
+    <icon>preferences-desktop-wallpaper</icon>
+    <name>Set as Wallpaper</name>
+    <name xml:lang="de">Als Hintergrundbild verwenden</name>
+    <name xml:lang="es">Usar como fondo de pantalla</name>
+    <name xml:lang="fr">Utiliser comme fond d’écran</name>
+    <name xml:lang="it">Usa come sfondo</name>
+    <name xml:lang="ja">壁紙に設定</name>
+    <name xml:lang="ko">배경 화면으로 설정</name>
+    <name xml:lang="nl">Als achtergrond gebruiken</name>
+    <name xml:lang="pl">Ustaw jako tapetę</name>
+    <name xml:lang="pt_BR">Usar como papel de parede</name>
+    <name xml:lang="zh_CN">设为壁纸</name>
+    <unique-id>thunder-2</unique-id>
+    <command>thunder-shell wallpaper %f</command>
+    <description></description>
+    <patterns>*</patterns>
+    <image-files/>
+  </action>
+  <action>
+    <icon>document-print</icon>
+    <name>Print</name>
+    <name xml:lang="de">Drucken</name>
+    <name xml:lang="es">Imprimir</name>
+    <name xml:lang="fr">Imprimer</name>
+    <name xml:lang="it">Stampa</name>
+    <name xml:lang="ja">印刷</name>
+    <name xml:lang="ko">인쇄</name>
+    <name xml:lang="nl">Afdrukken</name>
+    <name xml:lang="pl">Drukuj</name>
+    <name xml:lang="pt_BR">Imprimir</name>
+    <name xml:lang="zh_CN">打印</name>
+    <unique-id>thunder-3</unique-id>
+    <command>thunder-pdf --print %F</command>
+    <description></description>
+    <range>*</range>
+    <patterns>*.pdf;*.PDF;*.jpg;*.JPG;*.jpeg;*.JPEG;*.png;*.PNG;*.webp;*.WEBP;*.heic;*.HEIC;*.avif;*.AVIF;*.gif;*.GIF;*.bmp;*.BMP;*.tif;*.TIF;*.tiff;*.TIFF;*.svg;*.SVG</patterns>
+    <image-files/>
+    <other-files/>
+  </action>
+</actions>

@@ -1,0 +1,2 @@
+# You get our name. Scripts get the one they were written to look for.
+uname() { local r; [ -t 1 ] || { command uname "$@"; return; }; r=$(command uname "$@") || return; r=${r//GNU\/Linux/ThunderOS}; echo "${r/#Linux/ThunderOS}"; }
