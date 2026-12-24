@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Calendar
+Comment=What's on, and when
+Exec=thunder-calendar
+Icon=office-calendar
+Categories=Office;Calendar;
+Keywords=events;dates;appointments;birthday;
+StartupWMClass=thunder-calendar
