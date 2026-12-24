@@ -119,6 +119,10 @@ version before stays on the disk. If the new one doesn't get as far as the
 desktop, the old one comes back by itself, and there's a button to go back if
 you just don't like it.
 
+An installed ThunderOS can also be updated from a stick: put `tools/stick-update.sh` on
+it as `update`, next to a folder `update-files` with what `root/release.sh` made, and run
+`sudo bash /media/STICK/update`. Files, programs and settings stay.
+
 The USB edition gets its updates by writing the newer image over the stick.
 What's yours stays.
 
