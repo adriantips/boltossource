@@ -22,7 +22,8 @@ static const struct ent pids[] = { { "exe", K_LNK_EXE, S_IFLNK | 0777 }, { "cwd"
     { "environ", F_ENV, S_IFREG | 0400 }, { "auxv", F_AUXV, S_IFREG | 0400 }, { "mounts", F_MOUNTS, S_IFREG | 0444 }, { "mountinfo", F_MINFO, S_IFREG | 0444 }, { "cgroup", F_CGROUP, S_IFREG | 0444 }, { "limits", F_LIMITS, S_IFREG | 0444 }, { "oom_score_adj", F_OOM, S_IFREG | 0644 }, { "oom_score", F_ZERO, S_IFREG | 0444 },
     { "io", F_IO, S_IFREG | 0400 }, { "loginuid", F_WCHAN, S_IFREG | 0644 }, { "sessionid", F_WCHAN, S_IFREG | 0444 }, { "uid_map", F_UMAP, S_IFREG | 0644 }, { "gid_map", F_GMAP, S_IFREG | 0644 }, { "setgroups", F_SGRP, S_IFREG | 0644 }, { "wchan", F_ZERO, S_IFREG | 0444 }, { "mem", F_MEM, S_IFREG | 0600 }, { "timerslack_ns", F_ZERO, S_IFREG | 0666 }, { "coredump_filter", F_ZERO, S_IFREG | 0644 }, { "clear_refs", F_EMPTY, S_IFREG | 0200 } };
 static const struct ent nets[] = { { "dev", G_NETDEV, S_IFREG | 0444 }, { "unix", G_NETUNIX, S_IFREG | 0444 }, { "tcp", G_NETTCP, S_IFREG | 0444 }, { "tcp6", G_NETSOCK6, S_IFREG | 0444 }, { "udp", G_NETUDP, S_IFREG | 0444 }, { "udp6", G_NETSOCK6, S_IFREG | 0444 }, { "route", G_NETROUTE, S_IFREG | 0444 }, { "if_inet6", G_NETIF6, S_IFREG | 0444 }, { "ipv6_route", G_NETIF6, S_IFREG | 0444 }, { "arp", G_NETIF6, S_IFREG | 0444 }, { "wireless", G_NETIF6, S_IFREG | 0444 } };
-static const char *nsn[] = { "cgroup", "ipc", "mnt", "net", "pid", "user", "uts" };
+static const char *nsn[] = { "cgroup", "ipc", "mnt", "net", "pid", "user", "uts", "time", "time_for_children", "pid_for_children" };
+static int nsk(int n) { return n == 8 ? 7 : n == 9 ? 4 : n; }      // the last two are the same kinds again, but for whoever is born next
 
 static struct task *T(struct pn *p) { if (p->tid) return task_find(p->tid); struct proc *q = proc_find(p->pid); return q ? q->leader ? q->leader : q->threads : 0; }
 static struct mm *MM(struct pn *p) { struct task *t = T(p); if (t && t->mm) return t->mm; struct proc *q = proc_find(p->pid); return q && q->threads ? q->threads->mm : 0; }
@@ -169,7 +170,7 @@ static long p_lookup(struct inode *d, const char *n, struct inode **o) {
     case K_NETDIR: SCAN(nets, p->pid, 0) return -ENOENT;
     case K_TASKS: { struct task *t = v > 0 ? task_at(v, p->ns) : 0; if (!t || !t->p || t->p->pid != p->pid) return -ENOENT; *o = mk(d, K_PID, S_IFDIR | 0555, p->pid, t->tid, 0); return 0; }
     case K_FDS: case K_FDI: { struct task *t = T(p); if (v < 0 || !t || !t->fd || v >= t->fd->cap || !t->fd->f[v]) return -ENOENT; u32 a = t->fd->f[v]->flags & O_ACC; *o = p->k == K_FDS ? mk(d, K_FD, S_IFLNK | (a == 0 ? 0500 : a == 1 ? 0300 : 0700), p->pid, p->tid, v) : mk(d, F_FDINFO, S_IFREG | 0444, p->pid, p->tid, v); return 0; }
-    case K_NSDIR: for (int i = 0; i < 7; i++) if (!strcmp(n, nsn[i])) { *o = mk(d, K_NSL, S_IFLNK | 0777, p->pid, 0, i); return 0; } return -ENOENT;
+    case K_NSDIR: for (int i = 0; i < (int)ARRLEN(nsn); i++) if (!strcmp(n, nsn[i])) { *o = mk(d, K_NSL, S_IFLNK | 0777, p->pid, 0, i); return 0; } return -ENOENT;
     }
     return -ENOENT;
 }
@@ -179,7 +180,7 @@ static long p_readlink(struct inode *i, char *b, u64 n) {
     case K_SELF: { int v = cur->p ? ns_pid_at(cur->p, p->ns) : 1; if (!v) return -ENOENT; snprintf(s, 32, "%d", v); break; }
     case K_TSELF: { int v = ns_pid_at(cur->p, p->ns); if (!v) return -ENOENT; snprintf(s, 48, "%d/task/%d", v, ns_tid_at(cur, p->ns)); break; }
     case K_NETDIR: strcpy(s, "self/net"); break;
-    case K_NSL: if (!q) return -ENOENT; int ns_id(struct proc *, int); snprintf(s, 48, "%s:[%u]", nsn[p->n], 0xF0000000u + (u32)p->n + (u32)ns_id(q, p->n) * 8); break;
+    case K_NSL: if (!q) return -ENOENT; int ns_id(struct proc *, int); snprintf(s, 48, "%s:[%u]", nsn[nsk(p->n)], 0xF0000000u + (u32)nsk(p->n) + (u32)ns_id(q, p->n) * 8); break;
     case K_LNK_EXE: m = MM(p); if (!m || !m->exe[0]) return -ENOENT; strlcpy(s, m->exe, 512); break;
     case K_LNK_CWD: if (!q || !q->cwd) return -ENOENT; d_path(q->cwd, s, 500); break;
     case K_LNK_ROOT: strcpy(s, "/"); break;
@@ -211,7 +212,7 @@ static long p_readdir(struct file *f, struct dirctx *c) {
         for (struct proc *q = proc_next((int)f->pos <= 1000 ? 0 : (int)(f->pos - 1000)); q; q = proc_next(q->pid)) { snprintf(b, 16, "%d", q->pid); u64 nx = 1000 + (u64)q->pid; if (!dir_emit(c, b, (int)strlen(b), (u64)q->pid << 32 | K_PID << 16, nx, S_IFDIR)) return 0; f->pos = nx; } break;
     case K_PID: ALL(pids); break;
     case K_NETDIR: ALL(nets); break;
-    case K_NSDIR: while (f->pos - 2 < 7) EM(nsn[f->pos - 2], S_IFLNK); break;
+    case K_NSDIR: while (f->pos - 2 < ARRLEN(nsn)) EM(nsn[f->pos - 2], S_IFLNK); break;
     case K_TASKS: { struct proc *q = proc_find(p->pid); if (!q) break; int best; do { best = 0; for (struct task *t = q->threads; t; t = t->tnext) { int v = ns_tid_at(t, p->ns); if (v > (int)f->pos - 2 && (!best || v < best)) best = v; } if (best) { snprintf(b, 16, "%d", best); if (!dir_emit(c, b, (int)strlen(b), (u64)best << 32, (u64)best + 2, S_IFDIR)) return 0; f->pos = (u64)best + 2; } } while (best); break; }
     case K_FDS: case K_FDI: { struct task *t = T(p); if (!t || !t->fd) break; for (int i = (int)f->pos - 2; i < t->fd->cap; i++) if (t->fd->f[i]) { snprintf(b, 16, "%d", i); if (!dir_emit(c, b, (int)strlen(b), (u64)i + 1000, (u64)i + 3, S_IFLNK)) return 0; f->pos = (u64)i + 3; } break; }
     }

@@ -144,14 +144,14 @@ long ns_map_set(struct proc *p, int k, const char *s) {
     if (!root && (m.n != 1 || m.e[0].n != 1 || m.e[0].out != (k ? u->gid : u->uid))) return -EPERM;
     *dst = m; return 0;
 }
-int ns_id(struct proc *p, int k) { return k == 0 ? p->cgn : k == 2 ? p->mns ? p->mns->id : 0 : k == 6 ? p->uts ? p->uts->id : 0 : k == 1 ? p->ipc : k == 3 ? p->net : k == 4 ? p->ns ? p->ns->id : 0 : k == 5 ? p->un ? p->un->id : 0 : 0; }
+int ns_id(struct proc *p, int k) { return k == 0 ? p->cgn : k == 2 ? p->mns ? p->mns->id : 0 : k == 6 ? p->uts ? p->uts->id : 0 : k == 1 ? p->ipc : k == 3 ? p->net : k == 4 ? p->ns ? p->ns->id : 0 : k == 5 ? p->un ? p->un->id : 0 : k == 9 ? p->kidns ? p->kidns->id : ns_id(p, 4) : 0; }
 
 // ---- /proc/PID/ns/*: a box as a file. It lives for as long as somebody has it open, or pinned to a name
 struct nsr { int k, id; struct userns *own, *un; struct pidns *ns; struct mns *mns; struct uts *uts; };
 void mns_enter(struct mns *n);
 static void nr_gone(struct inode *i) { struct nsr *r = i->priv; un_put(r->own); un_put(r->un); ns_put(r->ns); mns_put(r->mns); if (r->uts && !--r->uts->ref) kfree(r->uts); kfree(r); }
 static struct dentry *nr_new(int k, int id, struct userns *own, struct userns *un, struct pidns *ns, struct mns *mns, struct uts *uts, const char *name);
-static const u64 kinds[7] = { NEWCG, NEWIPC, NEWNS, NEWNET, NEWPID, NEWUSER, NEWUTS };
+static const u64 kinds[8] = { NEWCG, NEWIPC, NEWNS, NEWNET, NEWPID, NEWUSER, NEWUTS, NEWTIME };      // there is only one time, everybody shares it
 static long nr_ioctl(struct file *f, u32 c, u64 a) {
     struct nsr *r = f->i->priv; if (c == 0xB703) return (long)kinds[r->k]; if (c == 0xB704) return r->k != 5 ? -EINVAL : PUT(a, (u32){ uid_in(r->un ? r->un->uid : 0) });
     if (c != 0xB701 && c != 0xB702) return -ENOTTY; if (c == 0xB702 && r->k != 4 && r->k != 5) return -EINVAL;
@@ -167,7 +167,10 @@ static struct dentry *nr_new(int k, int id, struct userns *own, struct userns *u
     struct nsr *r = kzalloc(sizeof *r); *r = (struct nsr){ k, id, own, un, ns, mns, uts }; if (own) own->ref++; if (un) un->ref++; ns_hold(ns); if (mns) mns->ref++; if (uts) uts->ref++;
     struct inode *x = inode_new(&g_nsfs, S_IFREG | 0444, &nr_iops, &nr_fops); x->uid = x->gid = 0; x->priv = r; x->ino = 0xF0000000u + (u32)k + (u32)id * 8; struct dentry *d = d_attach(0, name, x); d->sb = &g_nsfs; return d;
 }
-struct dentry *ns_file(struct proc *q, int k, const char *name) { return nr_new(k, ns_id(q, k), k == 5 && q->un ? q->un->up : k == 2 && q->mns ? q->mns->un : q->un, k == 5 ? q->un : 0, k == 4 ? q->ns : 0, k == 2 ? q->mns : 0, k == 6 ? q->uts : 0, name); }
+struct dentry *ns_file(struct proc *q, int k, const char *name) {
+    if (k == 8) k = 7; if (k == 9) return nr_new(4, ns_id(q, 9), q->un, 0, q->kidns ? q->kidns : q->ns, 0, 0, name);
+    return nr_new(k, ns_id(q, k), k == 5 && q->un ? q->un->up : k == 2 && q->mns ? q->mns->un : q->un, k == 5 ? q->un : 0, k == 4 ? q->ns : 0, k == 2 ? q->mns : 0, k == 6 ? q->uts : 0, name);
+}
 int ns_pinnable(struct inode *i) { struct nsr *r = i->priv; return r->k != 2 || (CUR->mns != r->mns && CUR->mns->id < r->mns->id); }      // a box can't hold itself, or one that could hold it
 // Do we run things in o, or did we make it?
 static int over(struct userns *o) {
@@ -185,16 +188,17 @@ static long join(struct nsr *r) {
     if (r->k == 0) p->cgn = r->id; else if (r->k == 1) p->ipc = r->id; else if (r->k == 3) p->net = r->id;
     else if (r->k == 6) { struct uts *o = p->uts; if (r->uts) r->uts->ref++; p->uts = r->uts; if (o && !--o->ref) kfree(o); }
     else if (r->k == 4) { if (!inside(r->ns, p->ns)) return -EINVAL; ns_hold(r->ns); ns_put(p->kidns); p->kidns = r->ns; }
+    else if (r->k == 7) return p->nthreads > 1 ? -EUSERS : 0;
     else { if (p->fsg || !ns_cap(18)) return p->fsg ? -EINVAL : -EPERM; mns_enter(r->mns); }
     return 0;
 }
 long do_setns(struct file *f, int fl) {
-    int pidfd_pid(struct file *); static const u8 order[7] = { 5, 0, 1, 3, 6, 4, 2 };
+    int pidfd_pid(struct file *); static const u8 order[8] = { 5, 0, 1, 3, 6, 4, 7, 2 };
     if (f->op == &nr_fops) { struct nsr *r = f->i->priv; return fl && (u64)fl != kinds[r->k] ? -EINVAL : join(r); }
-    int id = pidfd_pid(f); if (id < 0 || !fl || (u64)fl & ~(BOXES & ~NEWTIME)) return -EINVAL;
+    int id = pidfd_pid(f); if (id < 0 || !fl || (u64)fl & ~BOXES) return -EINVAL;
     struct proc *q = proc_find(id); if (!q || !q->mns) return -ESRCH; if (!can_peek(q)) return -EPERM;
-    struct dentry *d[7]; long e = 0; for (int i = 0; i < 7; i++) d[i] = (u64)fl & kinds[order[i]] ? ns_file(q, order[i], "") : 0;
-    for (int i = 0; i < 7; i++) if (d[i]) { if (!e) e = join(d[i]->i->priv); d_put(d[i]); }
+    struct dentry *d[8]; long e = 0; for (int i = 0; i < 8; i++) d[i] = (u64)fl & kinds[order[i]] ? ns_file(q, order[i], "") : 0;
+    for (int i = 0; i < 8; i++) if (d[i]) { if (!e) e = join(d[i]->i->priv); d_put(d[i]); }
     return e;
 }
 // How many boxes may be made in here, counting the ones inside those

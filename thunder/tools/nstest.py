@@ -41,9 +41,12 @@ def byfd():
     r, w = os.pipe(); r2, w2 = os.pipe(); p = os.fork()
     if not p: unshare(H | N); socket.sethostname('far'); os.write(w, b'x'); os.read(r2, 1); os._exit(0)
     os.read(r, 1); f = os.pidfd_open(p); ok('pidfd', not setns(f, H | N)); ok('there', socket.gethostname() == 'far' and len(socket.if_nameindex()) == 1); ok('needs a kind', setns(f) == 'EINVAL'); os.write(w2, b'x'); os.waitpid(p, 0)
+def clock():
+    t = os.readlink('/proc/self/ns/time'); ok('one clock', t.startswith('time:[') and t == os.readlink('/proc/1/ns/time') == os.readlink('/proc/self/ns/time_for_children')); ok('step into now', not setns(ns('time'), 0x80)); ok('no second clock', unshare(0x80) == 'EINVAL')
+    ok('same kids', os.readlink('/proc/self/ns/pid') == os.readlink('/proc/self/ns/pid_for_children')); unshare(P); ok('listed', len(os.listdir('/proc/self/ns')) == 10); os.fork() or os._exit(0); os.wait(); ok('other kids', os.readlink('/proc/self/ns/pid') != os.readlink('/proc/self/ns/pid_for_children'))
 def limit():
     os.setgid(1000); os.setuid(1000); ok('one', not unshare(U)); open('/proc/sys/user/max_user_namespaces', 'w').write('1\n'); ok('reads', open('/proc/sys/user/max_user_namespaces').read() == '1\n'); ok('two', not unshare(U)); ok('no three', unshare(U) == 'ENOSPC')
     try: open('/proc/sys/user/max_user_namespaces', 'w').write('9\n'); ok('only its own', unshare(U) == 'ENOSPC')
     except OSError: pass
-for f in (held, same, pinned, user, pid, byfd, limit): child(f)
+for f in (held, same, pinned, user, pid, byfd, clock, limit): child(f)
 print('boxes', 'ok' if not bad else f'{bad} bad')
