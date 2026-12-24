@@ -251,7 +251,8 @@ engine, which came out of a Debian VM (`tools/vm.sh`, `root/mkbase.sh`,
 `root/mkroot.sh`, `games/`). With a `root.img` in `build/thunder` you don't
 need it.
 
-`root/release.sh` packs and signs an update. The kernel and the desktop talk
+`root/release.sh` packs and signs an update. `root/publish.sh go`
+puts it on boltos.dev together with both images. The kernel and the desktop talk
 through small text files, and `TALK.md` says what's in them.
 
 | Folder | What's there |
