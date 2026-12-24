@@ -1,4 +1,4 @@
-#define _GNU_SOURCE   // strnlen and friends, glibc hides them otherwise
+#define _DEFAULT_SOURCE   // strnlen and friends. Not _GNU_SOURCE, new glibc turns strchr into a macro then
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
