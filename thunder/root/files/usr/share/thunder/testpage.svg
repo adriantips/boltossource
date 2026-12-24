@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="595" height="842" viewBox="0 0 595 842" font-family="Inter">
+  <path d="M60 4 18 56 46 56 38 96 82 40 53 40z" transform="translate(48 56) scale(.62)" fill="#b87900"/>
+  <text x="112" y="86" font-size="26" font-weight="600">It prints.</text>
+  <text x="112" y="108" font-size="12" fill="#555">A test page from ThunderOS</text>
+  <g font-size="10" fill="#555"><text x="56" y="182">Colours</text><text x="56" y="322">Greys, each one a step darker</text><text x="56" y="442">Lines, from a hair to a finger</text><text x="56" y="602">Small print</text></g>
+  <g transform="translate(56 196)"><rect width="75" height="75" fill="#00aeef"/><rect x="82" width="75" height="75" fill="#ec008c"/><rect x="164" width="75" height="75" fill="#fff200"/><rect x="246" width="75" height="75" fill="#000"/><rect x="328" width="75" height="75" fill="#d9382f"/><rect x="410" width="73" height="75" fill="#2e8b57"/></g>
+  <g transform="translate(56 336)"><rect width="60" height="60" fill="#eee"/><rect x="60" width="60" height="60" fill="#d0d0d0"/><rect x="120" width="60" height="60" fill="#b0b0b0"/><rect x="180" width="60" height="60" fill="#909090"/><rect x="240" width="60" height="60" fill="#707070"/><rect x="300" width="60" height="60" fill="#505050"/><rect x="360" width="60" height="60" fill="#303030"/><rect x="420" width="63" height="60" fill="#000"/></g>
+  <g transform="translate(56 460)" stroke="#000"><path d="M0 0H483" stroke-width=".25"/><path d="M0 14H483" stroke-width=".5"/><path d="M0 30H483" stroke-width="1"/><path d="M0 48H483" stroke-width="2"/><path d="M0 70H483" stroke-width="4"/><path d="M0 98H483" stroke-width="8"/></g>
+  <g transform="translate(56 624)"><text font-size="12">12 pt: the quick brown fox jumps over the lazy dog</text><text y="18" font-size="9">9 pt: the quick brown fox jumps over the lazy dog</text><text y="32" font-size="7">7 pt: the quick brown fox jumps over the lazy dog</text><text y="43" font-size="5">5 pt: the quick brown fox jumps over the lazy dog</text></g>
+  <path d="M28 48V28H48M547 28H567V48M567 794V814H547M48 814H28V794" fill="none" stroke="#000"/><text x="297" y="818" font-size="8" fill="#555" text-anchor="middle">The four corners show how close to the edge it gets</text>
+</svg>

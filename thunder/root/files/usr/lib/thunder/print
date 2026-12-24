@@ -1,0 +1,102 @@
+#!/usr/bin/python3 -I
+# Printers, for Settings: find | list | add ADDRESS NAME | drop NAME | first NAME | cancel NAME. CUPS does the printing, this does the looking.
+import grp, json, os, re, select, socket, struct, subprocess, sys, time
+sys.path.insert(0, '/usr/lib/thunder')
+try: from shop import tr as _, N_
+except ImportError: _ = N_ = lambda s: s
+KNOWN = '/etc/thunder/print'; KINDS = ('_ipps._tcp.local', '_ipp._tcp.local')
+def run(*a, t=60):
+    try: return subprocess.run(a, capture_output=True, text=True, timeout=t, env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C.UTF-8'})
+    except (OSError, subprocess.TimeoutExpired): return subprocess.CompletedProcess(a, 1, '', '')
+def known():
+    try: return json.load(open(KNOWN))
+    except (OSError, ValueError): return {}
+def keep(k):
+    with open(KNOWN + '.new', 'w') as f: json.dump(k, f, indent=1)
+    os.replace(KNOWN + '.new', KNOWN)
+def up():
+    # init runs it for as long as there's a list of printers, even an empty one
+    if not os.path.exists(KNOWN): keep({})
+    for _i in range(80):
+        if not run('lpstat', '-r').returncode: break
+        time.sleep(.1)
+
+# ---- who's out there? Printers answer a question asked to everybody, "who does _ipp?"
+def name(b, i):
+    p = []; end = 0
+    for _i in range(64):
+        n = b[i]
+        if n > 63: end = end or i + 2; i = (n & 63) << 8 | b[i + 1]; continue
+        if not n: break
+        p.append(b[i + 1:i + 1 + n]); i += n + 1
+    return b'.'.join(p).decode('utf8', 'replace'), end or i + 1
+def answers(b):
+    q, *n = struct.unpack('>4x4H', b[:12]); i = 12
+    for _i in range(q): _n, i = name(b, i); i += 4
+    for _i in range(sum(n)):
+        who, i = name(b, i); t, _c, _t, z = struct.unpack('>HHIH', b[i:i + 10]); i += 10; d = b[i:i + z]
+        if t == 1 and z == 4: yield who, 'at', socket.inet_ntoa(d)
+        elif t == 12: yield who, 'is', name(b, i)[0]
+        elif t == 33: yield who, 'on', (name(b, i + 6)[0], struct.unpack('>H', b[i + 4:i + 6])[0])
+        elif t == 16:
+            k = {}; j = 0
+            while j < z: s = d[j + 1:j + 1 + d[j]].decode('utf8', 'replace').partition('='); k[s[0].lower()] = s[2]; j += d[j] + 1
+            yield who, 'txt', k
+        i += z
+def ask(l): return struct.pack('>6H', 0, 0, len(l), 0, 0, 0) + b''.join(b''.join(bytes([len(x)]) + x for x in (p.encode() for p in w)) + b'\0' + struct.pack('>HH', t, 0x8001) for w, t in l)
+def find(secs=3):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 4); got = {}; end = time.monotonic() + secs; to = ('224.0.0.251', 5353); nxt = 0
+    lab = lambda w: [w[:-len(k) - 1], *k.split('.')] if (k := next((k for k in KINDS if w.endswith('.' + k)), None)) else w.split('.')         # a printer's own name may have dots in it
+    while (now := time.monotonic()) < end:
+        if now >= nxt:
+            nxt = now + 1; more = [(lab(w), t) for k in KINDS for w in got.get((k, 'is'), ()) for t, f in ((33, 'on'), (16, 'txt')) if (w, f) not in got] + [(h.split('.'), 1) for (w, f), v in got.items() if f == 'on' for h, _p in v if (h, 'at') not in got]
+            try: s.sendto(ask([(k.split('.'), 12) for k in KINDS]), to); more and s.sendto(ask(more), to)
+            except OSError: pass
+        if not select.select([s], [], [], max(0, min(nxt, end) - now))[0]: continue
+        try:
+            for w, f, v in answers(s.recvfrom(9000)[0]):
+                l = got.setdefault((w, f), [])
+                if v not in l: l.append(v)
+        except (IndexError, struct.error, OSError): pass
+    out = {}
+    for k in KINDS:
+        for w in got.get((k, 'is'), ()):
+            txt = (got.get((w, 'txt')) or [{}])[0]; on = (got.get((w, 'on')) or [None])[0]; ip = on and (got.get((on[0], 'at')) or [None])[0]; can = txt.get('pdl', '').lower()
+            # Only the ones that take pictures of pages. The older ones each want their maker's program
+            if not ip or not ('urf' in txt or re.search('pwg-raster|/urf|application/pdf', can)): continue
+            who = w[:-len(k) - 1]; out.setdefault(who, (f"{'ipps' if 'ipps' in k else 'ipp'}://{ip}:{on[1]}/{txt.get('rp', 'ipp/print').lstrip('/')}", txt.get('ty') or who, who))
+    return sorted(out.values(), key=lambda x: x[1].lower())
+
+def main(v):
+    c, *a = v or ['']
+    if c == 'find':
+        up(); k = known(); l = find(); urls = {}
+        for u, n, who in l:
+            urls[u] = 1
+            # one of ours moved to another address? Tell CUPS where it lives now
+            for q, x in k.items():
+                if x.get('who') == who and x['at'] != u and not run('lpadmin', '-p', q, '-v', u).returncode: x['at'] = u; keep(k)
+            if not any(x.get('who') == who or x['at'] == u for x in k.values()): print(u, n, sep='\t')
+        return 0
+    up()
+    if c == 'list':
+        t = run('lpstat', '-p', '-d').stdout; q = [x.split() for x in run('lpstat', '-o').stdout.splitlines()]; me = os.environ.get('SUDO_USER'); mine = me and me not in grp.getgrnam('sudo').gr_mem; d = re.search(r'destination: (\S+)', t)
+        for m in re.finditer(r'^printer (\S+) (is idle|now printing|disabled)?.*\n?((?:\t.*\n?)*)', t, re.M):
+            bad = re.search(r'not exist|unavailable|not responding|[Uu]nable', m[3]); print(m[1], int(bool(d) and d[1] == m[1]), N_("It doesn't answer") if bad else {'now printing': N_('Printing'), 'disabled': N_('Stopped')}.get(m[2], N_('Ready')), sum(x[0].rpartition('-')[0] == m[1] and (not mine or x[1] == me) for x in q if len(x) > 1), sep='\t')      # the pages you may cancel
+        return 0
+    if c == 'add' and len(a) == 2 and re.match(r'ipps?://[\w.:\[\]-]+(/|$)', a[0]):
+        n = b = re.sub(r'[^A-Za-z0-9]+', '_', a[1]).strip('_')[:60] or 'Printer'; k = known(); i = 2
+        while n in k: n = f'{b}_{i}'; i += 1
+        r = run('lpadmin', '-p', n, '-E', '-v', a[0], '-m', 'everywhere', '-o', 'printer-error-policy=retry-current-job')
+        if r.returncode or run('lpstat', '-p', n).returncode or 'nable' in r.stderr: run('lpadmin', '-x', n); print(_("It didn't answer. Is it on, and is it one from the last ten years?")); return 1
+        k[n] = {'at': a[0], 'name': a[1], 'who': next((w for u, _n, w in find(2) if u == a[0]), '')}; keep(k)
+        if len(k) == 1: run('lpadmin', '-d', n)
+        return 0
+    if c in ('drop', 'first', 'cancel') and len(a) == 1 and re.fullmatch(r'\w+', a[0]):
+        if c == 'cancel': return run('cancel', '-a', a[0]).returncode
+        if c == 'first': return run('lpadmin', '-d', a[0]).returncode
+        k = known(); k.pop(a[0], None); keep(k); r = run('lpadmin', '-x', a[0]).returncode
+        if k and 'destination:' not in run('lpstat', '-d').stdout: run('lpadmin', '-d', next(iter(k)))        # the first choice left, so somebody else has to be it
+        return r
+    return 2
+if __name__ == '__main__': sys.exit(main(sys.argv[1:]))
