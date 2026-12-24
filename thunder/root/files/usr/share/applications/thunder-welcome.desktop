@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Install ThunderOS
+Exec=thunder-welcome install
+Icon=thunder
+Terminal=false
+Categories=System;
+StartupWMClass=thunder-welcome
+X-Thunder-Live=true
