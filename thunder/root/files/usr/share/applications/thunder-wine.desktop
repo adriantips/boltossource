@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Windows program
+Comment=Opens .exe and .msi files
+Exec=/usr/lib/thunder/win %f
+Icon=thunder-wine
+MimeType=application/x-ms-dos-executable;application/vnd.microsoft.portable-executable;application/x-msdownload;application/x-msi;
+Categories=System;
+NoDisplay=true

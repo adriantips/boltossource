@@ -1,0 +1,36 @@
+#!/usr/bin/python3 -I
+# Wine, out of WineHQ's own packages. Called by pkg as root: wine put DIR FILE.. | wine drop
+# The i386 package only gives the 32-bit Windows DLLs. New-style WoW64 runs those on 64-bit code, so its other half stays out.
+import os, shutil, struct, subprocess, sys
+W = '/opt/wine-stable'; BIN = '/usr/bin'
+def drop():
+    for f in os.listdir(BIN):
+        if os.path.islink(p := f'{BIN}/{f}') and os.readlink(p).startswith(W): os.unlink(p)
+    shutil.rmtree(W, ignore_errors=True)
+def slim(f):
+    # Debug sections sit at the end of a DLL and are most of what's in there
+    with open(f, 'r+b') as h:
+        b = h.read(4096)
+        if b[:2] != b'MZ': return
+        pe, = struct.unpack_from('<I', b, 60)
+        if pe > 3000 or b[pe:pe + 4] != b'PE\0\0': return
+        n, _, sym, syms, opt = struct.unpack_from('<HIIIH', b, pe + 6); at = pe + 24 + opt; s = [struct.unpack_from('<8s4I', b, at + 40 * i) for i in range(n)]; keep = n
+        while keep and s[keep - 1][0].startswith(b'/'): keep -= 1
+        if keep == n and not sym: return
+        align, = struct.unpack_from('<I', b, pe + 24 + 32); end = max(v + z for _, z, v, _, _ in s[:keep]); size = max((r + q for _, _, _, q, r in s[:keep] if q), default=0)
+        if not size: return
+        h.seek(pe + 6); h.write(struct.pack('<H', keep)); h.seek(pe + 12); h.write(bytes(8)); h.seek(pe + 24 + 56); h.write(struct.pack('<I', -(-end // align) * align)); h.seek(at + 40 * keep); h.write(bytes(40 * (n - keep))); h.truncate(size)
+if sys.argv[1] == 'drop': drop(); sys.exit()
+d, files = sys.argv[2], sys.argv[3:]
+for f in files: subprocess.run(['dpkg-deb', '-x', f, d], check=True); os.unlink(f)
+w = d + W
+for x in ('lib/wine/i386-unix', 'include', 'share/man'): shutil.rmtree(f'{w}/{x}', ignore_errors=True)
+for x in 'function_grep.pl widl winebuild winecpp winedump wineg++ winegcc winemaker wmc wrc'.split():
+    if os.path.lexists(f'{w}/bin/{x}'): os.unlink(f'{w}/bin/{x}')
+for p, _, fs in os.walk(w + '/lib/wine'):
+    for f in fs:
+        if f.endswith(('.a', '.def')): os.unlink(f'{p}/{f}')
+        elif p.endswith('-windows'): slim(f'{p}/{f}')
+drop(); os.makedirs('/opt', exist_ok=True); shutil.move(w, W); subprocess.run(['chown', '-R', 'root:root', W], check=True)
+for f in os.listdir(W + '/bin'):
+    if not os.path.exists(f'{BIN}/{f}'): os.symlink(f'{W}/bin/{f}', f'{BIN}/{f}')

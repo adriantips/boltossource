@@ -1,0 +1,14 @@
+#!/bin/bash
+# Run a Windows program. Wine isn't here until somebody wants it, and the first time it lays out its C: drive.
+[ -x /opt/wine-stable/bin/wine ] || exec thunder-offer wine "$0" "$@"
+if [ ! -f ~/.wine/.thunder ]; then
+    t() { python3 -c 'import gettext, sys; gettext.textdomain("thunder"); print(gettext.gettext(sys.argv[1]))' "$1"; }
+    notify-send -t 25000 -i thunder-wine "$(t 'Setting up Windows programs')" "$(t 'This happens once and takes a minute.')" 2>/dev/null
+    WINEDLLOVERRIDES="mscoree,mshtml=" wine wineboot -i > /dev/null 2>&1; wineserver -w
+    wine reg add 'HKLM\System\CurrentControlSet\Services\winebus' /v 'Enable SDL' /t REG_DWORD /d 0 /f > /dev/null 2>&1       # or it looks for gamepads a thousand times a second
+    wine reg add 'HKCU\Control Panel\Desktop' /v FontSmoothing /t REG_SZ /d 2 /f > /dev/null 2>&1; touch ~/.wine/.thunder
+fi
+[ $# -gt 0 ] || exec winecfg
+case "${1,,}" in *.msi) exec wine msiexec /i "$@";; esac
+[ -f "$1" ] && { f=$(readlink -f "$1"); shift; cd "$(dirname "$f")"; exec wine "$f" "$@"; }
+exec wine "$@"
