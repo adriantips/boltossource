@@ -237,6 +237,12 @@ static void put_text(const char *p, const char *t) {
     struct file *f = file_open(g_root, 1 + p, O_RDWR | O_CREAT | O_TRUNC, 0644); if (IS_ERR(f)) { kprintf("[sys] %s: %d\n", p, (int)PTR_ERR(f)); return; }
     file_kwrite(f, 0, t, strlen(t)); file_put(f);
 }
+void sys_data(const char *p, const void *d, u64 n, u16 mode) {
+    char b[256]; strlcpy(b, p, 256); parents(b);
+    struct file *f = file_open(g_root, 1 + p, O_RDWR | O_CREAT | O_TRUNC, mode); if (IS_ERR(f)) { kprintf("[sys] %s: %d\n", p, (int)PTR_ERR(f)); return; }
+    file_kwrite(f, 0, d, n); file_put(f);
+}
+void sys_dir(const char *p) { char b[256]; strlcpy(b, p, 254); strlcat(b, "/", 256); parents(b); }
 static void put_link(const char *p, const char *t) { char b[256]; strlcpy(b, p, 256); parents(b); vfs_mknod(g_root, 1 + p, S_IFLNK | 0777, 0, t); }
 static void later(const char *p, const char *t, int l) { struct late *x = kzalloc(sizeof *x); x->p = kstrdup(p); x->t = kstrdup(t); x->lnk = l; *latee = x; latee = &x->next; }
 void sys_add(const char *p, const char *t) { if (sysup) put_text(p, t); else later(p, t, 0); }
@@ -278,7 +284,7 @@ void proc_mounts(void) {
             snprintf(b, 128, "/sys/devices/system/cpu/cpu%d/cache/index%d/id", i, c); snprintf(v, 32, "%d\n", c == 3 ? 0 : i); put_text(b, v); }
     }
     put_text("/sys/devices/system/node/node0/cpulist", q); put_text("/sys/devices/system/node/node0/cpumap", all); put_text("/sys/devices/system/node/online", "0\n"); put_text("/sys/devices/system/node/possible", "0\n"); put_text("/sys/kernel/mm/transparent_hugepage/enabled", "always madvise [never]\n"); put_text("/sys/kernel/mm/transparent_hugepage/hpage_pmd_size", "2097152\n");
-    put_text("/sys/class/dmi/id/product_name", "ThunderOS PC\n"); put_text("/sys/class/dmi/id/sys_vendor", "Bolt\n");
+    void dmi_init(void); dmi_init();
     vfs_mknod(g_root, "sys/fs", S_IFDIR | 0755, 0, 0); vfs_mknod(g_root, "sys/fs/cgroup", S_IFDIR | 0755, 0, 0); vfs_mknod(g_root, "sys/module", S_IFDIR | 0755, 0, 0); vfs_mknod(g_root, "sys/bus", S_IFDIR | 0755, 0, 0); vfs_mknod(g_root, "sys/class", S_IFDIR | 0755, 0, 0); vfs_mknod(g_root, "sys/firmware", S_IFDIR | 0755, 0, 0);
     while (lates) { struct late *x = lates; lates = x->next; if (x->lnk) put_link(x->p, x->t); else put_text(x->p, x->t); kfree(x->p); kfree(x->t); kfree(x); }
 }

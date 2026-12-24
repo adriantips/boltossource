@@ -522,6 +522,9 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     x->rtmark = RT_MARK; x->rt = (uint64_t)RT; x->magic = EXT_MAGIC; x->rgb = gi->PixelFormat == 0; more->magic = MORE_MAGIC; more->t0 = began; more->t1 = tsc();
     static EFI_GUID A2 = { 0x8868e871, 0xe4f1, 0x11d3, { 0xbc, 0x22, 0x00, 0x80, 0xc7, 0x3c, 0x88, 0x81 } }, A1 = { 0xeb9d2d30, 0x2d88, 0x11d3, { 0x9a, 0x16, 0x00, 0x90, 0x27, 0x3f, 0xc1, 0x4d } };
     for (UINTN i = 0; i < st->ntab; i++) if (same(&st->tab[i].id, &A2) || (same(&st->tab[i].id, &A1) && !x->rsdp)) x->rsdp = (uint64_t)st->tab[i].at;
+    static EFI_GUID S2 = { 0xeb9d2d31, 0x2d88, 0x11d3, { 0x9a, 0x16, 0x00, 0x90, 0x27, 0x3f, 0xc1, 0x4d } }, S3 = { 0xf2fd1544, 0x9794, 0x4a2c, { 0x99, 0x2e, 0xe5, 0xbb, 0xcf, 0x20, 0xe3, 0x94 } };       // who made this PC
+    for (UINTN i = 0; i < st->ntab; i++) { if (same(&st->tab[i].id, &S2)) more->smbios = (uint64_t)st->tab[i].at; if (same(&st->tab[i].id, &S3)) more->smbios3 = (uint64_t)st->tab[i].at; }
+    more->tables = 1;
 
     for (int go = 0;; go++) {
         UINTN sz = sizeof mm, key = 0, ds = 0; uint32_t dv = 0; int n = 0; if (go == 8) die("the firmware won't let go");
