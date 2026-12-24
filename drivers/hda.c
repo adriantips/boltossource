@@ -124,7 +124,10 @@ static struct {
     uint8_t  rirb_rp;
     int      use_corb;
     uint8_t  cad;
-    uint16_t afg, dac, pin, vol_nid;
+    uint16_t afg, dac, pin;
+    uint16_t vol[16];      // everything the volume has to reach
+    int      nvol, outs;
+    uint16_t route;        // the converter open_out() just found
     struct hop path[8];
     int      path_n;
     uint32_t data_bytes;
@@ -381,9 +384,48 @@ static void find_input(uint16_t w0, uint16_t wc) {
     cmd(h.adc, V_SET_STREAM_FMT, FMT_48K_S16_2);
 }
 
+static void add_volume(uint16_t nid) {
+    for (int i = 0; i < h.nvol; i++) if (h.vol[i] == nid) return;
+    if (h.nvol < (int)(sizeof h.vol / sizeof h.vol[0])) h.vol[h.nvol++] = nid;
+}
+
+// From a socket back to something that makes sound, with every door on the way open.
+static int open_out(uint16_t pin) {
+    h.path_n = 0;
+    uint16_t dac = trace_dac(pin, 0);
+    if (!dac) return 0;
+
+    cmd(dac, V_SET_POWER, 0);
+    cmd(pin, V_SET_POWER, 0);
+    set_out_gain(dac, 100);
+    for (int i = 0; i < h.path_n; i++) {
+        struct hop *p = &h.path[i];
+        cmd(p->nid, V_SET_POWER, 0);
+        if (p->type == WT_MIXER) unmute_in(p->nid, p->idx);
+        else                     cmd(p->nid, V_SET_CONN_SEL, p->idx);
+        set_out_gain(p->nid, 100);
+    }
+
+    uint32_t pincap = param(pin, P_PIN_CAP);
+    uint8_t ctl = PIN_CTL_OUT_EN;
+    if (pincap & PINCAP_HP_DRV) ctl |= PIN_CTL_HP_EN;
+    cmd(pin, V_SET_PIN_CTL, ctl);
+    if (pincap & PINCAP_EAPD) cmd(pin, V_SET_EAPD, 0x02);
+
+    cmd(dac, V_SET_STREAM_FMT, FMT_48K_S16_2);
+    cmd(dac, V_SET_CONV_STRM, (uint16_t)(STREAM_TAG << 4));
+
+    if (amp_cap(dac, 0)) add_volume(dac);
+    else if (amp_cap(pin, 0)) add_volume(pin);
+    h.route = dac;
+    h.outs++;
+    return 1;
+}
+
 static int claim_codec(uint8_t cad) {
     h.cad = cad;
-    h.afg = h.dac = h.pin = h.vol_nid = 0;
+    h.afg = h.dac = h.pin = 0;
+    h.nvol = h.outs = 0;
     h.path_n = 0;
 
     uint32_t nc = 0;
@@ -404,42 +446,18 @@ static int claim_codec(uint8_t cad) {
     uint16_t w0 = (uint16_t)((wn >> 16) & 0xFF), wc = (uint16_t)(wn & 0xFF);
     if (!wc) return 0;
 
+    // Speakers at the back and headphones at the front are both somebody's favourite, so everybody plays.
     int best = 0;
+    uint16_t spare = 0;
     for (uint16_t w = w0; w < w0 + wc; w++) {
         if (wtype(w) != WT_PIN) continue;
         int s = pin_score(w);
-        if (s <= best) continue;
-        h.path_n = 0;
-        uint16_t d = trace_dac(w, 0);
-        if (!d) continue;
-        best = s; h.pin = w; h.dac = d;
+        if (s < 20) { if (s && !spare) spare = w; continue; }
+        if (!open_out(w)) continue;
+        if (s > best) { best = s; h.pin = w; h.dac = h.route; }
     }
-    if (!h.pin) return 0;
-
-    h.path_n = 0;
-    trace_dac(h.pin, 0);
-
-    cmd(h.dac, V_SET_POWER, 0);
-    cmd(h.pin, V_SET_POWER, 0);
-    set_out_gain(h.dac, 100);
-    for (int i = 0; i < h.path_n; i++) {
-        struct hop *p = &h.path[i];
-        cmd(p->nid, V_SET_POWER, 0);
-        if (p->type == WT_MIXER) unmute_in(p->nid, p->idx);
-        else                     cmd(p->nid, V_SET_CONN_SEL, p->idx);
-        set_out_gain(p->nid, 100);
-    }
-
-    uint32_t pincap = param(h.pin, P_PIN_CAP);
-    uint8_t ctl = PIN_CTL_OUT_EN;
-    if (pincap & PINCAP_HP_DRV) ctl |= PIN_CTL_HP_EN;
-    cmd(h.pin, V_SET_PIN_CTL, ctl);
-    if (pincap & PINCAP_EAPD) cmd(h.pin, V_SET_EAPD, 0x02);
-
-    cmd(h.dac, V_SET_CONV_STRM, (uint16_t)(STREAM_TAG << 4));
-    cmd(h.dac, V_SET_STREAM_FMT, FMT_48K_S16_2);
-
-    h.vol_nid = amp_cap(h.dac, 0) ? h.dac : (amp_cap(h.pin, 0) ? h.pin : 0);
+    if (!h.outs && spare && open_out(spare)) { h.pin = spare; h.dac = h.route; }
+    if (!h.outs) return 0;
 
     find_input(w0, wc);
     return 1;
@@ -517,8 +535,8 @@ static void hda_stop(void) {
 }
 
 static void hda_volume(int percent) {
-    if (!h.present || !h.vol_nid) return;
-    set_out_gain(h.vol_nid, percent);
+    if (!h.present) return;
+    for (int i = 0; i < h.nvol; i++) set_out_gain(h.vol[i], percent);
 }
 
 static const char *hda_cap_name(void) { return h.in_label ? h.in_label : ""; }
@@ -627,18 +645,24 @@ static void rings_init(void) {
     mmio_write8(h.mm, REG_RIRBCTL, 0x02);
 }
 
-const audio_dev_t *hda_probe(void) {
-    struct pci_dev pd;
-    if (!pci_find_by_class(0x04, 0x03, &pd)) return 0;
+// Straight out of Intel's chipset datasheet: ordinary traffic, and no going around the cache.
+static void intel_manners(const struct pci_dev *d) {
+    if (d->vendor != 0x8086) return;
+    pci_cfg_write8(d->bus, d->slot, d->func, 0x44, pci_cfg_read8(d->bus, d->slot, d->func, 0x44) & 0xF8);
+    pci_cfg_write16(d->bus, d->slot, d->func, 0x78, pci_cfg_read16(d->bus, d->slot, d->func, 0x78) & (uint16_t)~0x0800);
+}
 
+static int start(const struct pci_dev *pd) {
+    memset(&h, 0, sizeof h);
     struct pci_bar bar;
-    if (pci_bar(&pd, 0, &bar) != 0 || !bar.is_mmio) {
-        kprintf("[audio] HDA %x:%x has no MMIO BAR0\n", pd.vendor, pd.device);
+    if (pci_bar(pd, 0, &bar) != 0 || !bar.is_mmio) {
+        kprintf("[audio] HDA %x:%x has no MMIO BAR0\n", pd->vendor, pd->device);
         return 0;
     }
     h.mm = pci_map_bar(&bar);
     if (!h.mm) return 0;
-    pci_enable_bus_master(&pd);
+    pci_enable_bus_master(pd);
+    intel_manners(pd);
 
     mmio_write32(h.mm, REG_GCTL, mmio_read32(h.mm, REG_GCTL) & ~1u);
     for (int i = 0; i < 1000 && (mmio_read32(h.mm, REG_GCTL) & 1); i++) udelay(10);
@@ -653,10 +677,11 @@ const audio_dev_t *hda_probe(void) {
 
     mmio_write32(h.mm, REG_INTCTL, 0);
     mmio_write16(h.mm, REG_WAKEEN, 0);
-    uint16_t statests = mmio_read16(h.mm, REG_STATESTS);
+    uint16_t statests = 0;
+    for (int i = 0; i < 20 && !(statests = mmio_read16(h.mm, REG_STATESTS)); i++) udelay(1000);
     mmio_write16(h.mm, REG_STATESTS, statests);
     if (!statests) {
-        kprintf("[audio] HDA %x:%x has no codec attached\n", pd.vendor, pd.device);
+        kprintf("[audio] HDA %x:%x has no codec attached\n", pd->vendor, pd->device);
         return 0;
     }
 
@@ -703,12 +728,22 @@ const audio_dev_t *hda_probe(void) {
     if (!h.isd) h.adc = 0;
 
     h.present = 1;
-    kprintf("[ok] Intel HDA %x:%x (codec %d, pin %d -> dac %d, %s), 48kHz stereo\n",
-            pd.vendor, pd.device, h.cad, h.pin, h.dac,
+    kprintf("[ok] Intel HDA %x:%x (codec %d, pin %d -> dac %d, %d output%s, %s), 48kHz stereo\n",
+            pd->vendor, pd->device, h.cad, h.pin, h.dac, h.outs, h.outs == 1 ? "" : "s",
             h.use_corb ? "CORB/RIRB" : "immediate");
     if (h.adc)
         kprintf("[ok] HDA capture: %s (pin %d -> adc %d)\n", h.in_label, h.in_pin, h.adc);
     else
         kprintf("[--] HDA: no input route on this codec; no capture\n");
-    return &hda_dev;
+    return 1;
+}
+
+// A graphics card brings a sound chip of its own, for the screen. Keep looking until one has real sockets.
+const audio_dev_t *hda_probe(void) {
+    static struct pci_dev all[128];
+    int n = pci_scan(all, 128);
+    for (int i = 0; i < n; i++)
+        if (all[i].class == 4 && all[i].subclass == 3 && start(&all[i])) return &hda_dev;
+    memset(&h, 0, sizeof h);
+    return 0;
 }
