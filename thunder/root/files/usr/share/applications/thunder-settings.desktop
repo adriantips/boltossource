@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Comment=Everything you can change
+Exec=thunder-settings
+Icon=preferences-system
+Categories=System;Settings;
+Keywords=settings;options;preferences;control panel;wifi;sound;display;
