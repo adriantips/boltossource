@@ -39,6 +39,18 @@ def swap():
     if o:
         with open(o, 'r+b') as f: f.seek(16384 + 64); c = f.read(256).split(b'\0')[0].decode(); f.seek(0); f.write(ba.area(open(B + '/stage2.bin', 'rb').read(), open(B + '/kernel.bin', 'rb').read(), c)); os.fsync(f.fileno())
 
+def loader():
+    # What starts the kernel, on newer PCs. Only ever ours: next to Windows, EFI/BOOT belongs to somebody else
+    e = ba.home(); ours = 'thunder\\cmdline'.encode('utf-16le')
+    if not e or not os.path.exists(B + '/BOOTX64.EFI'): return
+    new = open(B + '/BOOTX64.EFI', 'rb').read()
+    for d in ('EFI/thunder', 'EFI/BOOT'):
+        was = ba.fatget(e, d + '/BOOTX64.EFI')
+        if not was or ours not in was or was == new: continue
+        ba.fatput(e, B + '/BOOTX64.EFI', d + '/BOOTX64.NEW'); os.sync()
+        if ba.fatget(e, d + '/BOOTX64.NEW') != new: ba.fatdrop(e, d + '/BOOTX64.NEW'); continue
+        ba.fatdrop(e, d + '/BOOTX64.EFI'); ba.dos('mren', '-i', e, f'::{d}/BOOTX64.NEW', '::' + d + '/BOOTX64.EFI', ok=True); os.sync()
+
 # ---- getting it
 def load(m, f):
     h = hashlib.sha256(); d = 0; v = m['version']
@@ -148,10 +160,10 @@ def keep():
 
 try:
     if os.geteuid(): raise No(_('This needs an administrator.'))
-    os.umask(0o022); os.environ.update(PATH='/usr/sbin:/usr/bin:/sbin:/bin'); os.makedirs(V, exist_ok=True); os.makedirs('/run/lock', exist_ok=True); c = sys.argv[1] if len(sys.argv) == 2 else ''; f = {'get': get, 'undo': undo, 'boot': boot, 'keep': keep}.get(c)
+    os.umask(0o022); os.environ.update(PATH='/usr/sbin:/usr/bin:/sbin:/bin'); os.makedirs(V, exist_ok=True); os.makedirs('/run/lock', exist_ok=True); c = sys.argv[1] if len(sys.argv) == 2 else ''; f = {'get': get, 'undo': undo, 'boot': boot, 'keep': keep, 'loader': loader}.get(c)
     if not f: print('update get | undo | boot | keep'); sys.exit(2)
     k = open('/run/lock/thunder-update', 'w')
-    if c != 'boot':
+    if c not in ('boot', 'loader'):
         try: fcntl.flock(k, fcntl.LOCK_EX | (fcntl.LOCK_NB if c != 'keep' else 0))
         except OSError: raise No(_('Something else is being installed right now. Wait for it to finish.'))
     sys.exit(f() or 0)
