@@ -1,0 +1,2 @@
+# What anybody at the keyboard may do. plugdev is every person with an account here
+%plugdev ALL=(root) NOPASSWD: /usr/lib/thunder/admin wifi *, /usr/lib/thunder/admin eject *, /usr/lib/thunder/admin power *, /usr/lib/thunder/admin next *, /usr/lib/thunder/admin people name *, /usr/lib/thunder/admin print list, /usr/lib/thunder/admin print find

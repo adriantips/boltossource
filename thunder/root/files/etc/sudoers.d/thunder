@@ -1,0 +1,1 @@
+%sudo ALL=(root) NOPASSWD: /usr/lib/thunder/admin, /usr/lib/thunder/pkg, /usr/lib/thunder/update get, /usr/lib/thunder/update undo, /usr/lib/thunder/check

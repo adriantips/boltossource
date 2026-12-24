@@ -1,0 +1,1 @@
+DPkg::Post-Invoke { "if [ -x /usr/lib/thunder/ours ]; then /usr/lib/thunder/ours || true; fi"; };
