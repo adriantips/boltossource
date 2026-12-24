@@ -1,3 +1,4 @@
+#define _GNU_SOURCE   // glibc keeps the register names to itself without it
 #include <stdint.h>
 
 #include "fuzz.h"
