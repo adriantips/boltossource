@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Notes
+Comment=Quick notes, saved as you type
+Exec=thunder-notes
+Icon=accessories-notes
+Categories=Office;Utility;
+Keywords=note;write;text;
+StartupWMClass=thunder-notes

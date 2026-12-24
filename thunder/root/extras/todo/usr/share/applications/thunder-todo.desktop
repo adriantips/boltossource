@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=To-do
+Comment=Things to tick off
+Exec=thunder-todo
+Icon=org.gnome.Todo
+Categories=Office;Utility;
+Keywords=todo;tasks;list;shopping;
+StartupWMClass=thunder-todo
