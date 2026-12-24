@@ -180,7 +180,7 @@ int gunzip(const uint8_t *src, uint32_t slen, uint8_t *dst, uint32_t dcap, uint3
     if (flg & 0x08) { while (p < slen && src[p]) p++; p++; }
     if (flg & 0x10) { while (p < slen && src[p]) p++; p++; }
     if (flg & 0x02) p += 2;
-    if (p >= slen) return -1;
+    if (p + 8 > slen) return -1;   // the last eight are the checksum and the size
     uint32_t blen = slen - p - 8;
     return inflate_raw(src + p, blen, dst, dcap, dlen);
 }
