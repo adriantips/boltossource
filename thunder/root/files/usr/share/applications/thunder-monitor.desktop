@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Monitor
+Comment=What's using the computer
+Exec=thunder-monitor
+Icon=utilities-system-monitor
+Categories=System;Monitor;
+Keywords=task manager;processes;cpu;memory;kill;
+StartupWMClass=thunder-monitor
+NoDisplay=true
