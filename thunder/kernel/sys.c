@@ -359,7 +359,7 @@ SYS(brk) {
     U; return mm_brk(cur->mm, (u64)a);
 }
 SYS(msync) { U; struct vma v; if (!vma_look(cur->mm, (u64)a, &v)) return -ENOMEM; struct file *g = v.file; if (g && (v.flags & VMF_SHARED) && g->i->op && g->i->op->store && c & 4) { file_get(g); long r = vfs_fsync(g->i, 1); file_put(g); return r; } return 0; }
-SYS(mincore) { U; for (long i = 0; i < (long)(PG_UP(b) >> 12); i++) { u8 y = 1; struct vma v; if (!vma_look(cur->mm, (u64)(a + i * 4096), &v)) return -ENOMEM; if (PUT(c + i, y)) return -EFAULT; } return 0; }
+SYS(mincore) { U; u64 n = PG_UP(b) >> 12; if (a & 4095) return -EINVAL; if (b < 0 || !uok((u64)a, (u64)b)) return -ENOMEM; u8 v[256]; for (u64 d = 0, k; d < n; d += k) { k = MIN(n - d, 256ull); long r = mm_core(cur->mm, (u64)a + d * PG_SZ, (int)k, v); if (r) return r; if (copy_out((u64)c + d, v, k)) return -EFAULT; } return 0; }
 // Chromium asks with every flag set, to see whether we know which ones exist
 SYS(memfd_create) { U; char n[260] = "memfd:"; if ((u32)b & ~0x1Fu || (b & 0x18) == 0x18) return -EINVAL; if (b & 4) return -ENOSYS; if (str_in(n + 6, (u64)a, 250) < 0) return -EFAULT; struct inode *i = tmpfs_file(n, 0); i->seals = SEALABLE | !(b & 2); return (inode_get(i), fd_install(file_new(i, d_attach(0, n, i), &reg_fops, O_RDWR), 0, b & 1)); }
 struct shm { struct shm *next; int id, ipc, key, n, dead; u64 size; struct inode *i; u32 mode, uid; };

@@ -406,6 +406,18 @@ void mm_count(struct mm *m, u64 a, u64 b, u64 *in, u64 *sq) {
     mulk(m);
 }
 
+// mincore: what's really in memory. Some programs leave a page nobody has any business with, and come back to see if somebody did.
+// About a file that isn't yours to write the answer is always yes, or you could watch what others read.
+long mm_core(struct mm *m, u64 a, int n, u8 *o) {
+    long r = 0; mlk(m);
+    for (int k = 0; k < n; k++, a += PG_SZ) {
+        struct vma *v = vma_find(m, a); if (!v) { r = -ENOMEM; break; }
+        u64 *e = walk(m, a, 0); struct inode *i = v->file ? v->file->i : 0;
+        o[k] = v->flags & (VMF_PFN | VMF_VDSO) || (e && HAS(*e)) || (i && ((cur->p->euid != i->uid && may(i, 2)) || cache_has(i, (v->off + (a - v->start)) >> 12)));
+    }
+    mulk(m); return r;
+}
+
 // All the others, under the big lock. Reading from a disk lets go of the mm, and whoever comes back to a changed map just faults again.
 static int fault(struct mm *m, u64 va, int w, int x, struct file **hold) {
     int i = vidx(m, va);

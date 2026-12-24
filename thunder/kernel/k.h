@@ -252,7 +252,7 @@ int  mm_futex_key(struct mm *m, u64 va, int shared, u64 key[2]);
 #define SQ_ZERO (~0u)
 extern u64 g_memmin, g_memlow, g_memhigh, g_pin_pages;
 u32 sq_put(const void *pg, int zok); int sq_get(u32 id, void *pg), sq_more(u32 id), sq_full(void); void sq_drop(u32 id);
-int mm_squeeze(struct mm *m, int *done); void mm_count(struct mm *m, u64 a, u64 b, u64 *in, u64 *sq);
+int mm_squeeze(struct mm *m, int *done); void mm_count(struct mm *m, u64 a, u64 b, u64 *in, u64 *sq); long mm_core(struct mm *m, u64 a, int n, u8 *o);
 void squeeze_init(void), mem_short(void), mem_wait(void); int mem_files(void); struct proc; int drm_owner(struct proc *p);
 
 // ---- user memory

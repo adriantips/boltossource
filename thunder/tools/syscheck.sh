@@ -23,6 +23,12 @@ r=[]
 def f(i): r.append(i*i)
 ts=[threading.Thread(target=f,args=(i,)) for i in range(20)]
 [x.start() for x in ts]; [x.join() for x in ts]; print(sum(r))"' 2470
+t mincore 'python3 -c "
+import mmap,os,ctypes as C
+L=C.CDLL(None)
+def core(m): n=len(m)//4096; v=(C.c_ubyte*n)(); r=L.mincore(C.c_void_p(C.addressof(C.c_char.from_buffer(m))),C.c_size_t(len(m)),v); return r,list(v)
+m=mmap.mmap(-1,12288); print(*core(m)); m[4096]=1; print(core(m)[1][:2])
+f=os.open(\"/var/tmp/mc\",os.O_RDWR|os.O_CREAT); os.write(f,b\"x\"*4096); os.fsync(f); m=mmap.mmap(f,4096); print(*core(m)); os.posix_fadvise(f,0,0,4); print(*core(m)); m[0]; print(*core(m)); os.unlink(\"/var/tmp/mc\")"' $'0 [0, 0, 0]\n[0, 1]\n0 [1]\n0 [0]\n0 [1]'
 t py-sock 'python3 -c "
 import socket,os
 a,b=socket.socketpair(); a.sendall(b\"hey\"); print(b.recv(9).decode())
