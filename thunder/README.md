@@ -268,3 +268,9 @@ through small text files, and `TALK.md` says what's in them.
 | `root/` | what gets added to Debian's packages, the package manager, updates, and the translations in `lang/` |
 | `games/` | the Half-Life engine's build |
 | `tools/` | QEMU, tests, image packing. `lz4/` is Yann Collet's LZ4, for squeezing the live image |
+
+The programs and libraries in the image come from Debian, under their own licences.
+Their source is at https://sources.debian.org. The Wi-Fi card's firmware belongs to
+Realtek and isn't in this repository: put `rtw8821c_fw.bin` from the linux-firmware
+collection in `root/files/usr/lib/firmware/rtw88/`, next to its licence. Without it
+everything works except that card.
