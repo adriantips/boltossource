@@ -1,0 +1,3362 @@
+msgid "That's not a sum I can read"
+msgstr "Diese Rechnung verstehe ich nicht"
+
+msgid "Length"
+msgstr "Länge"
+
+msgid "metres"
+msgstr "Meter"
+
+msgid "kilometres"
+msgstr "Kilometer"
+
+msgid "centimetres"
+msgstr "Zentimeter"
+
+msgid "millimetres"
+msgstr "Millimeter"
+
+msgid "miles"
+msgstr "Meilen"
+
+msgid "yards"
+msgstr "Yards"
+
+msgid "feet"
+msgstr "Fuß"
+
+msgid "inches"
+msgstr "Zoll"
+
+msgid "Weight"
+msgstr "Gewicht"
+
+msgid "kilograms"
+msgstr "Kilogramm"
+
+msgid "grams"
+msgstr "Gramm"
+
+msgid "tonnes"
+msgstr "Tonnen"
+
+msgid "pounds"
+msgstr "Pfund"
+
+msgid "ounces"
+msgstr "Unzen"
+
+msgid "stone"
+msgstr "Stone"
+
+msgid "Temperature"
+msgstr "Temperatur"
+
+msgid "kelvin"
+msgstr "Kelvin"
+
+msgid "space\4Volume"
+msgstr "Volumen"
+
+msgid "litres"
+msgstr "Liter"
+
+msgid "millilitres"
+msgstr "Milliliter"
+
+msgid "cubic metres"
+msgstr "Kubikmeter"
+
+msgid "US gallons"
+msgstr "US-Gallonen"
+
+msgid "US cups"
+msgstr "US-Tassen"
+
+msgid "US fluid ounces"
+msgstr "US-Flüssigunzen"
+
+msgid "UK gallons"
+msgstr "Britische Gallonen"
+
+msgid "UK pints"
+msgstr "Britische Pints"
+
+msgid "tablespoons"
+msgstr "Esslöffel"
+
+msgid "teaspoons"
+msgstr "Teelöffel"
+
+msgid "Area"
+msgstr "Fläche"
+
+msgid "square metres"
+msgstr "Quadratmeter"
+
+msgid "square kilometres"
+msgstr "Quadratkilometer"
+
+msgid "hectares"
+msgstr "Hektar"
+
+msgid "acres"
+msgstr "Acres"
+
+msgid "square feet"
+msgstr "Quadratfuß"
+
+msgid "square miles"
+msgstr "Quadratmeilen"
+
+msgid "Speed"
+msgstr "Geschwindigkeit"
+
+msgid "knots"
+msgstr "Knoten"
+
+msgid "Time"
+msgstr "Zeit"
+
+msgid "seconds"
+msgstr "Sekunden"
+
+msgid "minutes"
+msgstr "Minuten"
+
+msgid "hours"
+msgstr "Stunden"
+
+msgid "days"
+msgstr "Tage"
+
+msgid "weeks"
+msgstr "Wochen"
+
+msgid "years"
+msgstr "Jahre"
+
+msgid "Data"
+msgstr "Daten"
+
+msgid "megabits"
+msgstr "Megabit"
+
+msgid "Calculator"
+msgstr "Rechner"
+
+msgid "Convert"
+msgstr "Umrechnen"
+
+msgid "Swap them"
+msgstr "Tauschen"
+
+msgid "\n%d more"
+msgid_plural "\n%d more"
+msgstr[0] "\n%d weiterer"
+msgstr[1] "\n%d weitere"
+
+msgid "This one repeats."
+msgstr "Dieser Termin wiederholt sich."
+
+msgid "Deleting it takes every one of them off the calendar."
+msgstr "Beim Löschen verschwinden alle Wiederholungen aus dem Kalender."
+
+msgid "Delete"
+msgstr "Löschen"
+
+msgid "%OB %Y"
+msgstr "%OB %Y"
+
+msgid "%A %-d %B"
+msgstr "%A, %-d. %B"
+
+msgid "All day"
+msgstr "Ganztägig"
+
+msgid ", every week"
+msgstr ", jede Woche"
+
+msgid ", every month"
+msgstr ", jeden Monat"
+
+msgid ", every year"
+msgstr ", jedes Jahr"
+
+msgid "Nothing planned"
+msgstr "Nichts geplant"
+
+msgid "Calendar"
+msgstr "Kalender"
+
+msgid "Today"
+msgstr "Heute"
+
+msgid "Last month"
+msgstr "Voriger Monat"
+
+msgid "Next month"
+msgstr "Nächster Monat"
+
+msgid "Add something"
+msgstr "Etwas eintragen"
+
+msgid "Just once"
+msgstr "Nur einmal"
+
+msgid "Every week"
+msgstr "Jede Woche"
+
+msgid "Every month"
+msgstr "Jeden Monat"
+
+msgid "Every year"
+msgstr "Jedes Jahr"
+
+msgid "Add"
+msgstr "Hinzufügen"
+
+msgid "%d hour"
+msgid_plural "%d hours"
+msgstr[0] "%d Stunde"
+msgstr[1] "%d Stunden"
+
+msgid "Alarm"
+msgstr "Wecker"
+
+msgid "Five more minutes"
+msgstr "Noch fünf Minuten"
+
+msgid "Stop"
+msgstr "Stopp"
+
+msgid "%d h %d min"
+msgstr "%d h %d min"
+
+msgid "Same time as here"
+msgstr "Gleiche Zeit wie hier"
+
+msgid "%s ahead"
+msgstr "%s voraus"
+
+msgid "%s behind"
+msgstr "%s zurück"
+
+msgid ", tomorrow"
+msgstr ", morgen"
+
+msgid ", yesterday"
+msgstr ", gestern"
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Add a city"
+msgstr "Stadt hinzufügen"
+
+msgid "Don't know that one. Try the nearest big city"
+msgstr "Die kenne ich nicht. Versuch es mit der nächsten Großstadt"
+
+msgid ", every day"
+msgstr ", jeden Tag"
+
+msgid "Every day"
+msgstr "Jeden Tag"
+
+msgid ", weekdays"
+msgstr ", werktags"
+
+msgid "Weekdays"
+msgstr "Werktags"
+
+msgid ", once"
+msgstr ", einmal"
+
+msgid "Once"
+msgstr "Einmal"
+
+msgid "Time's up"
+msgstr "Die Zeit ist um"
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "Go on"
+msgstr "Weiter"
+
+msgid "Start"
+msgstr "Start"
+
+msgid "Clock"
+msgstr "Uhr"
+
+msgid "World"
+msgstr "Weltuhr"
+
+msgid "Alarms"
+msgstr "Wecker"
+
+msgid "Timer"
+msgstr "Timer"
+
+msgid "Stopwatch"
+msgstr "Stoppuhr"
+
+msgid "What for"
+msgstr "Wofür"
+
+msgid "Pick days to repeat it, or none for just once. The computer has to be on."
+msgstr "Wähle Tage für eine Wiederholung oder keine für ein einziges Mal. Der Computer muss an sein."
+
+msgid "Add alarm"
+msgstr "Wecker stellen"
+
+msgid "min"
+msgstr "min"
+
+msgid "%d min"
+msgstr "%d min"
+
+msgid "1 h"
+msgstr "1 h"
+
+msgid "Reset"
+msgstr "Zurücksetzen"
+
+msgid "Lap / Reset"
+msgstr "Runde / Zurücksetzen"
+
+msgid "Choose a picture"
+msgstr "Bild auswählen"
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Use it"
+msgstr "Übernehmen"
+
+msgid "Dark"
+msgstr "Dunkel"
+
+msgid "Light"
+msgstr "Hell"
+
+msgid "Amber"
+msgstr "Bernstein"
+
+msgid "Blue"
+msgstr "Blau"
+
+msgid "Green"
+msgstr "Grün"
+
+msgid "Red"
+msgstr "Rot"
+
+msgid "Grey"
+msgstr "Grau"
+
+msgid "Dark or light"
+msgstr "Dunkel oder hell"
+
+msgid "Accent colour"
+msgstr "Akzentfarbe"
+
+msgid "Wallpaper"
+msgstr "Hintergrundbild"
+
+msgid "Speakers"
+msgstr "Lautsprecher"
+
+msgid "Headphones"
+msgstr "Kopfhörer"
+
+msgid "Microphone"
+msgstr "Mikrofon"
+
+msgid "That password isn't right."
+msgstr "Das Passwort stimmt nicht."
+
+msgid "That network is out of reach."
+msgstr "Das Netzwerk ist außer Reichweite."
+
+msgid "The network turned the connection down."
+msgstr "Das Netzwerk hat die Verbindung abgelehnt."
+
+msgid "The network didn't answer. Try again."
+msgstr "Das Netzwerk hat nicht geantwortet. Versuch es noch einmal."
+
+msgid "Wi-Fi passwords have at least 8 characters."
+msgstr "WLAN-Passwörter haben mindestens 8 Zeichen."
+
+msgid "WPA3 doesn't work yet"
+msgstr "WPA3 geht noch nicht"
+
+msgid "Its security is too old"
+msgstr "Die Verschlüsselung ist zu alt"
+
+msgid "Needs a company sign-in"
+msgstr "Braucht eine Firmenanmeldung"
+
+msgid "Connecting"
+msgstr "Verbinde"
+
+msgid "Connected"
+msgstr "Verbunden"
+
+msgid "Disconnect"
+msgstr "Trennen"
+
+msgid "Forget"
+msgstr "Vergessen"
+
+msgid "Password"
+msgstr "Passwort"
+
+msgid "Connect"
+msgstr "Verbinden"
+
+msgid "The Wi-Fi card stopped answering. Switch Wi-Fi off and on again."
+msgstr "Die WLAN-Karte antwortet nicht mehr. Schalte das WLAN aus und wieder ein."
+
+msgid "Looking for networks"
+msgstr "Suche nach Netzwerken"
+
+msgid "Wi-Fi"
+msgstr "WLAN"
+
+msgid "Network"
+msgstr "Netzwerk"
+
+msgid "VPN"
+msgstr "VPN"
+
+msgid "Processor and memory on the panel"
+msgstr "Prozessor und Speicher in der Leiste"
+
+msgid "Resolution"
+msgstr "Auflösung"
+
+msgid "Size of everything"
+msgstr "Größe von allem"
+
+msgid "Volume"
+msgstr "Lautstärke"
+
+msgid "Output"
+msgstr "Ausgabe"
+
+msgid "Do not disturb"
+msgstr "Nicht stören"
+
+msgid "Notifications"
+msgstr "Benachrichtigungen"
+
+msgid "Keyboard layout"
+msgstr "Tastaturbelegung"
+
+msgid "Key repeat"
+msgstr "Tastenwiederholung"
+
+msgid "Pointer speed"
+msgstr "Zeigergeschwindigkeit"
+
+msgid "Natural scrolling"
+msgstr "Natürliches Scrollen"
+
+msgid "Left-handed"
+msgstr "Linkshändig"
+
+msgid "Typing Chinese, Japanese or Korean"
+msgstr "Chinesisch, Japanisch oder Koreanisch tippen"
+
+msgid "Shortcuts"
+msgstr "Tastenkürzel"
+
+msgid "Turn the screen dark"
+msgstr "Bildschirm abdunkeln"
+
+msgid "Lock the screen"
+msgstr "Bildschirm sperren"
+
+msgid "Windows"
+msgstr "Windows"
+
+msgid "The PC's own settings"
+msgstr "Die Einstellungen des PCs"
+
+msgid "What's on the disk"
+msgstr "Was auf der Festplatte liegt"
+
+msgid "Clean up"
+msgstr "Aufräumen"
+
+msgid "USB sticks"
+msgstr "USB-Sticks"
+
+msgid "Updates"
+msgstr "Updates"
+
+msgid "Web browser"
+msgstr "Webbrowser"
+
+msgid "Default apps"
+msgstr "Standard-Apps"
+
+msgid "Language"
+msgstr "Sprache"
+
+msgid "Time zone"
+msgstr "Zeitzone"
+
+msgid "Date and time"
+msgstr "Datum und Uhrzeit"
+
+msgid "Sign in automatically"
+msgstr "Automatisch anmelden"
+
+msgid "Other people"
+msgstr "Andere Personen"
+
+msgid "Printers"
+msgstr "Drucker"
+
+msgid "Text size"
+msgstr "Schriftgröße"
+
+msgid "Big pointer"
+msgstr "Großer Mauszeiger"
+
+msgid "Sticky keys"
+msgstr "Einrastende Tasten"
+
+msgid "High contrast"
+msgstr "Hoher Kontrast"
+
+msgid "Opsec"
+msgstr "Opsec"
+
+msgid "About this computer"
+msgstr "Über diesen Computer"
+
+msgid "Monitor"
+msgstr "Monitor"
+
+msgid "Uses the files from your own copy"
+msgstr "Nutzt die Dateien aus deiner eigenen Kopie"
+
+msgid "Get the engine"
+msgstr "Spiel-Engine holen"
+
+msgid "Play"
+msgstr "Spielen"
+
+msgid "Uses the files from your own copy. Online, or against bots"
+msgstr "Nutzt die Dateien aus deiner eigenen Kopie. Online oder gegen Bots"
+
+msgid "Java Edition. Sign in with the account that owns it"
+msgstr "Java Edition. Melde dich mit dem Konto an, dem sie gehört"
+
+msgid "Install"
+msgstr "Installieren"
+
+msgid "Windows programs"
+msgstr "Windows-Programme"
+
+msgid "Double-click an .exe or .msi file and it opens with Wine"
+msgstr "Doppelklick auf eine .exe- oder .msi-Datei, und sie öffnet sich mit Wine"
+
+msgid "Settings"
+msgstr "Einstellungen"
+
+msgid "Choose folder"
+msgstr "Ordner auswählen"
+
+msgid "Where is your Half-Life folder?"
+msgstr "Wo ist dein Half-Life-Ordner?"
+
+msgid "Use this folder"
+msgstr "Diesen Ordner nehmen"
+
+msgid "That folder has no \"valve\" folder in it. Pick the one named Half-Life."
+msgstr "In dem Ordner gibt es keinen Ordner „valve“. Nimm den, der Half-Life heißt."
+
+msgid "Starting"
+msgstr "Startet"
+
+msgid "Games"
+msgstr "Spiele"
+
+msgid "More games"
+msgstr "Mehr Spiele"
+
+msgid "Half-Life and Counter-Strike look for a Half-Life folder in Games, Downloads and on USB sticks. On a PC with Steam it's in steamapps/common."
+msgstr "Half-Life und Counter-Strike suchen einen Ordner namens Half-Life in Spiele, Downloads und auf USB-Sticks. Auf einem PC mit Steam liegt er in steamapps/common."
+
+msgid "That password isn't right"
+msgstr "Das Passwort stimmt nicht"
+
+msgid "Caps Lock is on"
+msgstr "Die Feststelltaste ist an"
+
+msgid "Sign in"
+msgstr "Anmelden"
+
+msgid "Restart"
+msgstr "Neu starten"
+
+msgid "Shut down"
+msgstr "Herunterfahren"
+
+msgid "Food"
+msgstr "Essen"
+
+msgid "Home"
+msgstr "Wohnen"
+
+msgid "Travel"
+msgstr "Reisen"
+
+msgid "Fun"
+msgstr "Freizeit"
+
+msgid "Clothes"
+msgstr "Kleidung"
+
+msgid "Health"
+msgstr "Gesundheit"
+
+msgid "Phone and internet"
+msgstr "Telefon und Internet"
+
+msgid "Gifts"
+msgstr "Geschenke"
+
+msgid "School"
+msgstr "Schule"
+
+msgid "Other"
+msgstr "Sonstiges"
+
+msgid "Income"
+msgstr "Einkommen"
+
+msgid "%a %-d %b"
+msgstr "%a, %-d. %b"
+
+msgid "Nothing this month"
+msgstr "Nichts in diesem Monat"
+
+msgid "Money"
+msgstr "Geld"
+
+msgid "Spent"
+msgstr "Ausgegeben"
+
+msgid "Got"
+msgstr "Bekommen"
+
+msgid "How much"
+msgstr "Wie viel"
+
+msgid "Currency"
+msgstr "Währung"
+
+msgid "Processor  %d%%"
+msgstr "Prozessor  %d%%"
+
+msgid "Memory  %s of %s"
+msgstr "Speicher  %s von %s"
+
+msgid "Disk: %s free of %s.  On for %d h %02d min.  %d processors"
+msgstr "Festplatte: %s von %s frei.  An seit %d h %02d min.  %d Prozessoren"
+
+msgid "End %s?"
+msgstr "%s beenden?"
+
+msgid "Anything it hasn't saved is lost."
+msgstr "Was noch nicht gespeichert ist, geht verloren."
+
+msgid "End it"
+msgstr "Beenden"
+
+msgid "%s belongs to the system, so it stays."
+msgstr "%s gehört zum System und bleibt deshalb."
+
+msgid "Processor"
+msgstr "Prozessor"
+
+msgid "Memory"
+msgstr "Speicher"
+
+msgid "Program"
+msgstr "Programm"
+
+msgid "User"
+msgstr "Benutzer"
+
+msgid "Number"
+msgstr "Nummer"
+
+msgid "Nothing playing"
+msgstr "Es läuft nichts"
+
+msgid "This file won't play"
+msgstr "Diese Datei lässt sich nicht abspielen"
+
+msgid "mpv didn't start"
+msgstr "mpv ist nicht gestartet"
+
+msgid "Music"
+msgstr "Musik"
+
+msgid "Open the folder"
+msgstr "Ordner öffnen"
+
+msgid "Put some music in your Music folder and it shows up here."
+msgstr "Leg Musik in deinen Musik-Ordner, dann taucht sie hier auf."
+
+msgid "Shuffle"
+msgstr "Zufällig"
+
+msgid "Back"
+msgstr "Zurück"
+
+msgid "Next"
+msgstr "Weiter"
+
+msgid "New note"
+msgstr "Neue Notiz"
+
+msgid "%-d %b %Y"
+msgstr "%-d. %b %Y"
+
+msgid "Notes"
+msgstr "Notizen"
+
+msgid "Delete this note?"
+msgstr "Diese Notiz löschen?"
+
+msgid "It goes to the trash."
+msgstr "Sie landet im Papierkorb."
+
+msgid "There's no trash here."
+msgstr "Hier gibt es keinen Papierkorb."
+
+msgid "Delete it for good?"
+msgstr "Endgültig löschen?"
+
+msgid "Delete this note"
+msgstr "Diese Notiz löschen"
+
+msgid "This is a program for Windows"
+msgstr "Das ist ein Programm für Windows"
+
+msgid "Wine can run many of those here. It isn't installed yet."
+msgstr "Wine kann viele davon hier ausführen. Es ist noch nicht installiert."
+
+msgid "The game needs its engine"
+msgstr "Dem Spiel fehlt seine Engine"
+
+msgid "Half-Life and Counter-Strike run on a free engine here. It isn't installed yet."
+msgstr "Half-Life und Counter-Strike laufen hier mit einer freien Engine. Sie ist noch nicht installiert."
+
+msgid "Printing isn't installed yet"
+msgstr "Drucken ist noch nicht installiert"
+
+msgid "Most people never print, so it's kept out until you ask."
+msgstr "Die meisten drucken nie, deshalb kommt es erst, wenn du es willst."
+
+msgid "This needs something that isn't installed yet"
+msgstr "Dafür fehlt noch etwas"
+
+msgid "Try again"
+msgstr "Noch einmal"
+
+msgid "Close"
+msgstr "Schließen"
+
+msgid "That's not the one. Try again."
+msgstr "Das ist es nicht. Versuch es noch einmal."
+
+msgid "Start with an empty list?"
+msgstr "Mit einer leeren Liste anfangen?"
+
+msgid "Without that password nobody can open the old sign-ins. Your apps will ask you to sign in again."
+msgstr "Ohne das Passwort kann niemand die alten Anmeldungen öffnen. Deine Apps bitten dich dann, dich neu anzumelden."
+
+msgid "Start over"
+msgstr "Neu anfangen"
+
+msgid "Saved sign-ins"
+msgstr "Gespeicherte Anmeldungen"
+
+msgid "Open your saved sign-ins"
+msgstr "Gespeicherte Anmeldungen öffnen"
+
+msgid "Your password changed, but the sign-ins your apps saved are still locked with the old one. Type the old one once."
+msgstr "Dein Passwort hat sich geändert, aber die gespeicherten Anmeldungen deiner Apps sind noch mit dem alten verschlossen. Gib das alte einmal ein."
+
+msgid "An app wants a sign-in it saved. They're locked with your password."
+msgstr "Eine App möchte eine gespeicherte Anmeldung. Sie sind mit deinem Passwort verschlossen."
+
+msgid "I don't know it"
+msgstr "Das weiß ich nicht"
+
+msgid "Open"
+msgstr "Öffnen"
+
+msgid "Not now"
+msgstr "Jetzt nicht"
+
+msgid "Screen sharing"
+msgstr "Bildschirmfreigabe"
+
+msgid "Show your screen?"
+msgstr "Deinen Bildschirm zeigen?"
+
+msgid "An app wants to share it. The others see everything on it until you stop sharing there."
+msgstr "Eine App möchte ihn teilen. Die anderen sehen alles darauf, bis du die Freigabe dort beendest."
+
+msgid "Show it"
+msgstr "Zeigen"
+
+msgid "Don't"
+msgstr "Lieber nicht"
+
+msgid "Pencil"
+msgstr "Stift"
+
+msgid "Line"
+msgstr "Linie"
+
+msgid "Box"
+msgstr "Rechteck"
+
+msgid "Oval"
+msgstr "Oval"
+
+msgid "Fill"
+msgstr "Füllen"
+
+msgid "Eraser"
+msgstr "Radierer"
+
+msgid "Pick a colour from the picture"
+msgstr "Farbe aus dem Bild nehmen"
+
+msgid "Untitled"
+msgstr "Unbenannt"
+
+msgid "Paint"
+msgstr "Malen"
+
+msgid "Save picture"
+msgstr "Bild speichern"
+
+msgid "Save"
+msgstr "Speichern"
+
+msgid "Save this picture first?"
+msgstr "Dieses Bild vorher speichern?"
+
+msgid "Don't save"
+msgstr "Nicht speichern"
+
+msgid "Open picture"
+msgstr "Bild öffnen"
+
+msgid "Save as"
+msgstr "Speichern unter"
+
+msgid "Undo"
+msgstr "Rückgängig"
+
+msgid "Redo"
+msgstr "Wiederholen"
+
+msgid "Closer"
+msgstr "Näher heran"
+
+msgid "Further away"
+msgstr "Weiter weg"
+
+msgid "Filled"
+msgstr "Gefüllt"
+
+msgid "Width"
+msgstr "Breite"
+
+msgid "Open this link?"
+msgstr "Diesen Link öffnen?"
+
+msgid "This file has a password"
+msgstr "Diese Datei hat ein Passwort"
+
+msgid "That file won't open"
+msgstr "Diese Datei lässt sich nicht öffnen"
+
+msgid "of %d"
+msgstr "von %d"
+
+msgid "Open a PDF"
+msgstr "PDF öffnen"
+
+msgid "Smaller"
+msgstr "Kleiner"
+
+msgid "Bigger"
+msgstr "Größer"
+
+msgid "Fit width"
+msgstr "Ganze Breite"
+
+msgid "Next one"
+msgstr "Nächster Treffer"
+
+msgid "The one before"
+msgstr "Voriger Treffer"
+
+msgid "Find in the text"
+msgstr "Im Text suchen"
+
+msgid "No file open"
+msgstr "Keine Datei offen"
+
+msgid "Delete %s?"
+msgstr "%s löschen?"
+
+msgid "Record"
+msgstr "Aufnehmen"
+
+msgid "Nothing came in. Try the other source."
+msgstr "Es kam nichts an. Versuch die andere Quelle."
+
+msgid "Saved"
+msgstr "Gespeichert"
+
+msgid "Recording"
+msgstr "Aufnahme läuft"
+
+msgid "What the computer is playing"
+msgstr "Was der Computer gerade abspielt"
+
+msgid "Another microphone"
+msgstr "Anderes Mikrofon"
+
+msgid "Recorder"
+msgstr "Rekorder"
+
+msgid "Your recordings show up here."
+msgstr "Deine Aufnahmen tauchen hier auf."
+
+msgid "Version %s"
+msgstr "Version %s"
+
+msgid "Build %s"
+msgstr "Build %s"
+
+msgid "Name of this computer"
+msgstr "Name dieses Computers"
+
+msgid "How others see it on the network"
+msgstr "So sehen ihn andere im Netzwerk"
+
+msgid "Cores"
+msgstr "Kerne"
+
+msgid "Disk"
+msgstr "Festplatte"
+
+msgid "Graphics"
+msgstr "Grafik"
+
+msgid "Running for"
+msgstr "Läuft seit"
+
+msgid "Look closer"
+msgstr "Genauer hinsehen"
+
+msgid "Which programs run, and what they use"
+msgstr "Welche Programme laufen und was sie brauchen"
+
+msgid "Hardware"
+msgstr "Hardware"
+
+msgid "Everything that's plugged in, and what drives it"
+msgstr "Alles, was eingesteckt ist, und was es antreibt"
+
+msgid "Show"
+msgstr "Anzeigen"
+
+msgid "Check this PC"
+msgstr "Diesen PC prüfen"
+
+msgid "Three minutes of sound, network, disk and speed. It writes a report without names or addresses"
+msgstr "Drei Minuten für Ton, Netzwerk, Festplatte und Tempo. Der Bericht enthält keine Namen und keine Adressen"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Big"
+msgstr "Groß"
+
+msgid "Huge"
+msgstr "Riesig"
+
+msgid "Seeing"
+msgstr "Sehen"
+
+msgid "Just the letters. Display has a size for everything"
+msgstr "Nur die Schrift. Unter Anzeige lässt sich alles vergrößern"
+
+msgid "Black, white, and clear lines around things"
+msgstr "Schwarz, Weiß und klare Linien um alles"
+
+msgid "Magnifier"
+msgstr "Bildschirmlupe"
+
+msgid "Shows what's around the pointer twice as big"
+msgstr "Zeigt die Umgebung des Mauszeigers doppelt so groß"
+
+msgid "Typing"
+msgstr "Tippen"
+
+msgid "Shift, Ctrl and Alt wait for the next key, so you never have to hold two. Twice keeps them down"
+msgstr "Umschalt, Strg und Alt warten auf die nächste Taste, du musst also nie zwei halten. Zweimal drücken hält sie fest"
+
+msgid "Mail"
+msgstr "E-Mail"
+
+msgid "Text"
+msgstr "Text"
+
+msgid "Pictures"
+msgstr "Bilder"
+
+msgid "Video"
+msgstr "Video"
+
+msgid "PDF"
+msgstr "PDF"
+
+msgid "Archives"
+msgstr "Archive"
+
+msgid "Folders"
+msgstr "Ordner"
+
+msgid "Choose a program"
+msgstr "Programm auswählen"
+
+msgid "Add one"
+msgstr "Eines hinzufügen"
+
+msgid "Nothing installed"
+msgstr "Nichts installiert"
+
+msgid "Starts with the computer"
+msgstr "Startet mit dem Computer"
+
+msgid "It goes back to how it was in %d second."
+msgid_plural "It goes back to how it was in %d seconds."
+msgstr[0] "In %d Sekunde ist alles wieder wie vorher."
+msgstr[1] "In %d Sekunden ist alles wieder wie vorher."
+
+msgid "Does this look right?"
+msgstr "Sieht das gut aus?"
+
+msgid "Go back"
+msgstr "Zurück"
+
+msgid "Keep it"
+msgstr "Behalten"
+
+msgid "That didn't work."
+msgstr "Das hat nicht geklappt."
+
+msgid "Restart now?"
+msgstr "Jetzt neu starten?"
+
+msgid "This graphics card can only change its resolution while the computer starts."
+msgstr "Diese Grafikkarte kann ihre Auflösung nur beim Start des Computers ändern."
+
+msgid "Later"
+msgstr "Später"
+
+msgid "The screen didn't answer."
+msgstr "Der Bildschirm hat nicht geantwortet."
+
+msgid "It changes at the next start."
+msgstr "Es ändert sich beim nächsten Start."
+
+msgid "This graphics card keeps the resolution the computer started with."
+msgstr "Diese Grafikkarte behält die Auflösung, mit der der Computer gestartet ist."
+
+msgid "Upright"
+msgstr "Normal"
+
+msgid "Turned left"
+msgstr "Nach links gedreht"
+
+msgid "Turned right"
+msgstr "Nach rechts gedreht"
+
+msgid "Upside down"
+msgstr "Auf dem Kopf"
+
+msgid "Refresh rate"
+msgstr "Bildwiederholrate"
+
+msgid "Bigger is easier to read on a sharp screen"
+msgstr "Größer liest sich auf einem scharfen Bildschirm leichter"
+
+msgid "Picture"
+msgstr "Bild"
+
+msgid "The menu. Start typing to search"
+msgstr "Das Menü. Tipp los, um zu suchen"
+
+msgid "The next window"
+msgstr "Das nächste Fenster"
+
+msgid "Half the screen, or all of it"
+msgstr "Der halbe Bildschirm oder der ganze"
+
+msgid "Nothing but this window"
+msgstr "Nur noch dieses Fenster"
+
+msgid "Show the desktop"
+msgstr "Den Schreibtisch zeigen"
+
+msgid "Close the window"
+msgstr "Das Fenster schließen"
+
+msgid "Files"
+msgstr "Dateien"
+
+msgid "Terminal"
+msgstr "Terminal"
+
+msgid "A picture of the screen"
+msgstr "Ein Bild vom Bildschirm"
+
+msgid "A picture of a part of it"
+msgstr "Ein Bild von einem Teil davon"
+
+msgid "Keyboard"
+msgstr "Tastatur"
+
+msgid "How soon a key you hold starts repeating"
+msgstr "Wie schnell eine gehaltene Taste sich wiederholt"
+
+msgid "Repeat speed"
+msgstr "Tempo der Wiederholung"
+
+msgid "Num Lock on at the start"
+msgstr "Num Lock beim Start an"
+
+msgid "Try it here"
+msgstr "Hier ausprobieren"
+
+msgid "Test"
+msgstr "Test"
+
+msgid "Comes from Apps, one for each language"
+msgstr "Kommt aus Apps, eins für jede Sprache"
+
+msgid "Mouse"
+msgstr "Maus"
+
+msgid "Faster when you move faster"
+msgstr "Schneller, wenn du sie schneller bewegst"
+
+msgid "Off is steadier for games"
+msgstr "Aus ist ruhiger für Spiele"
+
+msgid "Wheel speed"
+msgstr "Tempo des Mausrads"
+
+msgid "The page follows your finger"
+msgstr "Die Seite folgt deinem Finger"
+
+msgid "Swaps the two buttons"
+msgstr "Vertauscht die beiden Tasten"
+
+msgid "Two small numbers next to the clock"
+msgstr "Zwei kleine Zahlen neben der Uhr"
+
+msgid "Appearance"
+msgstr "Aussehen"
+
+msgid "Display"
+msgstr "Anzeige"
+
+msgid "Sound"
+msgstr "Ton"
+
+msgid "Keyboard and mouse"
+msgstr "Tastatur und Maus"
+
+msgid "Power"
+msgstr "Energie"
+
+msgid "Storage"
+msgstr "Speicherplatz"
+
+msgid "Language and time"
+msgstr "Sprache und Uhrzeit"
+
+msgid "Users"
+msgstr "Benutzer"
+
+msgid "Accessibility"
+msgstr "Bedienungshilfen"
+
+msgid "About"
+msgstr "Info"
+
+msgid "none"
+msgstr "keine"
+
+msgid "Nothing by that name"
+msgstr "Nichts unter diesem Namen"
+
+msgid "Search"
+msgstr "Suchen"
+
+msgid "Wi-Fi card"
+msgstr "WLAN-Karte"
+
+msgid "ThunderOS can't use this one yet. A network cable works, and so does a phone with USB tethering."
+msgstr "ThunderOS kann diese noch nicht nutzen. Ein Netzwerkkabel geht, und ein Handy mit USB-Tethering auch."
+
+msgid "Connection"
+msgstr "Verbindung"
+
+msgid "Address"
+msgstr "Adresse"
+
+msgid "Router"
+msgstr "Router"
+
+msgid "Name servers"
+msgstr "Nameserver"
+
+msgid "Hardware address"
+msgstr "Hardwareadresse"
+
+msgid "Programs show up here once they've had something to say."
+msgstr "Programme tauchen hier auf, sobald sie etwas zu sagen hatten."
+
+msgid "5 seconds"
+msgstr "5 Sekunden"
+
+msgid "10 seconds"
+msgstr "10 Sekunden"
+
+msgid "30 seconds"
+msgstr "30 Sekunden"
+
+msgid "Until I close them"
+msgstr "Bis ich sie schließe"
+
+msgid "Nothing pops up. It all waits in the list behind the clock"
+msgstr "Nichts poppt auf. Alles wartet in der Liste hinter der Uhr"
+
+msgid "They stay for"
+msgstr "Sie bleiben für"
+
+msgid "Programs"
+msgstr "Programme"
+
+msgid "Standard"
+msgstr "Standard"
+
+msgid "How ThunderOS comes. It has no tracking of its own, but programs and websites do as they like"
+msgstr "So kommt ThunderOS. Es verfolgt dich nicht, aber Programme und Websites machen, was sie wollen"
+
+msgid "Private"
+msgstr "Privat"
+
+msgid "Trackers and telemetry can't be reached by any program, and browsers are told to give away less"
+msgstr "Kein Programm erreicht Tracker und Telemetrie, und Browser verraten weniger"
+
+msgid "Hidden"
+msgstr "Versteckt"
+
+msgid "Private, and every program goes through I2P, so no website sees your address. Slow, and only the web has a way out: no calls, no games, no local network"
+msgstr "Wie Privat, und jedes Programm geht durch I2P, keine Website sieht also deine Adresse. Langsam, und nur das Web kommt hinaus: keine Anrufe, keine Spiele, kein lokales Netzwerk"
+
+msgid "On for everything you open from now on. Restart programs that are already running, and sign out once to reach the ones in a terminal."
+msgstr "Gilt für alles, was du ab jetzt öffnest. Starte laufende Programme neu und melde dich einmal ab, damit es auch die im Terminal erreicht."
+
+msgid "I2P needs a few minutes to find its way the first time. Until then nothing gets through, which is the point."
+msgstr "I2P braucht beim ersten Mal ein paar Minuten, um seinen Weg zu finden. Bis dahin kommt nichts durch, und genau das ist der Sinn."
+
+msgid "Setting up. The first time it gets the I2P router, which takes a minute"
+msgstr "Wird eingerichtet. Beim ersten Mal holt es den I2P-Router, das dauert eine Minute"
+
+msgid "Setting up"
+msgstr "Wird eingerichtet"
+
+msgid "No answer. I2P may still be finding its way"
+msgstr "Keine Antwort. Vielleicht sucht I2P noch seinen Weg"
+
+msgid "No answer"
+msgstr "Keine Antwort"
+
+msgid "Asking"
+msgstr "Frage nach"
+
+msgid "What websites see"
+msgstr "Was Websites sehen"
+
+msgid "Look"
+msgstr "Nachsehen"
+
+msgid "Your address"
+msgstr "Deine Adresse"
+
+msgid "Asks the Tor Project's checking page"
+msgstr "Fragt die Prüfseite des Tor-Projekts"
+
+msgid "What it can't do"
+msgstr "Was es nicht kann"
+
+msgid "Signing in somewhere tells them who you are, wherever you come from. At Hidden, whoever runs the way out of I2P sees which sites are visited, but not by whom"
+msgstr "Wer sich irgendwo anmeldet, sagt, wer er ist, egal woher er kommt. Bei Versteckt sieht der Betreiber des I2P-Ausgangs, welche Websites besucht werden, aber nicht von wem"
+
+msgid "Restart into %s?"
+msgstr "Neu starten mit %s?"
+
+msgid "Just this once. After that it starts the way it always does."
+msgstr "Nur dieses eine Mal. Danach startet er wieder wie immer."
+
+msgid "Start something else"
+msgstr "Etwas anderes starten"
+
+msgid "Also called BIOS or UEFI. For the order it starts from, fans and the like"
+msgstr "Auch BIOS oder UEFI genannt. Für die Startreihenfolge, Lüfter und Ähnliches"
+
+msgid "Never"
+msgstr "Nie"
+
+msgid "After a minute"
+msgstr "Nach einer Minute"
+
+msgid "After 5 minutes"
+msgstr "Nach 5 Minuten"
+
+msgid "After 10 minutes"
+msgstr "Nach 10 Minuten"
+
+msgid "After 15 minutes"
+msgstr "Nach 15 Minuten"
+
+msgid "After half an hour"
+msgstr "Nach einer halben Stunde"
+
+msgid "After an hour"
+msgstr "Nach einer Stunde"
+
+msgid "Quiet"
+msgstr "Leise"
+
+msgid "Balanced"
+msgstr "Ausgewogen"
+
+msgid "Fast"
+msgstr "Schnell"
+
+msgid "When nobody touches anything. A film or a call keeps it on"
+msgstr "Wenn niemand etwas anfasst. Ein Film oder ein Anruf hält ihn an"
+
+msgid "It asks for your password when you're back"
+msgstr "Er fragt nach deinem Passwort, wenn du zurück bist"
+
+msgid "Quiet stays cool, fast never slows down"
+msgstr "Leise bleibt kühl, Schnell bremst nie"
+
+msgid "Right now"
+msgstr "Gerade jetzt"
+
+msgid "Remove this printer?"
+msgstr "Diesen Drucker entfernen?"
+
+msgid "Adding"
+msgstr "Wird hinzugefügt"
+
+msgid "Use this one unless I say otherwise"
+msgstr "Diesen nehmen, wenn ich nichts anderes sage"
+
+msgid "Test page"
+msgstr "Testseite"
+
+msgid "None yet"
+msgstr "Noch keine"
+
+msgid "Nothing found. The printer has to be on, and on the same network as this computer."
+msgstr "Nichts gefunden. Der Drucker muss an sein und im selben Netzwerk wie dieser Computer."
+
+msgid "Looking for printers"
+msgstr "Suche nach Druckern"
+
+msgid "Nearby"
+msgstr "In der Nähe"
+
+msgid "Look again"
+msgstr "Noch einmal suchen"
+
+msgid "Most printers from the last ten years work, as long as they're on your network. Ones on a USB cable don't yet"
+msgstr "Die meisten Drucker der letzten zehn Jahre gehen, solange sie in deinem Netzwerk sind. Mit USB-Kabel noch nicht"
+
+msgid "Get it"
+msgstr "Holen"
+
+msgid "There's nothing to play sound with."
+msgstr "Hier gibt es nichts, was Ton abspielen könnte."
+
+msgid "Input"
+msgstr "Eingabe"
+
+msgid "Level"
+msgstr "Pegel"
+
+msgid "There's no microphone."
+msgstr "Hier gibt es kein Mikrofon."
+
+msgid "Two short notes"
+msgstr "Zwei kurze Töne"
+
+msgid "Empty the trash?"
+msgstr "Papierkorb leeren?"
+
+msgid "What's in it is gone for good."
+msgstr "Was darin liegt, ist dann endgültig weg."
+
+msgid "Empty"
+msgstr "Leeren"
+
+msgid "%s free of %s"
+msgstr "%s von %s frei"
+
+msgid "Your files"
+msgstr "Deine Dateien"
+
+msgid "With ThunderOS itself"
+msgstr "Mit ThunderOS selbst"
+
+msgid "Trash"
+msgstr "Papierkorb"
+
+msgid "Leftovers"
+msgstr "Überbleibsel"
+
+msgid "Downloads and pictures that programs keep around to be quicker"
+msgstr "Downloads und Bilder, die Programme aufheben, um schneller zu sein"
+
+msgid "Something still has files open on it. Close them and try again."
+msgstr "Etwas hat dort noch Dateien offen. Schließ sie und versuch es noch einmal."
+
+msgid "%s can be pulled out now."
+msgstr "%s kann jetzt abgezogen werden."
+
+msgid "Eject"
+msgstr "Auswerfen"
+
+msgid "None right now"
+msgstr "Gerade keine"
+
+msgid "For ThunderOS and the programs that speak it"
+msgstr "Für ThunderOS und die Programme, die sie sprechen"
+
+msgid "Programs that are open keep the old one until you start them again."
+msgstr "Offene Programme behalten die alte, bis du sie neu startest."
+
+msgid "Type a big city near you"
+msgstr "Gib eine Großstadt in deiner Nähe ein"
+
+msgid "24-hour clock"
+msgstr "24-Stunden-Uhr"
+
+msgid "Set the clock by itself"
+msgstr "Die Uhr selbst stellen"
+
+msgid "From the internet"
+msgstr "Aus dem Internet"
+
+msgid "Set"
+msgstr "Stellen"
+
+msgid "Windows is on this computer too"
+msgstr "Windows ist auch auf diesem Computer"
+
+msgid "Keeps both from moving each other's clock"
+msgstr "Damit beide sich nicht gegenseitig die Uhr verstellen"
+
+msgid "%d program has a newer version."
+msgid_plural "%d programs have a newer version."
+msgstr[0] "Für %d Programm gibt es eine neuere Version."
+msgstr[1] "Für %d Programme gibt es eine neuere Version."
+
+msgid "Looking"
+msgstr "Suche läuft"
+
+msgid "ThunderOS %s is ready. It takes over at the next start."
+msgstr "ThunderOS %s ist bereit. Es übernimmt beim nächsten Start."
+
+msgid "The update server didn't answer."
+msgstr "Der Update-Server hat nicht geantwortet."
+
+msgid "ThunderOS %s didn't start on this computer last time, so it went back to this one. You can try it again."
+msgstr "ThunderOS %s ist auf diesem Computer letztes Mal nicht gestartet, deshalb ist wieder diese Version da. Du kannst es noch einmal versuchen."
+
+msgid "ThunderOS %s is out. It's a download of %s."
+msgstr "ThunderOS %s ist da. Der Download ist %s groß."
+
+msgid "This is the newest version."
+msgstr "Das ist die neueste Version."
+
+msgid "Update"
+msgstr "Aktualisieren"
+
+msgid "Look now to find out."
+msgstr "Sieh jetzt nach, dann weißt du es."
+
+msgid "All of them are up to date."
+msgstr "Alle sind auf dem neuesten Stand."
+
+msgid "Go back to the version before?"
+msgstr "Zurück zur vorigen Version?"
+
+msgid "Your files and programs stay as they are. It happens at the next start."
+msgstr "Deine Dateien und Programme bleiben, wie sie sind. Es passiert beim nächsten Start."
+
+msgid "Look now"
+msgstr "Jetzt nachsehen"
+
+msgid "Look once a day"
+msgstr "Einmal am Tag nachsehen"
+
+msgid "It only tells you. Nothing gets installed by itself"
+msgstr "Es sagt nur Bescheid. Von selbst wird nichts installiert"
+
+msgid "Update everything"
+msgstr "Alles aktualisieren"
+
+msgid "The version before"
+msgstr "Die vorige Version"
+
+msgid "Still here, in case this one gives you trouble"
+msgstr "Noch da, falls diese hier Ärger macht"
+
+msgid "Password changed."
+msgstr "Passwort geändert."
+
+msgid "The current password isn't right."
+msgstr "Das aktuelle Passwort stimmt nicht."
+
+msgid "That password is too short."
+msgstr "Dieses Passwort ist zu kurz."
+
+msgid "That password is too simple."
+msgstr "Dieses Passwort ist zu einfach."
+
+msgid "The password wasn't changed."
+msgstr "Das Passwort wurde nicht geändert."
+
+msgid "Type a password first."
+msgstr "Gib zuerst ein Passwort ein."
+
+msgid "The two passwords don't match."
+msgstr "Die beiden Passwörter sind nicht gleich."
+
+msgid "That name is taken, or has something in it that doesn't work. Small letters and numbers do."
+msgstr "Den Namen gibt es schon, oder es ist etwas darin, das nicht geht. Kleinbuchstaben und Zahlen gehen."
+
+msgid "Remove %s?"
+msgstr "%s entfernen?"
+
+msgid "May change the system"
+msgstr "Darf das System ändern"
+
+msgid "Nobody else uses this computer."
+msgstr "Sonst benutzt niemand diesen Computer."
+
+msgid "A name and a password, please."
+msgstr "Bitte einen Namen und ein Passwort."
+
+msgid "Your name"
+msgstr "Dein Name"
+
+msgid "No password when the computer starts. Saved sign-ins are less safe that way"
+msgstr "Kein Passwort beim Start. Gespeicherte Anmeldungen sind so weniger sicher"
+
+msgid "Current password"
+msgstr "Aktuelles Passwort"
+
+msgid "New password"
+msgstr "Neues Passwort"
+
+msgid "Again"
+msgstr "Noch einmal"
+
+msgid "Change"
+msgstr "Ändern"
+
+msgid "Add somebody"
+msgstr "Jemanden hinzufügen"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Name to sign in with"
+msgstr "Name zum Anmelden"
+
+msgid "Connected to %s. %s in, %s out"
+msgstr "Verbunden mit %s. %s empfangen, %s gesendet"
+
+msgid "Waiting for the server to answer"
+msgstr "Warte auf die Antwort des Servers"
+
+msgid "Not connected"
+msgstr "Nicht verbunden"
+
+msgid "Add the WireGuard file your VPN gives you"
+msgstr "Füge die WireGuard-Datei hinzu, die du von deinem VPN bekommst"
+
+msgid "Disconnecting"
+msgstr "Trenne"
+
+msgid "Remove this VPN?"
+msgstr "Dieses VPN entfernen?"
+
+msgid "You can add its file again later."
+msgstr "Du kannst seine Datei später wieder hinzufügen."
+
+msgid "Kill switch"
+msgstr "Kill-Switch"
+
+msgid "If the VPN drops, nothing goes out until it's back"
+msgstr "Fällt das VPN aus, geht nichts hinaus, bis es wieder da ist"
+
+msgid "Choose a WireGuard file"
+msgstr "WireGuard-Datei auswählen"
+
+msgid "WireGuard files"
+msgstr "WireGuard-Dateien"
+
+msgid "That file can't be read."
+msgstr "Diese Datei lässt sich nicht lesen."
+
+msgid "Add a WireGuard file"
+msgstr "WireGuard-Datei hinzufügen"
+
+msgid "Get one from Proton"
+msgstr "Bei Proton holen"
+
+msgid "Still open"
+msgstr "Noch offen"
+
+msgid "There may be something to save. This carries on by itself once they're closed."
+msgstr "Vielleicht ist noch etwas zu speichern. Es geht von selbst weiter, sobald alles geschlossen ist."
+
+msgid "Shut down anyway"
+msgstr "Trotzdem herunterfahren"
+
+msgid "Restart anyway"
+msgstr "Trotzdem neu starten"
+
+msgid "Log out anyway"
+msgstr "Trotzdem abmelden"
+
+msgid "Stay"
+msgstr "Bleiben"
+
+msgid "ThunderOS %s is out"
+msgstr "ThunderOS %s ist da"
+
+msgid "Click to see what's new and get it."
+msgstr "Klick, um zu sehen, was neu ist, und es zu holen."
+
+msgid "Click to update."
+msgstr "Klick, um zu aktualisieren."
+
+msgid "Menu"
+msgstr "Menü"
+
+msgid "All"
+msgstr "Alle"
+
+msgid "Internet"
+msgstr "Internet"
+
+msgid "Media"
+msgstr "Medien"
+
+msgid "Office"
+msgstr "Büro"
+
+msgid "Tools"
+msgstr "Werkzeuge"
+
+msgid "System"
+msgstr "System"
+
+msgid "Coding"
+msgstr "Programmieren"
+
+msgid "Take off the panel"
+msgstr "Aus der Leiste nehmen"
+
+msgid "Keep on the panel"
+msgstr "In der Leiste behalten"
+
+msgid "Show in Apps"
+msgstr "In Apps zeigen"
+
+msgid "Home folder"
+msgstr "Persönlicher Ordner"
+
+msgid "Search apps, settings and files"
+msgstr "Apps, Einstellungen und Dateien suchen"
+
+msgid "Lock"
+msgstr "Sperren"
+
+msgid "Log out"
+msgstr "Abmelden"
+
+msgid "now"
+msgstr "jetzt"
+
+msgid "%d h"
+msgstr "%d h"
+
+msgid "%d d"
+msgstr "%d T"
+
+msgid "Nothing new"
+msgstr "Nichts Neues"
+
+msgid "Clear all"
+msgstr "Alles löschen"
+
+msgid "Network cable"
+msgstr "Netzwerkkabel"
+
+msgid "Network settings"
+msgstr "Netzwerkeinstellungen"
+
+msgid "No speakers or headphones found"
+msgstr "Keine Lautsprecher oder Kopfhörer gefunden"
+
+msgid "Mute"
+msgstr "Stumm"
+
+msgid "Sound settings"
+msgstr "Toneinstellungen"
+
+msgid "%s can be pulled out now"
+msgstr "%s kann jetzt abgezogen werden"
+
+msgid "%s is still being used"
+msgstr "%s wird noch benutzt"
+
+msgid "Something has files open on it. Close them and try again."
+msgstr "Etwas hat dort noch Dateien offen. Schließ sie und versuch es noch einmal."
+
+msgid "Click to see what's on it."
+msgstr "Klick, um zu sehen, was darauf ist."
+
+msgid "Open Calendar"
+msgstr "Kalender öffnen"
+
+msgid "Popular"
+msgstr "Beliebt"
+
+msgid "All apps"
+msgstr "Alle Apps"
+
+msgid "Installed"
+msgstr "Installiert"
+
+msgid "Chat"
+msgstr "Chat"
+
+msgid "Create"
+msgstr "Gestalten"
+
+msgid "Music and video"
+msgstr "Musik und Video"
+
+msgid "Learning"
+msgstr "Lernen"
+
+msgid "Your own files and settings stay where they are."
+msgstr "Deine eigenen Dateien und Einstellungen bleiben, wo sie sind."
+
+msgid "Waiting"
+msgstr "Wartet"
+
+msgid "Waiting for the one before it"
+msgstr "Wartet auf das davor"
+
+msgid "It stopped before it was done. Try again."
+msgstr "Es hat vor dem Ende aufgehört. Versuch es noch einmal."
+
+msgid "%s is installed"
+msgstr "%s ist installiert"
+
+msgid "Apps"
+msgstr "Apps"
+
+msgid "The thunder command is missing."
+msgstr "Der Befehl thunder fehlt."
+
+msgid "From %s%s"
+msgstr "Von %s%s"
+
+msgid ". Not open source. Installing it means you accept its terms"
+msgstr ". Nicht quelloffen. Mit der Installation nimmst du die Bedingungen an"
+
+msgid "More from Debian"
+msgstr "Mehr von Debian"
+
+msgid "Couldn't get Debian's list of packages. Is the network connected?"
+msgstr "Die Paketliste von Debian war nicht zu bekommen. Ist das Netzwerk verbunden?"
+
+msgid "Getting Debian's list of packages. This happens once a day at most."
+msgstr "Die Paketliste von Debian wird geholt. Das passiert höchstens einmal am Tag."
+
+msgid "Not here? Debian has 60,000 more packages."
+msgstr "Nicht dabei? Debian hat noch 60.000 Pakete mehr."
+
+msgid "Nothing else by that name."
+msgstr "Sonst nichts unter diesem Namen."
+
+msgid "Looking through Debian's packages too"
+msgstr "Sucht auch in den Paketen von Debian"
+
+msgid "Search for an app"
+msgstr "App suchen"
+
+msgid "You're running from the stick, so what you install here is gone after a restart. Install ThunderOS to a disk to keep it."
+msgstr "Du arbeitest vom Stick, deshalb ist nach einem Neustart weg, was du hier installierst. Installiere ThunderOS auf eine Festplatte, um es zu behalten."
+
+msgid "Search those too"
+msgstr "Auch dort suchen"
+
+msgid "English (US)"
+msgstr "Englisch (USA)"
+
+msgid "English (UK)"
+msgstr "Englisch (UK)"
+
+msgid "English (US, with accents)"
+msgstr "Englisch (USA, mit Akzenten)"
+
+msgid "Albanian"
+msgstr "Albanisch"
+
+msgid "Belgian"
+msgstr "Belgisch"
+
+msgid "Portuguese (Brazil)"
+msgstr "Portugiesisch (Brasilien)"
+
+msgid "Bulgarian"
+msgstr "Bulgarisch"
+
+msgid "Canadian (French)"
+msgstr "Kanadisch (Französisch)"
+
+msgid "Croatian"
+msgstr "Kroatisch"
+
+msgid "Czech"
+msgstr "Tschechisch"
+
+msgid "Danish"
+msgstr "Dänisch"
+
+msgid "Dutch"
+msgstr "Niederländisch"
+
+msgid "Estonian"
+msgstr "Estnisch"
+
+msgid "Finnish"
+msgstr "Finnisch"
+
+msgid "French"
+msgstr "Französisch"
+
+msgid "German"
+msgstr "Deutsch"
+
+msgid "Greek"
+msgstr "Griechisch"
+
+msgid "Hungarian"
+msgstr "Ungarisch"
+
+msgid "Icelandic"
+msgstr "Isländisch"
+
+msgid "Irish"
+msgstr "Irisch"
+
+msgid "Italian"
+msgstr "Italienisch"
+
+msgid "Japanese"
+msgstr "Japanisch"
+
+msgid "Korean"
+msgstr "Koreanisch"
+
+msgid "Spanish (Latin America)"
+msgstr "Spanisch (Lateinamerika)"
+
+msgid "Latvian"
+msgstr "Lettisch"
+
+msgid "Lithuanian"
+msgstr "Litauisch"
+
+msgid "Norwegian"
+msgstr "Norwegisch"
+
+msgid "Persian"
+msgstr "Persisch"
+
+msgid "Polish"
+msgstr "Polnisch"
+
+msgid "Portuguese"
+msgstr "Portugiesisch"
+
+msgid "Romanian"
+msgstr "Rumänisch"
+
+msgid "Russian"
+msgstr "Russisch"
+
+msgid "Serbian"
+msgstr "Serbisch"
+
+msgid "Slovak"
+msgstr "Slowakisch"
+
+msgid "Slovenian"
+msgstr "Slowenisch"
+
+msgid "Spanish"
+msgstr "Spanisch"
+
+msgid "Swedish"
+msgstr "Schwedisch"
+
+msgid "Swiss (German)"
+msgstr "Schweiz (Deutsch)"
+
+msgid "Swiss (French)"
+msgstr "Schweiz (Französisch)"
+
+msgid "Turkish"
+msgstr "Türkisch"
+
+msgid "Ukrainian"
+msgstr "Ukrainisch"
+
+msgid "%d to do"
+msgid_plural "%d to do"
+msgstr[0] "%d zu erledigen"
+msgstr[1] "%d zu erledigen"
+
+msgid "Nothing to do. Enjoy it."
+msgstr "Nichts zu tun. Genieß es."
+
+msgid "All done"
+msgstr "Alles erledigt"
+
+msgid "To-do"
+msgstr "Aufgaben"
+
+msgid "What needs doing?"
+msgstr "Was ist zu tun?"
+
+msgid "Clear the finished ones"
+msgstr "Erledigtes entfernen"
+
+msgid "Feels like %s°, wind %s, humidity %s%%\nSun up %s, down %s"
+msgstr "Gefühlt %s°, Wind %s, Luftfeuchte %s%%\nSonnenaufgang %s, Untergang %s"
+
+msgid "Updated %s. Data from open-meteo.com"
+msgstr "Aktualisiert %s. Daten von open-meteo.com"
+
+msgid "%s%% rain"
+msgstr "%s%% Regen"
+
+msgid "Getting the forecast"
+msgstr "Vorhersage wird geholt"
+
+msgid "No place by that name"
+msgstr "Kein Ort mit diesem Namen"
+
+msgid "Weather"
+msgstr "Wetter"
+
+msgid "City or town"
+msgstr "Stadt oder Ort"
+
+msgid "Where are you?"
+msgstr "Wo bist du?"
+
+msgid "Change place"
+msgstr "Ort ändern"
+
+msgid "It's here"
+msgstr "Es ist da"
+
+msgid "Some programs didn't make it"
+msgstr "Einige Programme haben es nicht geschafft"
+
+msgid "Your programs are here"
+msgstr "Deine Programme sind da"
+
+msgid "Apps has them all, try again there."
+msgstr "In Apps sind alle, versuch es dort noch einmal."
+
+msgid "You'll find them in the menu."
+msgstr "Du findest sie im Menü."
+
+msgid "Waiting for its turn"
+msgstr "Wartet, bis es dran ist"
+
+msgid "The bolt in the corner opens the menu. The Windows key does too."
+msgstr "Der Blitz in der Ecke öffnet das Menü. Die Windows-Taste auch."
+
+msgid "Start typing in there and it finds programs, settings and your files."
+msgstr "Tipp dort einfach los, und es findet Programme, Einstellungen und deine Dateien."
+
+msgid "Settings has everything else, and a search box of its own."
+msgstr "In den Einstellungen ist alles andere, mit einem eigenen Suchfeld."
+
+msgid "%d partition on it"
+msgid_plural "%d partitions on it"
+msgstr[0] "%d Partition darauf"
+msgstr[1] "%d Partitionen darauf"
+
+msgid "Try it first"
+msgstr "Erst einmal ausprobieren"
+
+msgid "It all runs from the stick. Nothing on this computer changes, and Install ThunderOS stays in the menu."
+msgstr "Alles läuft vom Stick. Auf diesem Computer ändert sich nichts, und „ThunderOS installieren“ bleibt im Menü."
+
+msgid "Install it"
+msgstr "Installieren"
+
+msgid "Next to Windows or on its own. It takes a few minutes."
+msgstr "Neben Windows oder allein. Es dauert ein paar Minuten."
+
+msgid "ThunderOS is running from this one"
+msgstr "ThunderOS läuft gerade von hier"
+
+msgid "Too small. ThunderOS needs 6 GB"
+msgstr "Zu klein. ThunderOS braucht 6 GB"
+
+msgid "%s is on it"
+msgstr "%s ist darauf"
+
+msgid "Nothing on it"
+msgstr "Nichts darauf"
+
+msgid "Replace the ThunderOS on it"
+msgstr "Das ThunderOS darauf ersetzen"
+
+msgid "Your files in that ThunderOS go. Everything else on the disk stays."
+msgstr "Deine Dateien in diesem ThunderOS gehen verloren. Alles andere auf der Festplatte bleibt."
+
+msgid "Uses the %s nobody has claimed yet. Windows and everything in it stay as they are."
+msgstr "Nutzt die %s, die noch niemandem gehören. Windows und alles darin bleiben, wie sie sind."
+
+msgid "Uses the %s nobody has claimed yet. The rest stays as it is."
+msgstr "Nutzt die %s, die noch niemandem gehören. Der Rest bleibt, wie er ist."
+
+msgid "Next to Windows"
+msgstr "Neben Windows"
+
+msgid "In the free space"
+msgstr "Im freien Platz"
+
+msgid "The whole disk"
+msgstr "Die ganze Festplatte"
+
+msgid "There's nothing on it to lose."
+msgstr "Es ist nichts darauf, was verloren gehen könnte."
+
+msgid "Everything on it gets erased, Windows and all its files too."
+msgstr "Alles darauf wird gelöscht, auch Windows und alle seine Dateien."
+
+msgid "Everything on it gets erased."
+msgstr "Alles darauf wird gelöscht."
+
+msgid "To put it next to Windows, start the stick the newer way: in the boot menu, pick the entry for it that says UEFI."
+msgstr "Um es neben Windows zu installieren, starte den Stick auf die neuere Art: Wähle im Startmenü des PCs den Eintrag für den Stick, in dem UEFI steht."
+
+msgid "It can't go next to this Windows. The disk is laid out the old way, from before 2012 or so."
+msgstr "Neben dieses Windows passt es nicht. Die Festplatte ist auf die alte Art eingeteilt, von vor 2012 oder so."
+
+msgid "It can't go next to this Windows. The small partition the computer starts from is full or missing."
+msgstr "Neben dieses Windows passt es nicht. Die kleine Partition, von der der Computer startet, ist voll oder fehlt."
+
+msgid "To put it next to Windows, make some room first. In Windows, right-click the Start button, open Disk Management, right-click C: and choose Shrink Volume. 30 GB is a good start. Then come back here."
+msgstr "Um es neben Windows zu installieren, schaff erst Platz. Klick in Windows mit der rechten Maustaste auf den Startknopf, öffne die Datenträgerverwaltung, klick mit rechts auf C: und wähle „Volume verkleinern“. 30 GB sind ein guter Anfang. Dann komm hierher zurück."
+
+msgid "There's no disk in this computer that ThunderOS can see. It knows SATA, NVMe, USB and virtual ones."
+msgstr "In diesem Computer gibt es keine Festplatte, die ThunderOS sehen kann. Es kennt SATA, NVMe, USB und virtuelle."
+
+msgid "Looking at the disks"
+msgstr "Sieht sich die Festplatten an"
+
+msgid "That username is taken."
+msgstr "Diesen Benutzernamen gibt es schon."
+
+msgid "Username"
+msgstr "Benutzername"
+
+msgid "Password again"
+msgstr "Passwort noch einmal"
+
+msgid "Computer name"
+msgstr "Name des Computers"
+
+msgid "Sign in without asking for the password"
+msgstr "Anmelden, ohne nach dem Passwort zu fragen"
+
+msgid "Everything on %s gets erased, and ThunderOS goes on it."
+msgstr "Alles auf %s wird gelöscht, und ThunderOS kommt darauf."
+
+msgid "The ThunderOS on %s gets replaced by a new one. The rest of the disk stays as it is."
+msgstr "Das ThunderOS auf %s wird durch ein neues ersetzt. Der Rest der Festplatte bleibt, wie er ist."
+
+msgid "ThunderOS goes into the %s of free space on %s. Everything else on it stays as it is."
+msgstr "ThunderOS kommt in die freien %s auf %s. Alles andere darauf bleibt, wie es ist."
+
+msgid "You sign in as %s, and the computer is called %s."
+msgstr "Du meldest dich als %s an, und der Computer heißt %s."
+
+msgid "From then on the computer asks which system you want when it starts."
+msgstr "Von da an fragt der Computer beim Start, welches System du willst."
+
+msgid "Erase and install"
+msgstr "Löschen und installieren"
+
+msgid "ThunderOS is installed"
+msgstr "ThunderOS ist installiert"
+
+msgid "Restart whenever you like."
+msgstr "Starte neu, wann du magst."
+
+msgid "It didn't work: %s"
+msgstr "Es hat nicht geklappt: %s"
+
+msgid "Restart, and pull the stick out while the screen is dark."
+msgstr "Starte neu und zieh den Stick heraus, solange der Bildschirm dunkel ist."
+
+msgid "If it starts from the stick again anyway, pull it out and restart once more."
+msgstr "Startet er trotzdem wieder vom Stick, zieh ihn heraus und starte noch einmal neu."
+
+msgid "Welcome to ThunderOS"
+msgstr "Willkommen bei ThunderOS"
+
+msgid "Which language would you like?"
+msgstr "Welche Sprache hättest du gern?"
+
+msgid "Your keyboard"
+msgstr "Deine Tastatur"
+
+msgid "Pick the one that's in front of you."
+msgstr "Nimm die, die vor dir liegt."
+
+msgid "Pick your network. With a cable you don't need one."
+msgstr "Wähl dein Netzwerk. Mit Kabel brauchst du keins."
+
+msgid "What would you like to do?"
+msgstr "Was möchtest du tun?"
+
+msgid "Where should it go?"
+msgstr "Wohin soll es?"
+
+msgid "Who is it for?"
+msgstr "Für wen ist es?"
+
+msgid "Last look before it starts"
+msgstr "Ein letzter Blick, bevor es losgeht"
+
+msgid "Installing"
+msgstr "Wird installiert"
+
+msgid "A few minutes. You can keep using everything else."
+msgstr "Ein paar Minuten. Du kannst alles andere weiter benutzen."
+
+msgid "Make it yours"
+msgstr "Mach es zu deinem"
+
+msgid "All of this can be changed later in Settings."
+msgstr "All das lässt sich später in den Einstellungen ändern."
+
+msgid "Anything else you need?"
+msgstr "Brauchst du sonst noch etwas?"
+
+msgid "Tick what you'd like. There's a lot more in Apps, any time."
+msgstr "Hak an, was du möchtest. In Apps gibt es noch viel mehr, jederzeit."
+
+msgid "Getting your programs"
+msgstr "Deine Programme werden geholt"
+
+msgid "You can close this and start using the computer. You'll hear when they're here."
+msgstr "Du kannst das hier schließen und loslegen. Du hörst von uns, wenn sie da sind."
+
+msgid "That's it"
+msgstr "Das war’s"
+
+msgid "Install ThunderOS"
+msgstr "ThunderOS installieren"
+
+msgid "Welcome"
+msgstr "Willkommen"
+
+msgid "Skip the rest"
+msgstr "Rest überspringen"
+
+msgid "Couldn't reach the server. Is the network connected?"
+msgstr "Der Server ist nicht zu erreichen. Ist das Netzwerk verbunden?"
+
+msgid "The disk is full."
+msgstr "Die Festplatte ist voll."
+
+msgid "A download's signature didn't check out, so nothing was installed."
+msgstr "Die Signatur eines Downloads stimmt nicht, deshalb wurde nichts installiert."
+
+msgid "It needs something ThunderOS does without."
+msgstr "Es braucht etwas, worauf ThunderOS verzichtet."
+
+msgid "There's no such package."
+msgstr "So ein Paket gibt es nicht."
+
+msgid "Something went wrong. The details are in {}"
+msgstr "Etwas ist schiefgegangen. Die Einzelheiten stehen in {}"
+
+msgid "Stopped."
+msgstr "Angehalten."
+
+msgid "Downloading {}, file {} of {}"
+msgstr "Lade {}, Datei {} von {}"
+
+msgid "Downloading {}"
+msgstr "Lade {}"
+
+msgid "Removing {}"
+msgstr "Entferne {}"
+
+msgid "Installing {}"
+msgstr "Installiere {}"
+
+msgid "Setting up {}"
+msgstr "Richte {} ein"
+
+msgid "Finishing up"
+msgstr "Letzte Handgriffe"
+
+msgid "the list"
+msgstr "die Liste"
+
+msgid "Getting Debian's list of packages"
+msgstr "Hole die Paketliste von Debian"
+
+msgid "the list of packages"
+msgstr "die Paketliste"
+
+msgid "That would take {} out of ThunderOS, and the desktop needs it."
+msgstr "Damit würde {} aus ThunderOS verschwinden, und der Schreibtisch braucht es."
+
+msgid "It needs {} MB and there's {} MB left in memory. Install ThunderOS to a disk first."
+msgstr "Es braucht {} MB, und im Speicher sind nur noch {} MB frei. Installiere ThunderOS zuerst auf eine Festplatte."
+
+msgid "It needs {} MB and there's {} MB left on the disk."
+msgstr "Es braucht {} MB, und auf der Festplatte sind nur noch {} MB frei."
+
+msgid "That download is not over a safe connection."
+msgstr "Dieser Download läuft nicht über eine sichere Verbindung."
+
+msgid "Downloading {}, {} of {} MB"
+msgstr "Lade {}, {} von {} MB"
+
+msgid "Downloading {}, {} MB"
+msgstr "Lade {}, {} MB"
+
+msgid "The download stopped half way. Try again."
+msgstr "Der Download ist auf halbem Weg stehen geblieben. Versuch es noch einmal."
+
+msgid "Couldn't download {}. Is the network connected?"
+msgstr "{} ließ sich nicht herunterladen. Ist das Netzwerk verbunden?"
+
+msgid "{} isn't the file its makers published, so it wasn't installed."
+msgstr "{} ist nicht die Datei, die der Hersteller veröffentlicht hat, und wurde deshalb nicht installiert."
+
+msgid "Couldn't ask for the newest version. Is the network connected?"
+msgstr "Die neueste Version ließ sich nicht erfragen. Ist das Netzwerk verbunden?"
+
+msgid "GitHub wants a break. Try again in an hour."
+msgstr "GitHub möchte eine Pause. Versuch es in einer Stunde noch einmal."
+
+msgid "The makers of {} didn't publish a build for this kind of computer this time."
+msgstr "Die Macher von {} haben diesmal nichts für diese Art von Computer veröffentlicht."
+
+msgid "Couldn't find {} on its maker's site."
+msgstr "{} war auf der Seite des Herstellers nicht zu finden."
+
+msgid "{}, part {} of {}"
+msgstr "{}, Teil {} von {}"
+
+msgid "Couldn't reach {}. Is the network connected?"
+msgstr "{} ist nicht zu erreichen. Ist das Netzwerk verbunden?"
+
+msgid "Unpacking {}"
+msgstr "Entpacke {}"
+
+msgid "Couldn't unpack {}."
+msgstr "{} ließ sich nicht entpacken."
+
+msgid "There's nothing called {}."
+msgstr "Es gibt nichts, was {} heißt."
+
+msgid "Looking for {}"
+msgstr "Suche nach {}"
+
+msgid "{} packages"
+msgstr "{} Pakete"
+
+msgid "{} isn't installed."
+msgstr "{} ist nicht installiert."
+
+msgid "what nothing else needs"
+msgstr "was sonst nichts mehr braucht"
+
+msgid "{} updates"
+msgstr "{} Updates"
+
+msgid "Asking about {}"
+msgstr "Frage nach {}"
+
+msgid "{} stays as it is: {}"
+msgstr "{} bleibt, wie es ist: {}"
+
+msgid "what came from Flathub"
+msgstr "was von Flathub kam"
+
+msgid "Updating {}"
+msgstr "Aktualisiere {}"
+
+msgid "{} updated"
+msgstr "{} aktualisiert"
+
+msgid "Something else is being installed right now. Wait for it to finish."
+msgstr "Gerade wird etwas anderes installiert. Warte, bis es fertig ist."
+
+msgid "Finishing what was interrupted last time"
+msgstr "Bringt zu Ende, was letztes Mal unterbrochen wurde"
+
+msgid "Done"
+msgstr "Fertig"
+
+msgid "Copying ThunderOS"
+msgstr "ThunderOS wird kopiert"
+
+msgid "This only works on an installed ThunderOS."
+msgstr "Das geht nur auf einem installierten ThunderOS."
+
+msgid "The disk changed, but the computer still sees the old one. Restart, and try once more."
+msgstr "Die Festplatte hat sich geändert, aber der Computer sieht noch die alte. Starte neu und versuch es noch einmal."
+
+msgid "That username can't be used."
+msgstr "Dieser Benutzername geht nicht."
+
+msgid "It needs a password."
+msgstr "Es braucht ein Passwort."
+
+msgid "That disk isn't there any more."
+msgstr "Diese Festplatte ist nicht mehr da."
+
+msgid "ThunderOS is running from that one."
+msgstr "ThunderOS läuft gerade von dort."
+
+msgid "That disk is too small. ThunderOS needs 6 GB."
+msgstr "Diese Festplatte ist zu klein. ThunderOS braucht 6 GB."
+
+msgid "There is no room next to what is on that disk."
+msgstr "Neben dem, was auf der Festplatte ist, ist kein Platz."
+
+msgid "There's no ThunderOS on that disk."
+msgstr "Auf dieser Festplatte ist kein ThunderOS."
+
+msgid "Setting up the disk"
+msgstr "Die Festplatte wird eingerichtet"
+
+msgid "Growing it to fill the space"
+msgstr "Wächst, bis der Platz voll ist"
+
+msgid "Making it yours"
+msgstr "Wird deins"
+
+msgid "Making it start"
+msgstr "Wird startklar gemacht"
+
+msgid "This needs an administrator."
+msgstr "Dafür braucht es einen Administrator."
+
+msgid "The download didn't arrive in one piece. Try again."
+msgstr "Der Download kam nicht heil an. Versuch es noch einmal."
+
+msgid "ThunderOS is running from the stick. Install it first, then it can update."
+msgstr "ThunderOS läuft vom Stick. Installiere es zuerst, dann kann es sich aktualisieren."
+
+msgid "The last update is still settling in. Try again in a minute."
+msgstr "Das letzte Update richtet sich noch ein. Versuch es in einer Minute noch einmal."
+
+msgid "ThunderOS {} is ready. It takes over at the next start."
+msgstr "ThunderOS {} ist bereit. Es übernimmt beim nächsten Start."
+
+msgid "It stays the way it is."
+msgstr "Es bleibt, wie es ist."
+
+msgid "There's no version to go back to."
+msgstr "Es gibt keine Version, zu der es zurück könnte."
+
+msgid "ThunderOS {} didn't start"
+msgstr "ThunderOS {} ist nicht gestartet"
+
+msgid "So this is the version from before again. Nothing of yours changed."
+msgstr "Deshalb ist die vorige Version wieder da. An deinen Sachen hat sich nichts geändert."
+
+msgid "This is ThunderOS {} now"
+msgstr "Das ist jetzt ThunderOS {}"
+
+msgid "Settings knows what changed, and the way back if you need it."
+msgstr "In den Einstellungen steht, was neu ist, und der Weg zurück, falls du ihn brauchst."
+
+msgid "The way it was before."
+msgstr "Wie es vorher war."
+
+msgid "It doesn't answer"
+msgstr "Er antwortet nicht"
+
+msgid "Printing"
+msgstr "Druckt"
+
+msgid "Stopped"
+msgstr "Angehalten"
+
+msgid "Ready"
+msgstr "Bereit"
+
+msgid "It didn't answer. Is it on, and is it one from the last ten years?"
+msgstr "Er hat nicht geantwortet. Ist er an, und ist er aus den letzten zehn Jahren?"
+
+msgid "Clear"
+msgstr "Klar"
+
+msgid "Mostly clear"
+msgstr "Meist klar"
+
+msgid "Some clouds"
+msgstr "Ein paar Wolken"
+
+msgid "Cloudy"
+msgstr "Bewölkt"
+
+msgid "Fog"
+msgstr "Nebel"
+
+msgid "Freezing fog"
+msgstr "Gefrierender Nebel"
+
+msgid "Drizzle"
+msgstr "Nieselregen"
+
+msgid "Freezing drizzle"
+msgstr "Gefrierender Nieselregen"
+
+msgid "Light rain"
+msgstr "Leichter Regen"
+
+msgid "Rain"
+msgstr "Regen"
+
+msgid "Heavy rain"
+msgstr "Starker Regen"
+
+msgid "Freezing rain"
+msgstr "Gefrierender Regen"
+
+msgid "Light snow"
+msgstr "Leichter Schneefall"
+
+msgid "Snow"
+msgstr "Schnee"
+
+msgid "Heavy snow"
+msgstr "Starker Schneefall"
+
+msgid "Showers"
+msgstr "Schauer"
+
+msgid "Heavy showers"
+msgstr "Starke Schauer"
+
+msgid "Snow showers"
+msgstr "Schneeschauer"
+
+msgid "Thunderstorm"
+msgstr "Gewitter"
+
+msgid "Thunder and hail"
+msgstr "Gewitter mit Hagel"
+
+msgid "Couldn't reach the weather service. Is the network connected?"
+msgstr "Der Wetterdienst ist nicht zu erreichen. Ist das Netzwerk verbunden?"
+
+msgid "Minecraft, Half-Life, Counter-Strike and Windows programs"
+msgstr "Minecraft, Half-Life, Counter-Strike und Windows-Programme"
+
+msgid "What came in and what went out"
+msgstr "Was hereinkam und was hinausging"
+
+msgid "Plays what's in your Music folder"
+msgstr "Spielt, was in deinem Musik-Ordner liegt"
+
+msgid "Quick notes, saved as you type"
+msgstr "Schnelle Notizen, beim Tippen gespeichert"
+
+msgid "Draw something"
+msgstr "Etwas zeichnen"
+
+msgid "Record the microphone or what is playing"
+msgstr "Das Mikrofon aufnehmen oder was gerade läuft"
+
+msgid "Things to tick off"
+msgstr "Dinge zum Abhaken"
+
+msgid "The forecast for where you are"
+msgstr "Die Vorhersage für den Ort, an dem du bist"
+
+msgid "Firefox"
+msgstr "Firefox"
+
+msgid "Browse the web"
+msgstr "Im Web surfen"
+
+msgid "Type commands"
+msgstr "Befehle eintippen"
+
+msgid "Video Player"
+msgstr "Videoplayer"
+
+msgid "Plays films, clips and music"
+msgstr "Spielt Filme, Clips und Musik"
+
+msgid "Text Editor Settings"
+msgstr "Texteditor-Einstellungen"
+
+msgid "Text Editor"
+msgstr "Texteditor"
+
+msgid "Write and change plain text"
+msgstr "Einfachen Text schreiben und ändern"
+
+msgid "Look at pictures"
+msgstr "Bilder ansehen"
+
+msgid "Bulk Rename"
+msgstr "Mehrere umbenennen"
+
+msgid "Files Settings"
+msgstr "Dateien-Einstellungen"
+
+msgid "Browse your folders"
+msgstr "In deinen Ordnern stöbern"
+
+msgid "Opens zip files and the like"
+msgstr "Öffnet Zip-Dateien und Ähnliches"
+
+msgid "Sums, and turning miles into kilometres"
+msgstr "Rechnen, und aus Meilen Kilometer machen"
+
+msgid "What's on, and when"
+msgstr "Was ansteht und wann"
+
+msgid "World clock, alarms, timer and stopwatch"
+msgstr "Weltuhr, Wecker, Timer und Stoppuhr"
+
+msgid "What's using the computer"
+msgstr "Was den Computer beschäftigt"
+
+msgid "Get an app"
+msgstr "App holen"
+
+msgid "PDF Viewer"
+msgstr "PDF-Betrachter"
+
+msgid "Reads PDF files"
+msgstr "Liest PDF-Dateien"
+
+msgid "Everything you can change"
+msgstr "Alles, was du ändern kannst"
+
+msgid "Install and remove apps"
+msgstr "Apps installieren und entfernen"
+
+msgid "Windows program"
+msgstr "Windows-Programm"
+
+msgid "Opens .exe and .msi files"
+msgstr "Öffnet .exe- und .msi-Dateien"
+
+msgid "Setting up Windows programs"
+msgstr "Windows-Programme werden eingerichtet"
+
+msgid "This happens once and takes a minute."
+msgstr "Das passiert einmal und dauert eine Minute."
+
+msgid "Voice, video and text with friends"
+msgstr "Sprache, Video und Text mit Freunden"
+
+msgid "Fast messages, synced everywhere"
+msgstr "Schnelle Nachrichten, überall gleich"
+
+msgid "Private messages and calls"
+msgstr "Private Nachrichten und Anrufe"
+
+msgid "Chat on the open Matrix network"
+msgstr "Chat im offenen Matrix-Netz"
+
+msgid "Chat for work"
+msgstr "Chat für die Arbeit"
+
+msgid "Video meetings"
+msgstr "Videokonferenzen"
+
+msgid "Voice chat with very little delay"
+msgstr "Sprachchat fast ohne Verzögerung"
+
+msgid "Mail, calendar and contacts"
+msgstr "E-Mail, Kalender und Kontakte"
+
+msgid "Simple mail"
+msgstr "Einfache E-Mail"
+
+msgid "The open half of Chrome"
+msgstr "Die offene Hälfte von Chrome"
+
+msgid "Google's browser"
+msgstr "Der Browser von Google"
+
+msgid "Proton's servers through ThunderOS's own WireGuard, with a kill switch. Bring the WireGuard file from your Proton account"
+msgstr "Die Server von Proton über ThunderOS’ eigenes WireGuard, mit Kill-Switch. Bring die WireGuard-Datei aus deinem Proton-Konto mit"
+
+msgid "Browse without being followed. Every site goes through three volunteers' computers first"
+msgstr "Surfen, ohne verfolgt zu werden. Jede Seite kommt über die Computer von drei Freiwilligen"
+
+msgid "A browser that blocks ads by itself"
+msgstr "Ein Browser, der Werbung von selbst blockiert"
+
+msgid "Microsoft's browser"
+msgstr "Der Browser von Microsoft"
+
+msgid "Download torrents"
+msgstr "Torrents herunterladen"
+
+msgid "Move files to and from servers"
+msgstr "Dateien zu Servern und zurück bringen"
+
+msgid "Use another computer's screen from here"
+msgstr "Den Bildschirm eines anderen Computers von hier aus nutzen"
+
+msgid "Send files to phones and computers nearby"
+msgstr "Dateien an Handys und Computer in der Nähe schicken"
+
+msgid "Documents, spreadsheets and slides. Opens Word and Excel files"
+msgstr "Texte, Tabellen und Präsentationen. Öffnet Word- und Excel-Dateien"
+
+msgid "Office with a familiar ribbon"
+msgstr "Büroprogramme mit vertrautem Menüband"
+
+msgid "Notes that link to each other"
+msgstr "Notizen, die aufeinander verweisen"
+
+msgid "Notes and to-dos that sync"
+msgstr "Notizen und Aufgaben, überall gleich"
+
+msgid "Handwritten notes, and writing on PDFs"
+msgstr "Handschriftliche Notizen, auch auf PDFs"
+
+msgid "A page, and nothing else on the screen"
+msgstr "Eine Seite und sonst nichts auf dem Bildschirm"
+
+msgid "A small, quick spreadsheet"
+msgstr "Eine kleine, schnelle Tabellenkalkulation"
+
+msgid "A small, quick word processor"
+msgstr "Eine kleine, schnelle Textverarbeitung"
+
+msgid "Keep track of your money"
+msgstr "Behalte dein Geld im Blick"
+
+msgid "Proper bookkeeping"
+msgstr "Richtige Buchhaltung"
+
+msgid "Read and organise e-books"
+msgstr "E-Books lesen und ordnen"
+
+msgid "Draw something, or scribble on a picture"
+msgstr "Etwas zeichnen oder auf ein Bild kritzeln"
+
+msgid "Edit photos and pictures"
+msgstr "Fotos und Bilder bearbeiten"
+
+msgid "Digital painting"
+msgstr "Digitales Malen"
+
+msgid "Logos, icons and drawings that scale"
+msgstr "Logos, Symbole und Zeichnungen in jeder Größe"
+
+msgid "3D modelling and animation. Slow without a graphics card"
+msgstr "3D-Modelle und Animation. Langsam ohne Grafikkarte"
+
+msgid "Develop raw photos"
+msgstr "Raw-Fotos entwickeln"
+
+msgid "Edit video on several tracks"
+msgstr "Video auf mehreren Spuren schneiden"
+
+msgid "Simpler video editing"
+msgstr "Einfacherer Videoschnitt"
+
+msgid "Convert video files"
+msgstr "Videodateien umwandeln"
+
+msgid "Cut and clean up sound"
+msgstr "Ton schneiden und säubern"
+
+msgid "Make music"
+msgstr "Musik machen"
+
+msgid "Write sheet music"
+msgstr "Noten schreiben"
+
+msgid "Drawing for small children"
+msgstr "Zeichnen für kleine Kinder"
+
+msgid "3D parts from a few lines of code"
+msgstr "3D-Teile aus ein paar Zeilen Code"
+
+msgid "Record the microphone, or whatever is playing"
+msgstr "Das Mikrofon aufnehmen oder was gerade läuft"
+
+msgid "Music and podcasts"
+msgstr "Musik und Podcasts"
+
+msgid "Plays nearly anything"
+msgstr "Spielt fast alles ab"
+
+msgid "For a big music collection"
+msgstr "Für eine große Musiksammlung"
+
+msgid "A light music player, with Winamp skins"
+msgstr "Ein leichter Musikplayer mit Winamp-Skins"
+
+msgid "Internet radio stations, one click away"
+msgstr "Internetradio, einen Klick entfernt"
+
+msgid "A free engine for both. You bring the files from your own copy of the game"
+msgstr "Eine freie Engine für beide. Du bringst die Dateien aus deiner eigenen Kopie des Spiels mit"
+
+msgid "Plays Roblox. Not made by Roblox, who may act against accounts that use it"
+msgstr "Spielt Roblox. Nicht von Roblox gemacht, und Roblox könnte gegen Konten vorgehen, die es nutzen"
+
+msgid "Make Roblox games. Runs the Windows version of Studio, which it fetches from Roblox"
+msgstr "Roblox-Spiele bauen. Startet die Windows-Version von Studio, die es bei Roblox holt"
+
+msgid "Java Edition, from Mojang. Sign in with the account that owns it"
+msgstr "Java Edition, von Mojang. Melde dich mit dem Konto an, dem sie gehört"
+
+msgid "Minecraft mods, modpacks and shaders in a couple of clicks"
+msgstr "Minecraft-Mods, Modpacks und Shader mit ein paar Klicks"
+
+msgid "Several Minecrafts side by side, each with its own mods"
+msgstr "Mehrere Minecrafts nebeneinander, jedes mit eigenen Mods"
+
+msgid "Your Epic, GOG and Amazon games"
+msgstr "Deine Spiele von Epic, GOG und Amazon"
+
+msgid "Kart racing. Turn the graphics down first"
+msgstr "Kartrennen. Stell zuerst die Grafik herunter"
+
+msgid "Free block-building worlds, once called Minetest"
+msgstr "Freie Welten aus Blöcken, früher Minetest genannt"
+
+msgid "Trains, trucks and planes. Build a transport empire"
+msgstr "Züge, Laster und Flugzeuge. Bau ein Transportimperium"
+
+msgid "Jump and run"
+msgstr "Laufen und springen"
+
+msgid "Hedgehogs with bazookas, taking turns"
+msgstr "Igel mit Panzerfäusten, immer abwechselnd"
+
+msgid "Ancient armies in real time. A 1.5 GB download"
+msgstr "Antike Heere in Echtzeit. 1,5 GB Download"
+
+msgid "Against the computer or a friend"
+msgstr "Gegen den Computer oder einen Freund"
+
+msgid "Don't step on one"
+msgstr "Bloß nicht drauftreten"
+
+msgid "One more grid, then bed"
+msgstr "Nur noch ein Rätsel, dann ins Bett"
+
+msgid "Klondike, FreeCell, Spider and about 80 more"
+msgstr "Klondike, FreeCell, Spider und rund 80 mehr"
+
+msgid "Find the pairs"
+msgstr "Finde die Paare"
+
+msgid "Falling blocks"
+msgstr "Fallende Blöcke"
+
+msgid "Old consoles in one place. Bring your own games"
+msgstr "Alte Konsolen an einem Ort. Bring deine eigenen Spiele mit"
+
+msgid "Game Boy Advance"
+msgstr "Game Boy Advance"
+
+msgid "Point-and-click classics, with your own copies"
+msgstr "Klassiker zum Klicken, mit deinen eigenen Kopien"
+
+msgid "DOS games"
+msgstr "DOS-Spiele"
+
+msgid "Anthropic's coding agent, in the terminal. Sign in with your own account"
+msgstr "Der Programmier-Agent von Anthropic, im Terminal. Melde dich mit deinem eigenen Konto an"
+
+msgid "The Claude app, with chat and Claude Code in windows. Beta on this kind of system"
+msgstr "Die Claude-App, mit Chat und Claude Code in Fenstern. Beta auf dieser Art von System"
+
+msgid "Microsoft's code editor, with its extension store"
+msgstr "Der Code-Editor von Microsoft, mit seinem Erweiterungsladen"
+
+msgid "VS Code without Microsoft's telemetry"
+msgstr "VS Code ohne die Telemetrie von Microsoft"
+
+msgid "A very quick text editor. Free to try"
+msgstr "Ein sehr schneller Texteditor. Kostenlos zum Ausprobieren"
+
+msgid "A small editor that builds and runs your code"
+msgstr "Ein kleiner Editor, der deinen Code baut und startet"
+
+msgid "For people who know how to leave vim"
+msgstr "Für alle, die wissen, wie man vim verlässt"
+
+msgid "Keeps every version of your code"
+msgstr "Behält jede Version deines Codes"
+
+msgid "Git with buttons. The community's build"
+msgstr "Git mit Knöpfen. Von der Community gebaut"
+
+msgid "IDLE, pip and venv"
+msgstr "IDLE, pip und venv"
+
+msgid "Python for beginners"
+msgstr "Python für den Anfang"
+
+msgid "gcc, g++, make and gdb"
+msgstr "gcc, g++, make und gdb"
+
+msgid "JavaScript outside the browser, with npm"
+msgstr "JavaScript außerhalb des Browsers, mit npm"
+
+msgid "Make 2D and 3D games"
+msgstr "2D- und 3D-Spiele bauen"
+
+msgid "Program little boards"
+msgstr "Kleine Platinen programmieren"
+
+msgid "Look inside a database"
+msgstr "In eine Datenbank hineinsehen"
+
+msgid "Runs programs made for Windows, though not every one. Once it's here, open an .exe and it starts"
+msgstr "Startet Programme, die für Windows gemacht sind, aber nicht jedes. Sobald es da ist, öffne eine .exe, und sie läuft los"
+
+msgid "For printers on your network, if they were made in the last ten years or so"
+msgstr "Für Drucker in deinem Netzwerk, wenn sie aus den letzten zehn Jahren sind"
+
+msgid "Pinyin, Shuangpin and Wubi. Ctrl and Space switches it on and off"
+msgstr "Pinyin, Shuangpin und Wubi. Strg und Leertaste schalten es ein und aus"
+
+msgid "Mozc. Ctrl and Space switches it on and off"
+msgstr "Mozc. Strg und Leertaste schalten es ein und aus"
+
+msgid "Hangul. Ctrl and Space switches it on and off"
+msgstr "Hangul. Strg und Leertaste schalten es ein und aus"
+
+msgid "Passwords in one locked file"
+msgstr "Passwörter in einer verschlossenen Datei"
+
+msgid "Passwords, synced to your phone"
+msgstr "Passwörter, auch auf deinem Handy"
+
+msgid "Write an image to a USB stick"
+msgstr "Ein Abbild auf einen USB-Stick schreiben"
+
+msgid "See what's taking up the space"
+msgstr "Sehen, was den Platz wegnimmt"
+
+msgid "Sync with your own cloud"
+msgstr "Mit deiner eigenen Cloud abgleichen"
+
+msgid "Crop, scribble and annotate"
+msgstr "Zuschneiden, kritzeln und beschriften"
+
+msgid "ripgrep, fd, tmux, jq, btop, ncdu and rsync"
+msgstr "ripgrep, fd, tmux, jq, btop, ncdu und rsync"
+
+msgid "Flash cards that know when you'll forget"
+msgstr "Karteikarten, die wissen, wann du etwas vergisst"
+
+msgid "Games that teach, ages 2 to 10"
+msgstr "Spiele zum Lernen, von 2 bis 10 Jahren"
+
+msgid "Tonight's sky"
+msgstr "Der Himmel von heute Nacht"
+
+msgid "A globe and an atlas"
+msgstr "Ein Globus und ein Atlas"
+
+msgid "The periodic table"
+msgstr "Das Periodensystem"
+
+msgid "Learn to type without looking"
+msgstr "Tippen lernen, ohne hinzusehen"
+
+msgid "can't be done"
+msgstr "geht nicht"
+
+msgid "too big"
+msgstr "zu groß"
+
+msgid "In %s     Out %s     Left %s\nEverything so far: %s"
+msgstr "Rein %s     Raus %s     Übrig %s\nAlles bisher: %s"
+
+msgid "Day"
+msgstr "Tag"
+
+msgid "New"
+msgstr "Neu"
+
+msgid "Windows key"
+msgstr "Windows-Taste"
+
+msgid "Win + arrows"
+msgstr "Win + Pfeile"
+
+msgid "Ctrl + Alt + T"
+msgstr "Strg + Alt + T"
+
+msgid "Ctrl + Shift + Esc"
+msgstr "Strg + Umschalt + Esc"
+
+msgid "Win + Shift + S"
+msgstr "Win + Umschalt + S"
+
+msgid "Print Screen"
+msgstr "Druck"
+
+msgid "Screenshot saved"
+msgstr "Bildschirmfoto gespeichert"
+
+msgid "That name won't do."
+msgstr "Dieser Name geht nicht."
+
+msgid "The tunnel wouldn't take that file."
+msgstr "Der Tunnel nimmt diese Datei nicht an."
+
+msgid "There's a key in that file that isn't one."
+msgstr "In dieser Datei steht ein Schlüssel, der keiner ist."
+
+msgid "That file wants to run commands, so no."
+msgstr "Diese Datei will Befehle ausführen, also nein."
+
+msgid "That isn't a WireGuard file."
+msgstr "Das ist keine WireGuard-Datei."
+
+msgid "That file has more than one server in it."
+msgstr "In dieser Datei steht mehr als ein Server."
+
+msgid "There's something missing in that file. Get it again with IPv4 in it."
+msgstr "In dieser Datei fehlt etwas. Hol sie noch einmal, mit IPv4 darin."
+
+msgid "There's no VPN by that name."
+msgstr "Es gibt kein VPN mit diesem Namen."
+
+msgid "Couldn't find the server. Is the network connected?"
+msgstr "Der Server war nicht zu finden. Ist das Netzwerk verbunden?"
+
+msgid "The server hasn't answered yet. I'll keep trying."
+msgstr "Der Server hat noch nicht geantwortet. Ich versuche es weiter."
+
+msgid "Couldn't get the I2P router. Is the network connected? Nothing was changed."
+msgstr "Der I2P-Router war nicht zu bekommen. Ist das Netzwerk verbunden? Es wurde nichts geändert."
+
+msgid "Can't write to your home folder."
+msgstr "In deinen persönlichen Ordner lässt sich nichts schreiben."
+
+msgid "Minecraft needs about 1.5 GB of free space here."
+msgstr "Minecraft braucht hier etwa 1,5 GB freien Platz."
+
+msgid "Asking Mojang for the launcher"
+msgstr "Frage Mojang nach dem Launcher"
+
+msgid "Couldn't reach Mojang. Is the network connected?"
+msgstr "Mojang war nicht zu erreichen. Ist das Netzwerk verbunden?"
+
+msgid "The download was damaged. Try again."
+msgstr "Der Download war beschädigt. Versuch es noch einmal."
+
+msgid "That download looks different from what was expected, so nothing was installed."
+msgstr "Dieser Download sieht anders aus als erwartet, darum wurde nichts installiert."
+
+msgid "Checking what it needs"
+msgstr "Prüfe, was es braucht"
+
+msgid "This kernel has no VPN in it."
+msgstr "In diesem Kernel steckt kein VPN."
+
+msgid "Tor Browser needs about 700 MB of free space here."
+msgstr "Tor Browser braucht hier etwa 700 MB freien Platz."
+
+msgid "Asking the Tor Project for the newest version"
+msgstr "Frage das Tor-Projekt nach der neuesten Version"
+
+msgid "Couldn't reach the Tor Project. Is the network connected?"
+msgstr "Das Tor-Projekt war nicht zu erreichen. Ist das Netzwerk verbunden?"
+
+msgid "Checking the signature"
+msgstr "Prüfe die Unterschrift"
+
+msgid "Couldn't get the signature."
+msgstr "Die Unterschrift war nicht zu bekommen."
+
+msgid "The Tor Project's signature isn't on that download, so nothing was installed."
+msgstr "Auf diesem Download fehlt die Unterschrift des Tor-Projekts, darum wurde nichts installiert."
+
+msgid "Unpacking"
+msgstr "Packe aus"
+
+msgid "Couldn't unpack it. Is the disk full?"
+msgstr "Das ließ sich nicht auspacken. Ist die Festplatte voll?"
+
+msgid "Memory was full"
+msgstr "Der Arbeitsspeicher war voll"
+
+msgid "%s used the most, so it had to close."
+msgstr "%s hat am meisten gebraucht und musste darum schließen."
+
+msgid "A Firefox tab"
+msgstr "Ein Firefox-Tab"
+
+msgid "This disk has a problem"
+msgstr "Diese Festplatte hat ein Problem"
+
+msgid "ThunderOS couldn't repair all of it. Copy your files somewhere safe soon."
+msgstr "ThunderOS konnte nicht alles reparieren. Kopiere deine Dateien bald an einen sicheren Ort."
+
+msgid "Your disk got repaired"
+msgstr "Deine Festplatte wurde repariert"
+
+msgid "It was damaged. Files that lost their name are in /lost+found."
+msgstr "Sie war beschädigt. Dateien, die ihren Namen verloren haben, liegen in /lost+found."
+
+msgid "ThunderOS had to start again"
+msgstr "ThunderOS musste neu starten"
+
+msgid "Something in it broke. What happened is written down, so it can get fixed."
+msgstr "Etwas darin ist kaputtgegangen. Was passiert ist, wurde aufgeschrieben, damit es behoben werden kann."
+
+msgid "Half-Life and Counter-Strike engine"
+msgstr "Engine für Half-Life und Counter-Strike"
+
+msgid "Windows programs (Wine)"
+msgstr "Windows-Programme (Wine)"
+
+msgid "Printer support"
+msgstr "Drucken"
+
+msgid "Chinese typing"
+msgstr "Chinesisch tippen"
+
+msgid "Japanese typing"
+msgstr "Japanisch tippen"
+
+msgid "Korean typing"
+msgstr "Koreanisch tippen"
+
+msgid "GB"
+msgstr "GB"
+
+msgid "MB"
+msgstr "MB"
+
+msgid "kB"
+msgstr "kB"
+
+msgid "TB"
+msgstr "TB"
+
+msgid "The grey parts are for people who may change the system."
+msgstr "Das Graue ist für Leute, die das System ändern dürfen."
+
+msgid "Only somebody who may change the system can do that."
+msgstr "Das kann nur jemand, der das System ändern darf."
+
+msgid "%d d %d h"
+msgstr "%d T. %d Std."
+
+msgid "People who may change the system take care of updates."
+msgstr "Um Updates kümmern sich Leute, die das System ändern dürfen."
+
+msgid "Everything in their folder is deleted too, and it doesn't come back."
+msgstr "Alles im Ordner dieser Person wird mitgelöscht und kommt nicht zurück."
+
+msgid "Minecraft, Half-Life, Counter-Strike and Windows games"
+msgstr "Minecraft, Half-Life, Counter-Strike und Windows-Spiele"
+
+msgid "USB stick"
+msgstr "USB-Stick"
+
+msgid "Restart into the PC's own settings?"
+msgstr "Neu starten und die Einstellungen des PCs öffnen?"
+
+msgid "Press any key"
+msgstr "Drück eine beliebige Taste"
+
+msgid "What's on this stick"
+msgstr "Was auf diesem Stick ist"
+
+msgid "ThunderOS %s is out. On another computer, write it to this stick the way you did the first time. Your files, settings and most programs stay."
+msgstr "ThunderOS %s ist da. Schreib es an einem anderen Computer auf diesen Stick, so wie beim ersten Mal. Deine Dateien, Einstellungen und die meisten Programme bleiben."
+
+msgid "ThunderOS {} is out. On another computer, write it to this stick the way you did the first time. Your files, settings and most programs stay."
+msgstr "ThunderOS {} ist da. Schreib es an einem anderen Computer auf diesen Stick, so wie beim ersten Mal. Deine Dateien, Einstellungen und die meisten Programme bleiben."
+
+msgid "{} and {} more"
+msgstr "{} und {} weitere"
+
+msgid "Open the website"
+msgstr "Webseite öffnen"
+
+msgid "All of it is back."
+msgstr "Alles ist wieder da."
+
+msgid "From before the new system"
+msgstr "Von vor dem neuen System"
+
+msgid "Install again"
+msgstr "Wieder installieren"
+
+msgid "Not needed"
+msgstr "Nicht nötig"
+
+msgid "From now on this computer asks for it."
+msgstr "Ab jetzt fragt dieser Computer danach."
+
+msgid "There's none yet, so whoever starts this computer is in."
+msgstr "Es gibt noch keins. Wer diesen Computer startet, ist also drin."
+
+msgid "Go on without a password"
+msgstr "Ohne Passwort weiter"
+
+msgid "A password doesn't encrypt the stick. Whoever finds it can still read your files on another computer."
+msgstr "Ein Passwort verschlüsselt den Stick nicht. Wer ihn findet, kann deine Dateien an einem anderen Computer trotzdem lesen."
+
+msgid "The password wasn't set. Settings can do it too, under Users."
+msgstr "Das Passwort wurde nicht festgelegt. In den Einstellungen unter Benutzer geht es auch."
+
+msgid "With a password nobody else gets in while you're away. It can wait, Settings has it too."
+msgstr "Mit einem Passwort kommt niemand sonst rein, während du weg bist. Das kann warten, in den Einstellungen geht es auch."
+
+msgid "On a stick the whole system gets written anew. Settings, Updates says how."
+msgstr "Auf einem Stick wird das ganze System neu geschrieben. Wie das geht, steht in den Einstellungen unter Updates."
+
+msgid "This stick has a new ThunderOS"
+msgstr "Auf diesem Stick ist ein neues ThunderOS"
+
+msgid "Your files and settings are where they were."
+msgstr "Deine Dateien und Einstellungen sind, wo sie waren."
+
+msgid "Your files and settings are where they were. These have to be installed again: %s"
+msgstr "Deine Dateien und Einstellungen sind, wo sie waren. Das hier muss neu installiert werden: %s"
+
+msgid "Something is wrong with your files"
+msgstr "Mit deinen Dateien stimmt etwas nicht"
+
+msgid "ThunderOS couldn't repair all of it. Copy what matters somewhere safe soon."
+msgstr "ThunderOS konnte nicht alles reparieren. Kopier Wichtiges bald an einen sicheren Ort."
+
+msgid "Nothing is kept this time"
+msgstr "Diesmal wird nichts behalten"
+
+msgid "What this stick remembers can't be read. Your files may still be on it, so nothing was changed."
+msgstr "Was auf diesem Stick gespeichert ist, lässt sich nicht lesen. Deine Dateien sind vielleicht noch darauf, deshalb wurde nichts verändert."
+
+msgid "Nothing is kept on this stick"
+msgstr "Auf diesem Stick wird nichts behalten"
+
+msgid "It's too small for that. What you do is gone after a restart."
+msgstr "Dafür ist er zu klein. Was du machst, ist nach einem Neustart weg."
+
+msgid "It's laid out in a way ThunderOS doesn't know. What you do is gone after a restart."
+msgstr "Er ist so aufgeteilt, wie ThunderOS es nicht kennt. Was du machst, ist nach einem Neustart weg."
+
+msgid "That update isn't signed by the people who make ThunderOS, so it was left alone."
+msgstr "Dieses Update ist nicht von den Leuten unterschrieben, die ThunderOS machen. Deshalb blieb es, wo es war."
+
+msgid "Set password"
+msgstr "Passwort festlegen"
+
+msgid "All programs are up to date"
+msgstr "Alle Programme sind auf dem neuesten Stand"
+
+msgid "Show everything"
+msgstr "Alles zeigen"
+
+msgid "It's part of the desktop. Everything open closes with it."
+msgstr "Das gehört zum Schreibtisch. Alles, was offen ist, schließt sich mit."
+
+msgid "There's no mail program here yet"
+msgstr "Hier gibt es noch kein Mailprogramm"
+
+msgid "This is a document from an office program"
+msgstr "Das ist ein Dokument aus einem Office-Programm"
+
+msgid "LibreOffice opens those, the ones from Word, Excel and PowerPoint too. It isn't installed yet."
+msgstr "LibreOffice öffnet so etwas, auch aus Word, Excel und PowerPoint. Es ist noch nicht installiert."
+
+msgid "Done. You'll find it in the menu, and Apps can remove it again."
+msgstr "Fertig. Du findest es im Menü, und in Apps kannst du es wieder entfernen."
+
+msgid "Done. It has no window of its own, so there's nothing in the menu."
+msgstr "Fertig. Es hat kein eigenes Fenster, deshalb steht nichts im Menü."
+
+msgid "Install %s?"
+msgstr "%s installieren?"
+
+msgid "You don't need this file for it."
+msgstr "Diese Datei brauchst du dafür nicht."
+
+msgid "Apps has it too, and keeps it up to date from there. So that's where it will come from."
+msgstr "Das gibt es auch in Apps, und von dort bleibt es aktuell. Deshalb kommt es von da."
+
+msgid "This didn't come from Apps, and it may change anything on this PC while it installs. Only go on if you trust the site you got it from."
+msgstr "Das kommt nicht aus Apps und darf beim Installieren alles an diesem PC ändern. Mach nur weiter, wenn du der Seite vertraust, von der du es hast."
+
+msgid "This didn't come from Apps. It can do whatever you can do, with all your files. Only go on if you trust the site you got it from."
+msgstr "Das kommt nicht aus Apps. Es darf alles, was du auch darfst, mit all deinen Dateien. Mach nur weiter, wenn du der Seite vertraust, von der du es hast."
+
+msgid "Your password"
+msgstr "Dein Passwort"
+
+msgid "None"
+msgstr "Keine"
+
+msgid "Second layout"
+msgstr "Zweite Belegung"
+
+msgid "Win + Space switches between them, and so do the letters in the panel"
+msgstr "Win + Leertaste wechselt zwischen beiden, die Buchstaben in der Leiste auch"
+
+msgid "That file isn't whole. Download it again."
+msgstr "Die Datei ist nicht vollständig. Lade sie noch einmal herunter."
+
+msgid "It was made for a different kind of computer."
+msgstr "Es wurde für eine andere Art von Computer gemacht."
+
+msgid "a file you opened"
+msgstr "einer Datei, die du geöffnet hast"
+
+msgid "Program file"
+msgstr "Programmdatei"
+
+msgid "Office document"
+msgstr "Office-Dokument"
+
+msgid "Win + Space switches between this one and English."
+msgstr "Win + Leertaste wechselt zwischen dieser und der englischen."
+
+msgid "Usernames are small letters from a to z, numbers, - and _"
+msgstr "Benutzernamen bestehen aus Kleinbuchstaben von a bis z, Zahlen, - und _"
+
+msgid "Copy"
+msgstr "Kopieren"
+
+msgid "Print"
+msgstr "Drucken"
+
+msgid "There's no printer yet"
+msgstr "Es gibt noch keinen Drucker"
+
+msgid "%s, ThunderOS can't read it"
+msgstr "%s, ThunderOS kann es nicht lesen"
+
+msgid "%s, only for reading"
+msgstr "%s, nur zum Lesen"
+
+msgid "ThunderOS can't read how it's formatted. FAT32 and exFAT work."
+msgstr "ThunderOS kann dieses Format nicht lesen. FAT32 und exFAT gehen."
+
+msgid "Click to see what's on it. Nothing on it can be changed."
+msgstr "Klick, um zu sehen, was darauf ist. Ändern lässt sich dort nichts."
+
+msgid "Main screen"
+msgstr "Hauptbildschirm"
+
+msgid "The one with the panel"
+msgstr "Der mit der Leiste"
+
+msgid "Order"
+msgstr "Reihenfolge"
+
+msgid "If the pointer leaves on the wrong side"
+msgstr "Falls der Mauszeiger auf der falschen Seite hinausgeht"
+
+msgid "Swap left and right"
+msgstr "Links und rechts tauschen"
+
+msgid "Screen"
+msgstr "Bildschirm"
+
+msgid "What's below is only about this one"
+msgstr "Alles darunter gilt nur für diesen"
+
+msgid "Left"
+msgstr "Links"
+
+msgid "Middle"
+msgstr "Mitte"
+
+msgid "Right"
+msgstr "Rechts"
