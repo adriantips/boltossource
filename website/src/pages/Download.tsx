@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowUpRight, Cpu, Disc3, FileArchive, HardDrive, Tv, Usb } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpRight, Cpu, Disc3, FileArchive, HardDrive, Tv, Usb, Zap } from 'lucide-react'
 import { Container, PageHero, SectionHead, CodeBlock, ArrowLink } from '@/components/site/Blocks'
 import { Reveal } from '@/components/site/Reveal'
 import { Shot } from '@/components/site/Shot'
@@ -6,6 +6,7 @@ import { GitHubIcon } from '@/components/site/GitHubIcon'
 import { downloads, links } from '@/data/site'
 import { tvDownloads } from '@/data/tv'
 import { mini, miniDownloads } from '@/data/mini'
+import { thunderDownloads } from '@/data/thunder'
 import { hasShot, thumbSrc } from '@/data/shots'
 import { useLatest } from '@/data/updates'
 
@@ -75,7 +76,7 @@ export default function Download() {
       <PageHero
         eyebrow={`Download · version ${latest ? latest.version : '0.4'}`}
         title={['Download', <span className="serif-i text-smoke">BoltOS.</span>]}
-        intro="The desktop images are served straight from GitHub, so what you download is exactly what is in the repository; the TV and Mini images download from boltos.dev itself. On the desktop, sign in with user / bolt."
+        intro="The desktop images are served straight from GitHub, so what you download is exactly what is in the repository; the ThunderOS, TV and Mini images download from boltos.dev itself. On the desktop, sign in with user / bolt."
       />
 
       <Container className="pb-24">
@@ -144,6 +145,32 @@ export default function Download() {
                 <span className="mt-6 inline-flex items-center gap-2 text-[14px] text-white">{b.cta} <ArrowUpRight className="size-4" /></span>
               </a>
             ))}
+          </div>
+        </Reveal>
+        <Reveal className="mt-4">
+          <div id="thunder" className="scroll-mt-28 rounded-3xl border border-line p-7 sm:p-9">
+            <div className="grid gap-8 lg:grid-cols-[1.1fr_1fr] lg:items-center">
+              <div>
+                <p className="font-mono text-[11px] text-smoke">ThunderOS</p>
+                <h3 className="mt-4 flex items-center gap-3 text-[28px] font-medium tracking-[-0.035em]"><Zap className="size-7" strokeWidth={1.4} /> For every day</h3>
+                <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-smoke">
+                  Our kernel under Firefox, Minecraft, VS Code and the rest of what you use. Try it from a stick, install it, or keep
+                  it on the stick. <a href="/thunder#install" className="text-white underline decoration-white/30 underline-offset-4 hover:decoration-white">How to install it</a>.
+                </p>
+                <div className="mt-6 flex flex-wrap gap-2">
+                  {thunderDownloads.map((d, i) => (
+                    <a key={d.id} href={d.href} className={'inline-flex h-12 items-center gap-2 rounded-full px-5 text-[14px] font-medium transition-colors ' + (i === 0 ? 'bg-white text-black hover:bg-white/85' : 'border border-line-strong hover:bg-white hover:text-black')}>
+                      <ArrowDownToLine className="size-4" /> {d.file} <span className={i === 0 ? 'text-black/50' : 'text-fog'}>{d.size}</span>
+                    </a>
+                  ))}
+                </div>
+              </div>
+              {hasShot('thunder_desktop') && (
+                <a href="/thunder" className="block overflow-hidden rounded-xl border border-white/10">
+                  <img src={thumbSrc('thunder_desktop')} alt="The ThunderOS desktop" width={960} height={540} loading="lazy" className="block h-auto w-full" />
+                </a>
+              )}
+            </div>
           </div>
         </Reveal>
         <Reveal className="mt-4">

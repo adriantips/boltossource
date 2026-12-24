@@ -13,15 +13,17 @@ import { Shot } from '@/components/site/Shot'
 import { Mark } from '@/components/site/Logo'
 import { systems } from '@/data/systems'
 import { stats, downloads } from '@/data/site'
-import { hasShot, thumbSrc } from '@/data/shots'
+import { hasShot, shotSize, shotSrc, thumbSrc } from '@/data/shots'
 import { tv, tvNumbers, tvDownloads } from '@/data/tv'
 import { mini, miniNumbers, miniDownloads } from '@/data/mini'
+import { thunder, thunderDownloads } from '@/data/thunder'
 
 export default function Home() {
   return (
     <>
       <Hero />
       <HeroShot />
+      <ThunderBand />
       <MiniBand />
       <TvBand />
       <Marquee />
@@ -133,6 +135,41 @@ function HeroShot() {
           <span>The glass desktop, captured from the current build at 1920×1080.</span>
           <span className="font-mono">QEMU · 2 CPUs · 2 GiB</span>
         </div>
+      </Container>
+    </section>
+  )
+}
+
+function ThunderBand() {
+  const size = shotSize('thunder_desktop')
+  return (
+    <section className="relative overflow-hidden border-t border-line py-28 sm:py-40">
+      <Container className="relative">
+        <Reveal>
+          <p className="inline-flex items-center rounded-full border border-white/15 bg-black/40 px-4 py-1.5 backdrop-blur">
+            <span className="font-mono text-[11.5px] text-smoke">New in {thunder.dates} · for x86-64 PCs</span>
+          </p>
+        </Reveal>
+        <h2 className="display mt-8 text-[clamp(3.4rem,13vw,13rem)] !leading-[0.9]">
+          <MaskLines lines={[<>Thunder<span className="serif-i text-smoke">OS.</span></>]} />
+        </h2>
+        <div className="mt-10 grid gap-10 lg:grid-cols-[1.3fr_1fr] lg:items-end">
+          <Reveal>
+            <p className="max-w-2xl text-[clamp(1.1rem,1.6vw,1.35rem)] leading-relaxed text-white/80">
+              A desktop for every day, on the same from-scratch kernel. Firefox, Minecraft and VS Code run as their makers ship them.
+              Try it from a stick, install it next to Windows, or carry it around.
+            </p>
+          </Reveal>
+          <Reveal delay={0.1} className="flex flex-wrap gap-3 lg:justify-end">
+            <Button to="/thunder">Meet ThunderOS <ArrowUpRight className="size-4" /></Button>
+            <Button to={thunderDownloads[0].href} variant="ghost" download><DownloadIcon className="size-4" /> Get it</Button>
+          </Reveal>
+        </div>
+        {hasShot('thunder_desktop') && (
+          <Reveal className="mt-16 sm:mt-20">
+            <Link to="/thunder"><img src={shotSrc('thunder_desktop')} alt="The ThunderOS desktop" width={size.w} height={size.h} loading="lazy" className="block h-auto w-full rounded-xl border border-white/12" /></Link>
+          </Reveal>
+        )}
       </Container>
     </section>
   )
