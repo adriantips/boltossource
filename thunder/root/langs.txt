@@ -1,0 +1,12 @@
+en_US English
+en_GB English (UK)
+de_DE German
+es_ES Spanish
+fr_FR French
+it_IT Italian
+nl_NL Dutch
+pl_PL Polish
+pt_BR Portuguese (Brazil)
+ja_JP Japanese
+ko_KR Korean
+zh_CN Chinese (Simplified)
