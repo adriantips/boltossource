@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<openbox_menu>
+  <menu id="root-menu" label="">
+    <item label="Terminal"><action name="Execute" command="foot"/></item>
+    <item label="Files"><action name="Execute" command="thunar"/></item>
+    <item label="Browser"><action name="Execute" command="firefox"/></item>
+    <item label="Apps"><action name="Execute" command="thunder-store"/></item>
+    <separator/>
+    <item label="Change wallpaper"><action name="Execute" command="thunder-settings"/></item>
+    <item label="Settings"><action name="Execute" command="thunder-settings"/></item>
+  </menu>
+</openbox_menu>

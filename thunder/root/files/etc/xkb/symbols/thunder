@@ -1,0 +1,9 @@
+// Sticky keys: Shift, Ctrl and Alt wait for the key that comes after. Twice in a row and they stay down, once more lets go.
+partial modifier_keys
+xkb_symbols "sticky" {
+    key <LFSH> { [ Shift_L ], actions[Group1] = [ LatchMods(modifiers=Shift,clearLocks,latchToLock) ] };
+    key <RTSH> { [ Shift_R ], actions[Group1] = [ LatchMods(modifiers=Shift,clearLocks,latchToLock) ] };
+    key <LCTL> { [ Control_L ], actions[Group1] = [ LatchMods(modifiers=Control,clearLocks,latchToLock) ] };
+    key <RCTL> { [ Control_R ], actions[Group1] = [ LatchMods(modifiers=Control,clearLocks,latchToLock) ] };
+    key <LALT> { [ Alt_L ], actions[Group1] = [ LatchMods(modifiers=Mod1,clearLocks,latchToLock) ] };
+};

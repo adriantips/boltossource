@@ -1,0 +1,43 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <core><decoration>server</decoration><gap>0</gap><adaptiveSync>no</adaptiveSync><reuseOutputMode>yes</reuseOutputMode></core>
+  <placement><policy>cascade</policy></placement>
+  <theme><name>Thunder</name><icon>Papirus-Dark</icon><fallbackAppIcon>application-x-executable</fallbackAppIcon><cornerRadius>5</cornerRadius><keepBorder>yes</keepBorder><dropShadows>no</dropShadows>
+    <titlebar><layout>icon:iconify,max,close</layout><showTitle>yes</showTitle></titlebar>
+    <font place="ActiveWindow"><name>Inter</name><size>10</size><weight>medium</weight></font>
+    <font place="InactiveWindow"><name>Inter</name><size>10</size></font>
+    <font place="MenuItem"><name>Inter</name><size>10</size></font>
+    <font place="OnScreenDisplay"><name>Inter</name><size>10</size></font></theme>
+  <windowSwitcher show="yes" preview="no" outlines="yes"><fields><field content="identifier" width="25%"/><field content="title" width="75%"/></fields></windowSwitcher>
+  <snapping><range>8</range><topMaximize>yes</topMaximize></snapping>
+  <focus><followMouse>no</followMouse><raiseOnFocus>no</raiseOnFocus></focus>
+  <keyboard><numlock>on</numlock><default/>
+    <keybind key="Super_L" onRelease="yes"><action name="Execute" command="thunder-shell menu"/></keybind>
+    <keybind key="A-F1"><action name="Execute" command="thunder-shell menu"/></keybind>
+    <keybind key="W-Return"><action name="Execute" command="foot"/></keybind>
+    <keybind key="C-A-t"><action name="Execute" command="foot"/></keybind>
+    <keybind key="W-e"><action name="Execute" command="thunar"/></keybind>
+    <keybind key="W-b"><action name="Execute" command="/usr/lib/thunder/browser"/></keybind>
+    <keybind key="W-d"><action name="Execute" command="thunder-shell desktop"/></keybind>
+    <keybind key="W-i"><action name="Execute" command="thunder-settings"/></keybind>
+    <keybind key="W-l"><action name="Execute" command="/usr/lib/thunder/lock"/></keybind>
+    <keybind key="W-space"><action name="Execute" command="thunder-shell keys"/></keybind>
+    <keybind key="W-m"><action name="ToggleMagnify"/></keybind>
+    <keybind key="C-S-Escape"><action name="Execute" command="thunder-monitor"/></keybind>
+    <keybind key="W-q"><action name="Close"/></keybind>
+    <keybind key="W-f"><action name="ToggleFullscreen"/></keybind>
+    <keybind key="W-Left"><action name="ToggleSnapToEdge" direction="left"/></keybind>
+    <keybind key="W-Right"><action name="ToggleSnapToEdge" direction="right"/></keybind>
+    <keybind key="W-Up"><action name="ToggleMaximize"/></keybind>
+    <keybind key="W-Down"><action name="Iconify"/></keybind>
+    <keybind key="Print"><action name="Execute" command="/usr/lib/thunder/screenshot"/></keybind>
+    <keybind key="W-S-s"><action name="Execute" command="/usr/lib/thunder/screenshot area"/></keybind>
+    <keybind key="XF86_AudioRaiseVolume"><action name="Execute" command="thunder-shell volume +5"/></keybind>
+    <keybind key="XF86_AudioLowerVolume"><action name="Execute" command="thunder-shell volume -5"/></keybind>
+    <keybind key="XF86_AudioMute"><action name="Execute" command="thunder-shell volume mute"/></keybind>
+  </keyboard>
+  <mouse><default/><context name="Root"><mousebind button="Left" action="Press"/></context></mouse>
+  <libinput><device category="touchpad"><naturalScroll>yes</naturalScroll><tap>yes</tap></device></libinput>
+  <magnifier><width>640</width><height>400</height><initScale>2</initScale><increment>0.2</increment><useFilter>yes</useFilter></magnifier>
+  <windowRules><windowRule identifier="thunder-*" serverDecoration="yes" fixedPosition="no"/></windowRules>
+</labwc_config>

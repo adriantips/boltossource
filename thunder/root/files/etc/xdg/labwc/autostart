@@ -1,0 +1,8 @@
+dbus-update-activation-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP >/dev/null 2>&1
+/usr/lib/thunder/screen
+# if the panel ever falls over, it gets back up
+(for i in $(seq 50); do thunder-shell && break; sleep 1; [ -d "/proc/$THUNDER_SESSION" ] || break; done) &
+pulseaudio --start --exit-idle-time=-1 >/dev/null 2>&1 &
+/usr/lib/thunder/typing &
+# new here? It asks a few things, once
+grep -qs '^welcomed=' ~/.config/thunder/settings || thunder-welcome &

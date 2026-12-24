@@ -1,0 +1,4 @@
+! option = symbols
+  thunder:sticky = +thunder(sticky)
+
+! include %S/evdev
