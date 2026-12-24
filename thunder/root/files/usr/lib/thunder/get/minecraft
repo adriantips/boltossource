@@ -1,0 +1,24 @@
+#!/bin/bash
+# Minecraft: Mojang's own launcher, straight from Mojang, unpacked into your home folder. You sign in there yourself.
+D=~/.local/share/thunder/minecraft; mkdir -p $D; cd $D || { echo "fail Can't write to your home folder."; exit 1; }
+trap 'kill $(jobs -p) 2>/dev/null; rm -rf new get.*; exit 1' TERM INT
+no() { echo "fail $1"; rm -rf new get.*; exit 1; }
+[ "$(df --output=avail -k . | tail -1)" -gt 1500000 ] || no "Minecraft needs about 1.5 GB of free space here."
+fetch() {      # url, file, from %, to %, what it is
+    local n=$(curl -sIL --max-time 20 "$1" | tr -d '\r' | awk 'tolower($1)=="content-length:"{n=$2}END{print n+0}'); curl -fsSL --retry 3 -o $2 "$1" & local p=$!
+    while kill -0 $p 2>/dev/null; do s=$(stat -c %s $2 2>/dev/null || echo 0); [ "$n" -gt 0 ] && echo "$(($3 + ($4 - $3) * s / n)) $5, $((s >> 20)) of $((n >> 20)) MB"; sleep 1; done; wait $p; }
+echo "1 Asking Mojang for the launcher"
+fetch https://launcher.mojang.com/download/Minecraft.tar.gz get.tgz 2 20 "Downloading Minecraft" || no "Couldn't reach Mojang. Is the network connected?"
+rm -rf new; mkdir new; tar xzf get.tgz -C new --strip-components=1 || no "The download was damaged. Try again."
+[ -f new/minecraft-launcher ] || no "That download looks different from what was expected, so nothing was installed."
+chmod +x new/minecraft-launcher
+echo "80 Checking what it needs"; rm -rf app; mv new app; rm -f get.*
+cat > run.n <<'R'
+#!/bin/sh
+cd ~/.local/share/thunder/minecraft && exec ./app/minecraft-launcher "$@" > last.log 2>&1
+R
+chmod +x run.n; mv run.n run
+# There's no graphics card behind this, so start with settings a CPU can draw. Yours are left alone if you have any.
+O=~/.minecraft/options.txt; [ -f $O ] || { mkdir -p ~/.minecraft; printf '%s\n' version:5141 'graphicsPreset:"custom"' renderDistance:4 simulationDistance:5 menuBackgroundBlurriness:0 biomeBlendRadius:0 mipmapLevels:0 'renderClouds:"false"' entityShadows:false ao:false cutoutLeaves:false improvedTransparency:false particles:2 enableVsync:false maxFps:60 > $O; }
+mkdir -p ~/.local/share/applications; printf '[Desktop Entry]\nType=Application\nName=Minecraft\nExec=%s/run\nIcon=thunder-minecraft\nCategories=Game;\n' "$D" > ~/.local/share/applications/minecraft.desktop
+echo "100 Done"

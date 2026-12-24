@@ -1,0 +1,19 @@
+#!/bin/bash
+# Tor Browser, straight from the Tor Project and only if their signature is on it. It lives in your home folder, because it updates itself.
+D=~/.local/share/thunder/tor-browser; K=/usr/share/thunder/keys/tor.gpg; mkdir -p $D; cd $D || { echo "fail Can't write to your home folder."; exit 1; }
+trap 'kill $(jobs -p) 2>/dev/null; rm -rf new get.*; exit 1' TERM INT
+no() { echo "fail $1"; rm -rf new get.*; exit 1; }
+[ "$(df --output=avail -k . | tail -1)" -gt 700000 ] || no "Tor Browser needs about 700 MB of free space here."
+echo "1 Asking the Tor Project for the newest version"
+curl -fsS --proto =https --retry 3 -m 40 -o get.json https://aus1.torproject.org/torbrowser/update_3/release/download-linux-x86_64.json || no "Couldn't reach the Tor Project. Is the network connected?"
+U=$(python3 -Ic 'import json,re,sys; u=json.load(open("get.json"))["binary"]; print(u if re.fullmatch(r"https://dist\.torproject\.org/torbrowser/[\w.]+/tor-browser-linux-x86_64-[\w.]+\.tar\.xz", u) else "")') ; [ -n "$U" ] || no "That download looks different from what was expected, so nothing was installed."
+n=$(curl -sI -m 20 "$U" | tr -d '\r' | awk 'tolower($1)=="content-length:"{print $2}'); curl -fsS --proto =https --retry 3 -o get.txz "$U" & p=$!
+while kill -0 $p 2>/dev/null; do s=$(stat -c %s get.txz 2>/dev/null || echo 0); [ "${n:-0}" -gt 0 ] && echo "$((3 + 72 * s / n)) Downloading Tor Browser, $((s >> 20)) of $((n >> 20)) MB"; sleep 1; done; wait $p || no "The download stopped half way. Try again."
+echo "76 Checking the signature"; curl -fsS --proto =https --retry 3 -o get.asc "$U.asc" || no "Couldn't get the signature."
+sqv --keyring $K get.asc get.txz > /dev/null 2>&1 || no "The Tor Project's signature isn't on that download, so nothing was installed."
+echo "80 Unpacking"; rm -rf new; mkdir new; tar xJf get.txz -C new --strip-components=1 --no-same-owner || no "Couldn't unpack it. Is the disk full?"
+[ -x new/Browser/start-tor-browser ] || no "That download looks different from what was expected, so nothing was installed."
+rm -rf app; mv new app; rm -f get.*
+printf '#!/bin/sh\ncd ~/.local/share/thunder/tor-browser/app/Browser && exec ./start-tor-browser "$@" > ../../last.log 2>&1\n' > run.n; chmod +x run.n; mv run.n run
+mkdir -p ~/.local/share/applications; printf '[Desktop Entry]\nType=Application\nName=Tor Browser\nExec=%s/run %%u\nIcon=%s\nCategories=Network;WebBrowser;\nStartupWMClass=Tor Browser\n' "$D" "$D/app/Browser/browser/chrome/icons/default/default128.png" > ~/.local/share/applications/tor-browser.desktop
+echo "100 Done"

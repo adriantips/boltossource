@@ -1,0 +1,6 @@
+#!/usr/bin/python3 -I
+# One .deb somebody downloaded by hand. It can be anything, so this isn't in sudoers.d like pkg is: sudo wants a password first.
+import importlib.machinery, importlib.util, os, sys
+sys.dont_write_bytecode = True; l = importlib.machinery.SourceFileLoader('pkg', '/usr/lib/thunder/pkg'); pkg = importlib.util.module_from_spec(importlib.util.spec_from_loader('pkg', l)); l.exec_module(pkg)
+def go(f): pkg.begin(['deb', f]); return pkg.loose(f)
+pkg.finish(go, os.path.abspath(sys.argv[1])) if len(sys.argv) == 2 else sys.exit('deb FILE')

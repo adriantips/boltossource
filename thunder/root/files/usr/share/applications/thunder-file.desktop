@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Program file
+Exec=thunder-offer file %f
+Icon=package-x-generic
+MimeType=application/vnd.debian.binary-package;application/x-deb;application/vnd.appimage;application/x-iso9660-appimage;
+Categories=System;
+NoDisplay=true

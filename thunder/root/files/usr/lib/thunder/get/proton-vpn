@@ -1,0 +1,8 @@
+#!/bin/bash
+# Proton's own program needs systemd and a module for somebody else's kernel. Their servers only need WireGuard, and the kernel here speaks that itself.
+# So there's nothing to download: this puts it in the menu, and the rest is the VPN part of Settings.
+A=~/.local/share/applications; D=~/.local/share/thunder/proton-vpn; mkdir -p $A $D || { echo "fail Can't write to your home folder."; exit 1; }
+[ -e /sys/kernel/thunder/vpn ] || { echo "fail This kernel has no VPN in it."; exit 1; }
+printf '[Desktop Entry]\nType=Application\nName=Proton VPN\nComment=Connect, disconnect, add a server\nExec=thunder-settings net\nIcon=thunder-vpn\nCategories=Network;\nKeywords=vpn;wireguard;\n' > $A/proton-vpn.desktop
+printf '#!/bin/sh\nexec thunder-settings net\n' > $D/run; chmod +x $D/run
+echo "100 Done"

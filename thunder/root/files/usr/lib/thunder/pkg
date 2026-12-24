@@ -1,0 +1,411 @@
+#!/usr/bin/python3 -I
+# The part of "thunder" that needs root: install NAME.. | remove NAME.. | update | refresh.
+# sudoers lets a desktop user run this without a password, so it only ever installs what the catalogue or Debian has,
+# checks everybody's signatures, and won't take the desktop apart. It says how it's going as "percent message".
+import fcntl, hashlib, json, os, pty, re, select, shutil, signal, stat, subprocess, sys, tarfile, time, urllib.parse, urllib.request
+sys.path.insert(0, '/usr/lib/thunder'); import shop; _ = shop.tr
+os.umask(0o022); os.environ.clear(); os.environ.update(PATH='/usr/sbin:/usr/bin:/sbin:/bin', LC_ALL='C.UTF-8', DEBIAN_FRONTEND='noninteractive', HOME='/root')
+CACHE = '/var/cache/thunder'; LOG = '/var/log/thunder-apps.log'; LISTS = '/var/lib/apt/lists'; SRC = '/etc/apt/sources.list.d'; PREF = '/etc/apt/preferences.d'; MAKE = '/usr/lib/thunder/make'
+# Where our own downloads live. Only root can point it somewhere else, for trying things out before they're public.
+HOME = shop.server(); TEST = HOME if HOME.startswith('http:') else 'https:'
+last = [-1, '']; part = [0, 1]           # with several jobs in a row: which one this is, and of how many
+def say(p, m):
+    p = max(0, min(99, int((part[0] * 100 + p) / part[1])))
+    if [p, m] != last: last[:] = [p, m]; tell(p, m)
+def tell(*a):
+    try: print(*a, flush=True)
+    except BrokenPipeError: os.dup2(os.open('/dev/null', os.O_WRONLY), 1)      # nobody's listening any more. Finish anyway
+class No(Exception): pass
+halt = [0, 1]                                   # asked to stop? is anybody there to ask?
+signal.signal(signal.SIGINT, lambda *a: halt.__setitem__(0, 1)); signal.signal(signal.SIGTERM, lambda *a: halt.__setitem__(0, 1)); signal.signal(signal.SIGHUP, signal.SIG_IGN)
+def stopped(more=(), wait=0):
+    r, _, _ = select.select([*more, *([0] if halt[1] else [])], [], [], wait)
+    if 0 in r: b = os.read(0, 64); halt[1] = bool(b); halt[0] |= b.startswith(b'stop')
+    return halt[0]
+def log(*a): print(*a, file=open(LOG, 'a'), flush=True)
+def run(*c, **k): return subprocess.run(c, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **k)
+def why(out):
+    e = [l[2:].strip() for l in out.split('\n') if l.startswith('E:')]; t = '\n'.join(e) or out
+    if re.search(r'Temporary failure resolving|Could not connect|Could not resolve|Network is unreachable|Connection (failed|timed out)', out): return _("Couldn't reach the server. Is the network connected?")
+    if re.search(r'No space left|enough free space', out): return _('The disk is full.')
+    if re.search(r'NO_PUBKEY|not signed|BADSIG|Hash Sum mismatch|EXPKEYSIG', out): return _("A download's signature didn't check out, so nothing was installed.")
+    if 'unmet dependencies' in out: return _('It needs something ThunderOS does without.')
+    if 'Unable to locate package' in t: return _("There's no such package.")
+    return e[-1] if e else _('Something went wrong. The details are in {}').format(LOG)
+
+OPT = ['-y', '-o', 'Dpkg::Options::=--force-confdef', '-o', 'Dpkg::Options::=--force-confold', '-o', 'Dpkg::Use-Pty=0', '-o', 'Acquire::Retries=3', '--no-install-recommends']
+def apt(args, lo=0, hi=99, what=''):
+    r, w = os.pipe(); out = open(LOG, 'a+'); at = out.seek(0, 2); print('+ apt-get', *args, file=out, flush=True)
+    p = subprocess.Popen(['apt-get', *OPT, '-o', f'APT::Status-Fd={w}', *args], stdin=subprocess.DEVNULL, stdout=out, stderr=out, pass_fds=[w], start_new_session=True); os.close(w); mid = lo + (hi - lo) * .6; got = busy = False
+    def lines():
+        nonlocal busy; b = b''
+        while True:
+            if stopped([r], 1) and not busy: p.terminate(); p.wait(); os.close(r); raise No(_('Stopped.'))
+            if not select.select([r], [], [], 0)[0]: continue
+            d = os.read(r, 65536); b += d
+            if not d: os.close(r); return
+            *ls, b = b.split(b'\n'); yield from (x.decode('utf8', 'replace') for x in ls)
+    for l in lines():
+        k = l.split(':', 3)
+        if len(k) < 4: continue
+        try: f = float(k[2]) / 100
+        except ValueError: continue
+        if k[0] == 'dlstatus': m = re.search(r'file (\d+) of (\d+)', k[3]); got = True; say(lo + (mid - lo) * f, _('Downloading {}, file {} of {}').format(what, m[1], m[2]) if m and m[2] != '1' else _('Downloading {}').format(what))
+        elif k[0] == 'pmstatus': busy = True; a = mid if got else lo; n = k[1].split(':')[0]; say(a + (hi - a) * f, (_('Removing {}') if 'emov' in k[3] else _('Installing {}') if re.search('nstalling|npack|repar', k[3]) else _('Setting up {}')).format(n) if n != 'dpkg-exec' else _('Finishing up'))
+    p.wait(); out.seek(at); t = out.read(); out.close(); return p.returncode, t
+def must(args, lo=0, hi=99, what=''):
+    c, t = apt(args, lo, hi, what)
+    if c: raise No(why(t))
+
+def refresh(force=False, only=None, lo=1, hi=8):
+    if only:
+        c, t = apt(['update', '-o', f'Dir::Etc::sourcelist={SRC}/thunder-{only}.sources', '-o', 'Dir::Etc::sourceparts=-', '-o', 'APT::Get::List-Cleanup=0', '-o', 'APT::Update::Error-Mode=any'], lo, hi, _('the list'))
+        if c: raise No(why(t))
+        return
+    mark = LISTS + '/thunder-fresh'
+    if not force and os.path.exists(mark) and time.time() - os.path.getmtime(mark) < 86400: return
+    say(lo, _("Getting Debian's list of packages")); must(['update', '-o', 'APT::Update::Error-Mode=any'], lo, hi, _('the list of packages')); open(mark, 'w').close(); run('apt-cache', 'gencaches')
+def candidate(p): m = re.search(r'Candidate: (\S+)', run('apt-cache', 'policy', p).stdout); return bool(m) and m[1] != '(none)'
+
+def plan(args, allowed=()):
+    # What apt would do, before it's allowed to do it
+    r = run('apt-get', *OPT, '-s', *args); log(r.stdout)
+    if r.returncode: raise No(why(r.stdout))
+    gone = set(re.findall(r'^(?:Remv|Purg) (\S+)', r.stdout, re.M)); hurt = (gone & shop.base()) - set(allowed)
+    if hurt: raise No(_('That would take {} out of ThunderOS, and the desktop needs it.').format(', '.join(sorted(hurt)[:3])))
+    return r.stdout
+def room(out, deb=None):
+    # How much the plan needs: every download, plus what the new ones unpack to
+    n = os.path.getsize(deb) if deb else 0; want = re.findall(r'^Inst (\S+?)(?::\S+)?( \[\S+\])? \((\S+) ', out, re.M); mine = debname(deb) if deb else None
+    for i in range(0, len(want), 200):
+        part = {f'{p}={v}': old for p, old, v in want[i:i + 200] if p != mine}
+        for r in run('apt-cache', 'show', *part).stdout.split('\n\n') if part else ():
+            k = dict(re.findall(r'^(Package|Version|Size|Installed-Size): (\S+)', r, re.M)); old = part.pop(f"{k.get('Package')}={k.get('Version')}", None)
+            if old is not None: n += int(k.get('Size', 0)) + (0 if old else int(k.get('Installed-Size', 0)) * 1024)
+    if deb: n += int(run('dpkg-deb', '-f', deb, 'Installed-Size').stdout.strip() or 0) * 1024
+    space(n)
+def debname(deb): return run('dpkg-deb', '-f', deb, 'Package').stdout.strip()
+def space(n):
+    s = os.statvfs('/'); free = s.f_bavail * s.f_frsize; ram = os.path.exists('/etc/thunder/live')
+    if ram: free = min(free, int(re.search(r'MemAvailable:\s+(\d+)', open('/proc/meminfo').read())[1]) * 1024)
+    if n + 60e6 > free: raise No((_("It needs {} MB and there's {} MB left in memory. Install ThunderOS to a disk first.") if ram else _("It needs {} MB and there's {} MB left on the disk.")).format(round(n / 1e6), round(free / 1e6)))
+
+def get(url, to, lo, hi, what, sha=None):
+    if urllib.parse.urlparse(url).scheme != 'https' and not url.startswith(TEST): raise No(_('That download is not over a safe connection.'))
+    say(lo, _('Downloading {}').format(what)); h = hashlib.sha256(); os.makedirs(CACHE, exist_ok=True)
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'ThunderOS'}), timeout=60) as r, open(to, 'wb') as f:
+            if not r.url.startswith(('https://', TEST)): raise No(_('That download is not over a safe connection.'))
+            n = int(r.headers.get('Content-Length') or 0); d = 0; space(n * 3)
+            while b := r.read(1 << 18):
+                if stopped(): raise No(_('Stopped.'))
+                f.write(b); h.update(b); d += len(b); say(lo + (hi - lo) * d / max(n, d), _('Downloading {}, {} of {} MB').format(what, d >> 20, n >> 20) if n else _('Downloading {}, {} MB').format(what, d >> 20))
+            if n and d != n: raise No(_('The download stopped half way. Try again.'))
+            tag = [r.url.split('?')[0], r.headers.get('ETag') or r.headers.get('Last-Modified') or str(n)]
+    except OSError as e: log(url, e); raise No(_('The disk is full.') if getattr(e, 'errno', 0) == 28 else _("Couldn't download {}. Is the network connected?").format(what))
+    if sha and h.hexdigest() != sha: raise No(_("{} isn't the file its makers published, so it wasn't installed.").format(what))
+    return tag
+def ask(url):
+    try: return json.load(urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'ThunderOS', 'Accept': 'application/json'}), timeout=30))
+    except (OSError, ValueError) as e: log(url, e); raise No(_("Couldn't ask for the newest version. Is the network connected?") if not hasattr(e, 'code') or e.code != 403 else _('GitHub wants a break. Try again in an hour.'))
+def strings(o):
+    if isinstance(o, str): yield o
+    for x in (o.values() if isinstance(o, dict) else o if isinstance(o, list) else ()): yield from strings(x)
+def newest(a):
+    # -> url, checksum if they publish one, and something that changes when there's a new version
+    if 'git' in a:
+        r = ask(f"https://api.github.com/repos/{a['git']}/releases/latest")
+        for x in r.get('assets', []):
+            if re.fullmatch(a['file'], x['name']): d = x.get('digest') or ''; return x['browser_download_url'], d[7:] if d.startswith('sha256:') else None, r['tag_name']
+        raise No(_("The makers of {} didn't publish a build for this kind of computer this time.").format(a['name']))
+    if 'json' in a:
+        for s in strings(ask(a['json'])):
+            if re.fullmatch(a['file'], s): return s, None, s
+        raise No(_("Couldn't find {} on its maker's site.").format(a['name']))
+    return a.get('deb') or a['tar'], None, None
+def latest(a):
+    url, _sum, ver = newest(a)
+    if ver: return ver
+    r = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'ThunderOS', 'Range': 'bytes=0-0'}), timeout=30); return [r.url.split('?')[0], r.headers.get('ETag') or r.headers.get('Last-Modified') or (r.headers.get('Content-Range') or '/').split('/')[-1]]
+def note(i, v):
+    n = shop.notes(); n.pop(i, None)
+    if v: n[i] = v
+    os.makedirs(os.path.dirname(shop.NOTES), exist_ok=True); t = shop.NOTES + '.new'; json.dump(n, open(t, 'w'), indent=1); os.replace(t, shop.NOTES)
+
+def repo(name, a):
+    # The maker's repository only gets a say about the maker's own packages
+    r = shop.REPOS[name]; host = urllib.parse.urlparse(r['url']).hostname; f = f'{SRC}/thunder-{name}.sources'; suite = r.get('suite', 'stable')
+    open(f, 'w').write(f"Types: deb\nURIs: {r['url']}\nSuites: {suite}\n" + ('' if suite.endswith('/') else f"Components: {r.get('comp', 'main')}\n") + f"Architectures: amd64\nSigned-By: {shop.KEYS}/{r['key']}\n")
+    mine = {x for b in shop.APPS.values() if b.get('repo') == name for x in shop.pkgs(b)}
+    open(f'{PREF}/thunder-{name}', 'w').write(f"Package: *\nPin: origin {host}\nPin-Priority: -1\n\nPackage: {' '.join(sorted(mine | {'brave-keyring'} if name == 'brave' else mine))}\nPin: origin {host}\nPin-Priority: 500\n")
+def norepo(name):
+    for f in (f'{SRC}/thunder-{name}.sources', f'{PREF}/thunder-{name}'):
+        if os.path.exists(f): os.unlink(f)
+def strays(was):
+    # Some packages add their own repository a second time, and apt refuses to work with two
+    hosts = {urllib.parse.urlparse(r['url']).hostname for r in shop.REPOS.values()}
+    for f in set(os.listdir(SRC)) - was:
+        if not f.startswith('thunder-') and any(h in open(f'{SRC}/{f}').read() for h in hosts): os.unlink(f'{SRC}/{f}')
+
+# Qt only recommends the parts that make it look right here, and we don't take recommendations
+QT = {'libqt6gui6': ['qt6-wayland', 'qt6-gtk-platformtheme', 'qt6-svg-plugins'], 'libqt5gui5t64': ['qtwayland5', 'qt5-gtk-platformtheme', 'libqt5svg5']}
+def put(p, lo, hi, what, deb=None):
+    o = ['--allow-downgrades', '--reinstall'] if deb else []; s = plan(['install', *o, *p]); more = [x for k, v in QT.items() if f'Inst {k} ' in s for x in v]
+    if more: s = plan(['install', *o, *p, *more])
+    room(s, deb); must(['install', *o, *p, *more], lo, hi, what)
+    if more: run('apt-mark', 'auto', *more)
+
+# ---- Flathub. Everything in it brings its own world along and runs in a box
+FLAT = ['flatpak', 'xdg-desktop-portal', 'xdg-desktop-portal-gtk']
+def flatpak(args, lo, hi, what, verb=shop.N_('Downloading {}')):
+    m, s = pty.openpty(); out = open(LOG, 'a'); print('+ flatpak', *args, file=out, flush=True); t = b''
+    p = subprocess.Popen(['flatpak', *args], stdin=subprocess.DEVNULL, stdout=s, stderr=s, start_new_session=True, env={**os.environ, 'TERM': 'xterm', 'COLUMNS': '100'}); os.close(s)
+    while True:
+        if stopped([m], 1): p.terminate(); p.wait(); os.close(m); raise No(_('Stopped.'))
+        if not select.select([m], [], [], 0)[0]:
+            if p.poll() is not None: break
+            continue
+        try: d = os.read(m, 65536)
+        except OSError: break
+        if not d: break
+        t = (t + d)[-6000:]; l = re.sub(rb'\x1b\[[0-9;?]*[A-Za-z]|\x1b[78]', b'', re.split(rb'[\r\n]', t)[-1] or t[-400:]).decode('utf8', 'replace')
+        k = re.findall(r'(\d+)/(\d+)…', l); q = re.findall(r'(\d+)%', l)
+        if q: a, b = map(int, k[-1]) if k else (1, 1); say(lo + (hi - lo) * (a - 1 + int(q[-1]) / 100) / max(b, 1), _(verb).format(what) if b < 2 else _('{}, part {} of {}').format(_(verb).format(what), a, b))
+    p.wait(); os.close(m); t = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', t.decode('utf8', 'replace')); print(t[-3000:], file=out); out.close(); return p.returncode, t
+def flatneed(lo, hi):
+    if any(x not in shop.installed() for x in FLAT): refresh(hi=lo); put(FLAT, lo, hi, 'Flatpak')
+    r = run('flatpak', 'remote-add', '--system', '--if-not-exists', 'flathub', shop.KEYS + '/flathub.flatpakrepo')
+    if r.returncode: log(r.stdout); raise No(_("Couldn't reach {}. Is the network connected?").format('Flathub') if 'resolve' in r.stdout else _('Something went wrong. The details are in {}').format(LOG))
+def flat(a):
+    if not shop.has(a, {}): space(int(a.get('mb', 500)) * 1e6)
+    flatneed(6, 14); c, t = flatpak(['install', '--system', '-y', '--or-update', 'flathub', a['flat']], 14, 99, a['name'])
+    if c or not shop.has(a, {}): raise No(_("Couldn't reach {}. Is the network connected?").format('Flathub') if re.search(r'resolve|connect|timed out', t) else _('The disk is full.') if re.search(r'No space|not enough', t, re.I) else _('Something went wrong. The details are in {}').format(LOG))
+
+def tidy():
+    # apt-get clean would throw the search index out as well
+    d = '/var/cache/apt/archives'
+    for f in os.listdir(d) if os.path.isdir(d) else ():
+        if f.endswith('.deb'): os.unlink(f'{d}/{f}')
+    run('apt-cache', 'gencaches')
+
+def desktop(a, exe, icon, cats):
+    os.makedirs('/usr/share/applications', exist_ok=True); env = f"env {a['env']} " if 'env' in a else ''
+    open(f"/usr/share/applications/{a['id']}.desktop", 'w').write(f"[Desktop Entry]\nType=Application\nName={a['name']}\nComment={a['about']}\nExec={env}{exe} {a.get('args', '')} %U\nIcon={icon}\nCategories={cats}\nX-ThunderOS=yes\n")
+def boxed(a, f, lo):
+    # A program that comes as one lump goes to /opt/thunder. Unpacking is done by nobody in particular.
+    d = shop.opt(a); t = f"{CACHE}/{a['id']}.d"; shutil.rmtree(t, ignore_errors=True); os.makedirs(t); say(lo, _('Unpacking {}').format(a['name'])); icon = a.get('icon', a['id'])
+    if a.get('appimage'):
+        shutil.chown(t, 'nobody', 'nogroup'); os.chmod(f, 0o755); r = run('setpriv', '--reuid=65534', '--regid=65534', '--clear-groups', '--no-new-privs', f, '--appimage-extract', cwd=t); top = t + '/squashfs-root'; exe = d + '/AppRun'
+        if r.returncode or not os.path.exists(top + '/AppRun'): log(r.stdout); raise No(_("Couldn't unpack {}.").format(a['name']))
+        e = [x for x in os.listdir(top) if x.endswith('.desktop')]; m = re.search(r'^Categories=(.*)', open(f'{top}/{e[0]}').read(), re.M) if e else None; cats = m[1] if m else 'Utility;'
+        pic = [x for x in os.listdir(top) if x.endswith(('.svg', '.png'))] or (['.DirIcon'] if os.path.exists(top + '/.DirIcon') else [])
+        if pic: icon = f'{d}/{pic[0]}'
+    else:
+        r = run('tar', 'xf', f, '--no-same-owner', '--no-same-permissions', '-C', t); top = t; exe = f"{d}/{a['run']}"; cats = a.get('class', 'Utility;')
+        while len(os.listdir(top)) == 1 and os.path.isdir(f'{top}/{os.listdir(top)[0]}') and not os.path.isfile(f"{top}/{a['run']}"): top += '/' + os.listdir(top)[0]
+        if r.returncode or not os.path.isfile(f"{top}/{a['run']}"): log(r.stdout); raise No(_("Couldn't unpack {}.").format(a['name']))
+    for p, ds, fs in os.walk(top):
+        for x in ds + fs:
+            q = f'{p}/{x}'; os.chown(q, 0, 0, follow_symlinks=False); s = os.lstat(q).st_mode
+            if not stat.S_ISLNK(s): os.chmod(q, 0o755 if stat.S_ISDIR(s) or s & 0o111 else 0o644)
+    os.chown(top, 0, 0); os.chmod(top, 0o755); os.makedirs('/opt/thunder', exist_ok=True); shutil.rmtree(d, ignore_errors=True); shutil.move(top, d); shutil.rmtree(t, ignore_errors=True); desktop(a, exe, icon, cats)
+    shutil.copy(f"/usr/share/applications/{a['id']}.desktop", d + '/thunder.desktop')        # so its menu entry can come back when the system is a new one
+
+# ---- our own small programs, packed into one file in the image, so they're there without a network
+def menu(): run('update-desktop-database', '-q')
+def unpack(i):
+    with tarfile.open(shop.PACK) as t:
+        got = [m for m in t if m.isreg() and m.name.startswith(i + '/')]
+        if not got: raise No(_("There's nothing called {}.").format(i))
+        for m in got:
+            f = m.name[len(i):]; os.makedirs(os.path.dirname(f), exist_ok=True)
+            with open(f + '.new', 'wb') as o: shutil.copyfileobj(t.extractfile(m), o)
+            os.chmod(f + '.new', 0o755 if m.mode & 0o111 else 0o644); os.replace(f + '.new', f)
+    os.makedirs(shop.MINE, exist_ok=True); open(f'{shop.MINE}/{i}', 'w').write('\n'.join(m.name[len(i):] for m in got)); menu()
+def repack(i):
+    for f in open(f'{shop.MINE}/{i}').read().split('\n'):
+        if f.startswith('/usr/') and '..' not in f and os.path.exists(f): os.unlink(f)
+    os.unlink(f'{shop.MINE}/{i}')
+def parts(a):
+    # Downloads we know down to the last byte, and a small script that puts them in place
+    t = f"{CACHE}/{a['id']}.d"; shutil.rmtree(t, ignore_errors=True); os.makedirs(t); l = [x.split() for x in a['parts'].replace('$HOME', HOME).split('|')]
+    try:
+        space(int(a.get('mb', 500)) * 1.4e6)
+        if 'need' in a: refresh(hi=5); put(a['need'].split(), 5, 10, a['name'])
+        for k, (u, sha) in enumerate(l): get(u, f"{t}/{os.path.basename(u).replace('~', '_')}", 10 + 70 * k / len(l), 10 + 70 * (k + 1) / len(l), a['name'], sha)
+        say(80, _('Unpacking {}').format(a['name'])); r = run(f"{MAKE}/{a['make']}", 'put', t, *[f"{t}/{os.path.basename(u).replace('~', '_')}" for u, _x in l])
+        if r.returncode or not shop.has(a, {}): log(r.stdout); raise No(_("Couldn't unpack {}.").format(a['name']))
+        if 'with' in a: unpack(a['with'])
+        note('parts', sorted({*shop.notes().get('parts', []), a['id']})); menu()
+    finally: shutil.rmtree(t, ignore_errors=True)
+
+def shell(a):
+    if 'cmd' in a: desktop(dict(a, args=''), f"foot -T '{a['name']}' {a['cmd']}", a.get('icon', a['id']), 'Development;'); f = f"/usr/share/applications/{a['id']}.desktop"; t = open(f).read().replace(' %U\n', '\n'); open(f, 'w').write(t)
+def wrap(a):
+    # The same menu entry with a few settings in front of it, so the package's own stays as it came
+    if not a.get('env') or shop.opt(a): return
+    l = run('dpkg', '-L', shop.probe(a)).stdout.split('\n')
+    for f in (x for x in l if x.startswith('/usr/share/applications/') and x.endswith('.desktop')):
+        os.makedirs('/usr/local/share/applications', exist_ok=True); open('/usr/local/share/applications/' + os.path.basename(f), 'w').write(re.sub(r'^Exec=', f"Exec=env {a['env']} ", open(f).read(), flags=re.M))
+def unwrap(a, files):
+    for f in files:
+        q = '/usr/local/share/applications/' + os.path.basename(f)
+        if f.endswith('.desktop') and os.path.exists(q): os.unlink(q)
+
+def install(names):
+    was = set(os.listdir(SRC)); plain = []
+    try:
+        for n in names:
+            a = shop.find(n)
+            if not a: plain.append(n); continue
+            if 'get' in a: raise No('Use the thunder command, not this.')
+            what = a['name']; say(1, _('Looking for {}').format(what))
+            if 'pack' in a: unpack(a['id']); continue
+            if 'parts' in a: parts(a); continue
+            for l in a.get('ask', '').split('|'):           # answers to questions its installer would ask
+                if l: subprocess.run(['debconf-set-selections'], input=l.strip() + '\n', text=True)
+            if 'flat' in a: flat(a); continue
+            if 'apt' in a or 'repo' in a:
+                refresh(hi=10); p = shop.pkgs(a) + a.get('need', '').split()
+                if 'repo' in a:
+                    try: repo(a['repo'], a); refresh(only=a['repo'], lo=10, hi=14); put(p, 14, 99, what)
+                    except No:
+                        if shop.probe(a) not in shop.installed(): norepo(a['repo'])
+                        raise
+                else: put(p, 10, 99, what)
+            else:
+                url, sha, ver = newest(a); f = f"{CACHE}/{a['id']}" + ('.run' if a.get('appimage') else '.tar' if 'run' in a else '.deb')
+                try:
+                    if not shop.opt(a) or 'need' in a: refresh(hi=6)
+                    if 'need' in a: must(['install', *a['need'].split()], 6, 10, what)
+                    tag = get(url, f, 10, 60, what, sha)
+                    if shop.opt(a): boxed(a, f, 62)
+                    else:
+                        got = debname(f)
+                        if got != shop.probe(a): raise No(_("{} isn't the file its makers published, so it wasn't installed.").format(what))
+                        put([f], 60, 99, what, f)
+                    note(a['id'], {'v': ver or tag, 'at': int(time.time())})
+                finally:
+                    if os.path.exists(f): os.unlink(f)
+            wrap(a); shell(a)
+        if plain:
+            say(1, _('Looking for {}').format(', '.join(plain))); refresh(hi=10)
+            for n in plain:
+                if not shop.NAME.fullmatch(n) or not candidate(n): raise No(_("There's nothing called {}.").format(n[:60]))
+            put(plain, 10, 99, plain[0] if len(plain) == 1 else _('{} packages').format(len(plain)))
+    finally: strays(was); tidy()
+
+def remove(names):
+    inst = shop.installed(); go = []; after = []
+    for n in names:
+        a = shop.find(n); say(3, _('Removing {}').format(a['name'] if a else n))
+        if a and ('pack' in a or 'gives' in a):
+            if not shop.has(a, inst): raise No(_("{} isn't installed.").format(a['name']))
+            if 'pack' in a: repack(a['id'])
+            else: run(f"{MAKE}/{a['make']}", 'drop'); note('parts', [i for i in shop.notes().get('parts', []) if i != a['id']])
+            menu(); continue
+        if a and shop.opt(a): shutil.rmtree(shop.opt(a), ignore_errors=True); f = f"/usr/share/applications/{a['id']}.desktop"; os.path.exists(f) and os.unlink(f); note(a['id'], None); continue
+        if a and 'flat' in a:
+            if not shop.has(a, inst): raise No(_("{} isn't installed.").format(a['name']))
+            c, t = flatpak(['uninstall', '--system', '-y', a['flat']], 5, 60, a['name'], shop.N_('Removing {}'))
+            if c: raise No(_('Something went wrong. The details are in {}').format(LOG))
+            flatpak(['uninstall', '--system', '-y', '--unused'], 60, 95, _('what nothing else needs'), shop.N_('Removing {}')); continue
+        if a and 'cmd' in a: f = f"/usr/share/applications/{a['id']}.desktop"; os.path.exists(f) and os.unlink(f)
+        p = [x for x in (shop.pkgs(a) if a else [n]) if x in inst]
+        if not a and not shop.NAME.fullmatch(n) or not p: raise No(_("{} isn't installed.").format(a['name'] if a else n[:60]))
+        if a: after.append((a, run('dpkg', '-L', *p).stdout.split('\n')))
+        go += p
+    if go:
+        # Leaf programs that came with the system may go. What the desktop stands on may not.
+        plan(['remove', '--auto-remove', *go], allowed=set(go) & set(open('/usr/share/thunder/base-leaves').read().split()) if os.path.exists('/usr/share/thunder/base-leaves') else ())
+        must(['remove', '--auto-remove', *go], 5, 99)
+    left = shop.installed(); note('files', [p for p in shop.notes().get('files', []) if p in left])
+    for a, files in after:
+        unwrap(a, files); note(a['id'], None)
+        if 'repo' in a and not any(shop.probe(b) in left for b in shop.APPS.values() if b.get('repo') == a['repo']): norepo(a['repo'])
+
+def update():
+    say(1, _("Getting Debian's list of packages")); refresh(force=True, hi=8); o = plan(['upgrade', '--with-new-pkgs']); n = len(re.findall(r'^Inst ', o, re.M)); was = set(os.listdir(SRC)); did = n
+    if n: room(o); must(['upgrade', '--with-new-pkgs'], 8, 60, _('{} updates').format(n))
+    strays(was); tidy(); inst = shop.installed(); known = shop.notes()
+    for a in shop.APPS.values():
+        if a['id'] not in known or not shop.has(a, inst): continue
+        say(62, _('Asking about {}').format(a['name']))
+        try:
+            ver = latest(a)
+            if ver != known[a['id']]['v']: did += 1; install([a['id']])
+        except (No, OSError) as e: log(a['id'], e); tell('!', _('{} stays as it is: {}').format(a['name'], e))
+    if any('flat' in a and shop.has(a, inst) for a in shop.APPS.values()):
+        c, t = flatpak(['update', '--system', '-y'], 80, 98, _('what came from Flathub'), shop.N_('Updating {}')); did += len(re.findall(r'^\s*\d+\.\s', t, re.M)) if not c and 'Nothing to do' not in t else 0
+        if c: tell('!', _("Couldn't reach {}. Is the network connected?").format('Flathub'))
+    return _('{} updated').format(did) if did else _('All programs are up to date')
+
+def missing(no):
+    ours, rest = shop.missing(); bad = None
+    if not no:
+        refresh(hi=4); rest = [p for p in rest if shop.NAME.fullmatch(p) and candidate(p)]; l = [[a['id']] for a in ours] + [rest] * bool(rest); part[1] = max(len(l), 1)
+        for part[0], x in enumerate(l):
+            try: install(x)
+            except No as e: log(x, e); bad = bad or e
+        inst = shop.installed(); rest = [p for p in [*rest, *(shop.probe(a) for a in ours if 'gives' not in a)] if p not in inst]
+    if bad: open(shop.MISSING, 'w').write('\n'.join(rest) + '\n'); raise bad
+    note('parts', [i for i in shop.notes().get('parts', []) if i in shop.APPS and shop.has(shop.APPS[i], {})])
+    if os.path.exists(shop.MISSING): os.unlink(shop.MISSING)
+
+def count():
+    # how many have something newer, without touching any of them
+    refresh(); n = len(re.findall(r'^Inst ', plan(['upgrade', '--with-new-pkgs']), re.M)); inst = shop.installed(); known = shop.notes()
+    for a in shop.APPS.values():
+        try: n += a['id'] in known and shop.has(a, inst) and latest(a) != known[a['id']]['v']
+        except (No, OSError) as e: log(a['id'], e)
+    if any('flat' in a and shop.has(a, inst) for a in shop.APPS.values()): r = run('flatpak', 'remote-ls', '--system', '--updates', '--columns=ref'); n += len(r.stdout.split()) if not r.returncode else 0
+    return n
+
+def loose(f):
+    # A .deb from somewhere else, for the "deb" script next door. Copied first, so it can't turn into another one half way
+    os.makedirs(CACHE, exist_ok=True); t = CACHE + '/loose.deb'; was = set(os.listdir(SRC))
+    try:
+        space(os.path.getsize(f)); shutil.copyfile(f, t); n = debname(t)
+        if not shop.NAME.fullmatch(n): raise No(_("That file isn't whole. Download it again."))
+        say(1, _('Installing {}').format(n))
+        try: refresh(hi=10)
+        except No: log('no list, so it has to do with what is here')
+        put([t], 10, 99, n, t); note('files', sorted({*shop.notes().get('files', []), n})); return _('Done')
+    finally:
+        if os.path.exists(t): os.unlink(t)
+        strays(was); tidy()
+
+def begin(v):
+    global k
+    if os.geteuid(): raise No('This part needs root. Use the thunder command.')
+    for d in (CACHE, '/var/lib/thunder', '/run/lock'): os.makedirs(d, exist_ok=True)
+    k = open('/run/lock/thunder-apps', 'w')
+    try: fcntl.flock(k, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError: raise No(_('Something else is being installed right now. Wait for it to finish.'))
+    if os.path.exists(LOG) and os.path.getsize(LOG) > 1 << 20: os.replace(LOG, LOG + '.old')
+    log(time.strftime('\n== %F %T'), *v)
+    if run('dpkg', '--audit').stdout.strip(): say(0, _('Finishing what was interrupted last time')); run('dpkg', '--configure', '-a'); run('apt-get', *OPT, '--fix-broken', 'install')
+def main(v):
+    begin(v)
+    if v[0] == 'install' and v[1:]: install(v[1:])
+    elif v[0] == 'remove' and v[1:]: remove(v[1:])
+    elif v == ['refresh']: refresh()
+    elif v == ['update']: return update()
+    elif v == ['count']: return count()
+    elif v == ['again']:                         # after an update there's a new pack, so what came out of the old one does too
+        for i in os.listdir(shop.MINE) if os.path.isdir(shop.MINE) else ():
+            try: unpack(i)
+            except No: repack(i)
+        for d in ('/opt/thunder', '/home/.thunder/apps'):
+            for i in os.listdir(d) if os.path.isdir(d) else ():
+                if os.path.isfile(f := f'{d}/{i}/thunder.desktop') and not os.path.exists(q := f'/usr/share/applications/{i}.desktop'): shutil.copy(f, q)
+        menu()
+    elif v[0] == 'missing': missing(v[1:] == ['no'])
+    else: raise No('Usage: pkg install|remove NAME.. or pkg update|refresh')
+    return _('Done')
+def finish(f, *a):
+    try: tell(100, f(*a))
+    except No as e: log('no:', e); tell('fail', e); sys.exit(1)
+    except Exception as e:
+        import traceback; log(traceback.format_exc()); tell('fail', _('The disk is full.') if getattr(e, 'errno', 0) == 28 else _('Something went wrong. The details are in {}').format(LOG)); sys.exit(1)
+if __name__ == '__main__': finish(main, sys.argv[1:] or [''])

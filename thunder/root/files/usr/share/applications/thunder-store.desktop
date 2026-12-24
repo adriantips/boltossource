@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Apps
+Comment=Install and remove apps
+Exec=thunder-store
+Icon=thunder-store
+Categories=System;PackageManager;
+Keywords=store;install;software;download;package;vscode;discord;update;
