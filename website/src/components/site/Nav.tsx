@@ -9,6 +9,7 @@ import { systems } from '@/data/systems'
 import { cn } from '@/lib/utils'
 
 const primary: { to: string; label: string; isNew?: boolean }[] = [
+  { to: '/thunder', label: 'ThunderOS', isNew: true },
   { to: '/mini', label: 'Mini' },
   { to: '/tv', label: 'TV' },
   { to: '/revamp', label: 'Revamp' },

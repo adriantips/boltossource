@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { Layout } from '@/components/site/Layout'
 import Home from '@/pages/Home'
 
+const Thunder = lazy(() => import('@/pages/Thunder'))
 const Tv = lazy(() => import('@/pages/Tv'))
 const Mini = lazy(() => import('@/pages/Mini'))
 const Revamp = lazy(() => import('@/pages/Revamp'))
@@ -24,6 +25,7 @@ export default function App() {
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Home />} />
+            <Route path="thunder" element={<Thunder />} />
             <Route path="tv" element={<Tv />} />
             <Route path="mini" element={<Mini />} />
             <Route path="revamp" element={<Revamp />} />
