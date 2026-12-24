@@ -421,6 +421,7 @@ static EFI_GRAPHICS_OUTPUT_PROTOCOL *find_screen(struct bootmore *b, int all) {
     mon_w = scr[0].w; mon_h = scr[0].h; return scr[0].g;
 }
 static uint32_t word_size(const char *cmd, const char *w, uint32_t *h) {
+    *h = 0;         // always. Left unset, the compiler takes it that the word is always there, and looks for it through all of memory
     for (const char *p = cmd; *p; p++) { int i = 0; while (w[i] && p[i] == w[i]) i++; if (w[i] || (p > cmd && p[-1] != ' ')) continue; uint32_t a = 0, b = 0; for (p += i; *p >= '0' && *p <= '9'; p++) a = a * 10 + (uint32_t)(*p - '0'); if (*p == 'x') for (p++; *p >= '0' && *p <= '9'; p++) b = b * 10 + (uint32_t)(*p - '0'); *h = b; return b ? a : 0; }
     return 0;
 }
