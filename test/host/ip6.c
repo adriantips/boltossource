@@ -34,10 +34,9 @@ void icmp6_input(struct netif *nif, const ip6_addr *s, const ip6_addr *d,
                  const uint8_t *p, uint16_t l) {
     (void)nif; (void)s; (void)d; (void)p; (void)l;
 }
-static int tcp6_seen;
 void tcp_input6(struct netif *nif, const ip6_addr *s, const ip6_addr *d,
                 const uint8_t *p, uint16_t l) {
-    (void)nif; (void)s; (void)d; (void)p; (void)l; tcp6_seen++;
+    (void)nif; (void)s; (void)d; (void)p; (void)l;
 }
 int  ip_output(struct netif *nif, uint32_t dst_ip, uint8_t proto,
                const void *payload, uint16_t len) {

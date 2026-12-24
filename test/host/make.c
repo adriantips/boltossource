@@ -1,3 +1,4 @@
+#define _GNU_SOURCE   // strnlen and friends, glibc hides them otherwise
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,7 +25,7 @@ size_t strlcat(char *d, const char *s, size_t cap) {
     return dl + strlcpy(d + dl, s, cap - dl);
 }
 
-void *kmalloc(unsigned long long n) { return malloc(n ? (size_t)n : 1); }
+void *kmalloc(uint64_t n) { return malloc(n ? (size_t)n : 1); }
 void  kfree(void *p) { free(p); }
 
 #define NFILE 64

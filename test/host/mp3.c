@@ -1,10 +1,11 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <string.h>
 #include <assert.h>
 #include <math.h>
 
-void *kmalloc(unsigned long long n) { return malloc((size_t)n); }
+void *kmalloc(uint64_t n) { return malloc((size_t)n); }
 void kfree(void *p) { free(p); }
 
 #include "../../kernel/mp3.c"
