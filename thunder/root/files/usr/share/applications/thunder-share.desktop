@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Screen sharing
+Exec=thunder-offer share
+Icon=thunder-display
+NoDisplay=true

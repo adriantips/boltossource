@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Get an app
+Exec=thunder-offer offer
+Icon=thunder-store
+NoDisplay=true
