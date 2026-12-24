@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Music
+Comment=Plays what's in your Music folder
+Exec=thunder-music %F
+Icon=org.gnome.Music
+Categories=AudioVideo;Audio;Player;
+Keywords=songs;mp3;player;sound;
+StartupWMClass=thunder-music
+MimeType=audio/mpeg;audio/flac;audio/x-flac;audio/ogg;audio/x-vorbis+ogg;audio/x-opus+ogg;audio/mp4;audio/x-wav;audio/aac;

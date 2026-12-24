@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Weather
+Comment=The forecast for where you are
+Exec=thunder-weather
+Icon=weather
+Categories=Utility;
+Keywords=forecast;rain;temperature;
+StartupWMClass=thunder-weather
