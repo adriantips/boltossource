@@ -1,0 +1,6 @@
+#!/bin/sh
+# The live session has no password, so there would be no way back in.
+[ -e /etc/thunder/live ] && exit 0
+# If it ever falls over the screen stays hidden, and the next one asks again. If none of them can, it's back to the sign-in screen
+for i in 1 2 3 4 5; do thunder-lock; [ $? -lt 3 ] && exit; sleep 1; done
+kill "$LABWC_PID"
