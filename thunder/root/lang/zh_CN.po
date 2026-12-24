@@ -1,0 +1,3356 @@
+msgid "That's not a sum I can read"
+msgstr "这个算式看不懂"
+
+msgid "Length"
+msgstr "长度"
+
+msgid "metres"
+msgstr "米"
+
+msgid "kilometres"
+msgstr "千米"
+
+msgid "centimetres"
+msgstr "厘米"
+
+msgid "millimetres"
+msgstr "毫米"
+
+msgid "miles"
+msgstr "英里"
+
+msgid "yards"
+msgstr "码"
+
+msgid "feet"
+msgstr "英尺"
+
+msgid "inches"
+msgstr "英寸"
+
+msgid "Weight"
+msgstr "重量"
+
+msgid "kilograms"
+msgstr "千克"
+
+msgid "grams"
+msgstr "克"
+
+msgid "tonnes"
+msgstr "吨"
+
+msgid "pounds"
+msgstr "磅"
+
+msgid "ounces"
+msgstr "盎司"
+
+msgid "stone"
+msgstr "英石"
+
+msgid "Temperature"
+msgstr "温度"
+
+msgid "kelvin"
+msgstr "开尔文"
+
+msgid "space\4Volume"
+msgstr "体积"
+
+msgid "litres"
+msgstr "升"
+
+msgid "millilitres"
+msgstr "毫升"
+
+msgid "cubic metres"
+msgstr "立方米"
+
+msgid "US gallons"
+msgstr "美制加仑"
+
+msgid "US cups"
+msgstr "美制杯"
+
+msgid "US fluid ounces"
+msgstr "美制液盎司"
+
+msgid "UK gallons"
+msgstr "英制加仑"
+
+msgid "UK pints"
+msgstr "英制品脱"
+
+msgid "tablespoons"
+msgstr "汤匙"
+
+msgid "teaspoons"
+msgstr "茶匙"
+
+msgid "Area"
+msgstr "面积"
+
+msgid "square metres"
+msgstr "平方米"
+
+msgid "square kilometres"
+msgstr "平方千米"
+
+msgid "hectares"
+msgstr "公顷"
+
+msgid "acres"
+msgstr "英亩"
+
+msgid "square feet"
+msgstr "平方英尺"
+
+msgid "square miles"
+msgstr "平方英里"
+
+msgid "Speed"
+msgstr "速度"
+
+msgid "knots"
+msgstr "节"
+
+msgid "Time"
+msgstr "时间"
+
+msgid "seconds"
+msgstr "秒"
+
+msgid "minutes"
+msgstr "分钟"
+
+msgid "hours"
+msgstr "小时"
+
+msgid "days"
+msgstr "天"
+
+msgid "weeks"
+msgstr "周"
+
+msgid "years"
+msgstr "年"
+
+msgid "Data"
+msgstr "数据"
+
+msgid "megabits"
+msgstr "兆比特"
+
+msgid "Calculator"
+msgstr "计算器"
+
+msgid "Convert"
+msgstr "换算"
+
+msgid "Swap them"
+msgstr "互换"
+
+msgid "\n%d more"
+msgid_plural "\n%d more"
+msgstr[0] "\n还有 %d 项"
+
+msgid "This one repeats."
+msgstr "这是重复的日程。"
+
+msgid "Deleting it takes every one of them off the calendar."
+msgstr "删除后，日历上的每一次都会消失。"
+
+msgid "Delete"
+msgstr "删除"
+
+msgid "%OB %Y"
+msgstr "%Y年%-m月"
+
+msgid "%A %-d %B"
+msgstr "%-m月%-d日 %A"
+
+msgid "All day"
+msgstr "全天"
+
+msgid ", every week"
+msgstr "，每周"
+
+msgid ", every month"
+msgstr "，每月"
+
+msgid ", every year"
+msgstr "，每年"
+
+msgid "Nothing planned"
+msgstr "没有安排"
+
+msgid "Calendar"
+msgstr "日历"
+
+msgid "Today"
+msgstr "今天"
+
+msgid "Last month"
+msgstr "上个月"
+
+msgid "Next month"
+msgstr "下个月"
+
+msgid "Add something"
+msgstr "添加日程"
+
+msgid "Just once"
+msgstr "仅一次"
+
+msgid "Every week"
+msgstr "每周"
+
+msgid "Every month"
+msgstr "每月"
+
+msgid "Every year"
+msgstr "每年"
+
+msgid "Add"
+msgstr "添加"
+
+msgid "%d hour"
+msgid_plural "%d hours"
+msgstr[0] "%d 小时"
+
+msgid "Alarm"
+msgstr "闹钟"
+
+msgid "Five more minutes"
+msgstr "再等五分钟"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "%d h %d min"
+msgstr "%d 小时 %d 分钟"
+
+msgid "Same time as here"
+msgstr "和这里时间一样"
+
+msgid "%s ahead"
+msgstr "快 %s"
+
+msgid "%s behind"
+msgstr "慢 %s"
+
+msgid ", tomorrow"
+msgstr "，明天"
+
+msgid ", yesterday"
+msgstr "，昨天"
+
+msgid "Remove"
+msgstr "移除"
+
+msgid "Add a city"
+msgstr "添加城市"
+
+msgid "Don't know that one. Try the nearest big city"
+msgstr "没找到。试试附近的大城市"
+
+msgid ", every day"
+msgstr "，每天"
+
+msgid "Every day"
+msgstr "每天"
+
+msgid ", weekdays"
+msgstr "，工作日"
+
+msgid "Weekdays"
+msgstr "工作日"
+
+msgid ", once"
+msgstr "，一次"
+
+msgid "Once"
+msgstr "一次"
+
+msgid "Time's up"
+msgstr "时间到"
+
+msgid "Pause"
+msgstr "暂停"
+
+msgid "Go on"
+msgstr "继续"
+
+msgid "Start"
+msgstr "开始"
+
+msgid "Clock"
+msgstr "时钟"
+
+msgid "World"
+msgstr "世界时钟"
+
+msgid "Alarms"
+msgstr "闹钟"
+
+msgid "Timer"
+msgstr "计时器"
+
+msgid "Stopwatch"
+msgstr "秒表"
+
+msgid "What for"
+msgstr "用途"
+
+msgid "Pick days to repeat it, or none for just once. The computer has to be on."
+msgstr "选择要重复的日子，只响一次就不用选。电脑需要开着。"
+
+msgid "Add alarm"
+msgstr "添加闹钟"
+
+msgid "min"
+msgstr "分钟"
+
+msgid "%d min"
+msgstr "%d 分钟"
+
+msgid "1 h"
+msgstr "1 小时"
+
+msgid "Reset"
+msgstr "重置"
+
+msgid "Lap / Reset"
+msgstr "计次 / 重置"
+
+msgid "Choose a picture"
+msgstr "选择图片"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Use it"
+msgstr "使用"
+
+msgid "Dark"
+msgstr "深色"
+
+msgid "Light"
+msgstr "浅色"
+
+msgid "Amber"
+msgstr "琥珀色"
+
+msgid "Blue"
+msgstr "蓝色"
+
+msgid "Green"
+msgstr "绿色"
+
+msgid "Red"
+msgstr "红色"
+
+msgid "Grey"
+msgstr "灰色"
+
+msgid "Dark or light"
+msgstr "深色或浅色"
+
+msgid "Accent colour"
+msgstr "强调色"
+
+msgid "Wallpaper"
+msgstr "壁纸"
+
+msgid "Speakers"
+msgstr "扬声器"
+
+msgid "Headphones"
+msgstr "耳机"
+
+msgid "Microphone"
+msgstr "麦克风"
+
+msgid "That password isn't right."
+msgstr "密码不对。"
+
+msgid "That network is out of reach."
+msgstr "这个网络不在范围内。"
+
+msgid "The network turned the connection down."
+msgstr "网络拒绝了连接。"
+
+msgid "The network didn't answer. Try again."
+msgstr "网络没有回应。请再试一次。"
+
+msgid "Wi-Fi passwords have at least 8 characters."
+msgstr "Wi-Fi 密码至少有 8 个字符。"
+
+msgid "WPA3 doesn't work yet"
+msgstr "还不支持 WPA3"
+
+msgid "Its security is too old"
+msgstr "它的加密方式太旧"
+
+msgid "Needs a company sign-in"
+msgstr "需要公司账号"
+
+msgid "Connecting"
+msgstr "正在连接"
+
+msgid "Connected"
+msgstr "已连接"
+
+msgid "Disconnect"
+msgstr "断开"
+
+msgid "Forget"
+msgstr "忘记"
+
+msgid "Password"
+msgstr "密码"
+
+msgid "Connect"
+msgstr "连接"
+
+msgid "The Wi-Fi card stopped answering. Switch Wi-Fi off and on again."
+msgstr "Wi-Fi 网卡没有回应了。请关闭 Wi-Fi 再打开。"
+
+msgid "Looking for networks"
+msgstr "正在查找网络"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Network"
+msgstr "网络"
+
+msgid "VPN"
+msgstr "VPN"
+
+msgid "Processor and memory on the panel"
+msgstr "在面板上显示处理器和内存"
+
+msgid "Resolution"
+msgstr "分辨率"
+
+msgid "Size of everything"
+msgstr "整体大小"
+
+msgid "Volume"
+msgstr "音量"
+
+msgid "Output"
+msgstr "输出"
+
+msgid "Do not disturb"
+msgstr "勿扰"
+
+msgid "Notifications"
+msgstr "通知"
+
+msgid "Keyboard layout"
+msgstr "键盘布局"
+
+msgid "Key repeat"
+msgstr "按键重复"
+
+msgid "Pointer speed"
+msgstr "指针速度"
+
+msgid "Natural scrolling"
+msgstr "自然滚动"
+
+msgid "Left-handed"
+msgstr "左手使用"
+
+msgid "Typing Chinese, Japanese or Korean"
+msgstr "输入中文、日文或韩文"
+
+msgid "Shortcuts"
+msgstr "快捷键"
+
+msgid "Turn the screen dark"
+msgstr "调暗屏幕"
+
+msgid "Lock the screen"
+msgstr "锁定屏幕"
+
+msgid "Windows"
+msgstr "Windows"
+
+msgid "The PC's own settings"
+msgstr "电脑自身的设置"
+
+msgid "What's on the disk"
+msgstr "磁盘上有什么"
+
+msgid "Clean up"
+msgstr "清理"
+
+msgid "USB sticks"
+msgstr "U 盘"
+
+msgid "Updates"
+msgstr "更新"
+
+msgid "Web browser"
+msgstr "网页浏览器"
+
+msgid "Default apps"
+msgstr "默认应用"
+
+msgid "Language"
+msgstr "语言"
+
+msgid "Time zone"
+msgstr "时区"
+
+msgid "Date and time"
+msgstr "日期和时间"
+
+msgid "Sign in automatically"
+msgstr "自动登录"
+
+msgid "Other people"
+msgstr "其他人"
+
+msgid "Printers"
+msgstr "打印机"
+
+msgid "Text size"
+msgstr "文字大小"
+
+msgid "Big pointer"
+msgstr "大指针"
+
+msgid "Sticky keys"
+msgstr "粘滞键"
+
+msgid "High contrast"
+msgstr "高对比度"
+
+msgid "Opsec"
+msgstr "Opsec"
+
+msgid "About this computer"
+msgstr "关于这台电脑"
+
+msgid "Monitor"
+msgstr "监视器"
+
+msgid "Uses the files from your own copy"
+msgstr "使用你自己那份游戏的文件"
+
+msgid "Get the engine"
+msgstr "获取引擎"
+
+msgid "Play"
+msgstr "开始玩"
+
+msgid "Uses the files from your own copy. Online, or against bots"
+msgstr "使用你自己那份游戏的文件。可联机，也可对战机器人"
+
+msgid "Java Edition. Sign in with the account that owns it"
+msgstr "Java 版。请用拥有它的账号登录"
+
+msgid "Install"
+msgstr "安装"
+
+msgid "Windows programs"
+msgstr "Windows 程序"
+
+msgid "Double-click an .exe or .msi file and it opens with Wine"
+msgstr "双击 .exe 或 .msi 文件，就会用 Wine 打开"
+
+msgid "Settings"
+msgstr "设置"
+
+msgid "Choose folder"
+msgstr "选择文件夹"
+
+msgid "Where is your Half-Life folder?"
+msgstr "你的 Half-Life 文件夹在哪里？"
+
+msgid "Use this folder"
+msgstr "使用这个文件夹"
+
+msgid "That folder has no \"valve\" folder in it. Pick the one named Half-Life."
+msgstr "这个文件夹里没有“valve”文件夹。请选择名为 Half-Life 的那个。"
+
+msgid "Starting"
+msgstr "正在启动"
+
+msgid "Games"
+msgstr "游戏"
+
+msgid "More games"
+msgstr "更多游戏"
+
+msgid "Half-Life and Counter-Strike look for a Half-Life folder in Games, Downloads and on USB sticks. On a PC with Steam it's in steamapps/common."
+msgstr "Half-Life 和 Counter-Strike 会在“游戏”、“下载”和 U 盘里查找 Half-Life 文件夹。在装有 Steam 的电脑上，它位于 steamapps/common。"
+
+msgid "That password isn't right"
+msgstr "密码不对"
+
+msgid "Caps Lock is on"
+msgstr "大写锁定已打开"
+
+msgid "Sign in"
+msgstr "登录"
+
+msgid "Restart"
+msgstr "重新启动"
+
+msgid "Shut down"
+msgstr "关机"
+
+msgid "Food"
+msgstr "餐饮"
+
+msgid "Home"
+msgstr "居家"
+
+msgid "Travel"
+msgstr "旅行"
+
+msgid "Fun"
+msgstr "娱乐"
+
+msgid "Clothes"
+msgstr "衣物"
+
+msgid "Health"
+msgstr "健康"
+
+msgid "Phone and internet"
+msgstr "电话和网络"
+
+msgid "Gifts"
+msgstr "礼物"
+
+msgid "School"
+msgstr "学习"
+
+msgid "Other"
+msgstr "其他"
+
+msgid "Income"
+msgstr "收入"
+
+msgid "%a %-d %b"
+msgstr "%-m月%-d日 %a"
+
+msgid "Nothing this month"
+msgstr "这个月没有"
+
+msgid "Money"
+msgstr "账本"
+
+msgid "Spent"
+msgstr "支出"
+
+msgid "Got"
+msgstr "收入"
+
+msgid "How much"
+msgstr "金额"
+
+msgid "Currency"
+msgstr "货币"
+
+msgid "Processor  %d%%"
+msgstr "处理器  %d%%"
+
+msgid "Memory  %s of %s"
+msgstr "内存  %s / %s"
+
+msgid "Disk: %s free of %s.  On for %d h %02d min.  %d processors"
+msgstr "磁盘：可用 %s，共 %s。  已开机 %d 小时 %02d 分钟。  %d 个处理器"
+
+msgid "End %s?"
+msgstr "要结束 %s 吗？"
+
+msgid "Anything it hasn't saved is lost."
+msgstr "没有保存的内容会丢失。"
+
+msgid "End it"
+msgstr "结束"
+
+msgid "%s belongs to the system, so it stays."
+msgstr "%s 是系统的一部分，所以不能结束。"
+
+msgid "Processor"
+msgstr "处理器"
+
+msgid "Memory"
+msgstr "内存"
+
+msgid "Program"
+msgstr "程序"
+
+msgid "User"
+msgstr "用户"
+
+msgid "Number"
+msgstr "编号"
+
+msgid "Nothing playing"
+msgstr "没有在播放"
+
+msgid "This file won't play"
+msgstr "这个文件无法播放"
+
+msgid "mpv didn't start"
+msgstr "mpv 没有启动"
+
+msgid "Music"
+msgstr "音乐"
+
+msgid "Open the folder"
+msgstr "打开文件夹"
+
+msgid "Put some music in your Music folder and it shows up here."
+msgstr "把音乐放进“音乐”文件夹，就会出现在这里。"
+
+msgid "Shuffle"
+msgstr "随机播放"
+
+msgid "Back"
+msgstr "返回"
+
+msgid "Next"
+msgstr "下一个"
+
+msgid "New note"
+msgstr "新建笔记"
+
+msgid "%-d %b %Y"
+msgstr "%Y年%-m月%-d日"
+
+msgid "Notes"
+msgstr "笔记"
+
+msgid "Delete this note?"
+msgstr "要删除这条笔记吗？"
+
+msgid "It goes to the trash."
+msgstr "它会进入回收站。"
+
+msgid "There's no trash here."
+msgstr "这里没有回收站。"
+
+msgid "Delete it for good?"
+msgstr "要彻底删除吗？"
+
+msgid "Delete this note"
+msgstr "删除这条笔记"
+
+msgid "This is a program for Windows"
+msgstr "这是 Windows 程序"
+
+msgid "Wine can run many of those here. It isn't installed yet."
+msgstr "Wine 可以在这里运行其中很多程序。它还没有安装。"
+
+msgid "The game needs its engine"
+msgstr "这个游戏需要它的引擎"
+
+msgid "Half-Life and Counter-Strike run on a free engine here. It isn't installed yet."
+msgstr "Half-Life 和 Counter-Strike 在这里用一个自由引擎运行。它还没有安装。"
+
+msgid "Printing isn't installed yet"
+msgstr "打印功能还没有安装"
+
+msgid "Most people never print, so it's kept out until you ask."
+msgstr "很多人从不打印，所以需要时才安装。"
+
+msgid "This needs something that isn't installed yet"
+msgstr "这需要一样还没有安装的东西"
+
+msgid "Try again"
+msgstr "再试一次"
+
+msgid "Close"
+msgstr "关闭"
+
+msgid "That's not the one. Try again."
+msgstr "不是这个。请再试一次。"
+
+msgid "Start with an empty list?"
+msgstr "要从空白列表开始吗？"
+
+msgid "Without that password nobody can open the old sign-ins. Your apps will ask you to sign in again."
+msgstr "没有那个密码，谁也打不开旧的登录信息。你的应用会让你重新登录。"
+
+msgid "Start over"
+msgstr "重新开始"
+
+msgid "Saved sign-ins"
+msgstr "已保存的登录信息"
+
+msgid "Open your saved sign-ins"
+msgstr "打开已保存的登录信息"
+
+msgid "Your password changed, but the sign-ins your apps saved are still locked with the old one. Type the old one once."
+msgstr "你的密码变了，但应用保存的登录信息还用旧密码锁着。请输入一次旧密码。"
+
+msgid "An app wants a sign-in it saved. They're locked with your password."
+msgstr "有应用需要它保存的登录信息。这些信息用你的密码锁着。"
+
+msgid "I don't know it"
+msgstr "我不知道"
+
+msgid "Open"
+msgstr "打开"
+
+msgid "Not now"
+msgstr "以后再说"
+
+msgid "Screen sharing"
+msgstr "屏幕共享"
+
+msgid "Show your screen?"
+msgstr "要展示你的屏幕吗？"
+
+msgid "An app wants to share it. The others see everything on it until you stop sharing there."
+msgstr "有应用想共享屏幕。在你停止共享之前，对方能看到屏幕上的一切。"
+
+msgid "Show it"
+msgstr "展示"
+
+msgid "Don't"
+msgstr "不了"
+
+msgid "Pencil"
+msgstr "铅笔"
+
+msgid "Line"
+msgstr "直线"
+
+msgid "Box"
+msgstr "矩形"
+
+msgid "Oval"
+msgstr "椭圆"
+
+msgid "Fill"
+msgstr "填充"
+
+msgid "Eraser"
+msgstr "橡皮"
+
+msgid "Pick a colour from the picture"
+msgstr "从图片中取色"
+
+msgid "Untitled"
+msgstr "未命名"
+
+msgid "Paint"
+msgstr "画图"
+
+msgid "Save picture"
+msgstr "保存图片"
+
+msgid "Save"
+msgstr "保存"
+
+msgid "Save this picture first?"
+msgstr "要先保存这张图片吗？"
+
+msgid "Don't save"
+msgstr "不保存"
+
+msgid "Open picture"
+msgstr "打开图片"
+
+msgid "Save as"
+msgstr "另存为"
+
+msgid "Undo"
+msgstr "撤销"
+
+msgid "Redo"
+msgstr "重做"
+
+msgid "Closer"
+msgstr "放大"
+
+msgid "Further away"
+msgstr "缩小"
+
+msgid "Filled"
+msgstr "实心"
+
+msgid "Width"
+msgstr "粗细"
+
+msgid "Open this link?"
+msgstr "要打开这个链接吗？"
+
+msgid "This file has a password"
+msgstr "这个文件有密码"
+
+msgid "That file won't open"
+msgstr "这个文件打不开"
+
+msgid "of %d"
+msgstr "/ %d"
+
+msgid "Open a PDF"
+msgstr "打开 PDF"
+
+msgid "Smaller"
+msgstr "缩小"
+
+msgid "Bigger"
+msgstr "放大"
+
+msgid "Fit width"
+msgstr "适合宽度"
+
+msgid "Next one"
+msgstr "下一处"
+
+msgid "The one before"
+msgstr "上一处"
+
+msgid "Find in the text"
+msgstr "在文中查找"
+
+msgid "No file open"
+msgstr "没有打开的文件"
+
+msgid "Delete %s?"
+msgstr "要删除 %s 吗？"
+
+msgid "Record"
+msgstr "录音"
+
+msgid "Nothing came in. Try the other source."
+msgstr "没有收到声音。试试另一个来源。"
+
+msgid "Saved"
+msgstr "已保存"
+
+msgid "Recording"
+msgstr "正在录音"
+
+msgid "What the computer is playing"
+msgstr "电脑正在播放的声音"
+
+msgid "Another microphone"
+msgstr "另一个麦克风"
+
+msgid "Recorder"
+msgstr "录音机"
+
+msgid "Your recordings show up here."
+msgstr "你的录音会出现在这里。"
+
+msgid "Version %s"
+msgstr "版本 %s"
+
+msgid "Build %s"
+msgstr "构建 %s"
+
+msgid "Name of this computer"
+msgstr "这台电脑的名称"
+
+msgid "How others see it on the network"
+msgstr "别人在网络上看到的名称"
+
+msgid "Cores"
+msgstr "核心"
+
+msgid "Disk"
+msgstr "磁盘"
+
+msgid "Graphics"
+msgstr "显卡"
+
+msgid "Running for"
+msgstr "已运行"
+
+msgid "Look closer"
+msgstr "仔细看看"
+
+msgid "Which programs run, and what they use"
+msgstr "哪些程序在运行，用了多少"
+
+msgid "Hardware"
+msgstr "硬件"
+
+msgid "Everything that's plugged in, and what drives it"
+msgstr "接上的所有设备，以及驱动它们的程序"
+
+msgid "Show"
+msgstr "显示"
+
+msgid "Check this PC"
+msgstr "检查这台电脑"
+
+msgid "Three minutes of sound, network, disk and speed. It writes a report without names or addresses"
+msgstr "用三分钟检查声音、网络、磁盘和速度。报告里没有姓名和地址"
+
+msgid "Normal"
+msgstr "标准"
+
+msgid "Big"
+msgstr "大"
+
+msgid "Huge"
+msgstr "特大"
+
+msgid "Seeing"
+msgstr "视觉"
+
+msgid "Just the letters. Display has a size for everything"
+msgstr "只改变文字。“显示”里可以调整整体大小"
+
+msgid "Black, white, and clear lines around things"
+msgstr "黑白分明，边框清晰"
+
+msgid "Magnifier"
+msgstr "放大镜"
+
+msgid "Shows what's around the pointer twice as big"
+msgstr "把指针周围放大两倍"
+
+msgid "Typing"
+msgstr "输入"
+
+msgid "Shift, Ctrl and Alt wait for the next key, so you never have to hold two. Twice keeps them down"
+msgstr "Shift、Ctrl 和 Alt 会等待下一个键，不必同时按住两个键。按两次会保持按下"
+
+msgid "Mail"
+msgstr "邮件"
+
+msgid "Text"
+msgstr "文本"
+
+msgid "Pictures"
+msgstr "图片"
+
+msgid "Video"
+msgstr "视频"
+
+msgid "PDF"
+msgstr "PDF"
+
+msgid "Archives"
+msgstr "压缩文件"
+
+msgid "Folders"
+msgstr "文件夹"
+
+msgid "Choose a program"
+msgstr "选择程序"
+
+msgid "Add one"
+msgstr "添加一个"
+
+msgid "Nothing installed"
+msgstr "没有安装任何程序"
+
+msgid "Starts with the computer"
+msgstr "随电脑启动"
+
+msgid "It goes back to how it was in %d second."
+msgid_plural "It goes back to how it was in %d seconds."
+msgstr[0] "%d 秒后恢复原样。"
+
+msgid "Does this look right?"
+msgstr "看起来对吗？"
+
+msgid "Go back"
+msgstr "恢复"
+
+msgid "Keep it"
+msgstr "保留"
+
+msgid "That didn't work."
+msgstr "没有成功。"
+
+msgid "Restart now?"
+msgstr "现在重新启动吗？"
+
+msgid "This graphics card can only change its resolution while the computer starts."
+msgstr "这块显卡只能在电脑启动时更改分辨率。"
+
+msgid "Later"
+msgstr "以后"
+
+msgid "The screen didn't answer."
+msgstr "屏幕没有回应。"
+
+msgid "It changes at the next start."
+msgstr "下次启动时更改。"
+
+msgid "This graphics card keeps the resolution the computer started with."
+msgstr "这块显卡会保持电脑启动时的分辨率。"
+
+msgid "Upright"
+msgstr "正常"
+
+msgid "Turned left"
+msgstr "向左旋转"
+
+msgid "Turned right"
+msgstr "向右旋转"
+
+msgid "Upside down"
+msgstr "上下颠倒"
+
+msgid "Refresh rate"
+msgstr "刷新率"
+
+msgid "Bigger is easier to read on a sharp screen"
+msgstr "在清晰的屏幕上，大一些更容易看清"
+
+msgid "Picture"
+msgstr "画面方向"
+
+msgid "The menu. Start typing to search"
+msgstr "菜单。直接输入即可搜索"
+
+msgid "The next window"
+msgstr "下一个窗口"
+
+msgid "Half the screen, or all of it"
+msgstr "半个屏幕或整个屏幕"
+
+msgid "Nothing but this window"
+msgstr "只留这个窗口"
+
+msgid "Show the desktop"
+msgstr "显示桌面"
+
+msgid "Close the window"
+msgstr "关闭窗口"
+
+msgid "Files"
+msgstr "文件"
+
+msgid "Terminal"
+msgstr "终端"
+
+msgid "A picture of the screen"
+msgstr "截取屏幕"
+
+msgid "A picture of a part of it"
+msgstr "截取屏幕的一部分"
+
+msgid "Keyboard"
+msgstr "键盘"
+
+msgid "How soon a key you hold starts repeating"
+msgstr "按住一个键多久后开始重复"
+
+msgid "Repeat speed"
+msgstr "重复速度"
+
+msgid "Num Lock on at the start"
+msgstr "启动时打开 Num Lock"
+
+msgid "Try it here"
+msgstr "在这里试试"
+
+msgid "Test"
+msgstr "测试"
+
+msgid "Comes from Apps, one for each language"
+msgstr "在“应用”里获取，每种语言一个"
+
+msgid "Mouse"
+msgstr "鼠标"
+
+msgid "Faster when you move faster"
+msgstr "移动越快，指针越快"
+
+msgid "Off is steadier for games"
+msgstr "关闭后玩游戏更稳"
+
+msgid "Wheel speed"
+msgstr "滚轮速度"
+
+msgid "The page follows your finger"
+msgstr "页面跟随手指移动"
+
+msgid "Swaps the two buttons"
+msgstr "交换左右按键"
+
+msgid "Two small numbers next to the clock"
+msgstr "时钟旁边的两个小数字"
+
+msgid "Appearance"
+msgstr "外观"
+
+msgid "Display"
+msgstr "显示"
+
+msgid "Sound"
+msgstr "声音"
+
+msgid "Keyboard and mouse"
+msgstr "键盘和鼠标"
+
+msgid "Power"
+msgstr "电源"
+
+msgid "Storage"
+msgstr "存储"
+
+msgid "Language and time"
+msgstr "语言和时间"
+
+msgid "Users"
+msgstr "用户"
+
+msgid "Accessibility"
+msgstr "辅助功能"
+
+msgid "About"
+msgstr "关于"
+
+msgid "none"
+msgstr "无"
+
+msgid "Nothing by that name"
+msgstr "没有这个名称"
+
+msgid "Search"
+msgstr "搜索"
+
+msgid "Wi-Fi card"
+msgstr "Wi-Fi 网卡"
+
+msgid "ThunderOS can't use this one yet. A network cable works, and so does a phone with USB tethering."
+msgstr "ThunderOS 还不能使用这块网卡。可以用网线，也可以用手机的 USB 共享网络。"
+
+msgid "Connection"
+msgstr "连接"
+
+msgid "Address"
+msgstr "地址"
+
+msgid "Router"
+msgstr "路由器"
+
+msgid "Name servers"
+msgstr "域名服务器"
+
+msgid "Hardware address"
+msgstr "硬件地址"
+
+msgid "Programs show up here once they've had something to say."
+msgstr "发过通知的程序会出现在这里。"
+
+msgid "5 seconds"
+msgstr "5 秒"
+
+msgid "10 seconds"
+msgstr "10 秒"
+
+msgid "30 seconds"
+msgstr "30 秒"
+
+msgid "Until I close them"
+msgstr "直到我关闭"
+
+msgid "Nothing pops up. It all waits in the list behind the clock"
+msgstr "什么都不弹出。全部在时钟后面的列表里等着"
+
+msgid "They stay for"
+msgstr "停留时间"
+
+msgid "Programs"
+msgstr "程序"
+
+msgid "Standard"
+msgstr "标准"
+
+msgid "How ThunderOS comes. It has no tracking of its own, but programs and websites do as they like"
+msgstr "ThunderOS 的初始状态。它自己不跟踪你，但程序和网站各行其是"
+
+msgid "Private"
+msgstr "私密"
+
+msgid "Trackers and telemetry can't be reached by any program, and browsers are told to give away less"
+msgstr "任何程序都连不上跟踪器和遥测，浏览器透露的信息也更少"
+
+msgid "Hidden"
+msgstr "隐藏"
+
+msgid "Private, and every program goes through I2P, so no website sees your address. Slow, and only the web has a way out: no calls, no games, no local network"
+msgstr "在私密的基础上，所有程序都经过 I2P，所以网站看不到你的地址。速度慢，而且只有网页能出去：不能通话、玩游戏或访问本地网络"
+
+msgid "On for everything you open from now on. Restart programs that are already running, and sign out once to reach the ones in a terminal."
+msgstr "对之后打开的一切生效。请重新启动正在运行的程序，终端里的程序需要注销一次。"
+
+msgid "I2P needs a few minutes to find its way the first time. Until then nothing gets through, which is the point."
+msgstr "I2P 第一次需要几分钟找到路。在那之前什么都过不去，这正是它的意义。"
+
+msgid "Setting up. The first time it gets the I2P router, which takes a minute"
+msgstr "正在准备。第一次要获取 I2P 路由器，大约一分钟"
+
+msgid "Setting up"
+msgstr "正在准备"
+
+msgid "No answer. I2P may still be finding its way"
+msgstr "没有回应。I2P 可能还在找路"
+
+msgid "No answer"
+msgstr "没有回应"
+
+msgid "Asking"
+msgstr "正在询问"
+
+msgid "What websites see"
+msgstr "网站看到的"
+
+msgid "Look"
+msgstr "查看"
+
+msgid "Your address"
+msgstr "你的地址"
+
+msgid "Asks the Tor Project's checking page"
+msgstr "询问 Tor 项目的检测页面"
+
+msgid "What it can't do"
+msgstr "它做不到的"
+
+msgid "Signing in somewhere tells them who you are, wherever you come from. At Hidden, whoever runs the way out of I2P sees which sites are visited, but not by whom"
+msgstr "无论你从哪里来，登录就等于告诉对方你是谁。在“隐藏”下，I2P 出口的运营者能看到访问了哪些网站，但看不到是谁访问的"
+
+msgid "Restart into %s?"
+msgstr "要重新启动到 %s 吗？"
+
+msgid "Just this once. After that it starts the way it always does."
+msgstr "只有这一次。之后照常启动。"
+
+msgid "Start something else"
+msgstr "启动其他系统"
+
+msgid "Also called BIOS or UEFI. For the order it starts from, fans and the like"
+msgstr "也叫 BIOS 或 UEFI。用来设置启动顺序、风扇等"
+
+msgid "Never"
+msgstr "从不"
+
+msgid "After a minute"
+msgstr "1 分钟后"
+
+msgid "After 5 minutes"
+msgstr "5 分钟后"
+
+msgid "After 10 minutes"
+msgstr "10 分钟后"
+
+msgid "After 15 minutes"
+msgstr "15 分钟后"
+
+msgid "After half an hour"
+msgstr "半小时后"
+
+msgid "After an hour"
+msgstr "1 小时后"
+
+msgid "Quiet"
+msgstr "安静"
+
+msgid "Balanced"
+msgstr "平衡"
+
+msgid "Fast"
+msgstr "快速"
+
+msgid "When nobody touches anything. A film or a call keeps it on"
+msgstr "没有人操作时。看电影或通话时屏幕保持亮着"
+
+msgid "It asks for your password when you're back"
+msgstr "回来时会要求输入密码"
+
+msgid "Quiet stays cool, fast never slows down"
+msgstr "“安静”保持凉爽，“快速”从不降速"
+
+msgid "Right now"
+msgstr "现在的状态"
+
+msgid "Remove this printer?"
+msgstr "要移除这台打印机吗？"
+
+msgid "Adding"
+msgstr "正在添加"
+
+msgid "Use this one unless I say otherwise"
+msgstr "没有另外指定时使用这台"
+
+msgid "Test page"
+msgstr "测试页"
+
+msgid "None yet"
+msgstr "还没有"
+
+msgid "Nothing found. The printer has to be on, and on the same network as this computer."
+msgstr "没有找到。打印机需要开着，并且和这台电脑在同一个网络里。"
+
+msgid "Looking for printers"
+msgstr "正在查找打印机"
+
+msgid "Nearby"
+msgstr "附近"
+
+msgid "Look again"
+msgstr "重新查找"
+
+msgid "Most printers from the last ten years work, as long as they're on your network. Ones on a USB cable don't yet"
+msgstr "近十年的打印机只要在你的网络里，大多都能用。USB 线连接的还不行"
+
+msgid "Get it"
+msgstr "获取"
+
+msgid "There's nothing to play sound with."
+msgstr "没有可以播放声音的设备。"
+
+msgid "Input"
+msgstr "输入"
+
+msgid "Level"
+msgstr "音量级别"
+
+msgid "There's no microphone."
+msgstr "没有麦克风。"
+
+msgid "Two short notes"
+msgstr "两个短音"
+
+msgid "Empty the trash?"
+msgstr "要清空回收站吗？"
+
+msgid "What's in it is gone for good."
+msgstr "里面的东西会彻底消失。"
+
+msgid "Empty"
+msgstr "清空"
+
+msgid "%s free of %s"
+msgstr "可用 %s，共 %s"
+
+msgid "Your files"
+msgstr "你的文件"
+
+msgid "With ThunderOS itself"
+msgstr "包括 ThunderOS 本身"
+
+msgid "Trash"
+msgstr "回收站"
+
+msgid "Leftovers"
+msgstr "残留文件"
+
+msgid "Downloads and pictures that programs keep around to be quicker"
+msgstr "程序为了更快而保留的下载内容和图片"
+
+msgid "Something still has files open on it. Close them and try again."
+msgstr "还有程序打开着上面的文件。请关闭后再试一次。"
+
+msgid "%s can be pulled out now."
+msgstr "现在可以拔出 %s 了。"
+
+msgid "Eject"
+msgstr "弹出"
+
+msgid "None right now"
+msgstr "现在没有"
+
+msgid "For ThunderOS and the programs that speak it"
+msgstr "用于 ThunderOS 和支持它的程序"
+
+msgid "Programs that are open keep the old one until you start them again."
+msgstr "已打开的程序在重新启动前仍使用原来的语言。"
+
+msgid "Type a big city near you"
+msgstr "输入你附近的大城市"
+
+msgid "24-hour clock"
+msgstr "24 小时制"
+
+msgid "Set the clock by itself"
+msgstr "自动校准时钟"
+
+msgid "From the internet"
+msgstr "来自互联网"
+
+msgid "Set"
+msgstr "设置时间"
+
+msgid "Windows is on this computer too"
+msgstr "这台电脑上也有 Windows"
+
+msgid "Keeps both from moving each other's clock"
+msgstr "避免两个系统互相改动时钟"
+
+msgid "%d program has a newer version."
+msgid_plural "%d programs have a newer version."
+msgstr[0] "%d 个程序有新版本。"
+
+msgid "Looking"
+msgstr "正在查找"
+
+msgid "ThunderOS %s is ready. It takes over at the next start."
+msgstr "ThunderOS %s 准备好了。下次启动时生效。"
+
+msgid "The update server didn't answer."
+msgstr "更新服务器没有回应。"
+
+msgid "ThunderOS %s didn't start on this computer last time, so it went back to this one. You can try it again."
+msgstr "上次 ThunderOS %s 没能在这台电脑上启动，所以回到了这个版本。你可以再试一次。"
+
+msgid "ThunderOS %s is out. It's a download of %s."
+msgstr "ThunderOS %s 发布了。下载大小为 %s。"
+
+msgid "This is the newest version."
+msgstr "这是最新版本。"
+
+msgid "Update"
+msgstr "更新"
+
+msgid "Look now to find out."
+msgstr "现在查一下就知道了。"
+
+msgid "All of them are up to date."
+msgstr "全部都是最新的。"
+
+msgid "Go back to the version before?"
+msgstr "要回到上一个版本吗？"
+
+msgid "Your files and programs stay as they are. It happens at the next start."
+msgstr "你的文件和程序保持不变。下次启动时生效。"
+
+msgid "Look now"
+msgstr "现在查看"
+
+msgid "Look once a day"
+msgstr "每天查看一次"
+
+msgid "It only tells you. Nothing gets installed by itself"
+msgstr "只是提醒你。不会自行安装任何东西"
+
+msgid "Update everything"
+msgstr "全部更新"
+
+msgid "The version before"
+msgstr "上一个版本"
+
+msgid "Still here, in case this one gives you trouble"
+msgstr "还留着，以防这个版本出问题"
+
+msgid "Password changed."
+msgstr "密码已更改。"
+
+msgid "The current password isn't right."
+msgstr "当前密码不对。"
+
+msgid "That password is too short."
+msgstr "这个密码太短。"
+
+msgid "That password is too simple."
+msgstr "这个密码太简单。"
+
+msgid "The password wasn't changed."
+msgstr "密码没有更改。"
+
+msgid "Type a password first."
+msgstr "请先输入密码。"
+
+msgid "The two passwords don't match."
+msgstr "两次输入的密码不一样。"
+
+msgid "That name is taken, or has something in it that doesn't work. Small letters and numbers do."
+msgstr "这个名称已被使用，或含有不能用的字符。小写字母和数字可以用。"
+
+msgid "Remove %s?"
+msgstr "要移除 %s 吗？"
+
+msgid "May change the system"
+msgstr "可以更改系统"
+
+msgid "Nobody else uses this computer."
+msgstr "没有其他人使用这台电脑。"
+
+msgid "A name and a password, please."
+msgstr "请输入名称和密码。"
+
+msgid "Your name"
+msgstr "你的名字"
+
+msgid "No password when the computer starts. Saved sign-ins are less safe that way"
+msgstr "电脑启动时不要密码。这样保存的登录信息会不太安全"
+
+msgid "Current password"
+msgstr "当前密码"
+
+msgid "New password"
+msgstr "新密码"
+
+msgid "Again"
+msgstr "再输入一次"
+
+msgid "Change"
+msgstr "更改"
+
+msgid "Add somebody"
+msgstr "添加用户"
+
+msgid "Name"
+msgstr "名字"
+
+msgid "Name to sign in with"
+msgstr "登录用的名称"
+
+msgid "Connected to %s. %s in, %s out"
+msgstr "已连接到 %s。收到 %s，发出 %s"
+
+msgid "Waiting for the server to answer"
+msgstr "正在等待服务器回应"
+
+msgid "Not connected"
+msgstr "未连接"
+
+msgid "Add the WireGuard file your VPN gives you"
+msgstr "添加 VPN 提供的 WireGuard 文件"
+
+msgid "Disconnecting"
+msgstr "正在断开"
+
+msgid "Remove this VPN?"
+msgstr "要移除这个 VPN 吗？"
+
+msgid "You can add its file again later."
+msgstr "以后可以再次添加它的文件。"
+
+msgid "Kill switch"
+msgstr "断网保护"
+
+msgid "If the VPN drops, nothing goes out until it's back"
+msgstr "VPN 断开后，恢复之前什么都不会发出去"
+
+msgid "Choose a WireGuard file"
+msgstr "选择 WireGuard 文件"
+
+msgid "WireGuard files"
+msgstr "WireGuard 文件"
+
+msgid "That file can't be read."
+msgstr "这个文件无法读取。"
+
+msgid "Add a WireGuard file"
+msgstr "添加 WireGuard 文件"
+
+msgid "Get one from Proton"
+msgstr "从 Proton 获取"
+
+msgid "Still open"
+msgstr "还开着"
+
+msgid "There may be something to save. This carries on by itself once they're closed."
+msgstr "可能还有内容要保存。全部关闭后会自动继续。"
+
+msgid "Shut down anyway"
+msgstr "仍然关机"
+
+msgid "Restart anyway"
+msgstr "仍然重新启动"
+
+msgid "Log out anyway"
+msgstr "仍然注销"
+
+msgid "Stay"
+msgstr "留下"
+
+msgid "ThunderOS %s is out"
+msgstr "ThunderOS %s 发布了"
+
+msgid "Click to see what's new and get it."
+msgstr "点击查看新内容并获取。"
+
+msgid "Click to update."
+msgstr "点击更新。"
+
+msgid "Menu"
+msgstr "菜单"
+
+msgid "All"
+msgstr "全部"
+
+msgid "Internet"
+msgstr "互联网"
+
+msgid "Media"
+msgstr "媒体"
+
+msgid "Office"
+msgstr "办公"
+
+msgid "Tools"
+msgstr "工具"
+
+msgid "System"
+msgstr "系统"
+
+msgid "Coding"
+msgstr "编程"
+
+msgid "Take off the panel"
+msgstr "从面板移除"
+
+msgid "Keep on the panel"
+msgstr "保留在面板"
+
+msgid "Show in Apps"
+msgstr "在“应用”中查看"
+
+msgid "Home folder"
+msgstr "主文件夹"
+
+msgid "Search apps, settings and files"
+msgstr "搜索应用、设置和文件"
+
+msgid "Lock"
+msgstr "锁定"
+
+msgid "Log out"
+msgstr "注销"
+
+msgid "now"
+msgstr "现在"
+
+msgid "%d h"
+msgstr "%d 小时"
+
+msgid "%d d"
+msgstr "%d 天"
+
+msgid "Nothing new"
+msgstr "没有新通知"
+
+msgid "Clear all"
+msgstr "全部清除"
+
+msgid "Network cable"
+msgstr "网线"
+
+msgid "Network settings"
+msgstr "网络设置"
+
+msgid "No speakers or headphones found"
+msgstr "没有找到扬声器或耳机"
+
+msgid "Mute"
+msgstr "静音"
+
+msgid "Sound settings"
+msgstr "声音设置"
+
+msgid "%s can be pulled out now"
+msgstr "现在可以拔出 %s 了"
+
+msgid "%s is still being used"
+msgstr "%s 还在使用中"
+
+msgid "Something has files open on it. Close them and try again."
+msgstr "有程序打开着上面的文件。请关闭后再试一次。"
+
+msgid "Click to see what's on it."
+msgstr "点击查看里面的内容。"
+
+msgid "Open Calendar"
+msgstr "打开日历"
+
+msgid "Popular"
+msgstr "热门"
+
+msgid "All apps"
+msgstr "全部应用"
+
+msgid "Installed"
+msgstr "已安装"
+
+msgid "Chat"
+msgstr "聊天"
+
+msgid "Create"
+msgstr "创作"
+
+msgid "Music and video"
+msgstr "音乐和视频"
+
+msgid "Learning"
+msgstr "学习"
+
+msgid "Your own files and settings stay where they are."
+msgstr "你自己的文件和设置都会保留。"
+
+msgid "Waiting"
+msgstr "正在等待"
+
+msgid "Waiting for the one before it"
+msgstr "正在等待前一个"
+
+msgid "It stopped before it was done. Try again."
+msgstr "还没完成就停止了。请再试一次。"
+
+msgid "%s is installed"
+msgstr "已安装%s"
+
+msgid "Apps"
+msgstr "应用"
+
+msgid "The thunder command is missing."
+msgstr "缺少 thunder 命令。"
+
+msgid "From %s%s"
+msgstr "来源：%s%s"
+
+msgid ". Not open source. Installing it means you accept its terms"
+msgstr "。不是开源软件。安装即表示你接受它的条款"
+
+msgid "More from Debian"
+msgstr "更多来自 Debian"
+
+msgid "Couldn't get Debian's list of packages. Is the network connected?"
+msgstr "无法获取 Debian 的软件包列表。网络连接了吗？"
+
+msgid "Getting Debian's list of packages. This happens once a day at most."
+msgstr "正在获取 Debian 的软件包列表。每天最多一次。"
+
+msgid "Not here? Debian has 60,000 more packages."
+msgstr "这里没有？Debian 还有 60,000 个软件包。"
+
+msgid "Nothing else by that name."
+msgstr "没有其他同名的了。"
+
+msgid "Looking through Debian's packages too"
+msgstr "也在 Debian 的软件包里查找"
+
+msgid "Search for an app"
+msgstr "搜索应用"
+
+msgid "You're running from the stick, so what you install here is gone after a restart. Install ThunderOS to a disk to keep it."
+msgstr "你正在从 U 盘运行，所以在这里安装的东西重新启动后就没了。把 ThunderOS 安装到磁盘上才能保留。"
+
+msgid "Search those too"
+msgstr "也搜索那些"
+
+msgid "English (US)"
+msgstr "英语（美国）"
+
+msgid "English (UK)"
+msgstr "英语（英国）"
+
+msgid "English (US, with accents)"
+msgstr "英语（美国，带重音符号）"
+
+msgid "Albanian"
+msgstr "阿尔巴尼亚语"
+
+msgid "Belgian"
+msgstr "比利时"
+
+msgid "Portuguese (Brazil)"
+msgstr "葡萄牙语（巴西）"
+
+msgid "Bulgarian"
+msgstr "保加利亚语"
+
+msgid "Canadian (French)"
+msgstr "加拿大（法语）"
+
+msgid "Croatian"
+msgstr "克罗地亚语"
+
+msgid "Czech"
+msgstr "捷克语"
+
+msgid "Danish"
+msgstr "丹麦语"
+
+msgid "Dutch"
+msgstr "荷兰语"
+
+msgid "Estonian"
+msgstr "爱沙尼亚语"
+
+msgid "Finnish"
+msgstr "芬兰语"
+
+msgid "French"
+msgstr "法语"
+
+msgid "German"
+msgstr "德语"
+
+msgid "Greek"
+msgstr "希腊语"
+
+msgid "Hungarian"
+msgstr "匈牙利语"
+
+msgid "Icelandic"
+msgstr "冰岛语"
+
+msgid "Irish"
+msgstr "爱尔兰语"
+
+msgid "Italian"
+msgstr "意大利语"
+
+msgid "Japanese"
+msgstr "日语"
+
+msgid "Korean"
+msgstr "韩语"
+
+msgid "Spanish (Latin America)"
+msgstr "西班牙语（拉丁美洲）"
+
+msgid "Latvian"
+msgstr "拉脱维亚语"
+
+msgid "Lithuanian"
+msgstr "立陶宛语"
+
+msgid "Norwegian"
+msgstr "挪威语"
+
+msgid "Persian"
+msgstr "波斯语"
+
+msgid "Polish"
+msgstr "波兰语"
+
+msgid "Portuguese"
+msgstr "葡萄牙语"
+
+msgid "Romanian"
+msgstr "罗马尼亚语"
+
+msgid "Russian"
+msgstr "俄语"
+
+msgid "Serbian"
+msgstr "塞尔维亚语"
+
+msgid "Slovak"
+msgstr "斯洛伐克语"
+
+msgid "Slovenian"
+msgstr "斯洛文尼亚语"
+
+msgid "Spanish"
+msgstr "西班牙语"
+
+msgid "Swedish"
+msgstr "瑞典语"
+
+msgid "Swiss (German)"
+msgstr "瑞士（德语）"
+
+msgid "Swiss (French)"
+msgstr "瑞士（法语）"
+
+msgid "Turkish"
+msgstr "土耳其语"
+
+msgid "Ukrainian"
+msgstr "乌克兰语"
+
+msgid "%d to do"
+msgid_plural "%d to do"
+msgstr[0] "%d 件待办"
+
+msgid "Nothing to do. Enjoy it."
+msgstr "没有要做的事。好好享受吧。"
+
+msgid "All done"
+msgstr "全部完成"
+
+msgid "To-do"
+msgstr "待办"
+
+msgid "What needs doing?"
+msgstr "要做什么？"
+
+msgid "Clear the finished ones"
+msgstr "清除已完成的"
+
+msgid "Feels like %s°, wind %s, humidity %s%%\nSun up %s, down %s"
+msgstr "体感 %s°，风速 %s，湿度 %s%%\n日出 %s，日落 %s"
+
+msgid "Updated %s. Data from open-meteo.com"
+msgstr "更新于 %s。数据来自 open-meteo.com"
+
+msgid "%s%% rain"
+msgstr "降雨概率 %s%%"
+
+msgid "Getting the forecast"
+msgstr "正在获取天气预报"
+
+msgid "No place by that name"
+msgstr "没有这个名称的地方"
+
+msgid "Weather"
+msgstr "天气"
+
+msgid "City or town"
+msgstr "城市或城镇"
+
+msgid "Where are you?"
+msgstr "你在哪里？"
+
+msgid "Change place"
+msgstr "更改地点"
+
+msgid "It's here"
+msgstr "已就绪"
+
+msgid "Some programs didn't make it"
+msgstr "有些程序没能装上"
+
+msgid "Your programs are here"
+msgstr "你的程序准备好了"
+
+msgid "Apps has them all, try again there."
+msgstr "“应用”里都有，请到那里再试一次。"
+
+msgid "You'll find them in the menu."
+msgstr "可以在菜单里找到它们。"
+
+msgid "Waiting for its turn"
+msgstr "正在排队"
+
+msgid "The bolt in the corner opens the menu. The Windows key does too."
+msgstr "点角落里的闪电可以打开菜单。按 Windows 键也行。"
+
+msgid "Start typing in there and it finds programs, settings and your files."
+msgstr "在那里直接输入，就能找到程序、设置和你的文件。"
+
+msgid "Settings has everything else, and a search box of its own."
+msgstr "其他一切都在“设置”里，那里也有自己的搜索框。"
+
+msgid "%d partition on it"
+msgid_plural "%d partitions on it"
+msgstr[0] "上面有 %d 个分区"
+
+msgid "Try it first"
+msgstr "先试试看"
+
+msgid "It all runs from the stick. Nothing on this computer changes, and Install ThunderOS stays in the menu."
+msgstr "一切都从 U 盘运行。这台电脑不会有任何改变，“安装 ThunderOS”会留在菜单里。"
+
+msgid "Install it"
+msgstr "安装"
+
+msgid "Next to Windows or on its own. It takes a few minutes."
+msgstr "可以和 Windows 并存，也可以单独安装。需要几分钟。"
+
+msgid "ThunderOS is running from this one"
+msgstr "ThunderOS 正在从这里运行"
+
+msgid "Too small. ThunderOS needs 6 GB"
+msgstr "太小了。ThunderOS 需要 6 GB"
+
+msgid "%s is on it"
+msgstr "上面有 %s"
+
+msgid "Nothing on it"
+msgstr "上面什么都没有"
+
+msgid "Replace the ThunderOS on it"
+msgstr "替换上面的 ThunderOS"
+
+msgid "Your files in that ThunderOS go. Everything else on the disk stays."
+msgstr "那个 ThunderOS 里你的文件会消失。磁盘上的其他内容都会保留。"
+
+msgid "Uses the %s nobody has claimed yet. Windows and everything in it stay as they are."
+msgstr "使用还没有人占用的 %s。Windows 和里面的一切保持不变。"
+
+msgid "Uses the %s nobody has claimed yet. The rest stays as it is."
+msgstr "使用还没有人占用的 %s。其余部分保持不变。"
+
+msgid "Next to Windows"
+msgstr "与 Windows 并存"
+
+msgid "In the free space"
+msgstr "装在可用空间里"
+
+msgid "The whole disk"
+msgstr "整个磁盘"
+
+msgid "There's nothing on it to lose."
+msgstr "上面没有什么可丢失的。"
+
+msgid "Everything on it gets erased, Windows and all its files too."
+msgstr "上面的一切都会被清除，包括 Windows 和它的所有文件。"
+
+msgid "Everything on it gets erased."
+msgstr "上面的一切都会被清除。"
+
+msgid "To put it next to Windows, start the stick the newer way: in the boot menu, pick the entry for it that says UEFI."
+msgstr "要与 Windows 并存，请用较新的方式启动 U 盘：在电脑的启动菜单里，选择写着 UEFI 的那一项。"
+
+msgid "It can't go next to this Windows. The disk is laid out the old way, from before 2012 or so."
+msgstr "无法与这个 Windows 并存。磁盘采用的是大约 2012 年以前的旧分区方式。"
+
+msgid "It can't go next to this Windows. The small partition the computer starts from is full or missing."
+msgstr "无法与这个 Windows 并存。电脑启动用的小分区已满或不存在。"
+
+msgid "To put it next to Windows, make some room first. In Windows, right-click the Start button, open Disk Management, right-click C: and choose Shrink Volume. 30 GB is a good start. Then come back here."
+msgstr "要与 Windows 并存，请先腾出空间。在 Windows 里右键点击“开始”按钮，打开“磁盘管理”，右键点击 C:，选择“压缩卷”。30 GB 是个不错的起点。然后回到这里。"
+
+msgid "There's no disk in this computer that ThunderOS can see. It knows SATA, NVMe, USB and virtual ones."
+msgstr "这台电脑里没有 ThunderOS 能看到的磁盘。它支持 SATA、NVMe、USB 和虚拟磁盘。"
+
+msgid "Looking at the disks"
+msgstr "正在查看磁盘"
+
+msgid "That username is taken."
+msgstr "这个用户名已被使用。"
+
+msgid "Username"
+msgstr "用户名"
+
+msgid "Password again"
+msgstr "再次输入密码"
+
+msgid "Computer name"
+msgstr "电脑名称"
+
+msgid "Sign in without asking for the password"
+msgstr "登录时不询问密码"
+
+msgid "Everything on %s gets erased, and ThunderOS goes on it."
+msgstr "%s 上的一切都会被清除，然后装上 ThunderOS。"
+
+msgid "The ThunderOS on %s gets replaced by a new one. The rest of the disk stays as it is."
+msgstr "%s 上的 ThunderOS 会换成新的。磁盘的其余部分保持不变。"
+
+msgid "ThunderOS goes into the %s of free space on %s. Everything else on it stays as it is."
+msgstr "ThunderOS 会装进可用空间 %s（%s）。上面的其他内容保持不变。"
+
+msgid "You sign in as %s, and the computer is called %s."
+msgstr "你用 %s 登录，电脑名称是 %s。"
+
+msgid "From then on the computer asks which system you want when it starts."
+msgstr "从此以后，电脑启动时会问你要用哪个系统。"
+
+msgid "Erase and install"
+msgstr "清除并安装"
+
+msgid "ThunderOS is installed"
+msgstr "ThunderOS 已安装"
+
+msgid "Restart whenever you like."
+msgstr "随时可以重新启动。"
+
+msgid "It didn't work: %s"
+msgstr "没有成功：%s"
+
+msgid "Restart, and pull the stick out while the screen is dark."
+msgstr "重新启动，趁屏幕变黑时拔出 U 盘。"
+
+msgid "If it starts from the stick again anyway, pull it out and restart once more."
+msgstr "如果还是从 U 盘启动，请拔出它，再重新启动一次。"
+
+msgid "Welcome to ThunderOS"
+msgstr "欢迎使用 ThunderOS"
+
+msgid "Which language would you like?"
+msgstr "你想用哪种语言？"
+
+msgid "Your keyboard"
+msgstr "你的键盘"
+
+msgid "Pick the one that's in front of you."
+msgstr "选择你面前的那一种。"
+
+msgid "Pick your network. With a cable you don't need one."
+msgstr "选择你的网络。用网线就不需要了。"
+
+msgid "What would you like to do?"
+msgstr "你想做什么？"
+
+msgid "Where should it go?"
+msgstr "装在哪里？"
+
+msgid "Who is it for?"
+msgstr "给谁用？"
+
+msgid "Last look before it starts"
+msgstr "开始前最后看一眼"
+
+msgid "Installing"
+msgstr "正在安装"
+
+msgid "A few minutes. You can keep using everything else."
+msgstr "需要几分钟。你可以继续使用其他功能。"
+
+msgid "Make it yours"
+msgstr "变成你的"
+
+msgid "All of this can be changed later in Settings."
+msgstr "这些以后都可以在“设置”里更改。"
+
+msgid "Anything else you need?"
+msgstr "还需要什么吗？"
+
+msgid "Tick what you'd like. There's a lot more in Apps, any time."
+msgstr "勾选你想要的。“应用”里还有更多，随时可以去看。"
+
+msgid "Getting your programs"
+msgstr "正在获取你的程序"
+
+msgid "You can close this and start using the computer. You'll hear when they're here."
+msgstr "你可以关闭这里，开始使用电脑。准备好了会通知你。"
+
+msgid "That's it"
+msgstr "完成了"
+
+msgid "Install ThunderOS"
+msgstr "安装 ThunderOS"
+
+msgid "Welcome"
+msgstr "欢迎"
+
+msgid "Skip the rest"
+msgstr "跳过其余步骤"
+
+msgid "Couldn't reach the server. Is the network connected?"
+msgstr "无法连接服务器。网络连接了吗？"
+
+msgid "The disk is full."
+msgstr "磁盘已满。"
+
+msgid "A download's signature didn't check out, so nothing was installed."
+msgstr "有个下载的签名不对，所以什么都没有安装。"
+
+msgid "It needs something ThunderOS does without."
+msgstr "它需要 ThunderOS 里没有的东西。"
+
+msgid "There's no such package."
+msgstr "没有这个软件包。"
+
+msgid "Something went wrong. The details are in {}"
+msgstr "出了点问题。详情在 {}"
+
+msgid "Stopped."
+msgstr "已停止。"
+
+msgid "Downloading {}, file {} of {}"
+msgstr "正在下载 {}，第 {} 个文件，共 {} 个"
+
+msgid "Downloading {}"
+msgstr "正在下载 {}"
+
+msgid "Removing {}"
+msgstr "正在移除 {}"
+
+msgid "Installing {}"
+msgstr "正在安装 {}"
+
+msgid "Setting up {}"
+msgstr "正在准备 {}"
+
+msgid "Finishing up"
+msgstr "正在收尾"
+
+msgid "the list"
+msgstr "列表"
+
+msgid "Getting Debian's list of packages"
+msgstr "正在获取 Debian 的软件包列表"
+
+msgid "the list of packages"
+msgstr "软件包列表"
+
+msgid "That would take {} out of ThunderOS, and the desktop needs it."
+msgstr "那样会从 ThunderOS 中移除 {}，而桌面需要它。"
+
+msgid "It needs {} MB and there's {} MB left in memory. Install ThunderOS to a disk first."
+msgstr "需要 {} MB，内存里还剩 {} MB。请先把 ThunderOS 安装到磁盘上。"
+
+msgid "It needs {} MB and there's {} MB left on the disk."
+msgstr "需要 {} MB，磁盘上还剩 {} MB。"
+
+msgid "That download is not over a safe connection."
+msgstr "这个下载没有使用安全连接。"
+
+msgid "Downloading {}, {} of {} MB"
+msgstr "正在下载 {}，{} / {} MB"
+
+msgid "Downloading {}, {} MB"
+msgstr "正在下载 {}，{} MB"
+
+msgid "The download stopped half way. Try again."
+msgstr "下载中途停止了。请再试一次。"
+
+msgid "Couldn't download {}. Is the network connected?"
+msgstr "无法下载 {}。网络连接了吗？"
+
+msgid "{} isn't the file its makers published, so it wasn't installed."
+msgstr "{} 和作者发布的文件不一样，所以没有安装。"
+
+msgid "Couldn't ask for the newest version. Is the network connected?"
+msgstr "无法查询最新版本。网络连接了吗？"
+
+msgid "GitHub wants a break. Try again in an hour."
+msgstr "GitHub 想休息一下。请一小时后再试。"
+
+msgid "The makers of {} didn't publish a build for this kind of computer this time."
+msgstr "{} 的作者这次没有发布适合这种电脑的版本。"
+
+msgid "Couldn't find {} on its maker's site."
+msgstr "在作者的网站上找不到 {}。"
+
+msgid "{}, part {} of {}"
+msgstr "{}，第 {} 部分，共 {} 部分"
+
+msgid "Couldn't reach {}. Is the network connected?"
+msgstr "无法连接 {}。网络连接了吗？"
+
+msgid "Unpacking {}"
+msgstr "正在解压 {}"
+
+msgid "Couldn't unpack {}."
+msgstr "无法解压 {}。"
+
+msgid "There's nothing called {}."
+msgstr "没有叫 {} 的东西。"
+
+msgid "Looking for {}"
+msgstr "正在查找 {}"
+
+msgid "{} packages"
+msgstr "{} 个软件包"
+
+msgid "{} isn't installed."
+msgstr "{} 没有安装。"
+
+msgid "what nothing else needs"
+msgstr "不再需要的东西"
+
+msgid "{} updates"
+msgstr "{} 个更新"
+
+msgid "Asking about {}"
+msgstr "正在查询 {}"
+
+msgid "{} stays as it is: {}"
+msgstr "{} 保持原样：{}"
+
+msgid "what came from Flathub"
+msgstr "来自 Flathub 的内容"
+
+msgid "Updating {}"
+msgstr "正在更新 {}"
+
+msgid "{} updated"
+msgstr "已更新 {}"
+
+msgid "Something else is being installed right now. Wait for it to finish."
+msgstr "现在正在安装别的东西。请等它完成。"
+
+msgid "Finishing what was interrupted last time"
+msgstr "正在完成上次中断的操作"
+
+msgid "Done"
+msgstr "完成"
+
+msgid "Copying ThunderOS"
+msgstr "正在复制 ThunderOS"
+
+msgid "This only works on an installed ThunderOS."
+msgstr "这只能在已安装的 ThunderOS 上使用。"
+
+msgid "The disk changed, but the computer still sees the old one. Restart, and try once more."
+msgstr "磁盘已经改变，但电脑看到的还是旧的。请重新启动，再试一次。"
+
+msgid "That username can't be used."
+msgstr "这个用户名不能用。"
+
+msgid "It needs a password."
+msgstr "需要密码。"
+
+msgid "That disk isn't there any more."
+msgstr "那个磁盘已经不在了。"
+
+msgid "ThunderOS is running from that one."
+msgstr "ThunderOS 正在从那个磁盘运行。"
+
+msgid "That disk is too small. ThunderOS needs 6 GB."
+msgstr "那个磁盘太小。ThunderOS 需要 6 GB。"
+
+msgid "There is no room next to what is on that disk."
+msgstr "那个磁盘上现有的内容旁边没有空间了。"
+
+msgid "There's no ThunderOS on that disk."
+msgstr "那个磁盘上没有 ThunderOS。"
+
+msgid "Setting up the disk"
+msgstr "正在准备磁盘"
+
+msgid "Growing it to fill the space"
+msgstr "正在扩展以占满空间"
+
+msgid "Making it yours"
+msgstr "正在变成你的"
+
+msgid "Making it start"
+msgstr "正在准备启动"
+
+msgid "This needs an administrator."
+msgstr "这需要管理员。"
+
+msgid "The download didn't arrive in one piece. Try again."
+msgstr "下载的文件不完整。请再试一次。"
+
+msgid "ThunderOS is running from the stick. Install it first, then it can update."
+msgstr "ThunderOS 正在从 U 盘运行。先安装，然后才能更新。"
+
+msgid "The last update is still settling in. Try again in a minute."
+msgstr "上次更新还在收尾。请一分钟后再试。"
+
+msgid "ThunderOS {} is ready. It takes over at the next start."
+msgstr "ThunderOS {} 准备好了。下次启动时生效。"
+
+msgid "It stays the way it is."
+msgstr "保持现状。"
+
+msgid "There's no version to go back to."
+msgstr "没有可以回到的版本。"
+
+msgid "ThunderOS {} didn't start"
+msgstr "ThunderOS {} 没能启动"
+
+msgid "So this is the version from before again. Nothing of yours changed."
+msgstr "所以又回到了上一个版本。你的东西没有任何改变。"
+
+msgid "This is ThunderOS {} now"
+msgstr "现在是 ThunderOS {}"
+
+msgid "Settings knows what changed, and the way back if you need it."
+msgstr "“设置”里有更改内容，需要时也能从那里退回去。"
+
+msgid "The way it was before."
+msgstr "和以前一样。"
+
+msgid "It doesn't answer"
+msgstr "没有回应"
+
+msgid "Printing"
+msgstr "正在打印"
+
+msgid "Stopped"
+msgstr "已停止"
+
+msgid "Ready"
+msgstr "就绪"
+
+msgid "It didn't answer. Is it on, and is it one from the last ten years?"
+msgstr "它没有回应。它开着吗？是近十年的机型吗？"
+
+msgid "Clear"
+msgstr "晴"
+
+msgid "Mostly clear"
+msgstr "大致晴朗"
+
+msgid "Some clouds"
+msgstr "少云"
+
+msgid "Cloudy"
+msgstr "多云"
+
+msgid "Fog"
+msgstr "雾"
+
+msgid "Freezing fog"
+msgstr "冻雾"
+
+msgid "Drizzle"
+msgstr "毛毛雨"
+
+msgid "Freezing drizzle"
+msgstr "冻毛毛雨"
+
+msgid "Light rain"
+msgstr "小雨"
+
+msgid "Rain"
+msgstr "雨"
+
+msgid "Heavy rain"
+msgstr "大雨"
+
+msgid "Freezing rain"
+msgstr "冻雨"
+
+msgid "Light snow"
+msgstr "小雪"
+
+msgid "Snow"
+msgstr "雪"
+
+msgid "Heavy snow"
+msgstr "大雪"
+
+msgid "Showers"
+msgstr "阵雨"
+
+msgid "Heavy showers"
+msgstr "强阵雨"
+
+msgid "Snow showers"
+msgstr "阵雪"
+
+msgid "Thunderstorm"
+msgstr "雷雨"
+
+msgid "Thunder and hail"
+msgstr "雷雨伴冰雹"
+
+msgid "Couldn't reach the weather service. Is the network connected?"
+msgstr "无法连接天气服务。网络连接了吗？"
+
+msgid "Minecraft, Half-Life, Counter-Strike and Windows programs"
+msgstr "Minecraft、Half-Life、Counter-Strike 和 Windows 程序"
+
+msgid "What came in and what went out"
+msgstr "进账和出账"
+
+msgid "Plays what's in your Music folder"
+msgstr "播放“音乐”文件夹里的内容"
+
+msgid "Quick notes, saved as you type"
+msgstr "快速笔记，边写边保存"
+
+msgid "Draw something"
+msgstr "画点什么"
+
+msgid "Record the microphone or what is playing"
+msgstr "录制麦克风或正在播放的声音"
+
+msgid "Things to tick off"
+msgstr "可以逐项勾掉的事情"
+
+msgid "The forecast for where you are"
+msgstr "你所在地方的天气预报"
+
+msgid "Firefox"
+msgstr "Firefox"
+
+msgid "Browse the web"
+msgstr "浏览网页"
+
+msgid "Type commands"
+msgstr "输入命令"
+
+msgid "Video Player"
+msgstr "视频播放器"
+
+msgid "Plays films, clips and music"
+msgstr "播放电影、短片和音乐"
+
+msgid "Text Editor Settings"
+msgstr "文本编辑器设置"
+
+msgid "Text Editor"
+msgstr "文本编辑器"
+
+msgid "Write and change plain text"
+msgstr "编写和修改纯文本"
+
+msgid "Look at pictures"
+msgstr "查看图片"
+
+msgid "Bulk Rename"
+msgstr "批量重命名"
+
+msgid "Files Settings"
+msgstr "文件设置"
+
+msgid "Browse your folders"
+msgstr "浏览你的文件夹"
+
+msgid "Opens zip files and the like"
+msgstr "打开 zip 等压缩文件"
+
+msgid "Sums, and turning miles into kilometres"
+msgstr "计算，还能把英里换成千米"
+
+msgid "What's on, and when"
+msgstr "有什么安排，什么时候"
+
+msgid "World clock, alarms, timer and stopwatch"
+msgstr "世界时钟、闹钟、计时器和秒表"
+
+msgid "What's using the computer"
+msgstr "什么在使用电脑"
+
+msgid "Get an app"
+msgstr "获取应用"
+
+msgid "PDF Viewer"
+msgstr "PDF 阅读器"
+
+msgid "Reads PDF files"
+msgstr "阅读 PDF 文件"
+
+msgid "Everything you can change"
+msgstr "所有可以更改的东西"
+
+msgid "Install and remove apps"
+msgstr "安装和移除应用"
+
+msgid "Windows program"
+msgstr "Windows 程序"
+
+msgid "Opens .exe and .msi files"
+msgstr "打开 .exe 和 .msi 文件"
+
+msgid "Setting up Windows programs"
+msgstr "正在准备 Windows 程序"
+
+msgid "This happens once and takes a minute."
+msgstr "只需一次，大约一分钟。"
+
+msgid "Voice, video and text with friends"
+msgstr "和朋友语音、视频、打字"
+
+msgid "Fast messages, synced everywhere"
+msgstr "快速消息，处处同步"
+
+msgid "Private messages and calls"
+msgstr "私密消息和通话"
+
+msgid "Chat on the open Matrix network"
+msgstr "在开放的 Matrix 网络上聊天"
+
+msgid "Chat for work"
+msgstr "工作聊天"
+
+msgid "Video meetings"
+msgstr "视频会议"
+
+msgid "Voice chat with very little delay"
+msgstr "几乎没有延迟的语音聊天"
+
+msgid "Mail, calendar and contacts"
+msgstr "邮件、日历和联系人"
+
+msgid "Simple mail"
+msgstr "简单的邮件"
+
+msgid "The open half of Chrome"
+msgstr "Chrome 的开放部分"
+
+msgid "Google's browser"
+msgstr "Google 的浏览器"
+
+msgid "Proton's servers through ThunderOS's own WireGuard, with a kill switch. Bring the WireGuard file from your Proton account"
+msgstr "通过 ThunderOS 自己的 WireGuard 使用 Proton 的服务器，带断网保护。请准备好 Proton 账号里的 WireGuard 文件"
+
+msgid "Browse without being followed. Every site goes through three volunteers' computers first"
+msgstr "不被跟踪地浏览。每个网站都先经过三位志愿者的电脑"
+
+msgid "A browser that blocks ads by itself"
+msgstr "自动拦截广告的浏览器"
+
+msgid "Microsoft's browser"
+msgstr "Microsoft 的浏览器"
+
+msgid "Download torrents"
+msgstr "下载种子"
+
+msgid "Move files to and from servers"
+msgstr "在服务器之间传输文件"
+
+msgid "Use another computer's screen from here"
+msgstr "在这里使用另一台电脑的屏幕"
+
+msgid "Send files to phones and computers nearby"
+msgstr "把文件发送到附近的手机和电脑"
+
+msgid "Documents, spreadsheets and slides. Opens Word and Excel files"
+msgstr "文档、表格和幻灯片。能打开 Word 和 Excel 文件"
+
+msgid "Office with a familiar ribbon"
+msgstr "带有熟悉功能区的办公软件"
+
+msgid "Notes that link to each other"
+msgstr "可以互相链接的笔记"
+
+msgid "Notes and to-dos that sync"
+msgstr "可以同步的笔记和待办"
+
+msgid "Handwritten notes, and writing on PDFs"
+msgstr "手写笔记，也能在 PDF 上书写"
+
+msgid "A page, and nothing else on the screen"
+msgstr "屏幕上只有一页纸"
+
+msgid "A small, quick spreadsheet"
+msgstr "小巧快速的电子表格"
+
+msgid "A small, quick word processor"
+msgstr "小巧快速的文字处理"
+
+msgid "Keep track of your money"
+msgstr "管好你的钱"
+
+msgid "Proper bookkeeping"
+msgstr "正规的记账"
+
+msgid "Read and organise e-books"
+msgstr "阅读和整理电子书"
+
+msgid "Draw something, or scribble on a picture"
+msgstr "画点什么，或在图片上涂鸦"
+
+msgid "Edit photos and pictures"
+msgstr "编辑照片和图片"
+
+msgid "Digital painting"
+msgstr "数字绘画"
+
+msgid "Logos, icons and drawings that scale"
+msgstr "可以缩放的标志、图标和图画"
+
+msgid "3D modelling and animation. Slow without a graphics card"
+msgstr "3D 建模和动画。没有显卡会很慢"
+
+msgid "Develop raw photos"
+msgstr "冲洗 RAW 照片"
+
+msgid "Edit video on several tracks"
+msgstr "多轨视频剪辑"
+
+msgid "Simpler video editing"
+msgstr "更简单的视频剪辑"
+
+msgid "Convert video files"
+msgstr "转换视频文件"
+
+msgid "Cut and clean up sound"
+msgstr "剪切和清理声音"
+
+msgid "Make music"
+msgstr "制作音乐"
+
+msgid "Write sheet music"
+msgstr "编写乐谱"
+
+msgid "Drawing for small children"
+msgstr "给小朋友的画图"
+
+msgid "3D parts from a few lines of code"
+msgstr "用几行代码做出 3D 零件"
+
+msgid "Record the microphone, or whatever is playing"
+msgstr "录制麦克风或正在播放的任何声音"
+
+msgid "Music and podcasts"
+msgstr "音乐和播客"
+
+msgid "Plays nearly anything"
+msgstr "几乎什么都能播放"
+
+msgid "For a big music collection"
+msgstr "适合大量音乐收藏"
+
+msgid "A light music player, with Winamp skins"
+msgstr "轻巧的音乐播放器，支持 Winamp 皮肤"
+
+msgid "Internet radio stations, one click away"
+msgstr "点一下就能听网络电台"
+
+msgid "A free engine for both. You bring the files from your own copy of the game"
+msgstr "适用于两者的自由引擎。请自备你那份游戏的文件"
+
+msgid "Plays Roblox. Not made by Roblox, who may act against accounts that use it"
+msgstr "玩 Roblox。不是 Roblox 官方制作，使用它的账号可能会被 Roblox 处理"
+
+msgid "Make Roblox games. Runs the Windows version of Studio, which it fetches from Roblox"
+msgstr "制作 Roblox 游戏。运行从 Roblox 获取的 Windows 版 Studio"
+
+msgid "Java Edition, from Mojang. Sign in with the account that owns it"
+msgstr "Mojang 的 Java 版。请用拥有它的账号登录"
+
+msgid "Minecraft mods, modpacks and shaders in a couple of clicks"
+msgstr "点几下就能装好 Minecraft 模组、整合包和光影"
+
+msgid "Several Minecrafts side by side, each with its own mods"
+msgstr "并排多个 Minecraft，各有各的模组"
+
+msgid "Your Epic, GOG and Amazon games"
+msgstr "你的 Epic、GOG 和 Amazon 游戏"
+
+msgid "Kart racing. Turn the graphics down first"
+msgstr "卡丁车赛。先把画质调低"
+
+msgid "Free block-building worlds, once called Minetest"
+msgstr "自由的方块世界，以前叫 Minetest"
+
+msgid "Trains, trucks and planes. Build a transport empire"
+msgstr "火车、卡车和飞机。建立运输帝国"
+
+msgid "Jump and run"
+msgstr "跑和跳"
+
+msgid "Hedgehogs with bazookas, taking turns"
+msgstr "拿着火箭筒的刺猬轮流对战"
+
+msgid "Ancient armies in real time. A 1.5 GB download"
+msgstr "即时指挥古代军队。下载 1.5 GB"
+
+msgid "Against the computer or a friend"
+msgstr "和电脑或朋友对战"
+
+msgid "Don't step on one"
+msgstr "别踩到雷"
+
+msgid "One more grid, then bed"
+msgstr "再来一局就睡觉"
+
+msgid "Klondike, FreeCell, Spider and about 80 more"
+msgstr "克朗代克、空当接龙、蜘蛛等约 80 种"
+
+msgid "Find the pairs"
+msgstr "找出成对的牌"
+
+msgid "Falling blocks"
+msgstr "下落的方块"
+
+msgid "Old consoles in one place. Bring your own games"
+msgstr "把老游戏机放在一起。请自备游戏"
+
+msgid "Game Boy Advance"
+msgstr "Game Boy Advance"
+
+msgid "Point-and-click classics, with your own copies"
+msgstr "经典点击冒险游戏，请自备游戏"
+
+msgid "DOS games"
+msgstr "DOS 游戏"
+
+msgid "Anthropic's coding agent, in the terminal. Sign in with your own account"
+msgstr "Anthropic 的编程助手，在终端里使用。请用自己的账号登录"
+
+msgid "The Claude app, with chat and Claude Code in windows. Beta on this kind of system"
+msgstr "Claude 应用，在窗口里使用聊天和 Claude Code。在这类系统上还是测试版"
+
+msgid "Microsoft's code editor, with its extension store"
+msgstr "Microsoft 的代码编辑器，带扩展商店"
+
+msgid "VS Code without Microsoft's telemetry"
+msgstr "去掉了 Microsoft 遥测的 VS Code"
+
+msgid "A very quick text editor. Free to try"
+msgstr "非常快的文本编辑器。可以免费试用"
+
+msgid "A small editor that builds and runs your code"
+msgstr "能构建和运行代码的小编辑器"
+
+msgid "For people who know how to leave vim"
+msgstr "给知道怎么退出 vim 的人"
+
+msgid "Keeps every version of your code"
+msgstr "保留代码的每一个版本"
+
+msgid "Git with buttons. The community's build"
+msgstr "有按钮的 Git。社区版本"
+
+msgid "IDLE, pip and venv"
+msgstr "IDLE、pip 和 venv"
+
+msgid "Python for beginners"
+msgstr "Python 入门"
+
+msgid "gcc, g++, make and gdb"
+msgstr "gcc、g++、make 和 gdb"
+
+msgid "JavaScript outside the browser, with npm"
+msgstr "浏览器之外的 JavaScript，带 npm"
+
+msgid "Make 2D and 3D games"
+msgstr "制作 2D 和 3D 游戏"
+
+msgid "Program little boards"
+msgstr "给小电路板编程"
+
+msgid "Look inside a database"
+msgstr "看看数据库里有什么"
+
+msgid "Runs programs made for Windows, though not every one. Once it's here, open an .exe and it starts"
+msgstr "运行为 Windows 制作的程序，不过不是每一个都行。装好后打开 .exe 就能启动"
+
+msgid "For printers on your network, if they were made in the last ten years or so"
+msgstr "用于你网络里的打印机，大约是近十年的机型"
+
+msgid "Pinyin, Shuangpin and Wubi. Ctrl and Space switches it on and off"
+msgstr "拼音、双拼和五笔。按 Ctrl 和空格切换"
+
+msgid "Mozc. Ctrl and Space switches it on and off"
+msgstr "Mozc。按 Ctrl 和空格切换"
+
+msgid "Hangul. Ctrl and Space switches it on and off"
+msgstr "韩文。按 Ctrl 和空格切换"
+
+msgid "Passwords in one locked file"
+msgstr "把密码放在一个上锁的文件里"
+
+msgid "Passwords, synced to your phone"
+msgstr "与手机同步的密码"
+
+msgid "Write an image to a USB stick"
+msgstr "把镜像写入 U 盘"
+
+msgid "See what's taking up the space"
+msgstr "看看什么占用了空间"
+
+msgid "Sync with your own cloud"
+msgstr "与你自己的云同步"
+
+msgid "Crop, scribble and annotate"
+msgstr "裁剪、涂鸦和标注"
+
+msgid "ripgrep, fd, tmux, jq, btop, ncdu and rsync"
+msgstr "ripgrep、fd、tmux、jq、btop、ncdu 和 rsync"
+
+msgid "Flash cards that know when you'll forget"
+msgstr "知道你什么时候会忘记的抽认卡"
+
+msgid "Games that teach, ages 2 to 10"
+msgstr "寓教于乐的游戏，适合 2 到 10 岁"
+
+msgid "Tonight's sky"
+msgstr "今晚的星空"
+
+msgid "A globe and an atlas"
+msgstr "地球仪和地图集"
+
+msgid "The periodic table"
+msgstr "元素周期表"
+
+msgid "Learn to type without looking"
+msgstr "学习盲打"
+
+msgid "can't be done"
+msgstr "无法计算"
+
+msgid "too big"
+msgstr "太大了"
+
+msgid "In %s     Out %s     Left %s\nEverything so far: %s"
+msgstr "收入 %s     支出 %s     结余 %s\n到目前为止：%s"
+
+msgid "Day"
+msgstr "日"
+
+msgid "New"
+msgstr "新建"
+
+msgid "Windows key"
+msgstr "Windows 键"
+
+msgid "Win + arrows"
+msgstr "Win + 方向键"
+
+msgid "Ctrl + Alt + T"
+msgstr "Ctrl + Alt + T"
+
+msgid "Ctrl + Shift + Esc"
+msgstr "Ctrl + Shift + Esc"
+
+msgid "Win + Shift + S"
+msgstr "Win + Shift + S"
+
+msgid "Print Screen"
+msgstr "Print Screen"
+
+msgid "Screenshot saved"
+msgstr "截图已保存"
+
+msgid "That name won't do."
+msgstr "这个名称不能用。"
+
+msgid "The tunnel wouldn't take that file."
+msgstr "隧道不接受这个文件。"
+
+msgid "There's a key in that file that isn't one."
+msgstr "这个文件里有一个无效的密钥。"
+
+msgid "That file wants to run commands, so no."
+msgstr "这个文件想运行命令，所以不用它。"
+
+msgid "That isn't a WireGuard file."
+msgstr "这不是 WireGuard 文件。"
+
+msgid "That file has more than one server in it."
+msgstr "这个文件里有不止一个服务器。"
+
+msgid "There's something missing in that file. Get it again with IPv4 in it."
+msgstr "这个文件缺少内容。请重新获取包含 IPv4 的文件。"
+
+msgid "There's no VPN by that name."
+msgstr "没有这个名称的 VPN。"
+
+msgid "Couldn't find the server. Is the network connected?"
+msgstr "找不到服务器。网络连接了吗？"
+
+msgid "The server hasn't answered yet. I'll keep trying."
+msgstr "服务器还没有回应。会继续尝试。"
+
+msgid "Couldn't get the I2P router. Is the network connected? Nothing was changed."
+msgstr "无法获取 I2P 路由器。网络连接了吗？什么都没有更改。"
+
+msgid "Can't write to your home folder."
+msgstr "无法写入你的主文件夹。"
+
+msgid "Minecraft needs about 1.5 GB of free space here."
+msgstr "Minecraft 需要约 1.5 GB 的可用空间。"
+
+msgid "Asking Mojang for the launcher"
+msgstr "正在向 Mojang 获取启动器"
+
+msgid "Couldn't reach Mojang. Is the network connected?"
+msgstr "无法连接 Mojang。网络连接了吗？"
+
+msgid "The download was damaged. Try again."
+msgstr "下载的文件已损坏。请再试一次。"
+
+msgid "That download looks different from what was expected, so nothing was installed."
+msgstr "下载的内容与预期不同，所以什么都没有安装。"
+
+msgid "Checking what it needs"
+msgstr "正在检查所需内容"
+
+msgid "This kernel has no VPN in it."
+msgstr "这个内核不带 VPN。"
+
+msgid "Tor Browser needs about 700 MB of free space here."
+msgstr "Tor Browser 需要约 700 MB 的可用空间。"
+
+msgid "Asking the Tor Project for the newest version"
+msgstr "正在向 Tor 项目查询最新版本"
+
+msgid "Couldn't reach the Tor Project. Is the network connected?"
+msgstr "无法连接 Tor 项目。网络连接了吗？"
+
+msgid "Checking the signature"
+msgstr "正在检查签名"
+
+msgid "Couldn't get the signature."
+msgstr "无法获取签名。"
+
+msgid "The Tor Project's signature isn't on that download, so nothing was installed."
+msgstr "下载的文件没有 Tor 项目的签名，所以什么都没有安装。"
+
+msgid "Unpacking"
+msgstr "正在解压"
+
+msgid "Couldn't unpack it. Is the disk full?"
+msgstr "无法解压。磁盘满了吗？"
+
+msgid "Memory was full"
+msgstr "内存已满"
+
+msgid "%s used the most, so it had to close."
+msgstr "%s 占用最多，所以被关闭了。"
+
+msgid "A Firefox tab"
+msgstr "一个 Firefox 标签页"
+
+msgid "This disk has a problem"
+msgstr "这个磁盘有问题"
+
+msgid "ThunderOS couldn't repair all of it. Copy your files somewhere safe soon."
+msgstr "ThunderOS 没能全部修复。请尽快把文件复制到安全的地方。"
+
+msgid "Your disk got repaired"
+msgstr "磁盘已修复"
+
+msgid "It was damaged. Files that lost their name are in /lost+found."
+msgstr "它损坏过。丢失名称的文件在 /lost+found 里。"
+
+msgid "ThunderOS had to start again"
+msgstr "ThunderOS 不得不重新启动"
+
+msgid "Something in it broke. What happened is written down, so it can get fixed."
+msgstr "内部出了故障。经过已记录下来，以便修复。"
+
+msgid "Half-Life and Counter-Strike engine"
+msgstr "Half-Life 和 Counter-Strike 引擎"
+
+msgid "Windows programs (Wine)"
+msgstr "Windows 程序 (Wine)"
+
+msgid "Printer support"
+msgstr "打印"
+
+msgid "Chinese typing"
+msgstr "中文输入"
+
+msgid "Japanese typing"
+msgstr "日文输入"
+
+msgid "Korean typing"
+msgstr "韩文输入"
+
+msgid "GB"
+msgstr "GB"
+
+msgid "MB"
+msgstr "MB"
+
+msgid "kB"
+msgstr "kB"
+
+msgid "TB"
+msgstr "TB"
+
+msgid "The grey parts are for people who may change the system."
+msgstr "灰色部分只有可以更改系统的人才能使用。"
+
+msgid "Only somebody who may change the system can do that."
+msgstr "只有可以更改系统的人才能这样做。"
+
+msgid "%d d %d h"
+msgstr "%d 天 %d 小时"
+
+msgid "People who may change the system take care of updates."
+msgstr "更新由可以更改系统的人负责。"
+
+msgid "Everything in their folder is deleted too, and it doesn't come back."
+msgstr "此人文件夹中的所有内容也会被删除，且无法恢复。"
+
+msgid "Minecraft, Half-Life, Counter-Strike and Windows games"
+msgstr "Minecraft、Half-Life、Counter-Strike 和 Windows 游戏"
+
+msgid "USB stick"
+msgstr "U 盘"
+
+msgid "Restart into the PC's own settings?"
+msgstr "要重新启动并打开电脑自身的设置吗？"
+
+msgid "Press any key"
+msgstr "按任意键"
+
+msgid "What's on this stick"
+msgstr "这个 U 盘上的内容"
+
+msgid "ThunderOS %s is out. On another computer, write it to this stick the way you did the first time. Your files, settings and most programs stay."
+msgstr "ThunderOS %s 已发布。请在另一台电脑上，像第一次那样把它写入这个 U 盘。你的文件、设置和大部分程序都会保留。"
+
+msgid "ThunderOS {} is out. On another computer, write it to this stick the way you did the first time. Your files, settings and most programs stay."
+msgstr "ThunderOS {} 已发布。请在另一台电脑上，像第一次那样把它写入这个 U 盘。你的文件、设置和大部分程序都会保留。"
+
+msgid "{} and {} more"
+msgstr "{} 等，另有 {} 个"
+
+msgid "Open the website"
+msgstr "打开网站"
+
+msgid "All of it is back."
+msgstr "都回来了。"
+
+msgid "From before the new system"
+msgstr "换新系统之前的程序"
+
+msgid "Install again"
+msgstr "重新安装"
+
+msgid "Not needed"
+msgstr "不需要"
+
+msgid "From now on this computer asks for it."
+msgstr "从现在起，这台电脑会要求输入密码。"
+
+msgid "There's none yet, so whoever starts this computer is in."
+msgstr "还没有密码，所以谁启动这台电脑都能进来。"
+
+msgid "Go on without a password"
+msgstr "不设密码，继续"
+
+msgid "A password doesn't encrypt the stick. Whoever finds it can still read your files on another computer."
+msgstr "密码不会加密这个 U 盘。捡到它的人仍然可以在另一台电脑上读取你的文件。"
+
+msgid "The password wasn't set. Settings can do it too, under Users."
+msgstr "密码没有设置成功。也可以在“设置”的“用户”里设置。"
+
+msgid "With a password nobody else gets in while you're away. It can wait, Settings has it too."
+msgstr "有了密码，你不在时别人就进不来。也可以以后在“设置”里再弄。"
+
+msgid "On a stick the whole system gets written anew. Settings, Updates says how."
+msgstr "在 U 盘上，整个系统要重新写入。“设置”的“更新”里有说明。"
+
+msgid "This stick has a new ThunderOS"
+msgstr "这个 U 盘上有了新的 ThunderOS"
+
+msgid "Your files and settings are where they were."
+msgstr "你的文件和设置都在原来的地方。"
+
+msgid "Your files and settings are where they were. These have to be installed again: %s"
+msgstr "你的文件和设置都在原来的地方。这些需要重新安装：%s"
+
+msgid "Something is wrong with your files"
+msgstr "你的文件出了问题"
+
+msgid "ThunderOS couldn't repair all of it. Copy what matters somewhere safe soon."
+msgstr "ThunderOS 没能全部修复。请尽快把重要的东西复制到安全的地方。"
+
+msgid "Nothing is kept this time"
+msgstr "这次什么都不会保存"
+
+msgid "What this stick remembers can't be read. Your files may still be on it, so nothing was changed."
+msgstr "无法读取这个 U 盘保存的内容。你的文件可能还在上面，所以没有做任何改动。"
+
+msgid "Nothing is kept on this stick"
+msgstr "这个 U 盘上什么都不会保存"
+
+msgid "It's too small for that. What you do is gone after a restart."
+msgstr "它太小了。你做的一切在重新启动后都会消失。"
+
+msgid "It's laid out in a way ThunderOS doesn't know. What you do is gone after a restart."
+msgstr "它的分区方式 ThunderOS 不认识。你做的一切在重新启动后都会消失。"
+
+msgid "That update isn't signed by the people who make ThunderOS, so it was left alone."
+msgstr "这个更新没有 ThunderOS 制作者的签名，所以没有使用它。"
+
+msgid "Set password"
+msgstr "设置密码"
+
+msgid "All programs are up to date"
+msgstr "所有程序都是最新的"
+
+msgid "Show everything"
+msgstr "显示全部"
+
+msgid "It's part of the desktop. Everything open closes with it."
+msgstr "它是桌面的一部分。所有打开的内容都会随之关闭。"
+
+msgid "There's no mail program here yet"
+msgstr "这里还没有邮件程序"
+
+msgid "This is a document from an office program"
+msgstr "这是办公软件的文档"
+
+msgid "LibreOffice opens those, the ones from Word, Excel and PowerPoint too. It isn't installed yet."
+msgstr "LibreOffice 可以打开它们，Word、Excel 和 PowerPoint 的也行。它还没有安装。"
+
+msgid "Done. You'll find it in the menu, and Apps can remove it again."
+msgstr "完成。可以在菜单里找到它，也可以在“应用”里删除。"
+
+msgid "Done. It has no window of its own, so there's nothing in the menu."
+msgstr "完成。它没有自己的窗口，所以菜单里不会出现。"
+
+msgid "Install %s?"
+msgstr "安装 %s？"
+
+msgid "You don't need this file for it."
+msgstr "不需要这个文件。"
+
+msgid "Apps has it too, and keeps it up to date from there. So that's where it will come from."
+msgstr "“应用”里也有它，并且会保持更新。所以会从那里安装。"
+
+msgid "This didn't come from Apps, and it may change anything on this PC while it installs. Only go on if you trust the site you got it from."
+msgstr "它不是来自“应用”，安装时可以更改这台电脑上的任何内容。只有信任下载它的网站时才继续。"
+
+msgid "This didn't come from Apps. It can do whatever you can do, with all your files. Only go on if you trust the site you got it from."
+msgstr "它不是来自“应用”。它能做你能做的一切，包括访问你的所有文件。只有信任下载它的网站时才继续。"
+
+msgid "Your password"
+msgstr "你的密码"
+
+msgid "None"
+msgstr "无"
+
+msgid "Second layout"
+msgstr "第二种布局"
+
+msgid "Win + Space switches between them, and so do the letters in the panel"
+msgstr "按 Win + 空格切换，点面板上的字母也可以"
+
+msgid "That file isn't whole. Download it again."
+msgstr "文件不完整，请重新下载。"
+
+msgid "It was made for a different kind of computer."
+msgstr "它是为另一种电脑制作的。"
+
+msgid "a file you opened"
+msgstr "你打开的文件"
+
+msgid "Program file"
+msgstr "程序文件"
+
+msgid "Office document"
+msgstr "办公文档"
+
+msgid "Win + Space switches between this one and English."
+msgstr "按 Win + 空格可在此布局和英文布局之间切换。"
+
+msgid "Usernames are small letters from a to z, numbers, - and _"
+msgstr "用户名只能用小写字母 a 到 z、数字、- 和 _"
+
+msgid "Copy"
+msgstr "复制"
+
+msgid "Print"
+msgstr "打印"
+
+msgid "There's no printer yet"
+msgstr "还没有打印机"
+
+msgid "%s, ThunderOS can't read it"
+msgstr "%s，ThunderOS 无法读取"
+
+msgid "%s, only for reading"
+msgstr "%s，只读"
+
+msgid "ThunderOS can't read how it's formatted. FAT32 and exFAT work."
+msgstr "ThunderOS 无法读取这种格式。FAT32 和 exFAT 可以用。"
+
+msgid "Click to see what's on it. Nothing on it can be changed."
+msgstr "点击查看里面的内容。上面的内容不能更改。"
+
+msgid "Main screen"
+msgstr "主屏幕"
+
+msgid "The one with the panel"
+msgstr "带面板的屏幕"
+
+msgid "Order"
+msgstr "顺序"
+
+msgid "If the pointer leaves on the wrong side"
+msgstr "如果指针从错误的一侧移出"
+
+msgid "Swap left and right"
+msgstr "左右互换"
+
+msgid "Screen"
+msgstr "屏幕"
+
+msgid "What's below is only about this one"
+msgstr "以下设置仅适用于此屏幕"
+
+msgid "Left"
+msgstr "左"
+
+msgid "Middle"
+msgstr "中间"
+
+msgid "Right"
+msgstr "右"

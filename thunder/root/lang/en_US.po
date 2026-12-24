@@ -1,0 +1,68 @@
+msgid "metres"
+msgstr "meters"
+
+msgid "kilometres"
+msgstr "kilometers"
+
+msgid "centimetres"
+msgstr "centimeters"
+
+msgid "millimetres"
+msgstr "millimeters"
+
+msgid "tonnes"
+msgstr "metric tons"
+
+msgid "litres"
+msgstr "liters"
+
+msgid "millilitres"
+msgstr "milliliters"
+
+msgid "cubic metres"
+msgstr "cubic meters"
+
+msgid "square metres"
+msgstr "square meters"
+
+msgid "square kilometres"
+msgstr "square kilometers"
+
+msgid "%A %-d %B"
+msgstr "%A, %B %-d"
+
+msgid "%a %-d %b"
+msgstr "%a %b %-d"
+
+msgid "%-d %b %Y"
+msgstr "%b %-d, %Y"
+
+msgid "Grey"
+msgstr "Gray"
+
+msgid "Accent colour"
+msgstr "Accent color"
+
+msgid "Pick a colour from the picture"
+msgstr "Pick a color from the picture"
+
+msgid "When nobody touches anything. A film or a call keeps it on"
+msgstr "When nobody touches anything. A movie or a call keeps it on"
+
+msgid "Plays films, clips and music"
+msgstr "Plays movies, clips and music"
+
+msgid "Sums, and turning miles into kilometres"
+msgstr "Math, and turning miles into kilometers"
+
+msgid "That's not a sum I can read"
+msgstr "That's not something I can work out"
+
+msgid "Read and organise e-books"
+msgstr "Read and organize e-books"
+
+msgid "3D modelling and animation. Slow without a graphics card"
+msgstr "3D modeling and animation. Slow without a graphics card"
+
+msgid "The grey parts are for people who may change the system."
+msgstr "The gray parts are for people who may change the system."
