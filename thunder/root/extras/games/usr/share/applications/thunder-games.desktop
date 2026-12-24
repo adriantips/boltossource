@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Games
+Comment=Minecraft, Half-Life, Counter-Strike and Windows programs
+Exec=thunder-games
+Icon=thunder-games
+Categories=Game;System;

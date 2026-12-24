@@ -1,0 +1,6 @@
+#!/bin/bash
+# The free engine for Half-Life and Counter-Strike. Called by pkg as root: half-life put DIR FILE | half-life drop
+G=/usr/lib/thunder/games; A=/usr/share/applications; rm -rf $G $A/thunder-half-life.desktop $A/thunder-counter-strike.desktop; [ "$1" = put ] || exit 0
+set -e; tar xf "$3" -C "$2" --no-same-owner; chown -R root:root "$2/games"; chmod -R go-w "$2/games"; mv "$2/games" $G
+e() { printf '[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=/usr/lib/thunder/game %s\nIcon=thunder-%s\nCategories=Game;\nStartupWMClass=xash3d\n' "$2" "$3" "$4" "$1" > $A/thunder-$1.desktop; }
+e half-life Half-Life 'The first one, from 1998' hl; e counter-strike 'Counter-Strike 1.6' 'Online, or against bots' cs

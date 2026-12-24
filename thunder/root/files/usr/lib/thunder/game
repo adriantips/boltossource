@@ -1,0 +1,21 @@
+#!/bin/bash
+# game hl|cs|where: Half-Life and Counter-Strike with a free engine and your own copy of the game's files.
+X=/usr/lib/thunder/games/xash; shopt -s nullglob nocaseglob
+where() {      # the first folder that has $1 in it
+    local d; for d in "$(cat ~/.config/thunder/half-life 2>/dev/null)" ~/Half-Life ~/*/Half-Life ~/.local/share/Steam/steamapps/common/Half-Life ~/.steam/steam/steamapps/common/Half-Life /media/*/Half-Life /media/*/*/Half-Life /media/*/{Steam,SteamLibrary}/steamapps/common/Half-Life /media/*; do
+        [ -n "$d" ] && [ -d "$d/valve" ] && [ -d "$d/$1" ] && { echo "$d"; return; }; done; return 1; }
+case $1 in hl) g=valve;; cs) g=cstrike;; where) where "${2:-valve}"; exit;; *) exit 2;; esac
+[ -x $X/xash3d ] || exec thunder-offer half-life "$0" "$@"
+d=$(where $g) || exec thunder-games $1
+b=~/.local/share/thunder/half-life; mkdir -p $b/valve $b/cstrike
+for m in valve cstrike; do for f in dlls cl_dlls extras.pk3 addons; do [ -e $X/$m/$f ] && ln -sfn $X/$m/$f $b/$m/$f; done; done
+rm -rf $b/cstrike/addons; cp -r $X/cstrike/addons $b/cstrike/ 2>/dev/null      # the bots write notes next to their settings
+# First time: full screen at the screen's own size, and the software renderer, since every pixel is the CPU's work here
+# and a name, because it won't let you play as "Player".
+if [ ! -f $b/$g/.set ]; then
+    grep -qisE '^"?name"? +"[^"]+"' "$d/$g/config.cfg" && ! grep -qis '^"\?name"\? *"player"' "$d/$g/config.cfg" || { n=$(getent passwd $UID | cut -d: -f5 | cut -d, -f1 | tr -d '";'); hi=(+name "${n:-$(id -un)}"); }
+    printf 'r_refdll "soft"\n' >> $b/$g/video.cfg; touch $b/$g/.set
+fi
+export XASH3D_BASEDIR=$b XASH3D_RODIR=$d LD_LIBRARY_PATH=$X SDL_VIDEODRIVER=${GAMEVIDEO-wayland,x11}
+shift; cd $b; a=(-ref soft); [ $g = cstrike ] && a+=(-game cstrike -dll @yapb)
+exec $X/xash3d "${a[@]}" "${hi[@]}" "$@" > $b/last.log 2>&1
