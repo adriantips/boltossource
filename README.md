@@ -186,8 +186,8 @@ UEFI -> BOOTX64.EFI
 - Its own TrueType rasteriser for Inter and DejaVu Sans Mono
 - PNG, JPEG, GIF and BMP decoding; a PNG encoder for screenshots and
   animated PNG for screen recording
-- xHCI USB with hubs, HID keyboards and mice, and report-protocol pointers
-  (USB tablets, many gaming mice); virtio keyboards and tablets; PS/2
+- xHCI USB with hubs, and keyboards, mice and tablets read the way each one
+  describes itself; virtio keyboards and tablets; PS/2
 - USB serial adapters as `ttyUSB0` and on, read and written with
   `usb serial`: FTDI (tested against QEMU's usb-serial), and CDC-ACM,
   CP210x, CH340/CH341 and PL2303 (untested). Chip tables come from `usb.ids`
