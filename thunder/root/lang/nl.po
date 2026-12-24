@@ -1,0 +1,3362 @@
+msgid "That's not a sum I can read"
+msgstr "Die som snap ik niet"
+
+msgid "Length"
+msgstr "Lengte"
+
+msgid "metres"
+msgstr "meter"
+
+msgid "kilometres"
+msgstr "kilometer"
+
+msgid "centimetres"
+msgstr "centimeter"
+
+msgid "millimetres"
+msgstr "millimeter"
+
+msgid "miles"
+msgstr "mijl"
+
+msgid "yards"
+msgstr "yard"
+
+msgid "feet"
+msgstr "voet"
+
+msgid "inches"
+msgstr "inch"
+
+msgid "Weight"
+msgstr "Gewicht"
+
+msgid "kilograms"
+msgstr "kilogram"
+
+msgid "grams"
+msgstr "gram"
+
+msgid "tonnes"
+msgstr "ton"
+
+msgid "pounds"
+msgstr "pond"
+
+msgid "ounces"
+msgstr "ounce"
+
+msgid "stone"
+msgstr "stone"
+
+msgid "Temperature"
+msgstr "Temperatuur"
+
+msgid "kelvin"
+msgstr "kelvin"
+
+msgid "space\4Volume"
+msgstr "Inhoud"
+
+msgid "litres"
+msgstr "liter"
+
+msgid "millilitres"
+msgstr "milliliter"
+
+msgid "cubic metres"
+msgstr "kubieke meter"
+
+msgid "US gallons"
+msgstr "Amerikaanse gallon"
+
+msgid "US cups"
+msgstr "Amerikaanse cup"
+
+msgid "US fluid ounces"
+msgstr "Amerikaanse fluid ounce"
+
+msgid "UK gallons"
+msgstr "Britse gallon"
+
+msgid "UK pints"
+msgstr "Britse pint"
+
+msgid "tablespoons"
+msgstr "eetlepel"
+
+msgid "teaspoons"
+msgstr "theelepel"
+
+msgid "Area"
+msgstr "Oppervlakte"
+
+msgid "square metres"
+msgstr "vierkante meter"
+
+msgid "square kilometres"
+msgstr "vierkante kilometer"
+
+msgid "hectares"
+msgstr "hectare"
+
+msgid "acres"
+msgstr "acre"
+
+msgid "square feet"
+msgstr "vierkante voet"
+
+msgid "square miles"
+msgstr "vierkante mijl"
+
+msgid "Speed"
+msgstr "Snelheid"
+
+msgid "knots"
+msgstr "knopen"
+
+msgid "Time"
+msgstr "Tijd"
+
+msgid "seconds"
+msgstr "seconden"
+
+msgid "minutes"
+msgstr "minuten"
+
+msgid "hours"
+msgstr "uur"
+
+msgid "days"
+msgstr "dagen"
+
+msgid "weeks"
+msgstr "weken"
+
+msgid "years"
+msgstr "jaar"
+
+msgid "Data"
+msgstr "Gegevens"
+
+msgid "megabits"
+msgstr "megabit"
+
+msgid "Calculator"
+msgstr "Rekenmachine"
+
+msgid "Convert"
+msgstr "Omrekenen"
+
+msgid "Swap them"
+msgstr "Omwisselen"
+
+msgid "\n%d more"
+msgid_plural "\n%d more"
+msgstr[0] "\nnog %d"
+msgstr[1] "\nnog %d"
+
+msgid "This one repeats."
+msgstr "Deze komt steeds terug."
+
+msgid "Deleting it takes every one of them off the calendar."
+msgstr "Als je hem verwijdert, verdwijnen alle herhalingen uit de agenda."
+
+msgid "Delete"
+msgstr "Verwijderen"
+
+msgid "%OB %Y"
+msgstr "%OB %Y"
+
+msgid "%A %-d %B"
+msgstr "%A %-d %B"
+
+msgid "All day"
+msgstr "Hele dag"
+
+msgid ", every week"
+msgstr ", elke week"
+
+msgid ", every month"
+msgstr ", elke maand"
+
+msgid ", every year"
+msgstr ", elk jaar"
+
+msgid "Nothing planned"
+msgstr "Niets gepland"
+
+msgid "Calendar"
+msgstr "Agenda"
+
+msgid "Today"
+msgstr "Vandaag"
+
+msgid "Last month"
+msgstr "Vorige maand"
+
+msgid "Next month"
+msgstr "Volgende maand"
+
+msgid "Add something"
+msgstr "Iets toevoegen"
+
+msgid "Just once"
+msgstr "Eén keer"
+
+msgid "Every week"
+msgstr "Elke week"
+
+msgid "Every month"
+msgstr "Elke maand"
+
+msgid "Every year"
+msgstr "Elk jaar"
+
+msgid "Add"
+msgstr "Toevoegen"
+
+msgid "%d hour"
+msgid_plural "%d hours"
+msgstr[0] "%d uur"
+msgstr[1] "%d uur"
+
+msgid "Alarm"
+msgstr "Wekker"
+
+msgid "Five more minutes"
+msgstr "Nog vijf minuten"
+
+msgid "Stop"
+msgstr "Stop"
+
+msgid "%d h %d min"
+msgstr "%d u %d min"
+
+msgid "Same time as here"
+msgstr "Zelfde tijd als hier"
+
+msgid "%s ahead"
+msgstr "%s later"
+
+msgid "%s behind"
+msgstr "%s vroeger"
+
+msgid ", tomorrow"
+msgstr ", morgen"
+
+msgid ", yesterday"
+msgstr ", gisteren"
+
+msgid "Remove"
+msgstr "Verwijderen"
+
+msgid "Add a city"
+msgstr "Stad toevoegen"
+
+msgid "Don't know that one. Try the nearest big city"
+msgstr "Die ken ik niet. Probeer de dichtstbijzijnde grote stad"
+
+msgid ", every day"
+msgstr ", elke dag"
+
+msgid "Every day"
+msgstr "Elke dag"
+
+msgid ", weekdays"
+msgstr ", op werkdagen"
+
+msgid "Weekdays"
+msgstr "Werkdagen"
+
+msgid ", once"
+msgstr ", één keer"
+
+msgid "Once"
+msgstr "Eén keer"
+
+msgid "Time's up"
+msgstr "De tijd is om"
+
+msgid "Pause"
+msgstr "Pauze"
+
+msgid "Go on"
+msgstr "Verder"
+
+msgid "Start"
+msgstr "Start"
+
+msgid "Clock"
+msgstr "Klok"
+
+msgid "World"
+msgstr "Wereld"
+
+msgid "Alarms"
+msgstr "Wekkers"
+
+msgid "Timer"
+msgstr "Timer"
+
+msgid "Stopwatch"
+msgstr "Stopwatch"
+
+msgid "What for"
+msgstr "Waarvoor"
+
+msgid "Pick days to repeat it, or none for just once. The computer has to be on."
+msgstr "Kies dagen om hem te herhalen, of geen voor één keer. De computer moet aan staan."
+
+msgid "Add alarm"
+msgstr "Wekker toevoegen"
+
+msgid "min"
+msgstr "min"
+
+msgid "%d min"
+msgstr "%d min"
+
+msgid "1 h"
+msgstr "1 u"
+
+msgid "Reset"
+msgstr "Op nul"
+
+msgid "Lap / Reset"
+msgstr "Ronde / Op nul"
+
+msgid "Choose a picture"
+msgstr "Kies een afbeelding"
+
+msgid "Cancel"
+msgstr "Annuleren"
+
+msgid "Use it"
+msgstr "Gebruiken"
+
+msgid "Dark"
+msgstr "Donker"
+
+msgid "Light"
+msgstr "Licht"
+
+msgid "Amber"
+msgstr "Amber"
+
+msgid "Blue"
+msgstr "Blauw"
+
+msgid "Green"
+msgstr "Groen"
+
+msgid "Red"
+msgstr "Rood"
+
+msgid "Grey"
+msgstr "Grijs"
+
+msgid "Dark or light"
+msgstr "Donker of licht"
+
+msgid "Accent colour"
+msgstr "Accentkleur"
+
+msgid "Wallpaper"
+msgstr "Achtergrond"
+
+msgid "Speakers"
+msgstr "Luidsprekers"
+
+msgid "Headphones"
+msgstr "Koptelefoon"
+
+msgid "Microphone"
+msgstr "Microfoon"
+
+msgid "That password isn't right."
+msgstr "Dat wachtwoord klopt niet."
+
+msgid "That network is out of reach."
+msgstr "Dat netwerk is buiten bereik."
+
+msgid "The network turned the connection down."
+msgstr "Het netwerk weigerde de verbinding."
+
+msgid "The network didn't answer. Try again."
+msgstr "Het netwerk antwoordde niet. Probeer het nog eens."
+
+msgid "Wi-Fi passwords have at least 8 characters."
+msgstr "Wifi-wachtwoorden hebben minstens 8 tekens."
+
+msgid "WPA3 doesn't work yet"
+msgstr "WPA3 werkt nog niet"
+
+msgid "Its security is too old"
+msgstr "De beveiliging is te oud"
+
+msgid "Needs a company sign-in"
+msgstr "Heeft een bedrijfsaanmelding nodig"
+
+msgid "Connecting"
+msgstr "Verbinden"
+
+msgid "Connected"
+msgstr "Verbonden"
+
+msgid "Disconnect"
+msgstr "Verbinding verbreken"
+
+msgid "Forget"
+msgstr "Vergeten"
+
+msgid "Password"
+msgstr "Wachtwoord"
+
+msgid "Connect"
+msgstr "Verbinden"
+
+msgid "The Wi-Fi card stopped answering. Switch Wi-Fi off and on again."
+msgstr "De wifi-kaart antwoordt niet meer. Zet wifi uit en weer aan."
+
+msgid "Looking for networks"
+msgstr "Zoeken naar netwerken"
+
+msgid "Wi-Fi"
+msgstr "Wifi"
+
+msgid "Network"
+msgstr "Netwerk"
+
+msgid "VPN"
+msgstr "VPN"
+
+msgid "Processor and memory on the panel"
+msgstr "Processor en geheugen op de balk"
+
+msgid "Resolution"
+msgstr "Resolutie"
+
+msgid "Size of everything"
+msgstr "Grootte van alles"
+
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Output"
+msgstr "Uitvoer"
+
+msgid "Do not disturb"
+msgstr "Niet storen"
+
+msgid "Notifications"
+msgstr "Meldingen"
+
+msgid "Keyboard layout"
+msgstr "Toetsenbordindeling"
+
+msgid "Key repeat"
+msgstr "Toetsherhaling"
+
+msgid "Pointer speed"
+msgstr "Snelheid van de aanwijzer"
+
+msgid "Natural scrolling"
+msgstr "Natuurlijk scrollen"
+
+msgid "Left-handed"
+msgstr "Linkshandig"
+
+msgid "Typing Chinese, Japanese or Korean"
+msgstr "Chinees, Japans of Koreaans typen"
+
+msgid "Shortcuts"
+msgstr "Sneltoetsen"
+
+msgid "Turn the screen dark"
+msgstr "Scherm donker maken"
+
+msgid "Lock the screen"
+msgstr "Scherm vergrendelen"
+
+msgid "Windows"
+msgstr "Windows"
+
+msgid "The PC's own settings"
+msgstr "De eigen instellingen van de pc"
+
+msgid "What's on the disk"
+msgstr "Wat er op de schijf staat"
+
+msgid "Clean up"
+msgstr "Opruimen"
+
+msgid "USB sticks"
+msgstr "USB-sticks"
+
+msgid "Updates"
+msgstr "Updates"
+
+msgid "Web browser"
+msgstr "Webbrowser"
+
+msgid "Default apps"
+msgstr "Standaardapps"
+
+msgid "Language"
+msgstr "Taal"
+
+msgid "Time zone"
+msgstr "Tijdzone"
+
+msgid "Date and time"
+msgstr "Datum en tijd"
+
+msgid "Sign in automatically"
+msgstr "Automatisch aanmelden"
+
+msgid "Other people"
+msgstr "Andere mensen"
+
+msgid "Printers"
+msgstr "Printers"
+
+msgid "Text size"
+msgstr "Tekstgrootte"
+
+msgid "Big pointer"
+msgstr "Grote aanwijzer"
+
+msgid "Sticky keys"
+msgstr "Plaktoetsen"
+
+msgid "High contrast"
+msgstr "Hoog contrast"
+
+msgid "Opsec"
+msgstr "Opsec"
+
+msgid "About this computer"
+msgstr "Over deze computer"
+
+msgid "Monitor"
+msgstr "Monitor"
+
+msgid "Uses the files from your own copy"
+msgstr "Gebruikt de bestanden van je eigen exemplaar"
+
+msgid "Get the engine"
+msgstr "Engine ophalen"
+
+msgid "Play"
+msgstr "Spelen"
+
+msgid "Uses the files from your own copy. Online, or against bots"
+msgstr "Gebruikt de bestanden van je eigen exemplaar. Online of tegen bots"
+
+msgid "Java Edition. Sign in with the account that owns it"
+msgstr "Java Edition. Meld je aan met het account dat hem bezit"
+
+msgid "Install"
+msgstr "Installeren"
+
+msgid "Windows programs"
+msgstr "Windows-programma’s"
+
+msgid "Double-click an .exe or .msi file and it opens with Wine"
+msgstr "Dubbelklik op een .exe- of .msi-bestand en het opent met Wine"
+
+msgid "Settings"
+msgstr "Instellingen"
+
+msgid "Choose folder"
+msgstr "Map kiezen"
+
+msgid "Where is your Half-Life folder?"
+msgstr "Waar is je Half-Life-map?"
+
+msgid "Use this folder"
+msgstr "Deze map gebruiken"
+
+msgid "That folder has no \"valve\" folder in it. Pick the one named Half-Life."
+msgstr "In die map zit geen map ‘valve’. Kies de map die Half-Life heet."
+
+msgid "Starting"
+msgstr "Starten"
+
+msgid "Games"
+msgstr "Games"
+
+msgid "More games"
+msgstr "Meer games"
+
+msgid "Half-Life and Counter-Strike look for a Half-Life folder in Games, Downloads and on USB sticks. On a PC with Steam it's in steamapps/common."
+msgstr "Half-Life en Counter-Strike zoeken een map Half-Life in Games, in Downloads en op USB-sticks. Op een pc met Steam staat hij in steamapps/common."
+
+msgid "That password isn't right"
+msgstr "Dat wachtwoord klopt niet"
+
+msgid "Caps Lock is on"
+msgstr "Caps Lock staat aan"
+
+msgid "Sign in"
+msgstr "Aanmelden"
+
+msgid "Restart"
+msgstr "Opnieuw opstarten"
+
+msgid "Shut down"
+msgstr "Uitschakelen"
+
+msgid "Food"
+msgstr "Eten"
+
+msgid "Home"
+msgstr "Wonen"
+
+msgid "Travel"
+msgstr "Reizen"
+
+msgid "Fun"
+msgstr "Vrije tijd"
+
+msgid "Clothes"
+msgstr "Kleding"
+
+msgid "Health"
+msgstr "Gezondheid"
+
+msgid "Phone and internet"
+msgstr "Telefoon en internet"
+
+msgid "Gifts"
+msgstr "Cadeaus"
+
+msgid "School"
+msgstr "School"
+
+msgid "Other"
+msgstr "Overig"
+
+msgid "Income"
+msgstr "Inkomsten"
+
+msgid "%a %-d %b"
+msgstr "%a %-d %b"
+
+msgid "Nothing this month"
+msgstr "Niets deze maand"
+
+msgid "Money"
+msgstr "Geld"
+
+msgid "Spent"
+msgstr "Uitgegeven"
+
+msgid "Got"
+msgstr "Gekregen"
+
+msgid "How much"
+msgstr "Hoeveel"
+
+msgid "Currency"
+msgstr "Valuta"
+
+msgid "Processor  %d%%"
+msgstr "Processor  %d%%"
+
+msgid "Memory  %s of %s"
+msgstr "Geheugen  %s van %s"
+
+msgid "Disk: %s free of %s.  On for %d h %02d min.  %d processors"
+msgstr "Schijf: %s vrij van %s.  Aan sinds %d u %02d min.  %d processors"
+
+msgid "End %s?"
+msgstr "%s stoppen?"
+
+msgid "Anything it hasn't saved is lost."
+msgstr "Wat niet is opgeslagen gaat verloren."
+
+msgid "End it"
+msgstr "Stoppen"
+
+msgid "%s belongs to the system, so it stays."
+msgstr "%s hoort bij het systeem en blijft dus."
+
+msgid "Processor"
+msgstr "Processor"
+
+msgid "Memory"
+msgstr "Geheugen"
+
+msgid "Program"
+msgstr "Programma"
+
+msgid "User"
+msgstr "Gebruiker"
+
+msgid "Number"
+msgstr "Nummer"
+
+msgid "Nothing playing"
+msgstr "Er speelt niets"
+
+msgid "This file won't play"
+msgstr "Dit bestand speelt niet af"
+
+msgid "mpv didn't start"
+msgstr "mpv is niet gestart"
+
+msgid "Music"
+msgstr "Muziek"
+
+msgid "Open the folder"
+msgstr "Map openen"
+
+msgid "Put some music in your Music folder and it shows up here."
+msgstr "Zet wat muziek in je map Muziek en het verschijnt hier."
+
+msgid "Shuffle"
+msgstr "Willekeurig"
+
+msgid "Back"
+msgstr "Terug"
+
+msgid "Next"
+msgstr "Volgende"
+
+msgid "New note"
+msgstr "Nieuwe notitie"
+
+msgid "%-d %b %Y"
+msgstr "%-d %b %Y"
+
+msgid "Notes"
+msgstr "Notities"
+
+msgid "Delete this note?"
+msgstr "Deze notitie verwijderen?"
+
+msgid "It goes to the trash."
+msgstr "Hij gaat naar de prullenbak."
+
+msgid "There's no trash here."
+msgstr "Er is hier geen prullenbak."
+
+msgid "Delete it for good?"
+msgstr "Voorgoed verwijderen?"
+
+msgid "Delete this note"
+msgstr "Deze notitie verwijderen"
+
+msgid "This is a program for Windows"
+msgstr "Dit is een programma voor Windows"
+
+msgid "Wine can run many of those here. It isn't installed yet."
+msgstr "Wine kan veel daarvan hier draaien. Het is nog niet geïnstalleerd."
+
+msgid "The game needs its engine"
+msgstr "De game heeft zijn engine nodig"
+
+msgid "Half-Life and Counter-Strike run on a free engine here. It isn't installed yet."
+msgstr "Half-Life en Counter-Strike draaien hier op een vrije engine. Die is nog niet geïnstalleerd."
+
+msgid "Printing isn't installed yet"
+msgstr "Afdrukken is nog niet geïnstalleerd"
+
+msgid "Most people never print, so it's kept out until you ask."
+msgstr "De meeste mensen printen nooit, dus het wacht tot je erom vraagt."
+
+msgid "This needs something that isn't installed yet"
+msgstr "Hiervoor is iets nodig dat nog niet geïnstalleerd is"
+
+msgid "Try again"
+msgstr "Probeer opnieuw"
+
+msgid "Close"
+msgstr "Sluiten"
+
+msgid "That's not the one. Try again."
+msgstr "Dat is hem niet. Probeer het nog eens."
+
+msgid "Start with an empty list?"
+msgstr "Met een lege lijst beginnen?"
+
+msgid "Without that password nobody can open the old sign-ins. Your apps will ask you to sign in again."
+msgstr "Zonder dat wachtwoord kan niemand de oude aanmeldingen openen. Je apps vragen je dan om je opnieuw aan te melden."
+
+msgid "Start over"
+msgstr "Opnieuw beginnen"
+
+msgid "Saved sign-ins"
+msgstr "Bewaarde aanmeldingen"
+
+msgid "Open your saved sign-ins"
+msgstr "Je bewaarde aanmeldingen openen"
+
+msgid "Your password changed, but the sign-ins your apps saved are still locked with the old one. Type the old one once."
+msgstr "Je wachtwoord is veranderd, maar de aanmeldingen die je apps bewaarden zitten nog op slot met het oude. Typ het oude één keer."
+
+msgid "An app wants a sign-in it saved. They're locked with your password."
+msgstr "Een app wil een aanmelding die hij bewaarde. Ze zitten op slot met je wachtwoord."
+
+msgid "I don't know it"
+msgstr "Dat weet ik niet"
+
+msgid "Open"
+msgstr "Openen"
+
+msgid "Not now"
+msgstr "Niet nu"
+
+msgid "Screen sharing"
+msgstr "Scherm delen"
+
+msgid "Show your screen?"
+msgstr "Je scherm laten zien?"
+
+msgid "An app wants to share it. The others see everything on it until you stop sharing there."
+msgstr "Een app wil het delen. De anderen zien alles erop tot je daar stopt met delen."
+
+msgid "Show it"
+msgstr "Laten zien"
+
+msgid "Don't"
+msgstr "Niet doen"
+
+msgid "Pencil"
+msgstr "Potlood"
+
+msgid "Line"
+msgstr "Lijn"
+
+msgid "Box"
+msgstr "Rechthoek"
+
+msgid "Oval"
+msgstr "Ovaal"
+
+msgid "Fill"
+msgstr "Vullen"
+
+msgid "Eraser"
+msgstr "Gum"
+
+msgid "Pick a colour from the picture"
+msgstr "Een kleur uit de afbeelding pakken"
+
+msgid "Untitled"
+msgstr "Naamloos"
+
+msgid "Paint"
+msgstr "Tekenen"
+
+msgid "Save picture"
+msgstr "Afbeelding opslaan"
+
+msgid "Save"
+msgstr "Opslaan"
+
+msgid "Save this picture first?"
+msgstr "Deze afbeelding eerst opslaan?"
+
+msgid "Don't save"
+msgstr "Niet opslaan"
+
+msgid "Open picture"
+msgstr "Afbeelding openen"
+
+msgid "Save as"
+msgstr "Opslaan als"
+
+msgid "Undo"
+msgstr "Ongedaan maken"
+
+msgid "Redo"
+msgstr "Opnieuw"
+
+msgid "Closer"
+msgstr "Dichterbij"
+
+msgid "Further away"
+msgstr "Verder weg"
+
+msgid "Filled"
+msgstr "Gevuld"
+
+msgid "Width"
+msgstr "Dikte"
+
+msgid "Open this link?"
+msgstr "Deze link openen?"
+
+msgid "This file has a password"
+msgstr "Dit bestand heeft een wachtwoord"
+
+msgid "That file won't open"
+msgstr "Dat bestand gaat niet open"
+
+msgid "of %d"
+msgstr "van %d"
+
+msgid "Open a PDF"
+msgstr "Een pdf openen"
+
+msgid "Smaller"
+msgstr "Kleiner"
+
+msgid "Bigger"
+msgstr "Groter"
+
+msgid "Fit width"
+msgstr "Paginabreedte"
+
+msgid "Next one"
+msgstr "Volgende"
+
+msgid "The one before"
+msgstr "Vorige"
+
+msgid "Find in the text"
+msgstr "Zoeken in de tekst"
+
+msgid "No file open"
+msgstr "Geen bestand open"
+
+msgid "Delete %s?"
+msgstr "%s verwijderen?"
+
+msgid "Record"
+msgstr "Opnemen"
+
+msgid "Nothing came in. Try the other source."
+msgstr "Er kwam niets binnen. Probeer de andere bron."
+
+msgid "Saved"
+msgstr "Opgeslagen"
+
+msgid "Recording"
+msgstr "Bezig met opnemen"
+
+msgid "What the computer is playing"
+msgstr "Wat de computer afspeelt"
+
+msgid "Another microphone"
+msgstr "Andere microfoon"
+
+msgid "Recorder"
+msgstr "Recorder"
+
+msgid "Your recordings show up here."
+msgstr "Je opnames verschijnen hier."
+
+msgid "Version %s"
+msgstr "Versie %s"
+
+msgid "Build %s"
+msgstr "Build %s"
+
+msgid "Name of this computer"
+msgstr "Naam van deze computer"
+
+msgid "How others see it on the network"
+msgstr "Hoe anderen hem zien op het netwerk"
+
+msgid "Cores"
+msgstr "Kernen"
+
+msgid "Disk"
+msgstr "Schijf"
+
+msgid "Graphics"
+msgstr "Grafische kaart"
+
+msgid "Running for"
+msgstr "Aan sinds"
+
+msgid "Look closer"
+msgstr "Beter kijken"
+
+msgid "Which programs run, and what they use"
+msgstr "Welke programma’s draaien en wat ze gebruiken"
+
+msgid "Hardware"
+msgstr "Hardware"
+
+msgid "Everything that's plugged in, and what drives it"
+msgstr "Alles wat erin zit en wat het laat werken"
+
+msgid "Show"
+msgstr "Tonen"
+
+msgid "Check this PC"
+msgstr "Deze pc controleren"
+
+msgid "Three minutes of sound, network, disk and speed. It writes a report without names or addresses"
+msgstr "Drie minuten geluid, netwerk, schijf en snelheid. Het rapport bevat geen namen of adressen"
+
+msgid "Normal"
+msgstr "Normaal"
+
+msgid "Big"
+msgstr "Groot"
+
+msgid "Huge"
+msgstr "Enorm"
+
+msgid "Seeing"
+msgstr "Zien"
+
+msgid "Just the letters. Display has a size for everything"
+msgstr "Alleen de letters. Bij Beeldscherm staat een grootte voor alles"
+
+msgid "Black, white, and clear lines around things"
+msgstr "Zwart, wit en duidelijke lijnen om dingen heen"
+
+msgid "Magnifier"
+msgstr "Vergrootglas"
+
+msgid "Shows what's around the pointer twice as big"
+msgstr "Laat twee keer zo groot zien wat er rond de aanwijzer staat"
+
+msgid "Typing"
+msgstr "Typen"
+
+msgid "Shift, Ctrl and Alt wait for the next key, so you never have to hold two. Twice keeps them down"
+msgstr "Shift, Ctrl en Alt wachten op de volgende toets, dus je hoeft er nooit twee vast te houden. Twee keer houdt ze ingedrukt"
+
+msgid "Mail"
+msgstr "E-mail"
+
+msgid "Text"
+msgstr "Tekst"
+
+msgid "Pictures"
+msgstr "Afbeeldingen"
+
+msgid "Video"
+msgstr "Video"
+
+msgid "PDF"
+msgstr "Pdf"
+
+msgid "Archives"
+msgstr "Archieven"
+
+msgid "Folders"
+msgstr "Mappen"
+
+msgid "Choose a program"
+msgstr "Kies een programma"
+
+msgid "Add one"
+msgstr "Eén toevoegen"
+
+msgid "Nothing installed"
+msgstr "Niets geïnstalleerd"
+
+msgid "Starts with the computer"
+msgstr "Start met de computer"
+
+msgid "It goes back to how it was in %d second."
+msgid_plural "It goes back to how it was in %d seconds."
+msgstr[0] "Over %d seconde is alles weer zoals het was."
+msgstr[1] "Over %d seconden is alles weer zoals het was."
+
+msgid "Does this look right?"
+msgstr "Ziet dit er goed uit?"
+
+msgid "Go back"
+msgstr "Terug"
+
+msgid "Keep it"
+msgstr "Zo houden"
+
+msgid "That didn't work."
+msgstr "Dat is niet gelukt."
+
+msgid "Restart now?"
+msgstr "Nu opnieuw opstarten?"
+
+msgid "This graphics card can only change its resolution while the computer starts."
+msgstr "Deze grafische kaart kan de resolutie alleen veranderen terwijl de computer opstart."
+
+msgid "Later"
+msgstr "Later"
+
+msgid "The screen didn't answer."
+msgstr "Het scherm antwoordde niet."
+
+msgid "It changes at the next start."
+msgstr "Het verandert bij de volgende start."
+
+msgid "This graphics card keeps the resolution the computer started with."
+msgstr "Deze grafische kaart houdt de resolutie waarmee de computer startte."
+
+msgid "Upright"
+msgstr "Rechtop"
+
+msgid "Turned left"
+msgstr "Naar links gedraaid"
+
+msgid "Turned right"
+msgstr "Naar rechts gedraaid"
+
+msgid "Upside down"
+msgstr "Ondersteboven"
+
+msgid "Refresh rate"
+msgstr "Verversingssnelheid"
+
+msgid "Bigger is easier to read on a sharp screen"
+msgstr "Groter leest makkelijker op een scherp scherm"
+
+msgid "Picture"
+msgstr "Beeld"
+
+msgid "The menu. Start typing to search"
+msgstr "Het menu. Begin te typen om te zoeken"
+
+msgid "The next window"
+msgstr "Het volgende venster"
+
+msgid "Half the screen, or all of it"
+msgstr "Het halve scherm, of alles"
+
+msgid "Nothing but this window"
+msgstr "Alleen dit venster"
+
+msgid "Show the desktop"
+msgstr "Het bureaublad tonen"
+
+msgid "Close the window"
+msgstr "Het venster sluiten"
+
+msgid "Files"
+msgstr "Bestanden"
+
+msgid "Terminal"
+msgstr "Terminal"
+
+msgid "A picture of the screen"
+msgstr "Een foto van het scherm"
+
+msgid "A picture of a part of it"
+msgstr "Een foto van een deel ervan"
+
+msgid "Keyboard"
+msgstr "Toetsenbord"
+
+msgid "How soon a key you hold starts repeating"
+msgstr "Hoe snel een ingedrukte toets zich herhaalt"
+
+msgid "Repeat speed"
+msgstr "Herhaalsnelheid"
+
+msgid "Num Lock on at the start"
+msgstr "Num Lock aan bij het starten"
+
+msgid "Try it here"
+msgstr "Probeer het hier"
+
+msgid "Test"
+msgstr "Test"
+
+msgid "Comes from Apps, one for each language"
+msgstr "Komt uit Apps, één voor elke taal"
+
+msgid "Mouse"
+msgstr "Muis"
+
+msgid "Faster when you move faster"
+msgstr "Sneller als je sneller beweegt"
+
+msgid "Off is steadier for games"
+msgstr "Uit is stabieler voor games"
+
+msgid "Wheel speed"
+msgstr "Snelheid van het wieltje"
+
+msgid "The page follows your finger"
+msgstr "De pagina volgt je vinger"
+
+msgid "Swaps the two buttons"
+msgstr "Wisselt de twee knoppen om"
+
+msgid "Two small numbers next to the clock"
+msgstr "Twee kleine getallen naast de klok"
+
+msgid "Appearance"
+msgstr "Uiterlijk"
+
+msgid "Display"
+msgstr "Beeldscherm"
+
+msgid "Sound"
+msgstr "Geluid"
+
+msgid "Keyboard and mouse"
+msgstr "Toetsenbord en muis"
+
+msgid "Power"
+msgstr "Energie"
+
+msgid "Storage"
+msgstr "Opslag"
+
+msgid "Language and time"
+msgstr "Taal en tijd"
+
+msgid "Users"
+msgstr "Gebruikers"
+
+msgid "Accessibility"
+msgstr "Toegankelijkheid"
+
+msgid "About"
+msgstr "Over"
+
+msgid "none"
+msgstr "geen"
+
+msgid "Nothing by that name"
+msgstr "Niets met die naam"
+
+msgid "Search"
+msgstr "Zoeken"
+
+msgid "Wi-Fi card"
+msgstr "Wifi-kaart"
+
+msgid "ThunderOS can't use this one yet. A network cable works, and so does a phone with USB tethering."
+msgstr "ThunderOS kan deze nog niet gebruiken. Een netwerkkabel werkt, en een telefoon met USB-tethering ook."
+
+msgid "Connection"
+msgstr "Verbinding"
+
+msgid "Address"
+msgstr "Adres"
+
+msgid "Router"
+msgstr "Router"
+
+msgid "Name servers"
+msgstr "Naamservers"
+
+msgid "Hardware address"
+msgstr "Hardwareadres"
+
+msgid "Programs show up here once they've had something to say."
+msgstr "Programma’s verschijnen hier zodra ze iets te zeggen hadden."
+
+msgid "5 seconds"
+msgstr "5 seconden"
+
+msgid "10 seconds"
+msgstr "10 seconden"
+
+msgid "30 seconds"
+msgstr "30 seconden"
+
+msgid "Until I close them"
+msgstr "Tot ik ze sluit"
+
+msgid "Nothing pops up. It all waits in the list behind the clock"
+msgstr "Er springt niets op. Alles wacht in de lijst achter de klok"
+
+msgid "They stay for"
+msgstr "Ze blijven"
+
+msgid "Programs"
+msgstr "Programma’s"
+
+msgid "Standard"
+msgstr "Standaard"
+
+msgid "How ThunderOS comes. It has no tracking of its own, but programs and websites do as they like"
+msgstr "Zoals ThunderOS komt. Het volgt je zelf niet, maar programma’s en websites doen wat ze willen"
+
+msgid "Private"
+msgstr "Privé"
+
+msgid "Trackers and telemetry can't be reached by any program, and browsers are told to give away less"
+msgstr "Geen programma kan bij trackers en telemetrie, en browsers vertellen minder"
+
+msgid "Hidden"
+msgstr "Verborgen"
+
+msgid "Private, and every program goes through I2P, so no website sees your address. Slow, and only the web has a way out: no calls, no games, no local network"
+msgstr "Privé, en elk programma gaat via I2P, dus geen website ziet je adres. Traag, en alleen het web kan naar buiten: geen gesprekken, geen games, geen lokaal netwerk"
+
+msgid "On for everything you open from now on. Restart programs that are already running, and sign out once to reach the ones in a terminal."
+msgstr "Aan voor alles wat je vanaf nu opent. Start programma’s die al draaien opnieuw, en meld je één keer af voor die in een terminal."
+
+msgid "I2P needs a few minutes to find its way the first time. Until then nothing gets through, which is the point."
+msgstr "I2P heeft de eerste keer een paar minuten nodig om zijn weg te vinden. Tot dan komt er niets door, en dat is ook de bedoeling."
+
+msgid "Setting up. The first time it gets the I2P router, which takes a minute"
+msgstr "Bezig met instellen. De eerste keer haalt het de I2P-router op, dat duurt een minuut"
+
+msgid "Setting up"
+msgstr "Bezig met instellen"
+
+msgid "No answer. I2P may still be finding its way"
+msgstr "Geen antwoord. Misschien zoekt I2P zijn weg nog"
+
+msgid "No answer"
+msgstr "Geen antwoord"
+
+msgid "Asking"
+msgstr "Aan het vragen"
+
+msgid "What websites see"
+msgstr "Wat websites zien"
+
+msgid "Look"
+msgstr "Kijken"
+
+msgid "Your address"
+msgstr "Je adres"
+
+msgid "Asks the Tor Project's checking page"
+msgstr "Vraagt het de controlepagina van het Tor Project"
+
+msgid "What it can't do"
+msgstr "Wat het niet kan"
+
+msgid "Signing in somewhere tells them who you are, wherever you come from. At Hidden, whoever runs the way out of I2P sees which sites are visited, but not by whom"
+msgstr "Als je je ergens aanmeldt weten ze wie je bent, waar je ook vandaan komt. Bij Verborgen ziet wie de uitgang van I2P beheert welke sites bezocht worden, maar niet door wie"
+
+msgid "Restart into %s?"
+msgstr "Opnieuw opstarten met %s?"
+
+msgid "Just this once. After that it starts the way it always does."
+msgstr "Alleen deze keer. Daarna start hij weer zoals altijd."
+
+msgid "Start something else"
+msgstr "Iets anders starten"
+
+msgid "Also called BIOS or UEFI. For the order it starts from, fans and the like"
+msgstr "Ook wel BIOS of UEFI. Voor de opstartvolgorde, ventilators en zo"
+
+msgid "Never"
+msgstr "Nooit"
+
+msgid "After a minute"
+msgstr "Na een minuut"
+
+msgid "After 5 minutes"
+msgstr "Na 5 minuten"
+
+msgid "After 10 minutes"
+msgstr "Na 10 minuten"
+
+msgid "After 15 minutes"
+msgstr "Na 15 minuten"
+
+msgid "After half an hour"
+msgstr "Na een half uur"
+
+msgid "After an hour"
+msgstr "Na een uur"
+
+msgid "Quiet"
+msgstr "Stil"
+
+msgid "Balanced"
+msgstr "Gebalanceerd"
+
+msgid "Fast"
+msgstr "Snel"
+
+msgid "When nobody touches anything. A film or a call keeps it on"
+msgstr "Als niemand iets aanraakt. Een film of een gesprek houdt het aan"
+
+msgid "It asks for your password when you're back"
+msgstr "Hij vraagt je wachtwoord als je terug bent"
+
+msgid "Quiet stays cool, fast never slows down"
+msgstr "Stil blijft koel, snel houdt nooit in"
+
+msgid "Right now"
+msgstr "Op dit moment"
+
+msgid "Remove this printer?"
+msgstr "Deze printer verwijderen?"
+
+msgid "Adding"
+msgstr "Toevoegen"
+
+msgid "Use this one unless I say otherwise"
+msgstr "Deze gebruiken, tenzij ik iets anders zeg"
+
+msgid "Test page"
+msgstr "Testpagina"
+
+msgid "None yet"
+msgstr "Nog geen"
+
+msgid "Nothing found. The printer has to be on, and on the same network as this computer."
+msgstr "Niets gevonden. De printer moet aan staan, en op hetzelfde netwerk als deze computer."
+
+msgid "Looking for printers"
+msgstr "Zoeken naar printers"
+
+msgid "Nearby"
+msgstr "In de buurt"
+
+msgid "Look again"
+msgstr "Opnieuw zoeken"
+
+msgid "Most printers from the last ten years work, as long as they're on your network. Ones on a USB cable don't yet"
+msgstr "De meeste printers van de laatste tien jaar werken, zolang ze op je netwerk zitten. Met een USB-kabel nog niet"
+
+msgid "Get it"
+msgstr "Ophalen"
+
+msgid "There's nothing to play sound with."
+msgstr "Er is niets om geluid mee af te spelen."
+
+msgid "Input"
+msgstr "Invoer"
+
+msgid "Level"
+msgstr "Niveau"
+
+msgid "There's no microphone."
+msgstr "Er is geen microfoon."
+
+msgid "Two short notes"
+msgstr "Twee korte noten"
+
+msgid "Empty the trash?"
+msgstr "De prullenbak legen?"
+
+msgid "What's in it is gone for good."
+msgstr "Wat erin zit is voorgoed weg."
+
+msgid "Empty"
+msgstr "Legen"
+
+msgid "%s free of %s"
+msgstr "%s vrij van %s"
+
+msgid "Your files"
+msgstr "Je bestanden"
+
+msgid "With ThunderOS itself"
+msgstr "Met ThunderOS zelf erbij"
+
+msgid "Trash"
+msgstr "Prullenbak"
+
+msgid "Leftovers"
+msgstr "Restjes"
+
+msgid "Downloads and pictures that programs keep around to be quicker"
+msgstr "Downloads en afbeeldingen die programma’s bewaren om sneller te zijn"
+
+msgid "Something still has files open on it. Close them and try again."
+msgstr "Iets heeft er nog bestanden op open staan. Sluit ze en probeer het nog eens."
+
+msgid "%s can be pulled out now."
+msgstr "%s kan er nu uit."
+
+msgid "Eject"
+msgstr "Uitwerpen"
+
+msgid "None right now"
+msgstr "Nu geen"
+
+msgid "For ThunderOS and the programs that speak it"
+msgstr "Voor ThunderOS en de programma’s die hem spreken"
+
+msgid "Programs that are open keep the old one until you start them again."
+msgstr "Open programma’s houden de oude tot je ze opnieuw start."
+
+msgid "Type a big city near you"
+msgstr "Typ een grote stad bij jou in de buurt"
+
+msgid "24-hour clock"
+msgstr "24-uursklok"
+
+msgid "Set the clock by itself"
+msgstr "De klok vanzelf gelijkzetten"
+
+msgid "From the internet"
+msgstr "Van internet"
+
+msgid "Set"
+msgstr "Instellen"
+
+msgid "Windows is on this computer too"
+msgstr "Windows staat ook op deze computer"
+
+msgid "Keeps both from moving each other's clock"
+msgstr "Voorkomt dat ze elkaars klok verzetten"
+
+msgid "%d program has a newer version."
+msgid_plural "%d programs have a newer version."
+msgstr[0] "Er is een nieuwere versie van %d programma."
+msgstr[1] "Er is een nieuwere versie van %d programma’s."
+
+msgid "Looking"
+msgstr "Bezig met zoeken"
+
+msgid "ThunderOS %s is ready. It takes over at the next start."
+msgstr "ThunderOS %s staat klaar. Het neemt het over bij de volgende start."
+
+msgid "The update server didn't answer."
+msgstr "De updateserver antwoordde niet."
+
+msgid "ThunderOS %s didn't start on this computer last time, so it went back to this one. You can try it again."
+msgstr "ThunderOS %s startte vorige keer niet op deze computer, dus ging het terug naar deze. Je kunt het nog eens proberen."
+
+msgid "ThunderOS %s is out. It's a download of %s."
+msgstr "ThunderOS %s is uit. De download is %s."
+
+msgid "This is the newest version."
+msgstr "Dit is de nieuwste versie."
+
+msgid "Update"
+msgstr "Bijwerken"
+
+msgid "Look now to find out."
+msgstr "Kijk nu om het te weten."
+
+msgid "All of them are up to date."
+msgstr "Ze zijn allemaal bijgewerkt."
+
+msgid "Go back to the version before?"
+msgstr "Terug naar de vorige versie?"
+
+msgid "Your files and programs stay as they are. It happens at the next start."
+msgstr "Je bestanden en programma’s blijven zoals ze zijn. Het gebeurt bij de volgende start."
+
+msgid "Look now"
+msgstr "Nu kijken"
+
+msgid "Look once a day"
+msgstr "Eén keer per dag kijken"
+
+msgid "It only tells you. Nothing gets installed by itself"
+msgstr "Het zegt het alleen. Er wordt niets vanzelf geïnstalleerd"
+
+msgid "Update everything"
+msgstr "Alles bijwerken"
+
+msgid "The version before"
+msgstr "De vorige versie"
+
+msgid "Still here, in case this one gives you trouble"
+msgstr "Nog steeds hier, voor als deze problemen geeft"
+
+msgid "Password changed."
+msgstr "Wachtwoord veranderd."
+
+msgid "The current password isn't right."
+msgstr "Het huidige wachtwoord klopt niet."
+
+msgid "That password is too short."
+msgstr "Dat wachtwoord is te kort."
+
+msgid "That password is too simple."
+msgstr "Dat wachtwoord is te simpel."
+
+msgid "The password wasn't changed."
+msgstr "Het wachtwoord is niet veranderd."
+
+msgid "Type a password first."
+msgstr "Typ eerst een wachtwoord."
+
+msgid "The two passwords don't match."
+msgstr "De twee wachtwoorden zijn niet gelijk."
+
+msgid "That name is taken, or has something in it that doesn't work. Small letters and numbers do."
+msgstr "Die naam bestaat al, of er zit iets in dat niet kan. Kleine letters en cijfers kunnen wel."
+
+msgid "Remove %s?"
+msgstr "%s verwijderen?"
+
+msgid "May change the system"
+msgstr "Mag het systeem veranderen"
+
+msgid "Nobody else uses this computer."
+msgstr "Verder gebruikt niemand deze computer."
+
+msgid "A name and a password, please."
+msgstr "Een naam en een wachtwoord, graag."
+
+msgid "Your name"
+msgstr "Je naam"
+
+msgid "No password when the computer starts. Saved sign-ins are less safe that way"
+msgstr "Geen wachtwoord bij het starten. Bewaarde aanmeldingen zijn zo minder veilig"
+
+msgid "Current password"
+msgstr "Huidig wachtwoord"
+
+msgid "New password"
+msgstr "Nieuw wachtwoord"
+
+msgid "Again"
+msgstr "Nog een keer"
+
+msgid "Change"
+msgstr "Wijzigen"
+
+msgid "Add somebody"
+msgstr "Iemand toevoegen"
+
+msgid "Name"
+msgstr "Naam"
+
+msgid "Name to sign in with"
+msgstr "Naam om mee aan te melden"
+
+msgid "Connected to %s. %s in, %s out"
+msgstr "Verbonden met %s. %s ontvangen, %s verzonden"
+
+msgid "Waiting for the server to answer"
+msgstr "Wachten op antwoord van de server"
+
+msgid "Not connected"
+msgstr "Niet verbonden"
+
+msgid "Add the WireGuard file your VPN gives you"
+msgstr "Voeg het WireGuard-bestand toe dat je van je VPN krijgt"
+
+msgid "Disconnecting"
+msgstr "Verbinding verbreken"
+
+msgid "Remove this VPN?"
+msgstr "Deze VPN verwijderen?"
+
+msgid "You can add its file again later."
+msgstr "Je kunt het bestand later weer toevoegen."
+
+msgid "Kill switch"
+msgstr "Killswitch"
+
+msgid "If the VPN drops, nothing goes out until it's back"
+msgstr "Als de VPN wegvalt, gaat er niets naar buiten tot hij terug is"
+
+msgid "Choose a WireGuard file"
+msgstr "Kies een WireGuard-bestand"
+
+msgid "WireGuard files"
+msgstr "WireGuard-bestanden"
+
+msgid "That file can't be read."
+msgstr "Dat bestand is niet te lezen."
+
+msgid "Add a WireGuard file"
+msgstr "WireGuard-bestand toevoegen"
+
+msgid "Get one from Proton"
+msgstr "Haal er een bij Proton"
+
+msgid "Still open"
+msgstr "Nog open"
+
+msgid "There may be something to save. This carries on by itself once they're closed."
+msgstr "Misschien moet er nog iets opgeslagen worden. Dit gaat vanzelf verder zodra alles dicht is."
+
+msgid "Shut down anyway"
+msgstr "Toch uitschakelen"
+
+msgid "Restart anyway"
+msgstr "Toch opnieuw opstarten"
+
+msgid "Log out anyway"
+msgstr "Toch afmelden"
+
+msgid "Stay"
+msgstr "Blijven"
+
+msgid "ThunderOS %s is out"
+msgstr "ThunderOS %s is uit"
+
+msgid "Click to see what's new and get it."
+msgstr "Klik om te zien wat er nieuw is en het op te halen."
+
+msgid "Click to update."
+msgstr "Klik om bij te werken."
+
+msgid "Menu"
+msgstr "Menu"
+
+msgid "All"
+msgstr "Alles"
+
+msgid "Internet"
+msgstr "Internet"
+
+msgid "Media"
+msgstr "Media"
+
+msgid "Office"
+msgstr "Kantoor"
+
+msgid "Tools"
+msgstr "Hulpmiddelen"
+
+msgid "System"
+msgstr "Systeem"
+
+msgid "Coding"
+msgstr "Programmeren"
+
+msgid "Take off the panel"
+msgstr "Van de balk halen"
+
+msgid "Keep on the panel"
+msgstr "Op de balk houden"
+
+msgid "Show in Apps"
+msgstr "Tonen in Apps"
+
+msgid "Home folder"
+msgstr "Persoonlijke map"
+
+msgid "Search apps, settings and files"
+msgstr "Zoek apps, instellingen en bestanden"
+
+msgid "Lock"
+msgstr "Vergrendelen"
+
+msgid "Log out"
+msgstr "Afmelden"
+
+msgid "now"
+msgstr "nu"
+
+msgid "%d h"
+msgstr "%d u"
+
+msgid "%d d"
+msgstr "%d d"
+
+msgid "Nothing new"
+msgstr "Niets nieuws"
+
+msgid "Clear all"
+msgstr "Alles wissen"
+
+msgid "Network cable"
+msgstr "Netwerkkabel"
+
+msgid "Network settings"
+msgstr "Netwerkinstellingen"
+
+msgid "No speakers or headphones found"
+msgstr "Geen luidsprekers of koptelefoon gevonden"
+
+msgid "Mute"
+msgstr "Dempen"
+
+msgid "Sound settings"
+msgstr "Geluidsinstellingen"
+
+msgid "%s can be pulled out now"
+msgstr "%s kan er nu uit"
+
+msgid "%s is still being used"
+msgstr "%s wordt nog gebruikt"
+
+msgid "Something has files open on it. Close them and try again."
+msgstr "Iets heeft er bestanden op open staan. Sluit ze en probeer het nog eens."
+
+msgid "Click to see what's on it."
+msgstr "Klik om te zien wat erop staat."
+
+msgid "Open Calendar"
+msgstr "Agenda openen"
+
+msgid "Popular"
+msgstr "Populair"
+
+msgid "All apps"
+msgstr "Alle apps"
+
+msgid "Installed"
+msgstr "Geïnstalleerd"
+
+msgid "Chat"
+msgstr "Chatten"
+
+msgid "Create"
+msgstr "Maken"
+
+msgid "Music and video"
+msgstr "Muziek en video"
+
+msgid "Learning"
+msgstr "Leren"
+
+msgid "Your own files and settings stay where they are."
+msgstr "Je eigen bestanden en instellingen blijven waar ze zijn."
+
+msgid "Waiting"
+msgstr "Wachten"
+
+msgid "Waiting for the one before it"
+msgstr "Wachten op de vorige"
+
+msgid "It stopped before it was done. Try again."
+msgstr "Het stopte voor het klaar was. Probeer het nog eens."
+
+msgid "%s is installed"
+msgstr "%s is geïnstalleerd"
+
+msgid "Apps"
+msgstr "Apps"
+
+msgid "The thunder command is missing."
+msgstr "De opdracht thunder ontbreekt."
+
+msgid "From %s%s"
+msgstr "Van %s%s"
+
+msgid ". Not open source. Installing it means you accept its terms"
+msgstr ". Geen open source. Door het te installeren accepteer je de voorwaarden"
+
+msgid "More from Debian"
+msgstr "Meer van Debian"
+
+msgid "Couldn't get Debian's list of packages. Is the network connected?"
+msgstr "De pakketlijst van Debian was niet op te halen. Is het netwerk verbonden?"
+
+msgid "Getting Debian's list of packages. This happens once a day at most."
+msgstr "De pakketlijst van Debian ophalen. Dat gebeurt hooguit één keer per dag."
+
+msgid "Not here? Debian has 60,000 more packages."
+msgstr "Niet hierbij? Debian heeft nog 60.000 pakketten."
+
+msgid "Nothing else by that name."
+msgstr "Verder niets met die naam."
+
+msgid "Looking through Debian's packages too"
+msgstr "Zoekt ook in de pakketten van Debian"
+
+msgid "Search for an app"
+msgstr "Zoek een app"
+
+msgid "You're running from the stick, so what you install here is gone after a restart. Install ThunderOS to a disk to keep it."
+msgstr "Je werkt vanaf de stick, dus wat je hier installeert is weg na een herstart. Installeer ThunderOS op een schijf om het te houden."
+
+msgid "Search those too"
+msgstr "Zoek ook daar"
+
+msgid "English (US)"
+msgstr "Engels (VS)"
+
+msgid "English (UK)"
+msgstr "Engels (VK)"
+
+msgid "English (US, with accents)"
+msgstr "Engels (VS, met accenten)"
+
+msgid "Albanian"
+msgstr "Albanees"
+
+msgid "Belgian"
+msgstr "Belgisch"
+
+msgid "Portuguese (Brazil)"
+msgstr "Portugees (Brazilië)"
+
+msgid "Bulgarian"
+msgstr "Bulgaars"
+
+msgid "Canadian (French)"
+msgstr "Canadees (Frans)"
+
+msgid "Croatian"
+msgstr "Kroatisch"
+
+msgid "Czech"
+msgstr "Tsjechisch"
+
+msgid "Danish"
+msgstr "Deens"
+
+msgid "Dutch"
+msgstr "Nederlands"
+
+msgid "Estonian"
+msgstr "Ests"
+
+msgid "Finnish"
+msgstr "Fins"
+
+msgid "French"
+msgstr "Frans"
+
+msgid "German"
+msgstr "Duits"
+
+msgid "Greek"
+msgstr "Grieks"
+
+msgid "Hungarian"
+msgstr "Hongaars"
+
+msgid "Icelandic"
+msgstr "IJslands"
+
+msgid "Irish"
+msgstr "Iers"
+
+msgid "Italian"
+msgstr "Italiaans"
+
+msgid "Japanese"
+msgstr "Japans"
+
+msgid "Korean"
+msgstr "Koreaans"
+
+msgid "Spanish (Latin America)"
+msgstr "Spaans (Latijns-Amerika)"
+
+msgid "Latvian"
+msgstr "Lets"
+
+msgid "Lithuanian"
+msgstr "Litouws"
+
+msgid "Norwegian"
+msgstr "Noors"
+
+msgid "Persian"
+msgstr "Perzisch"
+
+msgid "Polish"
+msgstr "Pools"
+
+msgid "Portuguese"
+msgstr "Portugees"
+
+msgid "Romanian"
+msgstr "Roemeens"
+
+msgid "Russian"
+msgstr "Russisch"
+
+msgid "Serbian"
+msgstr "Servisch"
+
+msgid "Slovak"
+msgstr "Slowaaks"
+
+msgid "Slovenian"
+msgstr "Sloveens"
+
+msgid "Spanish"
+msgstr "Spaans"
+
+msgid "Swedish"
+msgstr "Zweeds"
+
+msgid "Swiss (German)"
+msgstr "Zwitsers (Duits)"
+
+msgid "Swiss (French)"
+msgstr "Zwitsers (Frans)"
+
+msgid "Turkish"
+msgstr "Turks"
+
+msgid "Ukrainian"
+msgstr "Oekraïens"
+
+msgid "%d to do"
+msgid_plural "%d to do"
+msgstr[0] "%d te doen"
+msgstr[1] "%d te doen"
+
+msgid "Nothing to do. Enjoy it."
+msgstr "Niets te doen. Geniet ervan."
+
+msgid "All done"
+msgstr "Alles gedaan"
+
+msgid "To-do"
+msgstr "Taken"
+
+msgid "What needs doing?"
+msgstr "Wat moet er gebeuren?"
+
+msgid "Clear the finished ones"
+msgstr "Wat klaar is wissen"
+
+msgid "Feels like %s°, wind %s, humidity %s%%\nSun up %s, down %s"
+msgstr "Voelt als %s°, wind %s, luchtvochtigheid %s%%\nZon op %s, onder %s"
+
+msgid "Updated %s. Data from open-meteo.com"
+msgstr "Bijgewerkt %s. Gegevens van open-meteo.com"
+
+msgid "%s%% rain"
+msgstr "%s%% regen"
+
+msgid "Getting the forecast"
+msgstr "De verwachting ophalen"
+
+msgid "No place by that name"
+msgstr "Geen plaats met die naam"
+
+msgid "Weather"
+msgstr "Weer"
+
+msgid "City or town"
+msgstr "Stad of dorp"
+
+msgid "Where are you?"
+msgstr "Waar ben je?"
+
+msgid "Change place"
+msgstr "Plaats wijzigen"
+
+msgid "It's here"
+msgstr "Het is er"
+
+msgid "Some programs didn't make it"
+msgstr "Sommige programma’s hebben het niet gehaald"
+
+msgid "Your programs are here"
+msgstr "Je programma’s zijn er"
+
+msgid "Apps has them all, try again there."
+msgstr "In Apps staan ze allemaal, probeer het daar nog eens."
+
+msgid "You'll find them in the menu."
+msgstr "Je vindt ze in het menu."
+
+msgid "Waiting for its turn"
+msgstr "Wacht op zijn beurt"
+
+msgid "The bolt in the corner opens the menu. The Windows key does too."
+msgstr "De bliksem in de hoek opent het menu. De Windows-toets ook."
+
+msgid "Start typing in there and it finds programs, settings and your files."
+msgstr "Begin daar te typen en het vindt programma’s, instellingen en je bestanden."
+
+msgid "Settings has everything else, and a search box of its own."
+msgstr "In Instellingen zit al het andere, met een eigen zoekveld."
+
+msgid "%d partition on it"
+msgid_plural "%d partitions on it"
+msgstr[0] "%d partitie erop"
+msgstr[1] "%d partities erop"
+
+msgid "Try it first"
+msgstr "Eerst proberen"
+
+msgid "It all runs from the stick. Nothing on this computer changes, and Install ThunderOS stays in the menu."
+msgstr "Alles draait vanaf de stick. Er verandert niets op deze computer, en ThunderOS installeren blijft in het menu."
+
+msgid "Install it"
+msgstr "Installeren"
+
+msgid "Next to Windows or on its own. It takes a few minutes."
+msgstr "Naast Windows of alleen. Het duurt een paar minuten."
+
+msgid "ThunderOS is running from this one"
+msgstr "ThunderOS draait vanaf deze"
+
+msgid "Too small. ThunderOS needs 6 GB"
+msgstr "Te klein. ThunderOS heeft 6 GB nodig"
+
+msgid "%s is on it"
+msgstr "%s staat erop"
+
+msgid "Nothing on it"
+msgstr "Er staat niets op"
+
+msgid "Replace the ThunderOS on it"
+msgstr "De ThunderOS erop vervangen"
+
+msgid "Your files in that ThunderOS go. Everything else on the disk stays."
+msgstr "Je bestanden in die ThunderOS gaan weg. Al het andere op de schijf blijft."
+
+msgid "Uses the %s nobody has claimed yet. Windows and everything in it stay as they are."
+msgstr "Gebruikt de %s die nog van niemand is. Windows en alles erin blijven zoals ze zijn."
+
+msgid "Uses the %s nobody has claimed yet. The rest stays as it is."
+msgstr "Gebruikt de %s die nog van niemand is. De rest blijft zoals het is."
+
+msgid "Next to Windows"
+msgstr "Naast Windows"
+
+msgid "In the free space"
+msgstr "In de vrije ruimte"
+
+msgid "The whole disk"
+msgstr "De hele schijf"
+
+msgid "There's nothing on it to lose."
+msgstr "Er staat niets op om te verliezen."
+
+msgid "Everything on it gets erased, Windows and all its files too."
+msgstr "Alles erop wordt gewist, ook Windows en al zijn bestanden."
+
+msgid "Everything on it gets erased."
+msgstr "Alles erop wordt gewist."
+
+msgid "To put it next to Windows, start the stick the newer way: in the boot menu, pick the entry for it that says UEFI."
+msgstr "Om het naast Windows te zetten, start je de stick op de nieuwere manier: kies in het opstartmenu van de pc de regel voor de stick waar UEFI bij staat."
+
+msgid "It can't go next to this Windows. The disk is laid out the old way, from before 2012 or so."
+msgstr "Het kan niet naast deze Windows. De schijf is op de oude manier ingedeeld, van voor 2012 of zo."
+
+msgid "It can't go next to this Windows. The small partition the computer starts from is full or missing."
+msgstr "Het kan niet naast deze Windows. De kleine partitie waarvan de computer start is vol of ontbreekt."
+
+msgid "To put it next to Windows, make some room first. In Windows, right-click the Start button, open Disk Management, right-click C: and choose Shrink Volume. 30 GB is a good start. Then come back here."
+msgstr "Om het naast Windows te zetten, maak je eerst ruimte. Klik in Windows met rechts op de Startknop, open Schijfbeheer, klik met rechts op C: en kies Volume verkleinen. 30 GB is een goed begin. Kom dan hier terug."
+
+msgid "There's no disk in this computer that ThunderOS can see. It knows SATA, NVMe, USB and virtual ones."
+msgstr "Er zit geen schijf in deze computer die ThunderOS kan zien. Het kent SATA, NVMe, USB en virtuele."
+
+msgid "Looking at the disks"
+msgstr "De schijven bekijken"
+
+msgid "That username is taken."
+msgstr "Die gebruikersnaam bestaat al."
+
+msgid "Username"
+msgstr "Gebruikersnaam"
+
+msgid "Password again"
+msgstr "Wachtwoord nog een keer"
+
+msgid "Computer name"
+msgstr "Naam van de computer"
+
+msgid "Sign in without asking for the password"
+msgstr "Aanmelden zonder naar het wachtwoord te vragen"
+
+msgid "Everything on %s gets erased, and ThunderOS goes on it."
+msgstr "Alles op %s wordt gewist, en ThunderOS komt erop."
+
+msgid "The ThunderOS on %s gets replaced by a new one. The rest of the disk stays as it is."
+msgstr "De ThunderOS op %s wordt vervangen door een nieuwe. De rest van de schijf blijft zoals hij is."
+
+msgid "ThunderOS goes into the %s of free space on %s. Everything else on it stays as it is."
+msgstr "ThunderOS komt in de vrije %s op %s. Al het andere erop blijft zoals het is."
+
+msgid "You sign in as %s, and the computer is called %s."
+msgstr "Je meldt je aan als %s, en de computer heet %s."
+
+msgid "From then on the computer asks which system you want when it starts."
+msgstr "Vanaf dan vraagt de computer bij het starten welk systeem je wilt."
+
+msgid "Erase and install"
+msgstr "Wissen en installeren"
+
+msgid "ThunderOS is installed"
+msgstr "ThunderOS is geïnstalleerd"
+
+msgid "Restart whenever you like."
+msgstr "Start opnieuw op wanneer je wilt."
+
+msgid "It didn't work: %s"
+msgstr "Het is niet gelukt: %s"
+
+msgid "Restart, and pull the stick out while the screen is dark."
+msgstr "Start opnieuw op, en trek de stick eruit terwijl het scherm donker is."
+
+msgid "If it starts from the stick again anyway, pull it out and restart once more."
+msgstr "Start hij toch weer vanaf de stick, trek hem er dan uit en start nog een keer opnieuw op."
+
+msgid "Welcome to ThunderOS"
+msgstr "Welkom bij ThunderOS"
+
+msgid "Which language would you like?"
+msgstr "Welke taal wil je?"
+
+msgid "Your keyboard"
+msgstr "Je toetsenbord"
+
+msgid "Pick the one that's in front of you."
+msgstr "Kies het toetsenbord dat voor je staat."
+
+msgid "Pick your network. With a cable you don't need one."
+msgstr "Kies je netwerk. Met een kabel heb je er geen nodig."
+
+msgid "What would you like to do?"
+msgstr "Wat wil je doen?"
+
+msgid "Where should it go?"
+msgstr "Waar moet het heen?"
+
+msgid "Who is it for?"
+msgstr "Voor wie is het?"
+
+msgid "Last look before it starts"
+msgstr "Nog één keer kijken voor het begint"
+
+msgid "Installing"
+msgstr "Installeren"
+
+msgid "A few minutes. You can keep using everything else."
+msgstr "Een paar minuten. Je kunt al het andere blijven gebruiken."
+
+msgid "Make it yours"
+msgstr "Maak het van jou"
+
+msgid "All of this can be changed later in Settings."
+msgstr "Dit kan later allemaal nog anders in Instellingen."
+
+msgid "Anything else you need?"
+msgstr "Nog iets nodig?"
+
+msgid "Tick what you'd like. There's a lot more in Apps, any time."
+msgstr "Vink aan wat je wilt. In Apps staat nog veel meer, wanneer je maar wilt."
+
+msgid "Getting your programs"
+msgstr "Je programma’s ophalen"
+
+msgid "You can close this and start using the computer. You'll hear when they're here."
+msgstr "Je kunt dit sluiten en de computer gaan gebruiken. Je hoort het als ze er zijn."
+
+msgid "That's it"
+msgstr "Dat was het"
+
+msgid "Install ThunderOS"
+msgstr "ThunderOS installeren"
+
+msgid "Welcome"
+msgstr "Welkom"
+
+msgid "Skip the rest"
+msgstr "De rest overslaan"
+
+msgid "Couldn't reach the server. Is the network connected?"
+msgstr "De server is niet te bereiken. Is het netwerk verbonden?"
+
+msgid "The disk is full."
+msgstr "De schijf is vol."
+
+msgid "A download's signature didn't check out, so nothing was installed."
+msgstr "De handtekening van een download klopte niet, dus er is niets geïnstalleerd."
+
+msgid "It needs something ThunderOS does without."
+msgstr "Het heeft iets nodig waar ThunderOS zonder doet."
+
+msgid "There's no such package."
+msgstr "Zo’n pakket bestaat niet."
+
+msgid "Something went wrong. The details are in {}"
+msgstr "Er ging iets mis. De details staan in {}"
+
+msgid "Stopped."
+msgstr "Gestopt."
+
+msgid "Downloading {}, file {} of {}"
+msgstr "{} downloaden, bestand {} van {}"
+
+msgid "Downloading {}"
+msgstr "{} downloaden"
+
+msgid "Removing {}"
+msgstr "{} verwijderen"
+
+msgid "Installing {}"
+msgstr "{} installeren"
+
+msgid "Setting up {}"
+msgstr "{} instellen"
+
+msgid "Finishing up"
+msgstr "De laatste puntjes"
+
+msgid "the list"
+msgstr "de lijst"
+
+msgid "Getting Debian's list of packages"
+msgstr "De pakketlijst van Debian ophalen"
+
+msgid "the list of packages"
+msgstr "de pakketlijst"
+
+msgid "That would take {} out of ThunderOS, and the desktop needs it."
+msgstr "Dat zou {} uit ThunderOS halen, en het bureaublad heeft het nodig."
+
+msgid "It needs {} MB and there's {} MB left in memory. Install ThunderOS to a disk first."
+msgstr "Het heeft {} MB nodig en er is nog {} MB over in het geheugen. Installeer ThunderOS eerst op een schijf."
+
+msgid "It needs {} MB and there's {} MB left on the disk."
+msgstr "Het heeft {} MB nodig en er is nog {} MB over op de schijf."
+
+msgid "That download is not over a safe connection."
+msgstr "Die download gaat niet over een veilige verbinding."
+
+msgid "Downloading {}, {} of {} MB"
+msgstr "{} downloaden, {} van {} MB"
+
+msgid "Downloading {}, {} MB"
+msgstr "{} downloaden, {} MB"
+
+msgid "The download stopped half way. Try again."
+msgstr "De download stopte halverwege. Probeer het nog eens."
+
+msgid "Couldn't download {}. Is the network connected?"
+msgstr "{} was niet te downloaden. Is het netwerk verbonden?"
+
+msgid "{} isn't the file its makers published, so it wasn't installed."
+msgstr "{} is niet het bestand dat de makers publiceerden, dus het is niet geïnstalleerd."
+
+msgid "Couldn't ask for the newest version. Is the network connected?"
+msgstr "De nieuwste versie was niet op te vragen. Is het netwerk verbonden?"
+
+msgid "GitHub wants a break. Try again in an hour."
+msgstr "GitHub wil even pauze. Probeer het over een uur nog eens."
+
+msgid "The makers of {} didn't publish a build for this kind of computer this time."
+msgstr "De makers van {} hebben deze keer niets gepubliceerd voor dit soort computer."
+
+msgid "Couldn't find {} on its maker's site."
+msgstr "{} was niet te vinden op de site van de maker."
+
+msgid "{}, part {} of {}"
+msgstr "{}, deel {} van {}"
+
+msgid "Couldn't reach {}. Is the network connected?"
+msgstr "{} is niet te bereiken. Is het netwerk verbonden?"
+
+msgid "Unpacking {}"
+msgstr "{} uitpakken"
+
+msgid "Couldn't unpack {}."
+msgstr "{} was niet uit te pakken."
+
+msgid "There's nothing called {}."
+msgstr "Er is niets dat {} heet."
+
+msgid "Looking for {}"
+msgstr "{} zoeken"
+
+msgid "{} packages"
+msgstr "{} pakketten"
+
+msgid "{} isn't installed."
+msgstr "{} is niet geïnstalleerd."
+
+msgid "what nothing else needs"
+msgstr "wat niets anders nodig heeft"
+
+msgid "{} updates"
+msgstr "{} updates"
+
+msgid "Asking about {}"
+msgstr "{} opvragen"
+
+msgid "{} stays as it is: {}"
+msgstr "{} blijft zoals het is: {}"
+
+msgid "what came from Flathub"
+msgstr "wat van Flathub kwam"
+
+msgid "Updating {}"
+msgstr "{} bijwerken"
+
+msgid "{} updated"
+msgstr "{} bijgewerkt"
+
+msgid "Something else is being installed right now. Wait for it to finish."
+msgstr "Er wordt nu iets anders geïnstalleerd. Wacht tot dat klaar is."
+
+msgid "Finishing what was interrupted last time"
+msgstr "Afmaken wat vorige keer werd onderbroken"
+
+msgid "Done"
+msgstr "Klaar"
+
+msgid "Copying ThunderOS"
+msgstr "ThunderOS kopiëren"
+
+msgid "This only works on an installed ThunderOS."
+msgstr "Dit werkt alleen op een geïnstalleerde ThunderOS."
+
+msgid "The disk changed, but the computer still sees the old one. Restart, and try once more."
+msgstr "De schijf is veranderd, maar de computer ziet de oude nog. Start opnieuw op en probeer het nog een keer."
+
+msgid "That username can't be used."
+msgstr "Die gebruikersnaam kan niet."
+
+msgid "It needs a password."
+msgstr "Er is een wachtwoord nodig."
+
+msgid "That disk isn't there any more."
+msgstr "Die schijf is er niet meer."
+
+msgid "ThunderOS is running from that one."
+msgstr "ThunderOS draait vanaf die."
+
+msgid "That disk is too small. ThunderOS needs 6 GB."
+msgstr "Die schijf is te klein. ThunderOS heeft 6 GB nodig."
+
+msgid "There is no room next to what is on that disk."
+msgstr "Er is geen ruimte naast wat er op die schijf staat."
+
+msgid "There's no ThunderOS on that disk."
+msgstr "Er staat geen ThunderOS op die schijf."
+
+msgid "Setting up the disk"
+msgstr "De schijf klaarmaken"
+
+msgid "Growing it to fill the space"
+msgstr "Laten groeien tot de ruimte vol is"
+
+msgid "Making it yours"
+msgstr "Er iets van jou van maken"
+
+msgid "Making it start"
+msgstr "Klaarmaken om te starten"
+
+msgid "This needs an administrator."
+msgstr "Hiervoor is een beheerder nodig."
+
+msgid "The download didn't arrive in one piece. Try again."
+msgstr "De download kwam niet heel aan. Probeer het nog eens."
+
+msgid "ThunderOS is running from the stick. Install it first, then it can update."
+msgstr "ThunderOS draait vanaf de stick. Installeer het eerst, dan kan het bijgewerkt worden."
+
+msgid "The last update is still settling in. Try again in a minute."
+msgstr "De vorige update is nog aan het landen. Probeer het over een minuut nog eens."
+
+msgid "ThunderOS {} is ready. It takes over at the next start."
+msgstr "ThunderOS {} staat klaar. Het neemt het over bij de volgende start."
+
+msgid "It stays the way it is."
+msgstr "Het blijft zoals het is."
+
+msgid "There's no version to go back to."
+msgstr "Er is geen versie om naar terug te gaan."
+
+msgid "ThunderOS {} didn't start"
+msgstr "ThunderOS {} startte niet"
+
+msgid "So this is the version from before again. Nothing of yours changed."
+msgstr "Dit is dus weer de vorige versie. Er is niets van jou veranderd."
+
+msgid "This is ThunderOS {} now"
+msgstr "Dit is nu ThunderOS {}"
+
+msgid "Settings knows what changed, and the way back if you need it."
+msgstr "In Instellingen staat wat er veranderd is, en de weg terug als je die nodig hebt."
+
+msgid "The way it was before."
+msgstr "Zoals het was."
+
+msgid "It doesn't answer"
+msgstr "Hij antwoordt niet"
+
+msgid "Printing"
+msgstr "Aan het printen"
+
+msgid "Stopped"
+msgstr "Gestopt"
+
+msgid "Ready"
+msgstr "Klaar"
+
+msgid "It didn't answer. Is it on, and is it one from the last ten years?"
+msgstr "Hij antwoordde niet. Staat hij aan, en is hij van de laatste tien jaar?"
+
+msgid "Clear"
+msgstr "Helder"
+
+msgid "Mostly clear"
+msgstr "Vrij helder"
+
+msgid "Some clouds"
+msgstr "Wat wolken"
+
+msgid "Cloudy"
+msgstr "Bewolkt"
+
+msgid "Fog"
+msgstr "Mist"
+
+msgid "Freezing fog"
+msgstr "Aanvriezende mist"
+
+msgid "Drizzle"
+msgstr "Motregen"
+
+msgid "Freezing drizzle"
+msgstr "Bevriezende motregen"
+
+msgid "Light rain"
+msgstr "Lichte regen"
+
+msgid "Rain"
+msgstr "Regen"
+
+msgid "Heavy rain"
+msgstr "Zware regen"
+
+msgid "Freezing rain"
+msgstr "IJzel"
+
+msgid "Light snow"
+msgstr "Lichte sneeuw"
+
+msgid "Snow"
+msgstr "Sneeuw"
+
+msgid "Heavy snow"
+msgstr "Zware sneeuw"
+
+msgid "Showers"
+msgstr "Buien"
+
+msgid "Heavy showers"
+msgstr "Zware buien"
+
+msgid "Snow showers"
+msgstr "Sneeuwbuien"
+
+msgid "Thunderstorm"
+msgstr "Onweer"
+
+msgid "Thunder and hail"
+msgstr "Onweer met hagel"
+
+msgid "Couldn't reach the weather service. Is the network connected?"
+msgstr "De weerdienst is niet te bereiken. Is het netwerk verbonden?"
+
+msgid "Minecraft, Half-Life, Counter-Strike and Windows programs"
+msgstr "Minecraft, Half-Life, Counter-Strike en Windows-programma’s"
+
+msgid "What came in and what went out"
+msgstr "Wat erin kwam en wat eruit ging"
+
+msgid "Plays what's in your Music folder"
+msgstr "Speelt wat er in je map Muziek staat"
+
+msgid "Quick notes, saved as you type"
+msgstr "Snelle notities, opgeslagen terwijl je typt"
+
+msgid "Draw something"
+msgstr "Teken iets"
+
+msgid "Record the microphone or what is playing"
+msgstr "Neem de microfoon op, of wat er speelt"
+
+msgid "Things to tick off"
+msgstr "Dingen om af te vinken"
+
+msgid "The forecast for where you are"
+msgstr "De verwachting voor waar je bent"
+
+msgid "Firefox"
+msgstr "Firefox"
+
+msgid "Browse the web"
+msgstr "Op het web surfen"
+
+msgid "Type commands"
+msgstr "Opdrachten typen"
+
+msgid "Video Player"
+msgstr "Videospeler"
+
+msgid "Plays films, clips and music"
+msgstr "Speelt films, clips en muziek"
+
+msgid "Text Editor Settings"
+msgstr "Instellingen van Teksteditor"
+
+msgid "Text Editor"
+msgstr "Teksteditor"
+
+msgid "Write and change plain text"
+msgstr "Gewone tekst schrijven en veranderen"
+
+msgid "Look at pictures"
+msgstr "Afbeeldingen bekijken"
+
+msgid "Bulk Rename"
+msgstr "Meerdere hernoemen"
+
+msgid "Files Settings"
+msgstr "Instellingen van Bestanden"
+
+msgid "Browse your folders"
+msgstr "Door je mappen bladeren"
+
+msgid "Opens zip files and the like"
+msgstr "Opent zip-bestanden en zo"
+
+msgid "Sums, and turning miles into kilometres"
+msgstr "Sommen, en mijlen in kilometers"
+
+msgid "What's on, and when"
+msgstr "Wat er is, en wanneer"
+
+msgid "World clock, alarms, timer and stopwatch"
+msgstr "Wereldklok, wekkers, timer en stopwatch"
+
+msgid "What's using the computer"
+msgstr "Wat de computer gebruikt"
+
+msgid "Get an app"
+msgstr "Een app ophalen"
+
+msgid "PDF Viewer"
+msgstr "Pdf-lezer"
+
+msgid "Reads PDF files"
+msgstr "Leest pdf-bestanden"
+
+msgid "Everything you can change"
+msgstr "Alles wat je kunt veranderen"
+
+msgid "Install and remove apps"
+msgstr "Apps installeren en verwijderen"
+
+msgid "Windows program"
+msgstr "Windows-programma"
+
+msgid "Opens .exe and .msi files"
+msgstr "Opent .exe- en .msi-bestanden"
+
+msgid "Setting up Windows programs"
+msgstr "Windows-programma’s klaarzetten"
+
+msgid "This happens once and takes a minute."
+msgstr "Dit gebeurt één keer en duurt een minuut."
+
+msgid "Voice, video and text with friends"
+msgstr "Spraak, video en tekst met vrienden"
+
+msgid "Fast messages, synced everywhere"
+msgstr "Snelle berichten, overal hetzelfde"
+
+msgid "Private messages and calls"
+msgstr "Privéberichten en gesprekken"
+
+msgid "Chat on the open Matrix network"
+msgstr "Chatten op het open Matrix-netwerk"
+
+msgid "Chat for work"
+msgstr "Chatten voor het werk"
+
+msgid "Video meetings"
+msgstr "Videovergaderingen"
+
+msgid "Voice chat with very little delay"
+msgstr "Spraakchat met heel weinig vertraging"
+
+msgid "Mail, calendar and contacts"
+msgstr "E-mail, agenda en contacten"
+
+msgid "Simple mail"
+msgstr "Eenvoudige e-mail"
+
+msgid "The open half of Chrome"
+msgstr "De open helft van Chrome"
+
+msgid "Google's browser"
+msgstr "De browser van Google"
+
+msgid "Proton's servers through ThunderOS's own WireGuard, with a kill switch. Bring the WireGuard file from your Proton account"
+msgstr "De servers van Proton via ThunderOS’ eigen WireGuard, met killswitch. Neem het WireGuard-bestand uit je Proton-account mee"
+
+msgid "Browse without being followed. Every site goes through three volunteers' computers first"
+msgstr "Surf zonder gevolgd te worden. Elke site gaat via de computers van drie vrijwilligers"
+
+msgid "A browser that blocks ads by itself"
+msgstr "Een browser die zelf advertenties blokkeert"
+
+msgid "Microsoft's browser"
+msgstr "De browser van Microsoft"
+
+msgid "Download torrents"
+msgstr "Torrents downloaden"
+
+msgid "Move files to and from servers"
+msgstr "Bestanden van en naar servers brengen"
+
+msgid "Use another computer's screen from here"
+msgstr "Vanaf hier het scherm van een andere computer gebruiken"
+
+msgid "Send files to phones and computers nearby"
+msgstr "Bestanden naar telefoons en computers in de buurt sturen"
+
+msgid "Documents, spreadsheets and slides. Opens Word and Excel files"
+msgstr "Documenten, spreadsheets en presentaties. Opent Word- en Excel-bestanden"
+
+msgid "Office with a familiar ribbon"
+msgstr "Kantoorprogramma’s met een vertrouwd lint"
+
+msgid "Notes that link to each other"
+msgstr "Notities die naar elkaar verwijzen"
+
+msgid "Notes and to-dos that sync"
+msgstr "Notities en taken die synchroniseren"
+
+msgid "Handwritten notes, and writing on PDFs"
+msgstr "Handgeschreven notities, en schrijven op pdf’s"
+
+msgid "A page, and nothing else on the screen"
+msgstr "Een pagina, en verder niets op het scherm"
+
+msgid "A small, quick spreadsheet"
+msgstr "Een kleine, snelle spreadsheet"
+
+msgid "A small, quick word processor"
+msgstr "Een kleine, snelle tekstverwerker"
+
+msgid "Keep track of your money"
+msgstr "Houd je geld bij"
+
+msgid "Proper bookkeeping"
+msgstr "Echte boekhouding"
+
+msgid "Read and organise e-books"
+msgstr "E-books lezen en ordenen"
+
+msgid "Draw something, or scribble on a picture"
+msgstr "Teken iets, of krabbel op een afbeelding"
+
+msgid "Edit photos and pictures"
+msgstr "Foto’s en afbeeldingen bewerken"
+
+msgid "Digital painting"
+msgstr "Digitaal schilderen"
+
+msgid "Logos, icons and drawings that scale"
+msgstr "Logo’s, pictogrammen en tekeningen in elke maat"
+
+msgid "3D modelling and animation. Slow without a graphics card"
+msgstr "3D-modellen en animatie. Traag zonder grafische kaart"
+
+msgid "Develop raw photos"
+msgstr "Raw-foto’s ontwikkelen"
+
+msgid "Edit video on several tracks"
+msgstr "Video monteren op meerdere sporen"
+
+msgid "Simpler video editing"
+msgstr "Eenvoudiger video monteren"
+
+msgid "Convert video files"
+msgstr "Videobestanden omzetten"
+
+msgid "Cut and clean up sound"
+msgstr "Geluid knippen en opschonen"
+
+msgid "Make music"
+msgstr "Muziek maken"
+
+msgid "Write sheet music"
+msgstr "Bladmuziek schrijven"
+
+msgid "Drawing for small children"
+msgstr "Tekenen voor kleine kinderen"
+
+msgid "3D parts from a few lines of code"
+msgstr "3D-onderdelen uit een paar regels code"
+
+msgid "Record the microphone, or whatever is playing"
+msgstr "Neem de microfoon op, of wat er ook speelt"
+
+msgid "Music and podcasts"
+msgstr "Muziek en podcasts"
+
+msgid "Plays nearly anything"
+msgstr "Speelt bijna alles af"
+
+msgid "For a big music collection"
+msgstr "Voor een grote muziekverzameling"
+
+msgid "A light music player, with Winamp skins"
+msgstr "Een lichte muziekspeler, met Winamp-skins"
+
+msgid "Internet radio stations, one click away"
+msgstr "Internetradio, één klik ver"
+
+msgid "A free engine for both. You bring the files from your own copy of the game"
+msgstr "Een vrije engine voor allebei. Jij neemt de bestanden van je eigen exemplaar mee"
+
+msgid "Plays Roblox. Not made by Roblox, who may act against accounts that use it"
+msgstr "Speelt Roblox. Niet gemaakt door Roblox, dat kan optreden tegen accounts die het gebruiken"
+
+msgid "Make Roblox games. Runs the Windows version of Studio, which it fetches from Roblox"
+msgstr "Maak Roblox-games. Draait de Windows-versie van Studio, die het bij Roblox ophaalt"
+
+msgid "Java Edition, from Mojang. Sign in with the account that owns it"
+msgstr "Java Edition, van Mojang. Meld je aan met het account dat hem bezit"
+
+msgid "Minecraft mods, modpacks and shaders in a couple of clicks"
+msgstr "Minecraft-mods, modpacks en shaders in een paar klikken"
+
+msgid "Several Minecrafts side by side, each with its own mods"
+msgstr "Meerdere Minecrafts naast elkaar, elk met eigen mods"
+
+msgid "Your Epic, GOG and Amazon games"
+msgstr "Je games van Epic, GOG en Amazon"
+
+msgid "Kart racing. Turn the graphics down first"
+msgstr "Kartracen. Zet eerst de graphics lager"
+
+msgid "Free block-building worlds, once called Minetest"
+msgstr "Vrije blokkenwerelden, vroeger Minetest"
+
+msgid "Trains, trucks and planes. Build a transport empire"
+msgstr "Treinen, vrachtwagens en vliegtuigen. Bouw een transportimperium"
+
+msgid "Jump and run"
+msgstr "Rennen en springen"
+
+msgid "Hedgehogs with bazookas, taking turns"
+msgstr "Egels met bazooka’s, om de beurt"
+
+msgid "Ancient armies in real time. A 1.5 GB download"
+msgstr "Oude legers in realtime. Een download van 1,5 GB"
+
+msgid "Against the computer or a friend"
+msgstr "Tegen de computer of een vriend"
+
+msgid "Don't step on one"
+msgstr "Trap er niet op"
+
+msgid "One more grid, then bed"
+msgstr "Nog één puzzel, dan naar bed"
+
+msgid "Klondike, FreeCell, Spider and about 80 more"
+msgstr "Klondike, FreeCell, Spider en zo’n 80 andere"
+
+msgid "Find the pairs"
+msgstr "Vind de paren"
+
+msgid "Falling blocks"
+msgstr "Vallende blokken"
+
+msgid "Old consoles in one place. Bring your own games"
+msgstr "Oude consoles op één plek. Neem je eigen games mee"
+
+msgid "Game Boy Advance"
+msgstr "Game Boy Advance"
+
+msgid "Point-and-click classics, with your own copies"
+msgstr "Klassieke klikavonturen, met je eigen exemplaren"
+
+msgid "DOS games"
+msgstr "DOS-games"
+
+msgid "Anthropic's coding agent, in the terminal. Sign in with your own account"
+msgstr "De programmeeragent van Anthropic, in de terminal. Meld je aan met je eigen account"
+
+msgid "The Claude app, with chat and Claude Code in windows. Beta on this kind of system"
+msgstr "De Claude-app, met chat en Claude Code in vensters. Bèta op dit soort systeem"
+
+msgid "Microsoft's code editor, with its extension store"
+msgstr "De code-editor van Microsoft, met zijn winkel voor extensies"
+
+msgid "VS Code without Microsoft's telemetry"
+msgstr "VS Code zonder de telemetrie van Microsoft"
+
+msgid "A very quick text editor. Free to try"
+msgstr "Een heel snelle teksteditor. Gratis te proberen"
+
+msgid "A small editor that builds and runs your code"
+msgstr "Een kleine editor die je code bouwt en uitvoert"
+
+msgid "For people who know how to leave vim"
+msgstr "Voor wie weet hoe je vim verlaat"
+
+msgid "Keeps every version of your code"
+msgstr "Bewaart elke versie van je code"
+
+msgid "Git with buttons. The community's build"
+msgstr "Git met knoppen. De versie van de community"
+
+msgid "IDLE, pip and venv"
+msgstr "IDLE, pip en venv"
+
+msgid "Python for beginners"
+msgstr "Python voor beginners"
+
+msgid "gcc, g++, make and gdb"
+msgstr "gcc, g++, make en gdb"
+
+msgid "JavaScript outside the browser, with npm"
+msgstr "JavaScript buiten de browser, met npm"
+
+msgid "Make 2D and 3D games"
+msgstr "Maak 2D- en 3D-games"
+
+msgid "Program little boards"
+msgstr "Kleine printplaten programmeren"
+
+msgid "Look inside a database"
+msgstr "In een database kijken"
+
+msgid "Runs programs made for Windows, though not every one. Once it's here, open an .exe and it starts"
+msgstr "Draait programma’s die voor Windows gemaakt zijn, al is het niet elk. Als het er is, open je een .exe en die start"
+
+msgid "For printers on your network, if they were made in the last ten years or so"
+msgstr "Voor printers op je netwerk, als ze van de laatste tien jaar of zo zijn"
+
+msgid "Pinyin, Shuangpin and Wubi. Ctrl and Space switches it on and off"
+msgstr "Pinyin, Shuangpin en Wubi. Ctrl en spatie zet het aan en uit"
+
+msgid "Mozc. Ctrl and Space switches it on and off"
+msgstr "Mozc. Ctrl en spatie zet het aan en uit"
+
+msgid "Hangul. Ctrl and Space switches it on and off"
+msgstr "Hangul. Ctrl en spatie zet het aan en uit"
+
+msgid "Passwords in one locked file"
+msgstr "Wachtwoorden in één bestand op slot"
+
+msgid "Passwords, synced to your phone"
+msgstr "Wachtwoorden, gelijk met je telefoon"
+
+msgid "Write an image to a USB stick"
+msgstr "Een image op een USB-stick schrijven"
+
+msgid "See what's taking up the space"
+msgstr "Zien wat de ruimte inneemt"
+
+msgid "Sync with your own cloud"
+msgstr "Synchroniseren met je eigen cloud"
+
+msgid "Crop, scribble and annotate"
+msgstr "Bijsnijden, krabbelen en aantekenen"
+
+msgid "ripgrep, fd, tmux, jq, btop, ncdu and rsync"
+msgstr "ripgrep, fd, tmux, jq, btop, ncdu en rsync"
+
+msgid "Flash cards that know when you'll forget"
+msgstr "Kaartjes die weten wanneer je iets vergeet"
+
+msgid "Games that teach, ages 2 to 10"
+msgstr "Leerzame spelletjes, van 2 tot 10 jaar"
+
+msgid "Tonight's sky"
+msgstr "De hemel van vannacht"
+
+msgid "A globe and an atlas"
+msgstr "Een globe en een atlas"
+
+msgid "The periodic table"
+msgstr "Het periodiek systeem"
+
+msgid "Learn to type without looking"
+msgstr "Leer typen zonder te kijken"
+
+msgid "can't be done"
+msgstr "kan niet"
+
+msgid "too big"
+msgstr "te groot"
+
+msgid "In %s     Out %s     Left %s\nEverything so far: %s"
+msgstr "In %s     Uit %s     Over %s\nAlles tot nu toe: %s"
+
+msgid "Day"
+msgstr "Dag"
+
+msgid "New"
+msgstr "Nieuw"
+
+msgid "Windows key"
+msgstr "Windows-toets"
+
+msgid "Win + arrows"
+msgstr "Win + pijltjes"
+
+msgid "Ctrl + Alt + T"
+msgstr "Ctrl + Alt + T"
+
+msgid "Ctrl + Shift + Esc"
+msgstr "Ctrl + Shift + Esc"
+
+msgid "Win + Shift + S"
+msgstr "Win + Shift + S"
+
+msgid "Print Screen"
+msgstr "Print Screen"
+
+msgid "Screenshot saved"
+msgstr "Schermafbeelding bewaard"
+
+msgid "That name won't do."
+msgstr "Die naam kan niet."
+
+msgid "The tunnel wouldn't take that file."
+msgstr "De tunnel neemt dat bestand niet aan."
+
+msgid "There's a key in that file that isn't one."
+msgstr "In dat bestand staat een sleutel die er geen is."
+
+msgid "That file wants to run commands, so no."
+msgstr "Dat bestand wil opdrachten uitvoeren, dus nee."
+
+msgid "That isn't a WireGuard file."
+msgstr "Dat is geen WireGuard-bestand."
+
+msgid "That file has more than one server in it."
+msgstr "In dat bestand staat meer dan één server."
+
+msgid "There's something missing in that file. Get it again with IPv4 in it."
+msgstr "Er ontbreekt iets in dat bestand. Haal het opnieuw op, met IPv4 erin."
+
+msgid "There's no VPN by that name."
+msgstr "Er is geen VPN met die naam."
+
+msgid "Couldn't find the server. Is the network connected?"
+msgstr "De server was niet te vinden. Is het netwerk verbonden?"
+
+msgid "The server hasn't answered yet. I'll keep trying."
+msgstr "De server heeft nog niet geantwoord. Ik blijf het proberen."
+
+msgid "Couldn't get the I2P router. Is the network connected? Nothing was changed."
+msgstr "De I2P-router was niet op te halen. Is het netwerk verbonden? Er is niets veranderd."
+
+msgid "Can't write to your home folder."
+msgstr "Er kan niets in je persoonlijke map worden geschreven."
+
+msgid "Minecraft needs about 1.5 GB of free space here."
+msgstr "Minecraft heeft hier ongeveer 1,5 GB vrije ruimte nodig."
+
+msgid "Asking Mojang for the launcher"
+msgstr "Mojang om de launcher vragen"
+
+msgid "Couldn't reach Mojang. Is the network connected?"
+msgstr "Mojang was niet te bereiken. Is het netwerk verbonden?"
+
+msgid "The download was damaged. Try again."
+msgstr "De download was beschadigd. Probeer het nog eens."
+
+msgid "That download looks different from what was expected, so nothing was installed."
+msgstr "Die download ziet er anders uit dan verwacht, dus er is niets geïnstalleerd."
+
+msgid "Checking what it needs"
+msgstr "Nakijken wat het nodig heeft"
+
+msgid "This kernel has no VPN in it."
+msgstr "In deze kernel zit geen VPN."
+
+msgid "Tor Browser needs about 700 MB of free space here."
+msgstr "Tor Browser heeft hier ongeveer 700 MB vrije ruimte nodig."
+
+msgid "Asking the Tor Project for the newest version"
+msgstr "Het Tor Project om de nieuwste versie vragen"
+
+msgid "Couldn't reach the Tor Project. Is the network connected?"
+msgstr "Het Tor Project was niet te bereiken. Is het netwerk verbonden?"
+
+msgid "Checking the signature"
+msgstr "De handtekening controleren"
+
+msgid "Couldn't get the signature."
+msgstr "De handtekening was niet op te halen."
+
+msgid "The Tor Project's signature isn't on that download, so nothing was installed."
+msgstr "De handtekening van het Tor Project staat niet op die download, dus er is niets geïnstalleerd."
+
+msgid "Unpacking"
+msgstr "Uitpakken"
+
+msgid "Couldn't unpack it. Is the disk full?"
+msgstr "Het uitpakken lukte niet. Is de schijf vol?"
+
+msgid "Memory was full"
+msgstr "Het geheugen was vol"
+
+msgid "%s used the most, so it had to close."
+msgstr "%s gebruikte het meest en moest daarom sluiten."
+
+msgid "A Firefox tab"
+msgstr "Een Firefox-tabblad"
+
+msgid "This disk has a problem"
+msgstr "Deze schijf heeft een probleem"
+
+msgid "ThunderOS couldn't repair all of it. Copy your files somewhere safe soon."
+msgstr "ThunderOS kon niet alles repareren. Kopieer je bestanden snel naar een veilige plek."
+
+msgid "Your disk got repaired"
+msgstr "Je schijf is gerepareerd"
+
+msgid "It was damaged. Files that lost their name are in /lost+found."
+msgstr "Hij was beschadigd. Bestanden die hun naam kwijt zijn, staan in /lost+found."
+
+msgid "ThunderOS had to start again"
+msgstr "ThunderOS moest opnieuw starten"
+
+msgid "Something in it broke. What happened is written down, so it can get fixed."
+msgstr "Er ging iets in stuk. Wat er gebeurde is opgeschreven, zodat het gemaakt kan worden."
+
+msgid "Half-Life and Counter-Strike engine"
+msgstr "Engine voor Half-Life en Counter-Strike"
+
+msgid "Windows programs (Wine)"
+msgstr "Windows-programma’s (Wine)"
+
+msgid "Printer support"
+msgstr "Afdrukken"
+
+msgid "Chinese typing"
+msgstr "Chinees typen"
+
+msgid "Japanese typing"
+msgstr "Japans typen"
+
+msgid "Korean typing"
+msgstr "Koreaans typen"
+
+msgid "GB"
+msgstr "GB"
+
+msgid "MB"
+msgstr "MB"
+
+msgid "kB"
+msgstr "kB"
+
+msgid "TB"
+msgstr "TB"
+
+msgid "The grey parts are for people who may change the system."
+msgstr "De grijze delen zijn voor wie het systeem mag veranderen."
+
+msgid "Only somebody who may change the system can do that."
+msgstr "Dat kan alleen iemand die het systeem mag veranderen."
+
+msgid "%d d %d h"
+msgstr "%d d %d u"
+
+msgid "People who may change the system take care of updates."
+msgstr "Updates zijn het werk van wie het systeem mag veranderen."
+
+msgid "Everything in their folder is deleted too, and it doesn't come back."
+msgstr "Alles in de map van deze persoon wordt ook verwijderd en komt niet terug."
+
+msgid "Minecraft, Half-Life, Counter-Strike and Windows games"
+msgstr "Minecraft, Half-Life, Counter-Strike en Windows-games"
+
+msgid "USB stick"
+msgstr "USB-stick"
+
+msgid "Restart into the PC's own settings?"
+msgstr "Opnieuw opstarten en de eigen instellingen van de pc openen?"
+
+msgid "Press any key"
+msgstr "Druk op een toets"
+
+msgid "What's on this stick"
+msgstr "Wat er op deze stick staat"
+
+msgid "ThunderOS %s is out. On another computer, write it to this stick the way you did the first time. Your files, settings and most programs stay."
+msgstr "ThunderOS %s is er. Zet het op een andere computer op deze stick, net als de eerste keer. Je bestanden, instellingen en de meeste programma’s blijven."
+
+msgid "ThunderOS {} is out. On another computer, write it to this stick the way you did the first time. Your files, settings and most programs stay."
+msgstr "ThunderOS {} is er. Zet het op een andere computer op deze stick, net als de eerste keer. Je bestanden, instellingen en de meeste programma’s blijven."
+
+msgid "{} and {} more"
+msgstr "{} en nog {}"
+
+msgid "Open the website"
+msgstr "Website openen"
+
+msgid "All of it is back."
+msgstr "Alles is er weer."
+
+msgid "From before the new system"
+msgstr "Van vóór het nieuwe systeem"
+
+msgid "Install again"
+msgstr "Opnieuw installeren"
+
+msgid "Not needed"
+msgstr "Niet nodig"
+
+msgid "From now on this computer asks for it."
+msgstr "Vanaf nu vraagt deze computer erom."
+
+msgid "There's none yet, so whoever starts this computer is in."
+msgstr "Er is er nog geen, dus wie deze computer start, is binnen."
+
+msgid "Go on without a password"
+msgstr "Verder zonder wachtwoord"
+
+msgid "A password doesn't encrypt the stick. Whoever finds it can still read your files on another computer."
+msgstr "Een wachtwoord versleutelt de stick niet. Wie hem vindt, kan je bestanden op een andere computer toch lezen."
+
+msgid "The password wasn't set. Settings can do it too, under Users."
+msgstr "Het wachtwoord is niet ingesteld. Het kan ook in Instellingen, onder Gebruikers."
+
+msgid "With a password nobody else gets in while you're away. It can wait, Settings has it too."
+msgstr "Met een wachtwoord komt niemand anders erin als je weg bent. Het kan wachten, het zit ook in Instellingen."
+
+msgid "On a stick the whole system gets written anew. Settings, Updates says how."
+msgstr "Op een stick wordt het hele systeem opnieuw gezet. Hoe dat gaat, staat in Instellingen, Updates."
+
+msgid "This stick has a new ThunderOS"
+msgstr "Op deze stick staat een nieuw ThunderOS"
+
+msgid "Your files and settings are where they were."
+msgstr "Je bestanden en instellingen staan waar ze stonden."
+
+msgid "Your files and settings are where they were. These have to be installed again: %s"
+msgstr "Je bestanden en instellingen staan waar ze stonden. Dit moet opnieuw worden geïnstalleerd: %s"
+
+msgid "Something is wrong with your files"
+msgstr "Er is iets mis met je bestanden"
+
+msgid "ThunderOS couldn't repair all of it. Copy what matters somewhere safe soon."
+msgstr "ThunderOS kon niet alles repareren. Kopieer wat belangrijk is snel naar een veilige plek."
+
+msgid "Nothing is kept this time"
+msgstr "Deze keer wordt er niets bewaard"
+
+msgid "What this stick remembers can't be read. Your files may still be on it, so nothing was changed."
+msgstr "Wat deze stick bewaart, is niet te lezen. Je bestanden staan er misschien nog op, dus er is niets veranderd."
+
+msgid "Nothing is kept on this stick"
+msgstr "Op deze stick wordt niets bewaard"
+
+msgid "It's too small for that. What you do is gone after a restart."
+msgstr "Hij is daar te klein voor. Wat je doet, is na opnieuw opstarten weg."
+
+msgid "It's laid out in a way ThunderOS doesn't know. What you do is gone after a restart."
+msgstr "Hij is ingedeeld op een manier die ThunderOS niet kent. Wat je doet, is na opnieuw opstarten weg."
+
+msgid "That update isn't signed by the people who make ThunderOS, so it was left alone."
+msgstr "Deze update is niet ondertekend door de makers van ThunderOS, dus er is niets mee gedaan."
+
+msgid "Set password"
+msgstr "Wachtwoord instellen"
+
+msgid "All programs are up to date"
+msgstr "Alle programma’s zijn bijgewerkt"
+
+msgid "Show everything"
+msgstr "Alles tonen"
+
+msgid "It's part of the desktop. Everything open closes with it."
+msgstr "Dit hoort bij het bureaublad. Alles wat openstaat, sluit mee."
+
+msgid "There's no mail program here yet"
+msgstr "Er is hier nog geen mailprogramma"
+
+msgid "This is a document from an office program"
+msgstr "Dit is een document uit een kantoorprogramma"
+
+msgid "LibreOffice opens those, the ones from Word, Excel and PowerPoint too. It isn't installed yet."
+msgstr "LibreOffice opent ze, ook die uit Word, Excel en PowerPoint. Het is nog niet geïnstalleerd."
+
+msgid "Done. You'll find it in the menu, and Apps can remove it again."
+msgstr "Klaar. Je vindt het in het menu, en in Apps kun je het weer verwijderen."
+
+msgid "Done. It has no window of its own, so there's nothing in the menu."
+msgstr "Klaar. Het heeft geen eigen venster, dus er staat niets in het menu."
+
+msgid "Install %s?"
+msgstr "%s installeren?"
+
+msgid "You don't need this file for it."
+msgstr "Dit bestand heb je daar niet voor nodig."
+
+msgid "Apps has it too, and keeps it up to date from there. So that's where it will come from."
+msgstr "Het staat ook in Apps, en die houdt het bij. Daarom komt het daarvandaan."
+
+msgid "This didn't come from Apps, and it may change anything on this PC while it installs. Only go on if you trust the site you got it from."
+msgstr "Dit komt niet uit Apps en mag tijdens het installeren alles op deze pc veranderen. Ga alleen door als je de site vertrouwt waar je het vandaan hebt."
+
+msgid "This didn't come from Apps. It can do whatever you can do, with all your files. Only go on if you trust the site you got it from."
+msgstr "Dit komt niet uit Apps. Het kan alles wat jij kunt, met al je bestanden. Ga alleen door als je de site vertrouwt waar je het vandaan hebt."
+
+msgid "Your password"
+msgstr "Je wachtwoord"
+
+msgid "None"
+msgstr "Geen"
+
+msgid "Second layout"
+msgstr "Tweede indeling"
+
+msgid "Win + Space switches between them, and so do the letters in the panel"
+msgstr "Win + spatie wisselt ertussen, en de letters in het paneel ook"
+
+msgid "That file isn't whole. Download it again."
+msgstr "Het bestand is niet compleet. Download het opnieuw."
+
+msgid "It was made for a different kind of computer."
+msgstr "Het is gemaakt voor een ander soort computer."
+
+msgid "a file you opened"
+msgstr "een bestand dat je hebt geopend"
+
+msgid "Program file"
+msgstr "Programmabestand"
+
+msgid "Office document"
+msgstr "Kantoordocument"
+
+msgid "Win + Space switches between this one and English."
+msgstr "Win + spatie wisselt tussen deze en de Engelse."
+
+msgid "Usernames are small letters from a to z, numbers, - and _"
+msgstr "Gebruikersnamen bestaan uit kleine letters van a tot z, cijfers, - en _"
+
+msgid "Copy"
+msgstr "Kopiëren"
+
+msgid "Print"
+msgstr "Afdrukken"
+
+msgid "There's no printer yet"
+msgstr "Er is nog geen printer"
+
+msgid "%s, ThunderOS can't read it"
+msgstr "%s, ThunderOS kan het niet lezen"
+
+msgid "%s, only for reading"
+msgstr "%s, alleen lezen"
+
+msgid "ThunderOS can't read how it's formatted. FAT32 and exFAT work."
+msgstr "ThunderOS kan dit formaat niet lezen. FAT32 en exFAT werken wel."
+
+msgid "Click to see what's on it. Nothing on it can be changed."
+msgstr "Klik om te zien wat erop staat. Er kan niets op worden veranderd."
+
+msgid "Main screen"
+msgstr "Hoofdscherm"
+
+msgid "The one with the panel"
+msgstr "Het scherm met het paneel"
+
+msgid "Order"
+msgstr "Volgorde"
+
+msgid "If the pointer leaves on the wrong side"
+msgstr "Als de muisaanwijzer aan de verkeerde kant verdwijnt"
+
+msgid "Swap left and right"
+msgstr "Links en rechts omwisselen"
+
+msgid "Screen"
+msgstr "Scherm"
+
+msgid "What's below is only about this one"
+msgstr "Alles hieronder geldt alleen voor dit scherm"
+
+msgid "Left"
+msgstr "Links"
+
+msgid "Middle"
+msgstr "Midden"
+
+msgid "Right"
+msgstr "Rechts"
