@@ -1,0 +1,14 @@
+#!/bin/bash
+# Chinese, Japanese or Korean, if somebody ticked it: tell fcitx5 what's there, then start it. Runs at login and whenever apps come or go.
+[ -x /usr/bin/fcitx5 ] || exit 0
+f=${XDG_CONFIG_HOME:-$HOME/.config}/fcitx5/profile; new=
+mapfile -t have < <(sed -n '/^\[Groups\/0\/Items/,/^$/s/^Name=//p' "$f" 2>/dev/null)
+k=$(sed -n 's/^keyboard=//p' ~/.config/thunder/settings 2>/dev/null); k=${k:-us}; k=${k/(/-}; k=${k%)}; [ ${#have[@]} -gt 0 ] || have=("keyboard-$k")
+for i in pinyin mozc hangul; do [ -f /usr/share/fcitx5/inputmethod/$i.conf ] && [[ " ${have[*]} " != *" $i "* ]] && { have+=($i); new=$i; }; done
+if [ -n "$new" ]; then
+    pkill -x fcitx5 && sleep .5; mkdir -p "${f%/*}"
+    { printf '[Groups/0]\nName=Default\nDefault Layout=%s\nDefaultIM=%s\n\n' "$k" "$new"; n=0; for i in "${have[@]}"; do printf '[Groups/0/Items/%d]\nName=%s\nLayout=\n\n' $n "$i"; n=$((n + 1)); done; printf '[GroupOrder]\n0=Default\n'; } > "$f"
+fi
+grep -qs '^mode=light' ~/.config/thunder/settings && t=thunder || t=thunder-dark; c=${f%/*}/conf/classicui.conf
+grep -qs "^Theme=$t\$" "$c" || { pkill -x fcitx5 && sleep .5; mkdir -p "${c%/*}"; printf 'Font="Sans 11"\nTheme=%s\n' $t > "$c"; }
+pgrep -u "$UID" -x fcitx5 >/dev/null || setsid -f fcitx5 >/dev/null 2>&1
