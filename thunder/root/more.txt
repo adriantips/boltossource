@@ -1,0 +1,7 @@
+# Debian packages that joined after the base was made. root/upd.sh installs what's missing. Starting over takes them from packages.txt.
+gvfs tumbler ffmpegthumbnailer
+xdg-desktop-portal xdg-desktop-portal-wlr pipewire wireplumber
+fonts-nanum fonts-motoya-l-cedar
+# Extract here in Files, the pictures websites and phones send, and spelling for the languages we speak
+thunar-archive-plugin webp-pixbuf-loader libavif-gdk-pixbuf heif-gdk-pixbuf
+hunspell-de-de hunspell-es hunspell-fr-classical hunspell-it hunspell-nl hunspell-pl hunspell-pt-br

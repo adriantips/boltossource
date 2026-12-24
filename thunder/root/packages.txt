@@ -1,0 +1,13 @@
+# base
+bash coreutils procps psmisc file less nano ca-certificates curl wget iproute2 iputils-ping e2fsprogs dosfstools mtools fdisk gdisk
+unzip zip xz-utils zstd p7zip-full htop python3 busybox-static locales tzdata sudo passwd openssh-client netbase login util-linux apt-utils
+# desktop
+labwc xwayland foot dbus dbus-x11 at-spi2-core libgtk-3-0t64 libgtk-layer-shell0 gsettings-desktop-schemas dconf-gsettings-backend libglib2.0-bin
+thunar mousepad ristretto xarchiver mpv xdg-utils xdg-user-dirs shared-mime-info desktop-file-utils wl-clipboard grim slurp wlr-randr xsel
+papirus-icon-theme fonts-inter fonts-jetbrains-mono fonts-noto-core fonts-noto-color-emoji fonts-liberation fonts-droid-fallback adwaita-icon-theme
+# web, sound, 3D
+firefox-esr pulseaudio pulseaudio-utils libasound2-plugins libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libegl1 libgles2 libsdl2-2.0-0 libopenal1
+libnotify-bin libpoppler-glib8t64 poppler-data
+libopengl0 libnss3 libsecret-1-0 libxss1 libxtst6 libcups2t64 mesa-vulkan-drivers
+# trash, small pictures of files, sharing the screen in a call
+gvfs tumbler ffmpegthumbnailer xdg-desktop-portal xdg-desktop-portal-wlr pipewire wireplumber

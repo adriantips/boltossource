@@ -1,0 +1,10 @@
+# Files our programs know by name that come later, or only when somebody wants them. One pattern a line.
+/etc/thunder/(live|usb|screen|ssh|opsec|i2p|i2pd\.conf|trackers\.txt|server|language|clock|power|display|keep|autologin|keyboard|print|wifi.*)
+/etc/thunder/vpn/\.(on|lock)
+/usr/sbin/(sshd|cupsd|lpadmin|lpinfo|avahi-daemon|ipp-usb)
+/usr/bin/(i2pd|fcitx5.*|lp.*|cancel|cupsenable)
+/usr/lib/thunder/games.*
+/usr/bin/thunder-(notes|todo|weather|music|paint|recorder|money|games)
+/usr/lib/thunder/weather\.py
+/usr/lib/thunder/(print|password|pressed)
+/var/.*
