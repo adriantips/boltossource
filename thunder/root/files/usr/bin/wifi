@@ -1,0 +1,68 @@
+#!/usr/bin/python3 -I
+# Wi-Fi from a terminal.  wifi: pick a network and join it.  wifi off, on, leave, forget NAME.  wifi report: how the card is doing, on one screen
+import getpass, os, re, subprocess, sys, time
+F = '/sys/kernel/thunder/wifi'; D = '/etc/thunder/wifi'
+def out(b): return ''.join(chr(c) if 32 <= c < 127 and c != 92 else f'\\x{c:02x}' for c in b)
+def back(s): return re.sub(rb'\\x([0-9a-f]{2})', lambda m: bytes([int(m[1], 16)]), s.encode()).decode('utf8', 'replace')
+def root(): os.geteuid() and os.execvp('sudo', ['sudo', '/usr/bin/wifi', *sys.argv[1:]])
+def tell(t):
+    try: f = os.open(F, os.O_WRONLY); os.write(f, t.encode('utf8', 'surrogateescape')); os.close(f)
+    except OSError as e: sys.exit(f'The kernel said no: {e.strerror}')
+def look():
+    v = {}; n = []
+    for l in open(F, errors='replace').read().split('\n'):
+        k, _, x = l.partition('=')
+        if k == 'net': n.append(x.split(' ', 2))
+        elif k: v.setdefault(k, x)
+    return v, n
+WHY = {'password': "That password isn't right.", 'gone': "That network isn't in reach any more.", 'refused': 'The router turned us down.', 'time': "The router didn't answer.", 'stuck': "The card isn't responding. Try: wifi off, then wifi on"}
+def bars(d): d = int(d); return '▂▄▆█'[:4 if d > -55 else 3 if d > -67 else 2 if d > -78 else 1].ljust(4)
+def path(s): return f'{D}/' + re.sub(r'[^A-Za-z0-9 ._-]', '_', back(s)).strip('. ')[:60] + f'-{sum(i * c for i, c in enumerate(s.encode(), 1)) % 9973}.net'
+def wait(sec, f):
+    e = time.time() + sec
+    while time.time() < e:
+        v, n = look()
+        if f(v, n): break
+        time.sleep(.3)
+    return look()
+def main(a):
+    if not os.path.exists(F) or not look()[0]: sys.exit("There's no Wi-Fi card in this PC, or this ThunderOS is too old for it.")
+    if look()[0].get('driver') == '0': sys.exit(f"{look()[0]['card']}: there's no driver for this one.")
+    root(); c = a[0] if a else ''
+    if c == 'report':
+        t = open(F).read().split('\n'); print('  '.join(x for x in t if x and not x.startswith(('net=', 'air=', 'saved=', 'ssid='))))
+        air = [x[4:] for x in t if x.startswith('air=')]; print(f'{len(air)} in the air: ' + ', '.join(re.sub(r'^(\d+) (-?\d+) (\w+) .*', r'\1/\2/\3', x) for x in air[:24]))        # channels and strengths, no names
+        print(subprocess.run("dmesg | grep -F '[wifi]' | grep -v factory | cut -c1-300 | tail -26; ip -br -4 a | cat", shell=True, capture_output=True, text=True).stdout); return
+    if c in ('on', 'off', 'leave', 'scan'):
+        os.makedirs(D, 0o700, exist_ok=True)
+        if c == 'off': open(D + '/.off', 'w').close()
+        elif c == 'on' and os.path.exists(D + '/.off'): os.unlink(D + '/.off')
+        tell(c); return
+    if c == 'forget' and len(a) > 1:
+        s = out(' '.join(a[1:]).encode()); os.path.exists(path(s)) or sys.exit("There's no network by that name in here."); os.unlink(path(s)); tell('leave' if look()[0].get('ssid') == s else 'on'); return
+    if c: sys.exit('wifi, wifi on, wifi off, wifi leave, wifi forget NAME, wifi report')
+    v, n = look()
+    if v['state'] == 'off': main(['on'])
+    print('Looking for networks...'); tell('scan'); time.sleep(.5); v, n = wait(15, lambda v, n: v['state'] not in ('scanning', 'off'))
+    if v['state'] == 'on': print(f"Connected to {back(v['ssid'])}, {v['signal']} dBm, {v.get('speed', '?')} Mbit/s.\n")
+    if not n: sys.exit("No networks in reach. If there should be some, run: wifi report")
+    ok = {'open': 'no password', 'wpa2': ''}; no = {'wpa3': "WPA3 only, can't join yet", 'old': "too old to be safe, can't join", 'work': "company login, can't join yet"}
+    for i, (d, k, s) in enumerate(n, 1): print(f'{i:3}  {bars(d)}  {back(s)}  {ok.get(k) or no.get(k, "")}')
+    try: i = input('\nNumber (Enter to leave it): ').strip()
+    except EOFError: return
+    if not i.isdigit() or not 0 < int(i) <= len(n): return
+    d, k, s = n[int(i) - 1]
+    if k in no: sys.exit(f'Sorry: {no[k]}.')
+    p = getpass.getpass('Password (nothing shows while you type): ') if k == 'wpa2' else ''
+    if k == 'wpa2' and not 8 <= len(p.encode()) <= 64: sys.exit('Wi-Fi passwords have 8 to 63 characters.')
+    t = f'ssid={s}\n' + (f'key={p}\n' if p else ''); os.makedirs(D, 0o700, exist_ok=True); f = os.open(path(s), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600); os.write(f, t.encode()); os.close(f)
+    tell('join\n' + t); print('Joining...'); time.sleep(.5); v, n = wait(25, lambda v, n: v['state'] == 'on' and v.get('ssid') == s or v['state'] == 'idle' and v.get('why'))
+    if v['state'] != 'on': os.unlink(path(s)); sys.exit(WHY.get(v.get('why'), "That didn't work.") + ' Details: wifi report')
+    ip = ''
+    for _ in range(40):
+        ip = subprocess.run("ip -o -4 a show wlan0 | awk '{print $4}'", shell=True, capture_output=True, text=True).stdout.strip()
+        if ip: break
+        time.sleep(.25)
+    print(f"Connected to {back(s)}, {v['signal']} dBm" + (f', address {ip}. It joins by itself from now on.' if ip else ". But the router hasn't given us an address. Details: wifi report"))
+try: main(sys.argv[1:])
+except KeyboardInterrupt: print()

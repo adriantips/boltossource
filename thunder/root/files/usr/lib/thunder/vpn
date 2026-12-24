@@ -1,0 +1,94 @@
+#!/usr/bin/python3 -I
+# The VPN, as root: list | import NAME < file | on NAME | off | lock on/off | remove NAME | boot. The tunnel itself is in the kernel.
+# It reads the WireGuard files Proton and most others hand out. What it can't do it says, instead of leaving it out quietly.
+import base64, os, re, socket, sys, time
+D = '/etc/thunder/vpn'; K = '/sys/kernel/thunder/vpn'; ON = D + '/.on'; LOCK = D + '/.lock'; AT = D + '/.at'
+def no(m): print(m); sys.exit(1)
+def name(n): return n if re.fullmatch(r'[A-Za-z0-9][\w .+#-]{0,40}', n or '') else no("That name won't do.")
+def path(n): return f'{D}/{name(n)}.conf'
+def tell(t):
+    try: f = os.open(K, os.O_WRONLY); os.write(f, t.encode()); os.close(f)
+    except OSError as e: no({22: "The tunnel wouldn't take that file."}.get(e.errno, f'The tunnel said no: {e.strerror}'))
+def state(): return dict(l.split('=', 1) for l in open(K).read().split('\n') if '=' in l)
+def key(v):
+    try: b = base64.b64decode(v, validate=True)
+    except ValueError: b = b''
+    return b.hex() if len(b) == 32 else no("There's a key in that file that isn't one.")
+def parse(t):
+    o = []; sec = ''; peers = 0; v4 = lambda s: re.fullmatch(r'\d+\.\d+\.\d+\.\d+(/\d+)?', s)
+    for l in t.split('\n'):
+        l = l.split('#')[0].strip()
+        if not l: continue
+        if l[0] == '[': sec = l.strip('[]').lower(); peers += sec == 'peer'; continue
+        k, _, v = l.partition('='); k = k.strip().lower(); v = v.strip(); vs = [x.strip() for x in v.split(',') if x.strip()]
+        if sec == 'interface':
+            if k == 'privatekey': o.append('key=' + key(v))
+            elif k == 'address': o += ['ip=' + x.split('/')[0] for x in vs if v4(x)][:1]
+            elif k == 'dns': o += ['dns=' + x for x in vs if v4(x)]
+            elif k == 'mtu' and v.isdigit(): o.append('mtu=' + str(min(1420, int(v))))
+            elif k in ('postup', 'preup', 'postdown', 'predown'): no('That file wants to run commands, so no.')
+        elif sec == 'peer':
+            if k == 'publickey': o.append('peer=' + key(v))
+            elif k == 'presharedkey': o.append('psk=' + key(v))
+            elif k == 'persistentkeepalive' and v.isdigit(): o.append('keep=' + v)
+            elif k == 'allowedips': o += ['net=' + (x if '/' in x else x + '/32') for x in vs if v4(x)]
+            elif k == 'endpoint': o.append('at=' + v)
+    if peers != 1: no("That isn't a WireGuard file." if not peers else 'That file has more than one server in it.')
+    have = {x.split('=')[0] for x in o}
+    if not {'key', 'ip', 'peer', 'at', 'net'} <= have: no("There's something missing in that file. Get it again with IPv4 in it.")
+    if 'keep' not in have: o.append('keep=25')
+    return o
+def where(h):
+    # With the door shut nobody can ask for an address, so the last one is kept
+    if re.fullmatch(r'\d+\.\d+\.\d+\.\d+', h): return h
+    was = open(AT).read().split() if os.path.exists(AT) else []; was = was[1] if was[:1] == [h] else ''
+    if was and state().get('lock') == '1': return was
+    try: ip = socket.getaddrinfo(h, None, socket.AF_INET)[0][4][0]
+    except OSError:
+        if was: return was
+        raise
+    open(AT, 'w').write(f'{h} {ip}'); return ip
+def load(n):
+    try: o = parse(open(path(n)).read())
+    except FileNotFoundError: no("There's no VPN by that name.")
+    for i, x in enumerate(o):
+        if x.startswith('at='): h, _, p = x[3:].rpartition(':'); o[i] = f'at={where(h)}:{p}'
+    return '\n'.join(o) + '\n'
+def main(a):
+    os.umask(0o077); os.makedirs(D, exist_ok=True); c = a[0] if a else 'list'; n = a[1] if len(a) > 1 else ''
+    if c == 'list':
+        on = open(ON).read() if os.path.exists(ON) else ''; s = state(); print('\n'.join(f'{k}={v}' for k, v in s.items())); print('keep=' + str(int(os.path.exists(LOCK))))
+        for f in sorted(os.listdir(D)):
+            if f.endswith('.conf'): print(('on ' if f[:-5] == on and s['state'] != 'off' else 'has ') + f[:-5])
+    elif c == 'import':
+        t = sys.stdin.read(20000); parse(t); f = path(n); open(f + '.new', 'w').write(t); os.replace(f + '.new', f)
+    elif c == 'on':
+        try: t = load(n)
+        except OSError: no("Couldn't find the server. Is the network connected?")
+        if os.path.exists(LOCK): tell('lock')
+        tell(t); open(ON, 'w').write(n)
+        for _ in range(24):
+            if state()['state'] == 'on': return
+            time.sleep(.25)
+        no("The server hasn't answered yet. I'll keep trying." if state()['state'] == 'waiting' else "That didn't work.")
+    elif c == 'off': tell('off'); tell('unlock'); os.path.exists(ON) and os.unlink(ON)
+    elif c == 'lock':
+        if n == 'on': open(LOCK, 'w').close(); state()['state'] != 'off' and tell('lock')
+        else: os.path.exists(LOCK) and os.unlink(LOCK); tell('unlock')
+    elif c == 'remove':
+        if os.path.exists(ON) and open(ON).read() == n: main(['off'])
+        if os.path.exists(AT): os.unlink(AT)
+        try: os.unlink(path(n))
+        except FileNotFoundError: no("There's no VPN by that name.")
+    elif c == 'boot':          # before anybody's logged in. Shut the door first, then look for the network
+        if not os.path.exists(ON): return
+        if os.path.exists(LOCK): tell('lock')
+        for _ in range(1200):       # Wi-Fi takes its time, and so does a router that's just been switched on
+            time.sleep(.5)
+            if not os.path.exists(ON) or state()['state'] != 'off': return          # they were quicker
+            if not re.search(r'(eth|wlan)\d+\s+00000000', open('/proc/net/route').read()): continue
+            try: return tell(load(open(ON).read()))
+            except OSError: pass
+    else: no('Usage: vpn list | import NAME | on NAME | off | lock on|off | remove NAME')
+if os.geteuid(): no('This part needs root.')
+main(sys.argv[1:])
