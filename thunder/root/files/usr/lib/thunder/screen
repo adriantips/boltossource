@@ -1,0 +1,26 @@
+#!/bin/sh
+# The screens the way they were left. Every part on its own, so one that no longer fits doesn't take the others down with it.
+f=${1:-$HOME/.config/thunder/settings}; my() { sed -n "s/^$1=//p" "$f" 2>/dev/null | head -1; }
+see() { all=$(wlr-randr 2>/dev/null); names=$(echo "$all" | sed -n 's/^\([^ ][^ ]*\).*/\1/p' | sort); }       # plug number one comes first
+of() { echo "$all" | sed -n "/^$1 /,/^[^ ]/p" | sed '1!{/^[^ ]/d;}'; }
+see; [ -n "$names" ] || exit 0; first=${names%%
+*}
+for o in $names; do
+    i=$(of "$o"); m=$(my "display-$o"); s=$(my "scale-$o"); t=$(my "turn-$o")
+    [ "$o" = "$first" ] && { m=${m:-$(my display)}; s=${s:-$(my scale)}; t=${t:-$(my turn)}; }
+    [ -n "$m" ] && case $i in *"${m%@*} px, ${m#*@}"*"current"*) ;; *) wlr-randr --output "$o" --mode "$m" 2>/dev/null;; esac
+    # On a 4K screen nobody can read anything at 100%
+    [ -n "$s" ] || { w=$(echo "$i" | sed -n 's/^ *\([0-9]*\)x[0-9]* px.*current.*/\1/p' | head -1); [ "${w:-0}" -ge 3200 ] && s=2; }
+    [ -n "$s$t" ] && wlr-randr --output "$o" --scale "${s:-1}" --transform "${t:-normal}" 2>/dev/null
+done
+# Several of them stand next to each other, in the order Settings says
+[ "$names" = "$first" ] && exit 0
+see; x=0; done=; set --
+for o in $(my order) $names; do
+    case " $done" in *" $o "*) continue;; esac
+    echo "$names" | grep -qFx -- "$o" || continue; done="$done$o "
+    set -- "$@" --output "$o" --pos "$x,0"
+    x=$((x + $(of "$o" | awk '/current/ { split($1, a, "x"); w = a[1]; h = a[2] } /Transform:/ { if ($2 ~ /90|270/) w = h } /Scale:/ { s = $2 } END { print int(w / (s > 0 ? s : 1) + .5) }')))
+done
+wlr-randr "$@" 2>/dev/null
+exit 0
