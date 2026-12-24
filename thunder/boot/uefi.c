@@ -386,6 +386,7 @@ static uint64_t load(EFI_FILE_PROTOCOL *f, uint64_t to, uint64_t room) { uint64_
 // The size a monitor is really made of. It says so itself, in the first timing it lists.
 struct edid { uint32_t n; uint8_t *d; };
 static uint32_t mon_w, mon_h;
+static uint32_t score(EFI_GRAPHICS_OUTPUT_PROTOCOL *g, uint32_t mw, uint32_t mh, uint32_t yw, uint32_t yh, uint32_t *best);
 static EFI_GUID EDID[2] = { { 0xbd8c1056, 0x9f36, 0x44ec, { 0x92, 0xa8, 0xa6, 0x33, 0x7f, 0x81, 0x79, 0x86 } }, { 0x1c0c34f6, 0xd380, 0x41fa, { 0xa0, 0x49, 0x8a, 0xd0, 0x6c, 0x1a, 0x66, 0xaa } } };
 static int edid_size(EFI_HANDLE h, uint32_t *w, uint32_t *t, struct bootmore *b) {
     for (int i = 0; i < 2; i++) {
@@ -412,7 +413,10 @@ static EFI_GRAPHICS_OUTPUT_PROTOCOL *find_screen(struct bootmore *b, int all) {
     }
     if (!nscr) {       // nobody's monitor spoke up. Maybe it's listed somewhere else
         if (BS->LocateProtocol(&GOP_GUID, 0, (void **)&scr[0].g) != EFI_SUCCESS || !scr[0].g) return 0;
-        nscr = 1; for (int e = 0; e < 2 && !scr[0].w; e++) if (BS->LocateHandleBuffer(2, &EDID[e], 0, &n, &h) == EFI_SUCCESS) for (UINTN i = 0; i < n && !scr[0].w; i++) edid_size(h[i], &scr[0].w, &scr[0].h, b);
+        nscr = 1; UINTN ne = 0; EFI_HANDLE *he = 0; for (int e = 0; e < 2 && !scr[0].w; e++) if (BS->LocateHandleBuffer(2, &EDID[e], 0, &ne, &he) == EFI_SUCCESS) for (UINTN i = 0; i < ne && !scr[0].w; i++) edid_size(he[i], &scr[0].w, &scr[0].h, b);
+        // With two monitors the first picture can be a made-up one that only does what both can. The real ones are further down the list
+        uint32_t mw = scr[0].w ? scr[0].w : 1920, mh = scr[0].w ? scr[0].h : 1080, m = 0, top = score(scr[0].g, mw, mh, 0, 0, &m); EFI_GOP_MODE_INFO *q = 0; UINTN z = 0;
+        if (scr[0].g->QueryMode(scr[0].g, m, &z, &q) != EFI_SUCCESS || !q || q->HorizontalResolution < 1600) for (UINTN i = 0; i < n; i++) if (BS->HandleProtocol(h[i], &GOP_GUID, (void **)&g) == EFI_SUCCESS && g && g->Mode && g->Mode->Info) { uint32_t v = score(g, mw, mh, 0, 0, &m); if (v > top) { top = v; scr[0].g = g; } }
     }
     mon_w = scr[0].w; mon_h = scr[0].h; return scr[0].g;
 }
@@ -429,16 +433,21 @@ static void sizes(EFI_GRAPHICS_OUTPUT_PROTOCOL *g, struct bootmore *b) {
     }
 }
 // The monitor's own size. If it can't be had, the biggest of the same shape, and if nobody knows anything 1920x1080.
-static void pick_mode(EFI_GRAPHICS_OUTPUT_PROTOCOL *g, uint32_t mw, uint32_t mh, const char *cmd) {
-    uint32_t yh, yw = word_size(cmd, "mode=", &yh), was = g->Mode->Mode, best = was, top = 0; int knew = mw != 0; if (!knew) { mw = 1920; mh = 1080; }
+static uint32_t score(EFI_GRAPHICS_OUTPUT_PROTOCOL *g, uint32_t mw, uint32_t mh, uint32_t yw, uint32_t yh, uint32_t *best) {
+    uint32_t was = g->Mode->Mode, top = 0; *best = was;
     for (uint32_t m = 0; m < g->Mode->MaxMode; m++) {
         EFI_GOP_MODE_INFO *q = 0; UINTN z = 0; if (g->QueryMode(g, m, &z, &q) != EFI_SUCCESS || !q || q->PixelFormat > 1) continue;
         uint32_t w = q->HorizontalResolution, h = q->VerticalResolution, v = 0;
         if (yw && w == yw && h == yh) v = 0xFFFFFFFF;
         else if (w == mw && h == mh) v = 0xFFFFFFF0;
         else if (w <= mw && h <= mh) { int32_t off = (int32_t)(w * 1000 / h) - (int32_t)(mw * 1000 / mh); v = w / 16 * (h / 16) + (off > -20 && off < 20 && w >= 1280 ? 0x1000000 : 0); }
-        if (v > top || (v == top && m == was)) { top = v; best = m; }
+        if (v > top || (v == top && m == was)) { top = v; *best = m; }
     }
+    return top;
+}
+static void pick_mode(EFI_GRAPHICS_OUTPUT_PROTOCOL *g, uint32_t mw, uint32_t mh, const char *cmd) {
+    uint32_t yh, yw = word_size(cmd, "mode=", &yh), was = g->Mode->Mode, best; if (!mw) { mw = 1920; mh = 1080; }
+    score(g, mw, mh, yw, yh, &best);
     if (best != was && g->SetMode(g, best) != EFI_SUCCESS) g->SetMode(g, was);
 }
 // The other monitors: at their own size, and black until the desktop gets there.
@@ -448,6 +457,17 @@ static void others(struct bootmore *b) {
         int same = 0; for (uint32_t k = 0; k < b->scrs; k++) same |= b->scr[k].fb == m->FrameBufferBase; if (same) continue;
         if (i) { uint32_t black = 0; scr[i].g->Blt(scr[i].g, &black, 0, 0, 0, 0, 0, q->HorizontalResolution, q->VerticalResolution, 0); }
         b->scr[b->scrs++] = (struct bootscr){ m->FrameBufferBase, q->PixelsPerScanLine * 4, q->PixelFormat == 0, (uint16_t)q->HorizontalResolution, (uint16_t)q->VerticalResolution, (uint16_t)scr[i].w, (uint16_t)scr[i].h };
+    }
+}
+// For the report: everything there is to draw on, and whether the board still pretends to be an old one. That mode tends to offer small pictures only.
+static void list_all(struct bootmore *b) {
+    static EFI_GUID CSM = { 0xdb9a1e3d, 0x45cb, 0x4abb, { 0x85, 0x3b, 0xe5, 0x38, 0x7f, 0xdb, 0x2e, 0x2d } }; void *p = 0; b->csm = BS->LocateProtocol(&CSM, 0, &p) == EFI_SUCCESS;
+    EFI_GRAPHICS_OUTPUT_PROTOCOL *g = 0; UINTN n = 0; EFI_HANDLE *h = 0; if (BS->LocateHandleBuffer(2, &GOP_GUID, 0, &n, &h) != EFI_SUCCESS) return;
+    for (UINTN i = 0; i < n && i < 8; i++) {
+        if (BS->HandleProtocol(h[i], &GOP_GUID, (void **)&g) != EFI_SUCCESS || !g || !g->Mode || !g->Mode->Info) continue;
+        struct bootgop *o = &b->all[i]; EFI_GOP_MODE_INFO *q = g->Mode->Info; void *e = 0; o->fb = g->Mode->FrameBufferBase; o->modes = (uint16_t)g->Mode->MaxMode; o->w = (uint16_t)q->HorizontalResolution; o->h = (uint16_t)q->VerticalResolution; o->fmt = (uint8_t)q->PixelFormat;
+        for (int k = 0; k < 2; k++) if (BS->HandleProtocol(h[i], &EDID[k], &e) == EFI_SUCCESS && e) o->edid |= (uint8_t)(1 << k | (((struct edid *)e)->n >= 128 ? 4 << k : 0));
+        for (uint32_t m = 0; m < g->Mode->MaxMode; m++) { UINTN z = 0; if (g->QueryMode(g, m, &z, &q) == EFI_SUCCESS && q && q->HorizontalResolution * q->VerticalResolution > (uint32_t)o->topw * o->toph) { o->topw = (uint16_t)q->HorizontalResolution; o->toph = (uint16_t)q->VerticalResolution; } }
     }
 }
 static uint8_t mm[131072];
@@ -465,7 +485,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
 
     EFI_GRAPHICS_OUTPUT_PROTOCOL *gop = find_screen(more, has_word(x->cmd, "heads=2")); if (!gop) die("this machine has no display it can use");
     for (int i = nscr; i-- > 0;) pick_mode(scr[i].g, scr[i].w, scr[i].h, i ? "" : x->cmd); if (gop->Mode->Info->PixelFormat > 1) die("the display has no plain framebuffer");
-    sizes(gop, more); others(more); EFI_GOP_MODE_INFO *gi = gop->Mode->Info; W = (int)gi->HorizontalResolution; H = (int)gi->VerticalResolution; Z = H >= 1800 ? 2 : 1;
+    sizes(gop, more); others(more); list_all(more); EFI_GOP_MODE_INFO *gi = gop->Mode->Info; W = (int)gi->HorizontalResolution; H = (int)gi->VerticalResolution; Z = H >= 1800 ? 2 : 1;
     UINTN most = (UINTN)(W * LET_H * Z), b2 = (UINTN)(H / 9 * 2) * (UINTN)(H / 9 * 2); px = (void *)borrow(((most > b2 ? most : b2) * 4 + PAGE - 1) / PAGE); if (!px) die("no memory for the picture");
     if (Out->EnableCursor) Out->EnableCursor(Out, 0);
     G = gop; int live = x->cmd[0] == 'l' && x->cmd[1] == 'i' && x->cmd[2] == 'v'; EFI_FILE_PROTOCOL *iso = 0; calm();

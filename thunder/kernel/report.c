@@ -57,6 +57,8 @@ static void start_part(void) { if (!g_more.t0) return; u64 k = g_tschz / 1000; s
 static void screen_part(void) { extern char g_gpuname[]; extern u8 *g_fb; extern u64 g_fbpa; extern u32 g_fbw, g_fbh, g_fbp; say("\n## Screen\n%ux%u, %u bytes a line, at %lx\n", g_fbw, g_fbh, g_fbp, g_fbpa);
     say("%s\n%u pictures from the firmware, %u in use, %u monitors introduced themselves\n", g_gpuname, g_more.gops, g_more.scrs, g_more.said);
     for (u32 i = 0; i < g_more.scrs && i < 4; i++) { struct bootscr *c = &g_more.scr[i]; say("  picture %u: %ux%u at %lx, its monitor wants %ux%u\n", i + 1, c->w, c->h, c->fb, c->mw, c->mh); }
+    for (u32 i = 0; i < g_more.gops && i < 8; i++) { struct bootgop *o = &g_more.all[i]; say("  offered %u: %ux%u now, %ux%u at most, %u sizes, kind %u, at %lx, monitor %x\n", i + 1, o->w, o->h, o->topw, o->toph, o->modes, o->fmt, o->fb, o->edid); }
+    if (g_more.csm) say("  the board runs in compatibility mode (CSM). Off is better: it often keeps the picture small\n");
     say("  sizes:"); for (u32 i = 0; i < g_more.n && i < 64; i++) say(" %ux%u", g_more.wh[i][0], g_more.wh[i][1]); say("\n");
     for (u32 i = 0; i < g_more.said && i < 2; i++) { static u8 e[128]; memcpy(e, g_more.edid[i], 128); memset(e + 12, 0, 6); for (int k = 54; k < 126; k += 18) if (!(e[k] | e[k + 1]) && e[k + 3] == 0xFF) memset(e + k + 4, 0, 14); say_hex("  monitor", e, 128); }      // without its serial number
 }
