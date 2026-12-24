@@ -1,0 +1,136 @@
+For the QEMU we test with (11.1.2), not part of ThunderOS. It could run code that had just been rewritten by another core, half old and half new or all old,
+and Claude Desktop crashed on that now and then. tools/jumpstress.c fails within seconds without it. Apply with patch -p1 and rebuild qemu-system-x86_64.
+
+--- a/accel/tcg/cputlb.c
++++ b/accel/tcg/cputlb.c
+@@ -1334,6 +1334,31 @@
+     return false;
+ }
+ 
++/*
++ * notdirty_write drops the old translation before the store has happened, so
++ * another vCPU can translate the old bytes in between and keep them for good.
++ * Drop it again once the bytes are there.
++ */
++static __thread struct { ram_addr_t at; unsigned len; } late[2];
++static __thread unsigned nlate;
++
++static void late_flush(CPUState *cpu)
++{
++    unsigned n = nlate;
++
++    nlate = 0;
++    for (unsigned i = 0; i < n; i++) {
++        tb_invalidate_phys_range_fast(cpu, late[i].at, late[i].len, 0);
++    }
++}
++
++static inline void late_write(CPUState *cpu)
++{
++    if (unlikely(nlate)) {
++        late_flush(cpu);
++    }
++}
++
+ static void notdirty_write(CPUState *cpu, vaddr mem_vaddr, unsigned size,
+                            CPUTLBEntryFull *full, uintptr_t retaddr)
+ {
+@@ -1342,6 +1367,11 @@
+     trace_memory_notdirty_write_access(mem_vaddr, ram_addr, size);
+ 
+     if (!physical_memory_get_dirty_flag(ram_addr, DIRTY_MEMORY_CODE)) {
++        if (nlate == ARRAY_SIZE(late)) {
++            late_flush(cpu);
++        }
++        late[nlate].at = ram_addr;
++        late[nlate++].len = size;
+         tb_invalidate_phys_range_fast(cpu, ram_addr, size, retaddr);
+     }
+ 
+@@ -2821,6 +2851,12 @@
+     }
+ }
+ 
++#define do_st1_mmu(c, ...) do { CPUState *c_ = (c); do_st1_mmu(c_, __VA_ARGS__); late_write(c_); } while (0)
++#define do_st2_mmu(c, ...) do { CPUState *c_ = (c); do_st2_mmu(c_, __VA_ARGS__); late_write(c_); } while (0)
++#define do_st4_mmu(c, ...) do { CPUState *c_ = (c); do_st4_mmu(c_, __VA_ARGS__); late_write(c_); } while (0)
++#define do_st8_mmu(c, ...) do { CPUState *c_ = (c); do_st8_mmu(c_, __VA_ARGS__); late_write(c_); } while (0)
++#define do_st16_mmu(c, ...) do { CPUState *c_ = (c); do_st16_mmu(c_, __VA_ARGS__); late_write(c_); } while (0)
++
+ #include "ldst_common.c.inc"
+ 
+ /*
+@@ -2831,7 +2867,7 @@
+ #define ATOMIC_NAME(X) \
+     glue(glue(glue(cpu_atomic_ ## X, SUFFIX), END), _mmu)
+ 
+-#define ATOMIC_MMU_CLEANUP
++#define ATOMIC_MMU_CLEANUP late_write(env_cpu(env))
+ 
+ #include "atomic_common.c.inc"
+ 
+--- a/accel/tcg/tb-maint.c
++++ b/accel/tcg/tb-maint.c
+@@ -406,9 +406,20 @@
+     page_unlock__debug(pd);
+ }
+ 
++/*
++ * Slow writes have to be on before we read the page's code, not once it has
++ * been translated: a write in between would go unnoticed for good.
++ */
++static void shut_before_reading(tb_page_addr_t paddr)
++{
++    tlb_protect_code(paddr & TARGET_PAGE_MASK);
++    smp_mb();
++}
++
+ void tb_lock_page0(tb_page_addr_t paddr)
+ {
+     page_lock(page_find_alloc(paddr >> TARGET_PAGE_BITS, true));
++    shut_before_reading(paddr);
+ }
+ 
+ void tb_lock_page1(tb_page_addr_t paddr0, tb_page_addr_t paddr1)
+@@ -426,11 +437,13 @@
+     if (pindex0 < pindex1) {
+         /* Correct locking order, we may block. */
+         page_lock(pd1);
++        shut_before_reading(paddr1);
+         return;
+     }
+ 
+     /* Incorrect locking order, we cannot block lest we deadlock. */
+     if (!page_trylock(pd1)) {
++        shut_before_reading(paddr1);
+         return;
+     }
+ 
+@@ -442,6 +455,8 @@
+     page_unlock(pd0);
+     page_lock(pd1);
+     page_lock(pd0);
++    shut_before_reading(paddr0);
++    shut_before_reading(paddr1);
+     siglongjmp(tcg_ctx->jmp_trans, -3);
+ }
+ 
+--- a/accel/tcg/translator.c
++++ b/accel/tcg/translator.c
+@@ -362,6 +362,16 @@
+         }
+         break;
+     }
++    /*
++     * A jump that another vCPU is redirecting right now is patched with one
++     * aligned 8-byte store, and hardware fetches it whole. Do the same, or we
++     * get half of the old target and half of the new one.
++     */
++    if (len <= 8 && ((uintptr_t)host & 7) + len <= 8) {
++        uint64_t t = qatomic_read((uint64_t *)((uintptr_t)host & ~(uintptr_t)7));
++        memcpy(dest, (char *)&t + ((uintptr_t)host & 7), len);
++        return true;
++    }
+     /* Unaligned or partial read from the second page is not atomic. */
+     memcpy(dest, host, len);
+     return true;
