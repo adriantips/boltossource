@@ -1,0 +1,3 @@
+#!/bin/sh
+# The video player, told where the pictures go
+exec mpv --player-operation-mode=pseudo-gui --screenshot-directory="$(xdg-user-dir PICTURES)" -- "$@"

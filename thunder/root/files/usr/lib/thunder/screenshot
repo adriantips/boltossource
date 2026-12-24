@@ -1,0 +1,4 @@
+#!/bin/sh
+d=$(xdg-user-dir PICTURES 2>/dev/null); [ -d "$d" ] || d=$HOME; f=$d/screenshot-$(date +%Y%m%d-%H%M%S).png
+t() { python3 -c 'import gettext, sys; gettext.textdomain("thunder"); print(gettext.gettext(sys.argv[1]))' "$1"; }
+if [ "$1" = area ]; then grim -g "$(slurp)" "$f"; else grim "$f"; fi && gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify screenshot 0 camera-photo "$(t 'Screenshot saved')" "$f" '[]' '{}' 4000 >/dev/null
