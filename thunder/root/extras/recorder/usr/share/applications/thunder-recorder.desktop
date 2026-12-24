@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Recorder
+Comment=Record the microphone or what is playing
+Exec=thunder-recorder
+Icon=org.gnome.SoundRecorder
+Categories=AudioVideo;Audio;Recorder;
+Keywords=sound;voice;microphone;memo;
+StartupWMClass=thunder-recorder

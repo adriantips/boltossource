@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Paint
+Comment=Draw something
+Exec=thunder-paint %f
+Icon=kolourpaint
+Categories=Graphics;2DGraphics;
+Keywords=draw;picture;image;sketch;
+StartupWMClass=thunder-paint
+MimeType=image/png;image/jpeg;image/bmp;
