@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Saved sign-ins
+Exec=thunder-offer unlock
+Icon=thunder-unlock
+NoDisplay=true
