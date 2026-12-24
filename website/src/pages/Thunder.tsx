@@ -155,7 +155,7 @@ function Limits() {
           ))}
         </div>
         <p className="mt-10 max-w-2xl text-[13.5px] leading-relaxed text-fog">
-          The programs and libraries come from Debian and keep their own licences. Firefox is a trademark of the Mozilla Foundation, Minecraft of Mojang.
+          The programs and libraries come from Debian and keep their own licences, and their source is at sources.debian.org. The Wi-Fi card’s firmware is Realtek’s. Firefox is a trademark of the Mozilla Foundation, Minecraft of Mojang.
           ThunderOS isn’t made or endorsed by any of them.
         </p>
       </Container>
