@@ -1,0 +1,2 @@
+{ "policies": { "DisableTelemetry": true, "DisableFirefoxStudies": true, "DontCheckDefaultBrowser": true, "NoDefaultBookmarks": true, "OverrideFirstRunPage": "", "OverridePostUpdatePage": "", "DisableAppUpdate": true,
+  "Preferences": { "browser.tabs.inTitlebar": { "Value": 0, "Status": "default" }, "browser.aboutwelcome.enabled": { "Value": false, "Status": "default" }, "browser.sessionstore.interval": { "Value": 60000, "Status": "default" }, "datareporting.policy.dataSubmissionEnabled": { "Value": false, "Status": "locked" } } } }

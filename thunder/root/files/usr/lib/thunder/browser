@@ -1,0 +1,3 @@
+#!/bin/sh
+# Whichever browser is the chosen one
+exec gtk-launch "$(xdg-mime query default x-scheme-handler/https)"
