@@ -207,6 +207,7 @@ static void stretch(struct known *k) {        // the password, made expensive to
 static void forget_link(void) {
     for (int i = 0; i < 8; i++) { for (int j = 0; j < 64; j++) if (bar[i].h[j].f) { kfree(bar[i].h[j].f); bar[i].h[j].f = 0; } bar[i].on = bar[i].held = 0; } memset(bat, 0, sizeof bat); memset(&tk, 0, sizeof tk); memset(gk, 0, sizeof gk); memset(ptk, 0, 48); memset(last, 0, sizeof last); memset(sn, 0, sizeof sn); memset(replay, 0, 8); g4 = 0; eqh = eqt = 0;
 }
+extern int g_wlhold;
 static void drop(int say) {
     if (state >= JOINING && say && !g_wl->bad) { hang(0); bye(3); nap(20); } nif.link_up = 0; if (state >= JOINING && !g_wl->bad) g_wl->join(0); state = NONE; hang(0); forget_link(); kicked = moved = 0; net_kick();
 }
@@ -299,7 +300,7 @@ static void run(void *a) {
     int tries = 0, polling = 0; (void)a; struct file *no = file_open(0, "/etc/thunder/wifi/.off", 0, 0); if (!IS_ERR(no)) { off = 1; file_put(no); } read_known(); strlcpy(nif.name, "wlan0", 8); nif.send = out; nif.poll = poll;
     for (;;) {
         if (reread) { reread = 0; read_known(); if (state == NONE && nkn && now_ns() - scanned > 20 * S) askscan = 1; } if (asked) { asked = 0; take(); if (now_ns() - scanned > 20 * S) askscan = 1; }
-        if (off || g_wl->bad) { if (up) { drop(!g_wl->bad); up = 0; g_wl->stop(); if (off) kprintf("[wifi] off\n"); else { why = "stuck"; static int falls; static u64 fell; if (now_ns() - fell > 600 * S) falls = 0; if (!falls++) fell = now_ns(); if (falls >= 6) { kprintf("[wifi] it keeps falling over. Turn Wi-Fi off and on to try again\n"); falls = 0; off = 2; } else nap(500); } } g_wl->bad = 0; if (off) { tries = 0; state = NONE; sleep_on(&wq, now_ns() + 60 * S); continue; } }
+        if (off || g_wl->bad) { if (up) { g_wlhold = !off; drop(!g_wl->bad); up = 0; g_wl->stop(); if (off) kprintf("[wifi] off\n"); else { why = "stuck"; static int falls; static u64 fell; if (now_ns() - fell > 600 * S) falls = 0; if (!falls++) fell = now_ns(); if (falls >= 6) { kprintf("[wifi] it keeps falling over. Turn Wi-Fi off and on to try again\n"); falls = 0; off = 2; } else nap(500); } } g_wl->bad = 0; if (off) { tries = 0; state = NONE; sleep_on(&wq, now_ns() + 60 * S); continue; } }
         if (!up) {
             if (g_wl->start()) { why = "stuck"; tries++; state = NONE; if (tries >= 4) { kprintf("[wifi] giving up on the card. Turn Wi-Fi off and on to try again\n"); off = 2; } else nap(1500); continue; }
             static int once; tries = 0; up = 1; why = ""; if (!once) { once = 1; memcpy(nif.mac, g_wl->mac, 6); netif_register(&nif); } askscan = 1;
@@ -312,8 +313,8 @@ static void run(void *a) {
         }
         static u64 ticked; u64 t = now_ns(); if (eqh == eqt && !kicked && !moved && !leave && !askscan && !onlyl && !reread) sleep_on(&wq, t + S / 2); t = now_ns();
         while (eqh != eqt) if (hello() == 2) kprintf("[wifi] new group key\n");
-        if (leave || kicked || moved || (t > heard && t - heard > 8 * S)) { int bye2 = leave; if (!leave && !kicked) kprintf("[wifi] lost it, %s\n", moved ? "it moved to another channel" : "nothing heard for 8 seconds"); if (leave != 1) diary("before that"); if (leave == 1) { why = ""; read_known(); if (me && !me->file) { *me = kn[--nkn]; me = 0; } } else why = "lost"; leave = 0; drop(bye2); askscan = 1; continue; }
-        if (onlyl) { if (onlyl == at.sl && !memcmp(only, at.ssid, 32)) onlyl = 0; else { drop(1); askscan = 1; continue; } }
+        if (leave || kicked || moved || (t > heard && t - heard > 8 * S)) { int bye2 = leave; if (!leave && !kicked) kprintf("[wifi] lost it, %s\n", moved ? "it moved to another channel" : "nothing heard for 8 seconds"); if (leave != 1) diary("before that"); if (leave == 1) { why = ""; read_known(); if (me && !me->file) { *me = kn[--nkn]; me = 0; } } else why = "lost"; g_wlhold = !leave; leave = 0; drop(bye2); askscan = 1; continue; }
+        if (onlyl) { if (onlyl == at.sl && !memcmp(only, at.ssid, 32)) onlyl = 0; else { g_wlhold = 0; drop(1); askscan = 1; continue; } }
         if (t > heard && t - heard > 3 * S && t - said > S) null(0); else if (t - said > 20 * S) null(0);
         if (t - ticked > 2 * S) { ticked = t; g_wl->tick(dbm); if (g_wl->warm && g_wl->warm()) { hang(1); g_wl->tune(); hang(0); } }
         if (wrote < 2 && ago(since) > (wrote ? 60000 : 10000)) diary(wrote++ ? "after a minute" : "after ten seconds");

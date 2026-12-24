@@ -107,7 +107,7 @@ static long i_send(struct file *f, struct msg *m) {
         u8 *h = d - 8; u32 k = (u32)n + 8; p16(h, s->lp); p16(h + 2, p); p16(h + 4, (u16)k); h[6] = h[7] = 0; u16 c = fold(sum(pseudo(src, ip, 17, k), h, k)); if (!c) c = 0xFFFF; memcpy(h + 6, &c, 2); r = ip_out(src, ip, 17, h, k, &s->o);
     } else if (s->hdrincl) r = ip_raw(d, (u32)n, s->o.only);
     else { if (s->echo && n >= 8) { p16(d + 4, (u16)s->echo); d[2] = d[3] = 0; u16 c = fold(sum(0, d, n)); memcpy(d + 2, &c, 2); } r = ip_out(s->lip, ip, (u8)s->s.proto, d, (u32)n, &s->o); }
-    kfree(b); lo_run(); return r < 0 ? r : (long)n;
+    kfree(b); lo_run(); if (r == -ENOBUFS) r = 0; return r < 0 ? r : (long)n;       // no room on the wire is a lost packet, not an error
 }
 static long i_recv(struct file *f, struct msg *m) {
     struct isock *s = I(f); int nb = (f->flags & O_NONBLOCK) || (m->flags & 0x40);

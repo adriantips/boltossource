@@ -15,7 +15,7 @@ static inline void p32(u8 *p, u32 v) { p[0] = (u8)(v >> 24); p[1] = (u8)(v >> 16
 struct boltnif;
 struct dhcp { int st, tries; u32 xid, srv, want, dns[3]; u64 next, t0, t1, t2, end; };
 struct nif {
-    int on, up, lo, tun, mtu; char name[16]; u8 mac[6]; u32 ip, mask; struct boltnif *b; struct dhcp d;
+    int on, up, lo, tun, mtu; char name[16]; u8 mac[6]; u32 ip, mask; struct boltnif *b; struct dhcp d; u64 gone;
     int (*out)(struct nif *n, u8 *p, u32 len, u32 via); void *priv; u64 rxb, rxp, txb, txp;
 };
 #define NIFS 8

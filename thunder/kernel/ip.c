@@ -194,12 +194,14 @@ static void dhcp_say(struct nif *n, u8 type) {
     struct dhcp *d = &n->d; u8 *b = kzalloc(ROOM + 320), *u = b + ROOM, *p = u + 8, *o = p + 240; int ren = d->st == D_RENEW, un = ren && now_ns() < d->t2; u32 src = ren ? n->ip : 0, dst = un ? d->srv : ~0u;
     p[0] = 1; p[1] = 1; p[2] = 6; p32(p + 4, d->xid); p16(p + 8, (u16)MIN((now_ns() - d->t0) / 1000000000, 60000ull)); if (ren) memcpy(p + 12, &n->ip, 4); memcpy(p + 28, n->mac, 6); p32(p + 236, 0x63825363);
     *o++ = 53; *o++ = 1; *o++ = type; *o++ = 61; *o++ = 7; *o++ = 1; memcpy(o, n->mac, 6); o += 6; *o++ = 57; *o++ = 2; *o++ = 5; *o++ = 220; *o++ = 55; *o++ = 7; memcpy(o, "\x01\x03\x06\x33\x36\x3a\x3b", 7); o += 7;
-    if (type == 3 && !ren) { *o++ = 50; *o++ = 4; memcpy(o, &d->want, 4); o += 4; *o++ = 54; *o++ = 4; memcpy(o, &d->srv, 4); o += 4; }
+    if (type == 3 && !ren) { *o++ = 50; *o++ = 4; memcpy(o, &d->want, 4); o += 4; if (d->srv) { *o++ = 54; *o++ = 4; memcpy(o, &d->srv, 4); o += 4; } }
     *o++ = 255; u32 len = 8 + 300; p16(u, 68); p16(u + 2, 67); p16(u + 4, (u16)len); u16 c = fold(sum(pseudo(src, dst, 17, len), u, len)); if (!c) c = 0xFFFF; memcpy(u + 6, &c, 2);
     if (un) ip_out(src, dst, 17, u, len, 0); else { ip_head(u - 20, src, dst, 17, len + 20, ++ipid, 0, 0); frame(n, u - 20, len + 20, ff); }
     kfree(b);
 }
 static void dhcp_go(struct nif *n) { struct dhcp *d = &n->d; if (d->st == D_OFF) return; memset(d, 0, sizeof *d); d->st = D_FIND; d->xid = krand(); d->t0 = now_ns(); d->next = 0; net_kick(); }
+// The link was away for a moment. Most likely it's the same network, so ask if the address is still ours instead of throwing it away
+static void dhcp_back(struct nif *n) { struct dhcp *d = &n->d; if (d->st != D_OK && d->st != D_RENEW) return; d->st = D_ASK; d->want = n->ip; d->srv = 0; d->tries = 0; d->xid = krand(); d->t0 = now_ns(); d->next = 0; net_kick(); }
 static void dhcp_lost(struct nif *n) { drop_routes(n, 16); nif_addr(n, 0, 0); n->d.dns[0] = 0; dnsnew = 1; }
 static void dhcp_tick(struct nif *n, u64 t) {
     struct dhcp *d = &n->d; if (d->st == D_OFF || !n->up || (d->st != D_OK && t < d->next)) return;
@@ -269,6 +271,7 @@ void lo_run(void) {
 }
 
 // ---- the thread that keeps it all going
+int g_wlhold;            // Wi-Fi went by itself, and is on its way back
 static void plug(struct nif *n, int in) { char p[64]; snprintf(p, 64, "/sys/class/net/%s/operstate", n->name); sys_add(p, in ? "up\n" : "down\n"); snprintf(p, 64, "/sys/class/net/%s/carrier", n->name); sys_add(p, in ? "1\n" : "0\n"); }
 static void add_new(void) {
     for (struct boltnif *b = netif_list(); b; b = b->next) {
@@ -296,7 +299,10 @@ static void net_thread(void *a) {
         kick = 0; g_box = 0; netif_poll_all(); lo_run(); u64 t = now_ns(), w = 100000000;
         if (t >= slow) {
             slow = t + 100000000; add_new(); arp_tick(t); wg_tick(t);
-            for (int i = 1; i < NIFS; i++) { struct nif *n = &g_nif[i]; if (!n->on || !n->b) continue; if (n->b->link_up != n->up) { nif_up(n, n->b->link_up); plug(n, n->up); if (n->up) dhcp_go(n); else dhcp_lost(n); } }
+            for (int i = 1; i < NIFS; i++) { struct nif *n = &g_nif[i]; if (!n->on || !n->b) continue; if (n->b->link_up == n->up) { if (n->gone) { n->gone = 0; dhcp_back(n); } continue; }
+                if (n->up && n->ip) { if (!n->gone) n->gone = t; if (t - n->gone < (n->name[0] != 'w' ? 6 : g_wlhold ? 15 : 0) * 1000000000ull) continue; }      // a hiccup is no reason to cut everybody's connections
+                n->gone = 0; nif_up(n, n->b->link_up); plug(n, n->up); if (n->up) dhcp_go(n); else dhcp_lost(n);
+            }
             for (struct reas **q = &rea; *q;) if (t - (*q)->at > 15000000000ull) rea_cut(q); else q = &(*q)->next;
         }
         for (int i = 1; i < NIFS; i++) if (g_nif[i].on && g_nif[i].b) dhcp_tick(&g_nif[i], t);
