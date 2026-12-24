@@ -1,0 +1,36 @@
+#!/bin/sh
+# The USB edition: what's yours rather than ThunderOS's, copied to where your files are. When the stick gets a newer system, that's how it recognises you.
+#   keep save       every now and then, and before it switches off
+#   keep restore    in the new system, before anybody has seen it. Says which apps are missing
+cd / || exit 1; H=home/.thunder; K=$H/kept; export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+WHAT="etc/hostname etc/hosts etc/machine-id etc/timezone etc/localtime etc/default/locale etc/default/keyboard etc/locale.gen etc/passwd etc/group etc/shadow etc/subuid etc/subgid etc/sudoers.d etc/thunder etc/cups etc/ssh etc/fonts/local.conf var/lib/thunder/extras var/lib/thunder/apps.json usr/local"
+people() { awk -F: '$3 >= 1000 && $3 < 60000 { print $1 }' "$1"; }
+case $1 in
+save)
+    mkdir -p $H; rm -rf $K.new; mkdir -m 700 $K.new || exit 1
+    for f in $WHAT; do [ -e $f ] || [ -L $f ] || continue; [ $f != usr/local ] || [ "$(du -sm $f | cut -f1)" -lt 300 ] || continue; cp -a --parents $f $K.new/ || exit 1; done
+    rm -f $K.new/etc/thunder/boot $K.new/etc/thunder/greeter $K.new/etc/thunder/live $K.new/etc/thunder/usb $K.new/etc/sudoers.d/thunder $K.new/etc/sudoers.d/everybody      # those come with the system
+    dpkg-query -W -f '${Package} ${db:Status-Abbrev}\n' 2>/dev/null | awk '$2 == "ii" { print $1 }' | sort > $K.new/packages; cp -a var/lib/apt/extended_states $K.new/ 2>/dev/null
+    rm -rf $K.old; [ ! -d $K ] || mv $K $K.old; mv $K.new $K; rm -rf $K.old; sync ;;
+restore)
+    [ -d $K ] || { [ ! -d $K.old ] || mv $K.old $K; }; [ -s $K/etc/passwd ] || exit 0
+    # People: everybody from before, and nobody else. Groups ThunderOS brings along keep their numbers and get their members back.
+    mine=$(people $K/etc/passwd | tr '\n' ' '); theirs=$(people etc/passwd | tr '\n' ' ')
+    for f in passwd shadow; do
+        awk -F: -v mine="$mine" -v theirs="$theirs" 'BEGIN { n = split(mine, a, " "); for (i = 1; i <= n; i++) me[a[i]] = 1; n = split(theirs, a, " "); for (i = 1; i <= n; i++) out[a[i]] = 1 }
+            NR == FNR { if ($1 in me) line[++k] = $0; next } !($1 in out) && !($1 in me) { print } END { for (i = 1; i <= k; i++) print line[i] }' $K/etc/$f etc/$f > etc/$f.new && chmod --reference=etc/$f etc/$f.new && chown --reference=etc/$f etc/$f.new && mv etc/$f.new etc/$f
+    done
+    awk -F: -v OFS=: -v mine="$mine" -v theirs="$theirs" 'BEGIN { n = split(mine, a, " "); for (i = 1; i <= n; i++) me[a[i]] = 1; n = split(theirs, a, " "); for (i = 1; i <= n; i++) out[a[i]] = 1 }
+        function only(l, want,   b, n, i, r) { n = split(l, b, ","); r = ""; for (i = 1; i <= n; i++) if (want ? (b[i] in me) : !(b[i] in out) && !(b[i] in me)) r = r (r == "" ? "" : ",") b[i]; return r }
+        NR == FNR { if ($3 >= 1000 && $3 < 60000) own[++k] = $0; else had[$1] = only($4, 1); next }
+        $3 >= 1000 && $3 < 60000 { next } { m = only($4, 0); if ($1 in had && had[$1] != "") m = m (m == "" ? "" : ",") had[$1]; $4 = m; print } END { for (i = 1; i <= k; i++) print own[i] }' $K/etc/group etc/group > etc/group.new && chmod 644 etc/group.new && mv etc/group.new etc/group
+    grpconv 2>/dev/null
+    rm -f etc/sudoers.d/live etc/thunder/autologin $K/etc/sudoers.d/thunder $K/etc/sudoers.d/everybody; [ ! -d usr/local ] || cp -a usr/local $H/ours        # what came with this version wins
+    for f in $WHAT; do case $f in etc/passwd|etc/group|etc/shadow) continue ;; esac; [ -e $K/$f ] || [ -L $K/$f ] || continue; mkdir -p "$(dirname $f)"; if [ -d $K/$f ] && [ ! -L $K/$f ]; then mkdir -p $f; cp -a $K/$f/. $f/; else cp -a --remove-destination $K/$f $f; fi; done
+    [ ! -d $H/ours ] || { cp -a $H/ours/. usr/local/; rm -rf $H/ours; }
+    [ ! -d var/lib/thunder/extras ] && [ ! -d $H/apps ] || /usr/lib/thunder/pkg again > /dev/null 2>&1        # our small programs come out of the new pack, and the menu learns about the others again
+    dpkg-query -W -f '${Package} ${db:Status-Abbrev}\n' 2>/dev/null | awk '$2 == "ii" { print $1 }' | sort > $H/now
+    # Only what somebody asked for by name. What came along with it comes along again.
+    awk '/^Package:/ { p = $2 } /^Auto-Installed: 1/ { print p }' $K/extended_states 2>/dev/null | sort -u > $H/auto; mkdir -p var/lib/thunder; comm -23 $K/packages $H/now | comm -23 - $H/auto > var/lib/thunder/missing; rm -f $H/now $H/auto; [ -s var/lib/thunder/missing ] || rm -f var/lib/thunder/missing; sync ;;
+*) echo "keep save|restore"; exit 1 ;;
+esac
