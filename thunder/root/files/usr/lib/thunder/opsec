@@ -1,0 +1,52 @@
+#!/usr/bin/python3 -I
+# How much of you gets out, as root: opsec 0 | 1 | 2. Nothing is changed halfway: at 2 the door shuts first and the rest comes after.
+#   0  how it came
+#   1  trackers and telemetry go nowhere, for every program: the name server on this machine doesn't know them, and browsers are told to behave
+#   2  that, and every connection leaves through I2P. What can't go that way doesn't go: UDP, ping, the local network
+import json, os, pwd, re, subprocess, sys
+E = '/etc/thunder/'; ST = E + 'opsec'; PORT = 9040; FF = '/etc/firefox/policies/policies.json'; FO = E + 'firefox.orig'
+CH = ['/etc/chromium/policies/managed', '/etc/opt/chrome/policies/managed', '/etc/brave/policies/managed', '/etc/opt/edge/policies/managed', '/etc/vivaldi/policies/managed']
+ENV = '''DO_NOT_TRACK=1 DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 POWERSHELL_TELEMETRY_OPTOUT=1 NEXT_TELEMETRY_DISABLED=1 NUXT_TELEMETRY_DISABLED=1
+ASTRO_TELEMETRY_DISABLED=1 GATSBY_TELEMETRY_DISABLED=1 STORYBOOK_DISABLE_TELEMETRY=1 TURBO_TELEMETRY_DISABLED=1 HOMEBREW_NO_ANALYTICS=1 SAM_CLI_TELEMETRY=0 AZURE_CORE_COLLECT_TELEMETRY=0
+CHECKPOINT_DISABLE=1 SCARF_ANALYTICS=false'''.split()
+def no(m): print(m, flush=True); sys.exit(1)
+def put(f, t, m=0o644): os.makedirs(os.path.dirname(f), exist_ok=True); open(f + '.n', 'w').write(t); os.chmod(f + '.n', m); os.replace(f + '.n', f)
+def gone(*f):
+    for x in f:
+        if os.path.lexists(x): os.unlink(x)
+def tell(t): f = os.open('/sys/kernel/thunder/veil', os.O_WRONLY); os.write(f, t.encode()); os.close(f)
+def router():
+    if os.path.exists('/usr/bin/i2pd'): return
+    print('Getting the I2P router from Debian', flush=True); env = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'DEBIAN_FRONTEND': 'noninteractive'}
+    for c in (['apt-get', 'update'], ['apt-get', 'install', '-y', '--no-install-recommends', 'i2pd']):
+        r = subprocess.run(c, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if r.returncode: no("Couldn't get the I2P router. Is the network connected? Nothing was changed.")
+def firefox(l):
+    if not os.path.exists(FO): put(FO, open(FF).read())
+    j = json.load(open(FO)); p = j['policies']; pr = p.setdefault('Preferences', {}); on = lambda k, v: pr.__setitem__(k, {'Value': v, 'Status': 'locked'})
+    p.update(EnableTrackingProtection={'Value': True, 'Locked': True, 'Cryptomining': True, 'Fingerprinting': True, 'EmailTracking': True}, DNSOverHTTPS={'Enabled': False, 'Locked': True}, NetworkPrediction=False, SearchSuggestEnabled=False,
+             Cookies={'Behavior': 'reject-tracker-and-partition-foreign', 'Locked': True}, FirefoxSuggest={'WebSuggestions': False, 'SponsoredSuggestions': False, 'ImproveSuggest': False, 'Locked': True}, DisablePocket=True, CaptivePortal=False)
+    for k in ('privacy.globalprivacycontrol.enabled', 'privacy.donottrackheader.enabled', 'media.peerconnection.ice.default_address_only', 'network.dns.disablePrefetch'): on(k, True)
+    for k in ('network.prefetch-next', 'network.connectivity-service.enabled', 'browser.safebrowsing.downloads.remote.enabled', 'geo.enabled', 'browser.newtabpage.activity-stream.showSponsored', 'browser.newtabpage.activity-stream.showSponsoredTopSites', 'browser.newtabpage.activity-stream.showWeather', 'browser.newtabpage.activity-stream.feeds.section.topstories'): on(k, False)
+    if l == 2: on('media.peerconnection.enabled', False); on('privacy.resistFingerprinting', True); on('network.http.http3.enable', False)
+    put(FF, json.dumps(j, indent=1))
+def browsers(l):
+    p = dict(MetricsReportingEnabled=False, UrlKeyedAnonymizedDataCollectionEnabled=False, SafeBrowsingExtendedReportingEnabled=False, SearchSuggestEnabled=False, NetworkPredictionOptions=2, SpellCheckServiceEnabled=False, AlternateErrorPagesEnabled=False, BlockThirdPartyCookies=True,
+             PrivacySandboxPromptEnabled=False, PrivacySandboxAdTopicsEnabled=False, PrivacySandboxSiteEnabledAdsEnabled=False, PrivacySandboxAdMeasurementEnabled=False, DnsOverHttpsMode='off', DomainReliabilityAllowed=False, WebRtcIPHandling='disable_non_proxied_udp')
+    if l == 2: p['QuicAllowed'] = False
+    for d in CH: put(d + '/thunder-opsec.json', json.dumps(p, indent=1))
+    put('/etc/vscode/policy.json', '{ "TelemetryLevel": "off" }\n')
+def main(a):
+    if a not in ('0', '1', '2'): no('Usage: opsec 0 | 1 | 2')
+    l = int(a); os.umask(0o022)
+    if l == 2:
+        router(); u = pwd.getpwnam('i2pd'); seeds = [x.split('#')[0].strip() for x in open('/usr/share/thunder/reseed.txt')]; urls = ','.join(f'https://{x}/' for x in seeds if x)
+        put(E + 'i2pd.conf', open('/usr/share/thunder/i2pd.conf').read().replace('@SEEDS@', urls)); tell(f'{u.pw_uid} {PORT}'); open(E + 'i2p', 'w').close(); put(ST, f'2 {u.pw_uid} {PORT}\n')
+    elif l == 1: put(ST, '1\n')
+    if l: gone('/etc/resolv.conf'); put('/etc/resolv.conf', 'nameserver 127.0.0.1\noptions ' + ('timeout:20 attempts:2\n' if l == 2 else 'timeout:3 attempts:3\n')); firefox(l); browsers(l); put('/etc/profile.d/opsec.sh', '\n'.join('export ' + x for x in ENV) + '\n')
+    else:
+        gone(ST); os.path.exists(FO) and (put(FF, open(FO).read()), gone(FO)); gone('/etc/profile.d/opsec.sh', '/etc/vscode/policy.json', *(d + '/thunder-opsec.json' for d in CH)); gone('/etc/resolv.conf'); os.symlink('/run/resolv.conf', '/etc/resolv.conf')
+    subprocess.run(['pkill', '-x', 'thunder-veil'])      # init starts it again, at the new level
+    if l < 2: gone(E + 'i2p'); tell('off')
+if os.geteuid(): no('This part needs root.')
+main(sys.argv[1] if len(sys.argv) > 1 else '')

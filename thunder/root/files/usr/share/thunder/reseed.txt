@@ -1,0 +1,11 @@
+# Where the I2P router finds its first neighbours. The only names looked up outside I2P at Hidden. These are the ones i2pd comes with, minus three that had gone quiet in December 2026
+reseed2.i2p.net
+reseed.diva.exchange
+reseed-fr.i2pd.xyz
+reseed-pl.i2pd.xyz
+reseed.onion.im
+i2pseed.creativecowpat.net:8443
+reseed.i2pgit.org
+reseed.stormycloud.org
+www2.mk16.de
+i2p.novg.net
