@@ -281,6 +281,7 @@ int tcp_listen(uint16_t port) {
 }
 
 static int listening(uint16_t port) {
+    if (!port) return 0;   // that's an empty slot, not a listener
     for (int i = 0; i < 8; i++) if (listeners[i] == port) return 1;
     return 0;
 }
