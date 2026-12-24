@@ -73,6 +73,7 @@
 #define TRB_ENABLE_SLOT 9
 #define TRB_DISABLE_SLOT 10u
 #define TRB_ADDRESS_DEV 11
+#define ADDRESS_LATER   (1u << 9)   // set the slot up, keep the address for now
 #define TRB_CONFIG_EP   12
 #define TRB_EVAL_CTX    13
 #define TRB_RESET_EP    14
@@ -130,6 +131,7 @@ struct usbpath {
     uint8_t  depth;
     uint8_t  speed;
     uint8_t  tt_slot, tt_port;
+    uint8_t  again;               // how many times this one has failed already
 };
 
 struct usbdev {
@@ -519,6 +521,7 @@ static void enumerate_port(uint32_t p) {
         memset(&path, 0, sizeof path);
         path.root_port = (uint8_t)(p + 1);
         path.speed     = (uint8_t)((op_rd(OP_PORTSC(p)) >> 10) & 0xF);
+        path.again     = (uint8_t)go;
         if (enumerate_device(&path)) return;
         kprintf("[xhci] port %u: that didn't work, try %d of %d\n", p + 1, go + 1, USB_TRIES);
     }
@@ -574,6 +577,21 @@ static int enumerate_device(const struct usbpath *path) {
     ep0[2] = (uint32_t)(tr->phys) | 1u;
     ep0[3] = (uint32_t)(tr->phys >> 32);
     ep0[4] = 8;
+
+    // Some old keyboards won't take an address from somebody who hasn't asked who they are first
+    if (path->again) {
+        uint8_t who[8]; memset(who, 0, sizeof who);
+        cc = cmd_exec((uint32_t)inctx.phys, (uint32_t)(inctx.phys >> 32), 0,
+                      (TRB_ADDRESS_DEV << 10) | ADDRESS_LATER | (slot << 24), NULL);
+        int told = cc == CC_SUCCESS && control_xfer(d, 0x80, 6, 0x0100, 0, who, 8) == 0;
+        kprintf("[xhci] port %u slot %u: asked before the address, %s\n", p + 1, slot, told ? "it answered" : "no answer");
+        if (told && speed < 3 && who[7] >= 8 && who[7] <= 64) mps = who[7];
+        if (path->again > 1 && !path->depth && !port_reset(p, 1)) { dma_free(&inctx); return give_up(d); }
+        uint64_t at = tr->phys + (uint64_t)tr->enq * 16;   // the ring has moved on since
+        ep0[1] = (4u << 3) | (3u << 1) | (mps << 16);
+        ep0[2] = (uint32_t)at | tr->cycle;
+        ep0[3] = (uint32_t)(at >> 32);
+    }
 
     cc = cmd_exec((uint32_t)inctx.phys, (uint32_t)(inctx.phys >> 32), 0,
                   (TRB_ADDRESS_DEV << 10) | (slot << 24), NULL);
@@ -923,6 +941,8 @@ static int hub_port_status(struct usbdev *d, uint16_t port, uint16_t *status, ui
     return 0;
 }
 
+static int hub_go;   // which try this is
+
 static uint8_t hub_port_speed(uint16_t status) {
     if (status & (1u << 9))  return 2;
     if (status & (1u << 10)) return 3;
@@ -954,6 +974,7 @@ static int hub_port(struct usbdev *d, const struct usbpath *path, uint16_t port)
     struct usbpath below;
     memset(&below, 0, sizeof below);
     below.root_port = path->root_port;
+    below.again     = (uint8_t)hub_go;
     below.depth     = (uint8_t)(path->depth + 1);
     below.route     = path->route | ((uint32_t)(port & 0xF) << (4 * path->depth));
     below.speed     = d->speed >= 4 ? d->speed : hub_port_speed(status);
@@ -969,6 +990,7 @@ static int hub_port(struct usbdev *d, const struct usbpath *path, uint16_t port)
 static void hub_child(struct usbdev *d, const struct usbpath *path, uint16_t port) {
     for (int go = 0; go < USB_TRIES; go++) {
         if (go) delay_us(100000);
+        hub_go = go;
         if (hub_port(d, path, port)) return;
         kprintf("[xhci] slot %u port %u: that didn't work, try %d of %d\n", d->slot, port, go + 1, USB_TRIES);
     }
