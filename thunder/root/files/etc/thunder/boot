@@ -1,0 +1,12 @@
+# Runs once at boot, as root, before anything else.
+# A new version that's waiting, or one that has to prove itself. 3 means init should start over, it might be a new one
+{ [ -e /var/lib/thunder/update ] || grep -q update= /proc/cmdline; } && /usr/lib/thunder/update boot; [ $? = 3 ] && r=3
+[ -e /etc/thunder/opsec ] || ln -sfn /run/resolv.conf /etc/resolv.conf 2>/dev/null
+ip link set lo up 2>/dev/null
+[ -s /etc/ld.so.cache ] || ldconfig
+chgrp video /dev/dri/* /dev/fb0 2>/dev/null
+chgrp -R audio /dev/snd 2>/dev/null
+chgrp input /dev/input/* 2>/dev/null
+# a list of printers with nobody on it. Then nothing has to run for it
+grep -q : /etc/thunder/print 2>/dev/null || rm -f /etc/thunder/print
+exit ${r:-0}

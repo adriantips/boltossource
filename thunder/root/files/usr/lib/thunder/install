@@ -1,0 +1,211 @@
+#!/usr/bin/python3 -I
+# The installer's hands. "install disks" says what could go where, "install run" reads the answers from stdin and does it.
+# Every line it prints while running is "percent message", so a window (or you) can follow along.
+import json, os, queue, re, shutil, subprocess, sys, threading, time
+sys.path.insert(0, '/usr/lib/thunder'); import bootarea as ba; from shop import tr as _
+T = '/run/thunder/target'; B = '/usr/lib/thunder/boot'; K = os.environ.get('THUNDER_KERN', '/sys/kernel/thunder'); G = 1 << 30; M = 1 << 20
+ESP = 'C12A7328-F81F-11D2-BA4B-00A0C93EC93B'; EXT = '0FC63DAF-8483-4772-8E79-3D69D8477DE4'; BIOS = '21686148-6449-6E6F-744E-656564454649'; NEED = 12 * G
+class No(Exception): pass
+def rd(p, d=''):
+    try: return open(p).read().strip()
+    except OSError: return d
+def say(p, s): print(int(p), s, flush=True)
+def do(*a, inp=None, ok=(0,), env=None):
+    r = subprocess.run(a, input=inp, text=True, errors='replace', stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+    if r.returncode not in ok: raise RuntimeError(f'{a[0]}: {r.stdout.strip()[-300:] or r.returncode}')
+    return r.stdout
+def part(d, n): return f'/dev/{d}' + ('p' if d[-1].isdigit() else '') + str(n)
+
+# ---- looking
+def table(d):
+    # what's on it, in bytes, whatever its sectors are like
+    r = subprocess.run(['sfdisk', '--json', f'/dev/{d}'], capture_output=True, text=True)
+    if r.returncode: return None
+    t = json.loads(r.stdout)['partitiontable']; s = t.get('sectorsize', 512)
+    t['partitions'] = [dict(p, n=int(re.search(r'(\d+)$', p['node'])[1]), start=p['start'] * s, size=p['size'] * s) for p in t.get('partitions', [])]; t['first'] = t.get('firstlba', 2048) * s; t['last'] = (t.get('lastlba', 0) + 1) * s; return t
+def gap(t):
+    # the biggest hole in it, on whole megabytes -> start, size
+    at = max(t['first'], M); best = (0, 0)
+    for a, b in sorted((p['start'], p['start'] + p['size']) for p in t['partitions']) + [(t['last'], t['last'])]:
+        s = -(-at // M) * M; n = (a - s) // M * M
+        if n > best[1]: best = (s, n)
+        at = max(at, b)
+    return best
+def head(dev, n, at=0):
+    try:
+        with open(dev, 'rb') as f: f.seek(at); return f.read(n)
+    except OSError: return b''
+def kind(dev):
+    b = head(dev, 4096)
+    if b[3:11] == b'NTFS    ': return 'Windows'
+    if b[1080:1082] == b'\x53\xef': return 'ThunderOS' if b[1144:1160].rstrip(b'\0') == b'THUNDER' else 'Linux'
+    if b[32:36] == b'NXSB' or b[1024:1026] in (b'H+', b'HX'): return 'macOS'
+    return 'Linux' if head(dev, 8, 65600) == b'_BHRfS_M' or b[:4] == b'XFSB' or b[:4] == b'LUKS' else ''
+def uefi(): return os.path.exists(K + '/bootlist')
+def disks():
+    src = rd('/sys/block/live0/backing'); out = []
+    for d in sorted(os.listdir('/sys/block')):
+        if re.match(r'live|base|loop|ram|sr|fd', d): continue
+        size = int(rd(f'/sys/block/{d}/size', '0')) * 512; live = [p for p in os.listdir('/sys/class/block') if re.fullmatch(re.escape(d) + r'p?\d+', p)]
+        if not size: continue
+        x = {'name': d, 'model': re.sub(r'[\t ]+', ' ', rd(f'/sys/block/{d}/device/model')) or 'Disk', 'size': size, 'parts': 0, 'self': src == d or src in live or any(re.match(rf'/dev/{d}(p?\d+)? / ', m) for m in open('/proc/mounts')), 'small': size < 6 * G, 'has': [], 'free': 0, 'beside': 'mbr', 'old': 0, 'esp': 0}; out.append(x)
+        if x['self'] or x['small']: continue
+        t = table(d)
+        if not t: x['beside'] = 'none'; continue
+        x['parts'] = len(t['partitions']); has = set(); esp = [p['n'] for p in t['partitions'] if p.get('type', '').upper() == ESP]
+        for p in t['partitions']:
+            k = kind(part(d, p['n']))
+            if k and not (k == 'Windows' and t['label'] == 'gpt'): has.add(k)
+            if k == 'ThunderOS' and p.get('name') == 'ThunderOS': x['old'] = p['n']
+        # On these the truth about Windows is in the small partition it starts from. A drive full of its files isn't it
+        if any(ba.fathas(part(d, n), 'EFI/Microsoft/Boot') for n in esp): has.add('Windows')
+        x['has'] = sorted(has, key=lambda k: ('Windows', 'macOS', 'Linux', 'ThunderOS').index(k)); x['esp'] = next((n for n in esp if ba.fatfree(part(d, n)) > 8 * M), 0)
+        if t['label'] == 'gpt': x['free'] = gap(t)[1]; x['beside'] = 'bios' if not uefi() else 'room' if x['free'] < NEED else 'ok'
+        if x['parts'] <= 3 and not has - {'ThunderOS'} or not uefi(): x['old'] = 0               # nothing around it worth being careful for
+    return out
+
+# ---- copying
+# Which megabytes of the image have anything in them. The file system knows, and it's less than half.
+def used(a):
+    n = a.seek(0, 2); every = list(range(0, n, M)); a.seek(1024); b = a.read(1024); u = lambda o: int.from_bytes(b[o:o + 4], 'little')
+    if b[56:58] != b'\x53\xef' or u(24) != 2 or u(96) & 0x90 or u(100) & 0x410: return every         # not laid out the way we make it: take the lot
+    per = u(32); groups = -(-u(4) // per); a.seek(4096); g = a.read(groups * 32 + 4095 & ~4095); keep = {0}
+    for k in range(groups):
+        a.seek(int.from_bytes(g[k * 32:k * 32 + 4], 'little') * 4096); m = a.read(4096)
+        keep.update(k * per * 4096 // M + o // 32 for o in range(0, per // 8, 32) if any(m[o:o + 32]))
+    return [x for x in every if x // M in keep]
+# The stick and the disk each get a thread, so neither waits for the other.
+def copy(src, dst):
+    q = queue.Queue(8); bad = []
+    def put():
+        try:
+            with open(dst, 'r+b', buffering=0) as b:
+                n = 0
+                while (x := q.get()) is not None:
+                    b.seek(x[0]); v = memoryview(x[1])
+                    while v: v = v[b.write(v):]
+                    n += 1
+                    if n % 64 == 0: os.fsync(b.fileno()); say(3 + 72 * x[2], _('Copying ThunderOS'))
+                os.fsync(b.fileno())
+        except Exception as e:
+            bad.append(e)
+            while q.get() is not None: pass
+    t = threading.Thread(target=put); t.start()
+    try:
+        with open(src, 'rb', buffering=0) as a:
+            l = used(a)
+            for k, at in enumerate(l):
+                a.seek(at); x = b''
+                while len(x) < M and (y := a.read(M - len(x))): x += y
+                if bad: break
+                q.put((at, x, k / len(l)))
+    finally: q.put(None); t.join()
+    if bad: raise bad[0]
+def write(p, s, mode=0o644):
+    f = T + p; os.makedirs(os.path.dirname(f), exist_ok=True)
+    with open(f, 'w') as o: o.write(s)
+    os.chmod(f, mode)
+
+# ---- starting. An old PC reads the first sector and the partition after it, a newer one looks for a file
+def legacy(disk, n, cmd):
+    st = int(rd(f'/sys/class/block/{os.path.basename(part(disk, n))}/start'))
+    with open(part(disk, n), 'r+b') as f: f.write(ba.area(open(f'{B}/stage2.bin', 'rb').read(), open(f'{B}/kernel.bin', 'rb').read(), cmd)); os.fsync(f.fileno())
+    with open(f'/dev/{disk}', 'r+b') as f: old = f.read(512); s = ba.stage1(open(f'{B}/stage1.bin', 'rb').read(), st); f.seek(0); f.write(s[:440] + old[440:510] + b'\x55\xaa'); os.fsync(f.fileno())
+def files(esp, cmd, home, menu):
+    for d in ('EFI', home, 'thunder'): ba.dos('mmd', '-D', 's', '-i', esp, '::' + d)
+    ba.fatdrop(esp, 'thunder/try', 'thunder/kernel.new', 'thunder/kernel.old'); ba.fatput(esp, f'{B}/BOOTX64.EFI', home + '/BOOTX64.EFI'); ba.fatput(esp, f'{B}/kernel.bin', 'thunder/kernel.bin'); ba.fattext(esp, 'thunder/cmdline', cmd + '\n'); ba.fattext(esp, 'thunder/menu', menu)
+def enlist(disk, n, home):
+    # The PC keeps a list of what it can start. Ours goes on top, the others stay on it
+    if not uefi(): return
+    u = next(p['uuid'] for p in table(disk)['partitions'] if p['n'] == n)
+    with open(K + '/bootlist', 'w') as f: f.write('add ThunderOS|' + u + '|\\' + home.replace('/', '\\') + '\\BOOTX64.EFI\n')
+
+def mode(m):
+    # the size to start in, for cards that can't change it later. "auto" leaves it to the loader
+    e = ba.home()
+    if not e: raise No(_('This only works on an installed ThunderOS.'))
+    c = [w for w in (ba.fatget(e, 'thunder/cmdline') or b'').decode().split() if not w.startswith('mode=')]
+    if re.fullmatch(r'\d{3,5}x\d{3,5}', m): c.append('mode=' + m)
+    elif m != 'auto': raise No('mode WIDTHxHEIGHT | auto')
+    if not c or not c[0].startswith('root='): raise No(_("That didn't work."))
+    ba.fattext(e, 'thunder/cmdline', ' '.join(c) + '\n'); do('sync')
+
+# ---- the work
+def settle(dev):
+    for _i in range(100):
+        if os.path.exists(dev): return
+        time.sleep(.1)
+    raise No(_('The disk changed, but the computer still sees the old one. Restart, and try once more.'))
+def own(q, uuid, beside):
+    # The copy is a fresh system. This makes it theirs, with what they told the stick already
+    ch = lambda *a, **k: do('chroot', T, *a, **k); user = q['user']
+    for p in ('/etc/sudoers.d/live', '/etc/thunder/autologin', '/etc/thunder/live', '/etc/machine-id'):
+        if os.path.lexists(T + p): os.unlink(T + p)
+    ch('userdel', '-r', 'user', ok=(0, 6, 12)); ch('useradd', '-m', '-s', '/bin/bash', '-c', re.sub(r'[:,\n]', ' ', q.get('name') or user), '-G', 'video,audio,input,render,sudo,plugdev', user)
+    ch('chpasswd', inp=f'{user}:{q["password"]}\n'); host = re.sub(r'[^a-z0-9-]', '-', q.get('host', 'thunder').lower()).strip('-')[:63] or 'thunder'
+    write('/etc/machine-id', ''); write('/etc/hostname', host + '\n'); write('/etc/hosts', f'127.0.0.1\tlocalhost {host}\n::1\tlocalhost\n'); write('/etc/fstab', f'UUID={uuid} / ext3 defaults 0 1\n'); write('/etc/thunder/clock', f'auto\nrtc={"local" if beside else "utc"}\n')
+    if q.get('auto'): write('/etc/thunder/autologin', user)
+    z = q.get('zone', '')
+    if z and '..' not in z and os.path.isfile(f'{T}/usr/share/zoneinfo/{z}'): subprocess.run(['ln', '-sfn', f'/usr/share/zoneinfo/{z}', T + '/etc/localtime'], check=True)
+    if not re.fullmatch(r'(,?\b[a-z]{2,5}\b(\([a-z]+\))?){1,2}', k := q.get('keyboard') or 'us'): k = 'us'
+    write('/etc/thunder/keyboard', k); k, _x, k2 = k.partition(',')
+    if re.fullmatch(r'[a-z]{2}_[A-Z]{2}', l := q.get('language') or 'en_US'): write('/etc/thunder/language', l)
+    if os.path.exists('/etc/thunder/live'):
+        if os.path.isdir('/etc/thunder/wifi'): shutil.copytree('/etc/thunder/wifi', T + '/etc/thunder/wifi', dirs_exist_ok=True); os.chmod(T + '/etc/thunder/wifi', 0o700)
+        mine = ['[thunder]'] + [x for x in rd('/home/user/.config/thunder/settings').split('\n') if x and x[0] != '[' and not re.match(r'(welcomed|language|keyboard2?|keynow|display|scale)=|wallpaper=/(?!usr/)', x)] + ([f'language={l}', f'keyboard={k}', f'keyboard2={k2}'] if q.get('language') else [])
+        d = f'/home/{user}/.config'; write(d + '/thunder/settings', '\n'.join(mine) + '\n')
+        for x in ('labwc', 'dconf', 'mimeapps.list'):       # light or dark, the mouse, what opens what
+            if os.path.exists(f'/home/user/.config/{x}'): subprocess.run(['cp', '-r', f'/home/user/.config/{x}', T + d + '/'])
+        ch('chown', '-R', f'{user}:{user}', d); ch('chmod', '700', d)
+def taken(u): return any(l.split(':')[0] == u for f in ('/etc/passwd', '/etc/group') for l in rd(f).split('\n'))        # mail, games, video..
+def run(q):
+    d = q['disk']; user = q['user']; how = q.get('how') or 'whole'
+    if not re.fullmatch(r'[a-z_][a-z0-9_-]{0,30}', user) or user != 'user' and taken(user): raise No(_("That username can't be used."))
+    if not q['password'] or '\n' in q['password']: raise No(_('It needs a password.'))
+    me = next((x for x in disks() if x['name'] == d), None)
+    if not me: raise No(_("That disk isn't there any more."))
+    if me['self']: raise No(_('ThunderOS is running from that one.'))
+    if me['small']: raise No(_('That disk is too small. ThunderOS needs 6 GB.'))
+    if how == 'beside' and me['beside'] != 'ok': raise No(_('There is no room next to what is on that disk.'))
+    if how == 'replace' and not me['old']: raise No(_("There's no ThunderOS on that disk."))
+    say(1, _('Setting up the disk')); subprocess.run(['umount', '-l', T], capture_output=True)
+    for m in [m for m in open('/proc/mounts') if re.match(rf'/dev/{d}(p?\d+)? ', m)]: do('umount', m.split()[1].replace('\\040', ' '))
+    quiet = ('--no-reread', '--no-tell-kernel'); made = []; esp = me['esp']; home = 'EFI/BOOT' if how == 'whole' else 'EFI/thunder'
+    if how == 'whole':
+        with open(f'/dev/{d}', 'r+b') as f: f.write(bytes(M)); os.fsync(f.fileno())
+        do('sfdisk', '--wipe', 'always', *quiet, f'/dev/{d}', inp=f'label: gpt\nsize=16MiB, type={BIOS}, name=boot\nsize=128MiB, type={ESP}, name=efi\ntype={EXT}, name=ThunderOS\n'); root = 3; esp = 2
+    elif how == 'beside':
+        t = table(d); s = t.get('sectorsize', 512); at, n = gap(t); had = {p['n'] for p in t['partitions']}; new = ''
+        if not esp: new = f'start={at // s}, size={128 * M // s}, type={ESP}, name=efi\n'; at += 128 * M; n -= 128 * M
+        do('sfdisk', '--append', '--wipe', 'never', *quiet, f'/dev/{d}', inp=new + f'start={at // s}, size={n // s}, type={EXT}, name=ThunderOS\n'); now = {p['start']: p['n'] for p in table(d)['partitions'] if p['n'] not in had}; made = list(now.values())
+        if at not in now: raise RuntimeError("the new partition isn't there")
+        root = now[at]; esp = esp or next(n for n in made if n != root)
+    else: root = me['old']; esp = esp or 0
+    try:
+        if how != 'replace': do('blockdev', '--rereadpt', f'/dev/{d}')
+        r = part(d, root); e = part(d, esp); settle(r); settle(e); copy('/dev/base0', r)
+        say(76, _('Growing it to fill the space')); do('e2fsck', '-fy', r, ok=(0, 1)); do('resize2fs', r); do('tune2fs', '-U', 'random', '-L', 'THUNDER', r)
+        uuid = re.search(r'UUID:\s+(\S+)', do('tune2fs', '-l', r))[1]; say(86, _('Making it yours')); os.makedirs(T, exist_ok=True); do('mount', '-t', 'ext2', r, T); windows = 'Windows' in me['has'] and how != 'whole'
+        try: own(q, uuid, windows)
+        finally: do('sync'); do('umount', T)
+        say(94, _('Making it start')); cmd = f'root=UUID={uuid}'
+        if how == 'whole' or esp in made: do('mkfs.vfat', '-F', '32', '-n', 'THUNDEREFI', e)
+        if how == 'whole': legacy(d, 1, cmd)
+        files(e, cmd, home, 'ThunderOS|\n' + ('Windows|EFI/Microsoft/Boot/bootmgfw.efi\n' if windows else '') + 'Rescue|rescue\n'); do('sync'); enlist(d, esp, home); say(100, _('Done'))
+    except BaseException:
+        # Half an install helps nobody. Give the space back, the way it was
+        if made: subprocess.run(['umount', '-l', T], capture_output=True); [subprocess.run(['sfdisk', '--delete', *quiet, f'/dev/{d}', str(n)], capture_output=True) for n in made]; subprocess.run(['blockdev', '--rereadpt', f'/dev/{d}'], capture_output=True)
+        raise
+
+try:
+    if os.geteuid(): raise No(_('This needs an administrator.'))
+    c = sys.argv[1] if len(sys.argv) > 1 else ''
+    if c == 'list': print(json.dumps(disks()))
+    elif c == 'disks':
+        for x in disks(): print(x['name'], x['model'], x['size'], 'self' if x['self'] else 'small' if x['small'] else '', ', '.join(x['has']), x['parts'], x['free'], x['beside'], x['old'] or '', sep='\t')
+    elif c == 'run': run(json.loads(sys.stdin.readline()))
+    elif c == 'mode' and len(sys.argv) == 3: mode(sys.argv[2])
+    elif c in ('keep', 'undo'): os.execv('/usr/lib/thunder/update', ['update', c])
+    else: print('install disks | list | run | mode SIZE | keep | undo'); sys.exit(2)
+except No as e: print('fail', e, flush=True); sys.exit(1)
+except (RuntimeError, OSError, KeyError, ValueError, StopIteration) as e: print('fail', e, flush=True); sys.exit(1)
