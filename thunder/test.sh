@@ -2,7 +2,7 @@
 # Everything we can check without a PC, two emulators at a time. test.sh [NAME..] does just those, test.sh list names them.
 # One line each, and the long story goes to build/thunder/test/NAME.txt.
 cd "$(dirname "$0")/.."; export TH_OUT=${TH_OUT:-build/thunder}; O=$TH_OUT/test; mkdir -p "$O"; ISO=${ISO:-$TH_OUT/thunderos.iso}
-ALL="speed hid hda kernel8 kernel1 memory crash locks clock eject sticks screens rescue cuts usb bios-sata uefi-nvme bios-nvme uefi-sata windows"
+ALL="speed hid hda kernel8 kernel1 memory crash locks clock eject sticks screens cardrom cable rescue cuts usb bios-sata uefi-nvme bios-nvme uefi-sata windows"
 g() { python3 thunder/tools/live.py --tag "test/$T" "$@"; }
 
 tools() { tar --no-xattrs --no-mac-metadata -cf "$O/$T.tar" -C thunder/tools $(cd thunder/tools; ls *.c *.h *.sh *.py) && dd if=/dev/zero bs=1024k count=1 >> "$O/$T.tar" 2> /dev/null; }
@@ -144,6 +144,35 @@ screens() {
     g down; return $b
 }
 
+# A PC whose graphics card has its own picture driver, and firmware that never runs it. The loader may try it once, and has to find its way back from a bad one.
+cardrom() {
+    local e=$O/$T.efi b=0; mkdir -p "$e/EFI/BOOT" "$e/thunder"; cp "$TH_OUT/k/BOOTX64.EFI" "$e/EFI/BOOT/"; cp "$TH_OUT/k/kernel.bin" "$e/thunder/"; printf 'root=/dev/vda shell=ttyS0 gpu=none' > "$e/thunder/cmdline"
+    for k in good useless:-DUSELESS stuck:-DUSELESS:-DSTUCK hang:-DHANG; do thunder/test/romgop.sh "$O/$T-${k%%:*}.rom" $(echo "$k" | cut -s -d: -f2- | tr : ' ') 2> /dev/null || return 1; done
+    # what the loader is told, the card, what it says about it, how wide the picture is, and what it leaves for the next time
+    while read -r c k says w left; do
+        printf $c > "$e/thunder/cardrom"; [ $k != hang ] || (sleep 100; g down) &
+        GPU=VGA,vgamem_mb=4,id=one,romfile=$O/$T-$k.rom g up -n 2 -m 2G --uefi -c "nodesktop gpu=none" -w 90 -q "-drive id=esp,if=none,format=raw,file=fat:rw:$e -device ide-hd,bus=ide.2,drive=esp,bootindex=1" < /dev/null > /dev/null 2>&1
+        if [ $says = restarts ]; then [ "$(cat "$e/thunder/cardrom")" = $left ]; else g sh "grep -qw cardrom=$says /proc/cmdline && grep -q ^now=${w}x /sys/kernel/thunder/display" 20 < /dev/null && [ "$(cat "$e/thunder/cardrom")" = $left ]; fi && echo "+++ $c $k ok" || { echo "+++ $c $k FAILED"; b=1; }; g down 2> /dev/null
+    done <<X
+t good ok 1856 x
+k good kept 1856 k
+x good failed 1360 n
+n good none 1360 n
+t useless none 1360 n
+t stuck restarts 0 x
+t hang restarts 0 x
+X
+    [ $b = 0 ] && rm -rf "$O/$T"-*.rom* "$e"; return $b
+}
+
+# The network goes away for a second. Nobody should notice. If it stays away, the address goes, and comes back with the cable.
+cable() {
+    local b=0; mon() { printf "$1\n" | nc -U -w1 "$O/$T.mon" > /dev/null; }; is() { if g sh "$2" ${3:-60}; then echo "+++ $1 ok"; else echo "+++ $1 FAILED"; b=1; fi; }
+    NIC=user,model=e1000,id=net g up -n 2 -m 2G -c "nodesktop shell=ttyS0" || return 1; is "an address" 'for i in $(seq 20); do ip -4 addr | grep -q 10.0.2.15 && break; sleep 1; done; ip -4 addr | grep 10.0.2.15'
+    g sh '(while :; do ip -4 addr | grep -c 10.0.2.15; sleep .1; done > /tmp/there) & echo' 5; sleep 1; mon 'set_link net off'; sleep 1; mon 'set_link net on'; sleep 3; is "a second without changes nothing" '! grep -qx 0 /tmp/there && [ $(wc -l < /tmp/there) -gt 20 ]'
+    mon 'set_link net off'; sleep 9; is "longer than that and it's gone" '! ip -4 addr | grep 10.0.2.15'; mon 'set_link net on'; is "and back again" 'for i in $(seq 20); do ip -4 addr | grep -q 10.0.2.15 && break; sleep 1; done; ip -4 addr | grep 10.0.2.15'; g down; return $b
+}
+
 # The USB edition. Somebody moves in, the power goes, the stick goes to another PC, a new system comes, a guest borrows it. Their things have to survive all of that.
 usb() {
     local s=$O/$T.img i=${ISO%.iso}-usb.iso b=0; [ -f "$i" ] || return 77; rm -f "$s"; cp -c "$i" "$s" 2> /dev/null || cp "$i" "$s"; python3 -c "open('$s', 'r+b').truncate(15500000000)"
@@ -168,7 +197,7 @@ speed() { clang -w -o "$O/speed" thunder/test/speed.c && "$O/speed"; }
 
 one() {
     case $T in
-    speed) speed;; rescue) rescue;; locks) locks;; clock) clock;; eject) eject;; sticks) sticks;; screens) screens;;
+    speed) speed;; rescue) rescue;; locks) locks;; clock) clock;; eject) eject;; sticks) sticks;; screens) screens;; cardrom) cardrom;; cable) cable;;
     hid) python3 test/t_hid.py;; hda) python3 test/t_hda.py;;
     kernel8) kernel 8;; kernel1) kernel 1;;
     crash) crash;; memory) memory;; cuts) thunder/tools/cut/run.sh -n $((${TIMES:-1} * 40)) -k 20 -j 3 && thunder/tools/cut/run.sh -u -s 500 -n $((${TIMES:-1} * 40)) -k 20 -j 3 && thunder/tools/cut/run.sh -l 60 -s 900 -n $((${TIMES:-1} * 40)) -j 3;;

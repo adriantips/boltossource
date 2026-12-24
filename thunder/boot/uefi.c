@@ -91,12 +91,12 @@ typedef struct {
     void *Reserved, *RegisterProtocolNotify, *LocateHandle, *LocateDevicePath, *InstallConfigurationTable;
     EFI_STATUS (EFIAPI *LoadImage)(unsigned char, EFI_HANDLE, void *, void *, UINTN, EFI_HANDLE *);
     EFI_STATUS (EFIAPI *StartImage)(EFI_HANDLE, UINTN *, CHAR16 **);
-    void *Exit, *UnloadImage;
+    void *Exit; EFI_STATUS (EFIAPI *UnloadImage)(EFI_HANDLE);
     EFI_STATUS (EFIAPI *ExitBootServices)(EFI_HANDLE, UINTN);
     void *GetNextMonotonicCount;
     EFI_STATUS (EFIAPI *Stall)(UINTN microseconds);
     EFI_STATUS (EFIAPI *SetWatchdogTimer)(UINTN, uint64_t, UINTN, CHAR16 *);
-    void *ConnectController, *DisconnectController;
+    EFI_STATUS (EFIAPI *ConnectController)(EFI_HANDLE, EFI_HANDLE *, void *, unsigned char); EFI_STATUS (EFIAPI *DisconnectController)(EFI_HANDLE, EFI_HANDLE, EFI_HANDLE);
     void *OpenProtocol, *CloseProtocol, *OpenProtocolInformation;
     void *ProtocolsPerHandle;
     EFI_STATUS (EFIAPI *LocateHandleBuffer)(int, EFI_GUID *, void *, UINTN *, EFI_HANDLE **);
@@ -471,6 +471,58 @@ static void list_all(struct bootmore *b) {
         for (uint32_t m = 0; m < g->Mode->MaxMode; m++) { UINTN z = 0; if (g->QueryMode(g, m, &z, &q) == EFI_SUCCESS && q && q->HorizontalResolution * q->VerticalResolution > (uint32_t)o->topw * o->toph) { o->topw = (uint16_t)q->HorizontalResolution; o->toph = (uint16_t)q->VerticalResolution; } }
     }
 }
+// ---- the graphics card's own picture driver. A PC that starts the old way (CSM) never runs it and only has small pictures to offer. But it's right there on the card
+struct pio {
+    void *poll[2]; EFI_STATUS (EFIAPI *mem)(struct pio *, int, uint8_t, uint64_t, UINTN, void *); void *memw, *io[2]; EFI_STATUS (EFIAPI *cfg)(struct pio *, int, uint32_t, UINTN, void *);
+    void *cfgw, *copy, *map, *unmap, *alloc, *drop, *flush, *where, *attr, *bar, *setbar; uint64_t romn; const uint8_t *rom;
+};
+struct unpack { EFI_STATUS (EFIAPI *info)(struct unpack *, const void *, uint32_t, uint32_t *, uint32_t *), (EFIAPI *go)(struct unpack *, const void *, uint32_t, void *, uint32_t, void *, uint32_t); };
+static uint32_t le16(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8; }
+// A card's memory holds several programs, one after the other. Ours is the one for UEFI on this kind of CPU
+static const uint8_t *drv_in(const uint8_t *r, uint64_t n, uint32_t *len, int *packed) {
+    for (uint64_t at = 0; at + 0x1C <= n && r[at] == 0x55 && r[at + 1] == 0xAA;) {
+        const uint8_t *h = r + at; uint64_t p = at + le16(h + 0x18); if (p + 0x18 > n || le32(r + p) != 0x52494350) return 0; uint64_t l = le16(r + p + 0x10) * 512ull; if (!l || at + l > n) return 0;
+        uint32_t off = le16(h + 0x16), z = le16(h + 2) * 512, how = le16(h + 0xC); if (r[p + 0x14] == 3 && le32(h + 4) == 0xEF1 && le16(h + 0xA) == 0x8664 && how < 2 && off < z && z <= l) { *len = z - off; *packed = (int)how; return h + off; }
+        if (r[p + 0x15] & 0x80) return 0; at += l;
+    }
+    return 0;
+}
+static const uint8_t *drv_of(struct pio *c, uint32_t *len, int *packed) {
+    const uint8_t *d = 0; if (c->rom && c->romn && (d = drv_in(c->rom, c->romn, len, packed))) return d;
+    uint16_t v = 0; c->cfg(c, 1, 0, 1, &v); if (v != 0x10DE) return 0;          // NVIDIA's cards show it in their registers as well, for when the firmware didn't keep a copy
+    UINTN n = 0x80000; uint8_t *r = (void *)borrow(n / PAGE); if (!r || c->mem(c, 2, 0, 0x300000, n / 4, r) != EFI_SUCCESS) return 0;
+    for (UINTN i = 0; i + 0x200 <= n; i += 0x200) if (r[i] == 0x55 && r[i + 1] == 0xAA && (d = drv_in(r + i, n - i, len, packed))) return d;
+    return 0;
+}
+static uint32_t widest(void) { uint32_t top = 0; for (int i = 0; i < nscr; i++) for (uint32_t m = 0; m < scr[i].g->Mode->MaxMode; m++) { EFI_GOP_MODE_INFO *q = 0; UINTN z = 0; if (scr[i].g->QueryMode(scr[i].g, m, &z, &q) == EFI_SUCCESS && q && q->PixelFormat < 2 && q->HorizontalResolution > top) top = q->HorizontalResolution; } return top; }
+static EFI_GRAPHICS_OUTPUT_PROTOCOL *again(struct bootmore *b, int all) { nscr = 0; b->said = 0; return find_screen(b, all); }
+// 1: there's a better picture now. 0: everything is how it was
+static int card_driver(struct bootmore *b, int all) {
+    static EFI_GUID PIO = { 0x4cf5b200, 0x68b8, 0x4ca5, { 0x9e, 0xec, 0xb2, 0x3e, 0x3f, 0x50, 0x02, 0x9a } }, UNP = { 0xd8117cfe, 0x94a6, 0x11d4, { 0x9a, 0x3a, 0x00, 0x90, 0x27, 0x3f, 0xc1, 0x4d } }, PATH = { 0x09576e91, 0x6d3f, 0x11d2, { 0x8e, 0x39, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b } };
+    UINTN n = 0; EFI_HANDLE *h = 0; uint32_t had = widest(); if (BS->LocateHandleBuffer(2, &PIO, 0, &n, &h) != EFI_SUCCESS) return 0;
+    for (UINTN i = 0; i < n; i++) {
+        struct pio *c = 0; uint8_t cls = 0; if (BS->HandleProtocol(h[i], &PIO, (void **)&c) != EFI_SUCCESS || !c || c->cfg(c, 0, 0xB, 1, &cls) != EFI_SUCCESS || cls != 3) continue;
+        uint32_t len = 0, room = 0, desk = 0; int packed = 0; const uint8_t *d = drv_of(c, &len, &packed); if (!d) continue;
+        if (packed) { struct unpack *u = 0; void *o = 0, *t = 0; if (BS->LocateProtocol(&UNP, 0, (void **)&u) != EFI_SUCCESS || u->info(u, d, len, &room, &desk) != EFI_SUCCESS || BS->AllocatePool(EfiBootServicesData, room, &o) != EFI_SUCCESS || BS->AllocatePool(EfiBootServicesData, desk, &t) != EFI_SUCCESS || u->go(u, d, len, o, room, t, desk) != EFI_SUCCESS) continue; d = o; len = room; }
+        void *path = 0; EFI_HANDLE im = 0, with[2] = { 0, 0 }; BS->HandleProtocol(h[i], &PATH, &path); if (BS->LoadImage(0, Me, path, (void *)d, len, &im) != EFI_SUCCESS || !im) continue;
+        if (BS->StartImage(im, 0, 0) != EFI_SUCCESS) continue;
+        with[0] = im; BS->DisconnectController(h[i], 0, 0); BS->ConnectController(h[i], with, 0, 1); if (again(b, all) && widest() > had) return 1;
+        BS->DisconnectController(h[i], 0, 0); BS->UnloadImage(im); BS->ConnectController(h[i], 0, 0, 1);       // no better. The old one gets its place back
+        if (!again(b, all) || widest() < had) RT->ResetSystem(0, 0, 0, 0);         // it doesn't want to go. Starting over helps, and then it isn't asked again
+    }
+    return 0;
+}
+// Only when somebody asked for it, and never twice if it went wrong. \thunder\cardrom says how it stands: t try it, x trying, k it's good, n no use
+static void card_try(EFI_FILE_PROTOCOL *root, struct bootmore *b, char *cmd) {
+    EFI_FILE_PROTOCOL *t = 0; char c = 0, s = 'x'; UINTN n = 1; if (root->Open(root, &t, u"\\thunder\\cardrom", 3, 0) != EFI_SUCCESS) return; if (t->Read(t, &n, &c) != EFI_SUCCESS || n != 1) c = 0;
+    if (c == 'n') append(cmd, " cardrom=none");
+    if (c == 'x') { append(cmd, " cardrom=failed"); s = 'n'; if (t->SetPosition(t, 0) == EFI_SUCCESS) { t->Write(t, &n, &s); t->Flush(t); } s = 'x'; n = 1; }       // said once is enough
+    if ((c == 't' || c == 'k') && (widest() < 1600 || has_word(cmd, "cardrom")) && t->SetPosition(t, 0) == EFI_SUCCESS && t->Write(t, &n, &s) == EFI_SUCCESS && n == 1 && t->Flush(t) == EFI_SUCCESS) {
+        BS->SetWatchdogTimer(60, 0, 0, 0); int ok = card_driver(b, has_word(cmd, "heads=2")); BS->SetWatchdogTimer(0, 0, 0, 0);      // if it hangs, the PC starts over by itself and we know better
+        append(cmd, !ok ? " cardrom=none" : c == 'k' ? " cardrom=kept" : " cardrom=ok"); s = ok ? c == 'k' ? 'k' : 'x' : 'n'; t->SetPosition(t, 0); t->Write(t, &n, &s); t->Flush(t);
+    }
+    t->Close(t);
+}
 static uint8_t mm[131072];
 
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
@@ -485,6 +537,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st) {
     if (root->Open(root, &f, u"\\thunder\\cmdline", 1, 0) == EFI_SUCCESS) { UINTN n = 250; f->Read(f, &n, x->cmd); f->Close(f); for (int i = 0; i < 251; i++) if (x->cmd[i] == '\n' || x->cmd[i] == '\r') x->cmd[i] = 0; }
 
     EFI_GRAPHICS_OUTPUT_PROTOCOL *gop = find_screen(more, has_word(x->cmd, "heads=2")); if (!gop) die("this machine has no display it can use");
+    card_try(root, more, x->cmd); gop = scr[0].g;
     for (int i = nscr; i-- > 0;) pick_mode(scr[i].g, scr[i].w, scr[i].h, i ? "" : x->cmd); if (gop->Mode->Info->PixelFormat > 1) die("the display has no plain framebuffer");
     sizes(gop, more); others(more); list_all(more); EFI_GOP_MODE_INFO *gi = gop->Mode->Info; W = (int)gi->HorizontalResolution; H = (int)gi->VerticalResolution; Z = H >= 1800 ? 2 : 1;
     UINTN most = (UINTN)(W * LET_H * Z), b2 = (UINTN)(H / 9 * 2) * (UINTN)(H / 9 * 2); px = (void *)borrow(((most > b2 ? most : b2) * 4 + PAGE - 1) / PAGE); if (!px) die("no memory for the picture");
