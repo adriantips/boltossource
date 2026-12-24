@@ -388,11 +388,15 @@ static void fz_signal(int sig) {
     _Exit(1);
 }
 
+// A harness with a handler of its own sets this. It goes last, or ours lands on top of it.
+static void (*fz_more_handlers)(void);
+
 static void fz_install_handlers(void) {
     signal(SIGSEGV, fz_signal);
     signal(SIGILL,  fz_signal);
     signal(SIGFPE,  fz_signal);
     signal(SIGABRT, fz_signal);
+    if (fz_more_handlers) fz_more_handlers();
 }
 
 static void fz_keep_pending(const fz_target *t, const uint8_t *d, uint32_t n) {

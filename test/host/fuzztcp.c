@@ -279,15 +279,21 @@ static long __stdcall fz_step_over_hlt(fz_exc_ptrs *ep) {
 }
 static void step_over_hlt_init(void) { AddVectoredExceptionHandler(1, fz_step_over_hlt); }
 
-#elif defined(__linux__)
+#elif defined(__linux__) || (defined(__APPLE__) && defined(__x86_64__))
 #include <signal.h>
+#ifdef __APPLE__
+#include <sys/ucontext.h>
+#define UC_RIP(uc) ((uc)->uc_mcontext->__ss.__rip)
+#else
 #include <ucontext.h>
+#define UC_RIP(uc) ((uc)->uc_mcontext.gregs[REG_RIP])
+#endif
 static uint64_t hlts_stepped;
 static void fz_step_over_hlt(int sig, siginfo_t *si, void *uc) {
     (void)si;
-    greg_t *rip = &((ucontext_t *)uc)->uc_mcontext.gregs[REG_RIP];
-    if (*(const unsigned char *)(uintptr_t)*rip == 0xF4) { (*rip)++; hlts_stepped++; return; }
-    signal(sig, SIG_DFL);
+    ucontext_t *u = uc;
+    if (*(const unsigned char *)(uintptr_t)UC_RIP(u) == 0xF4) { UC_RIP(u)++; hlts_stepped++; return; }
+    fz_signal(sig);   // a real one
 }
 static void step_over_hlt_init(void) {
     struct sigaction sa;
@@ -305,7 +311,7 @@ static void step_over_hlt_init(void) {
 #endif
 
 int main(int argc, char **argv) {
-    step_over_hlt_init();
+    fz_more_handlers = step_over_hlt_init;
     memset(&the_nif, 0, sizeof the_nif);
     build_corpus();
 
