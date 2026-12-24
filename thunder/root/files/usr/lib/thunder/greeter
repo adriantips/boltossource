@@ -1,0 +1,6 @@
+#!/bin/sh
+# The sign-in screen: a bare labwc with one window in it. init listens on descriptor 9. If the window ever falls over, it gets up again.
+export XKB_DEFAULT_LAYOUT="$(cat /etc/thunder/keyboard 2>/dev/null || echo us)" XKB_DEFAULT_OPTIONS=grp:win_space_toggle WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1 XCURSOR_THEME=Adwaita GDK_BACKEND=wayland NO_AT_BRIDGE=1
+export DBUS_SESSION_BUS_ADDRESS=disabled: GSETTINGS_BACKEND=memory        # or GTK starts a bus, and that starts a whole X server
+l=$(cat /etc/thunder/language 2>/dev/null || echo en_US); export LANG=$l.UTF-8 LANGUAGE=$l
+exec labwc -C /etc/thunder/greeter -s 'sh -c "/usr/lib/thunder/screen /etc/thunder/screen; while thunder-greeter; [ \$? -gt 128 ]; do sleep 1; done"'

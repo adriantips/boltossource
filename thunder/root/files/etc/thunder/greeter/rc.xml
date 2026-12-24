@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <core><decoration>server</decoration><gap>0</gap><adaptiveSync>no</adaptiveSync><reuseOutputMode>yes</reuseOutputMode></core>
+  <placement><policy>cascade</policy></placement>
+  <theme><name>Thunder</name><cornerRadius>5</cornerRadius><keepBorder>yes</keepBorder><dropShadows>no</dropShadows>
+    <titlebar><layout>:close</layout><showTitle>yes</showTitle></titlebar>
+    <font place="ActiveWindow"><name>Inter</name><size>10</size><weight>medium</weight></font>
+    <font place="InactiveWindow"><name>Inter</name><size>10</size></font>
+    <font place="MenuItem"><name>Inter</name><size>10</size></font>
+    <font place="OnScreenDisplay"><name>Inter</name><size>10</size></font></theme>
+  <windowSwitcher show="yes" preview="no" outlines="yes"><fields><field content="identifier" width="25%"/><field content="title" width="75%"/></fields></windowSwitcher>
+  <snapping><range>8</range><topMaximize>yes</topMaximize></snapping>
+  <focus><followMouse>no</followMouse><raiseOnFocus>no</raiseOnFocus></focus>
+  <keyboard/>
+  <mouse><context name="Client"><mousebind button="Left" action="Press"><action name="Focus"/></mousebind></context></mouse>
+  <libinput><device category="touchpad"><naturalScroll>yes</naturalScroll><tap>yes</tap></device></libinput>
+  <windowRules><windowRule identifier="thunder-*" serverDecoration="yes" fixedPosition="no"/></windowRules>
+</labwc_config>

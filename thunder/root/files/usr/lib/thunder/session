@@ -1,0 +1,21 @@
+#!/bin/sh
+# One user's desktop, from login to logout.
+for f in thunder opsec; do [ -f /etc/profile.d/$f.sh ] && . /etc/profile.d/$f.sh; done
+export XDG_CURRENT_DESKTOP=thunder:wlroots XDG_SESSION_TYPE=wayland XDG_CONFIG_DIRS=/etc/xdg XDG_DATA_DIRS=$HOME/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
+export APPIMAGE_EXTRACT_AND_RUN=1 WLR_RENDERER=pixman LIBSEAT_BACKEND=seatd MOZ_ENABLE_WAYLAND=1 QT_QPA_PLATFORM="wayland;xcb" SDL_VIDEODRIVER="wayland,x11" NO_AT_BRIDGE=1 _JAVA_AWT_WM_NONREPARENTING=1
+export QT_QPA_PLATFORMTHEME=gtk3 GSK_RENDERER=cairo ADW_DISABLE_PORTAL=1           # GTK 4: no graphics card to warm up, and dark mode comes from our own settings
+export XCURSOR_THEME=Adwaita GTK_THEME=${GTK_THEME-}
+my() { sed -n "s/^$1=//p" ~/.config/thunder/settings 2>/dev/null | head -1; }
+p=$(my pointer); export XCURSOR_SIZE=${p:-24}
+[ "$(my sticky)" = 1 ] && export XKB_DEFAULT_RULES=thunder XKB_DEFAULT_OPTIONS=thunder:sticky
+k=$(my keyboard); k2=$(my keyboard2); k=$k${k2:+,$k2}; export XKB_DEFAULT_LAYOUT="${k:-$(cat /etc/thunder/keyboard 2>/dev/null || echo us)}"
+l=$(my language); l=${l:-$(cat /etc/thunder/language 2>/dev/null || echo en_US)}; export LANG=$l.UTF-8 LANGUAGE=$l
+[ "$(cat ~/.config/user-dirs.locale 2>/dev/null)" = $l ] || /usr/lib/thunder/folders
+touch ~                             # the sign-in screen offers whoever was here last
+[ -n "$GTK_THEME" ] || unset GTK_THEME
+[ ! -x /usr/bin/fcitx5 ] || export XMODIFIERS=@im=fcitx
+export THUNDER_SESSION=$$           # this script, for as long as the session lasts
+dbus-run-session -- labwc -m; end=$?
+# Signed out. What the desktop started goes home too: two seconds to save, then the hard way
+unset THUNDER_SESSION; left() { grep -lz "^THUNDER_SESSION=$$\$" /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3; }
+kill $(left) 2>/dev/null; for i in $(seq 20); do p=$(left); [ -n "$p" ] || exit $end; sleep .1; done; kill -9 $p; exit $end       # init signs in again by itself if this isn't 0
