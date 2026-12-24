@@ -46,6 +46,8 @@ def find_cc():
 def build(cc, name):
     exe = OUT / ("fuzz%s.exe" % name if os.name == "nt" else "fuzz" + name)
     cmd = [cc] + CFLAGS + [str(ROOT / s) for s in HARNESSES[name]] + ["-o", str(exe)]
+    if os.name != "nt":
+        cmd.append("-lm")   # mp3.c does trigonometry
     r = subprocess.run(cmd, capture_output=True, text=True, cwd=str(ROOT))
     if r.returncode != 0:
         sys.stderr.write(r.stdout + r.stderr)

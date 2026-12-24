@@ -9,6 +9,13 @@
 #include <signal.h>
 #include <time.h>
 
+#ifdef __APPLE__   // a Mac has these as macros already, net.h brings its own
+#undef htons
+#undef ntohs
+#undef htonl
+#undef ntohl
+#endif
+
 static uint64_t fz_state = 0x2545F4914F6CDD1Dull;
 
 static void fz_srand(uint64_t s) { fz_state = s ? s : 0x9E3779B97F4A7C15ull; }
