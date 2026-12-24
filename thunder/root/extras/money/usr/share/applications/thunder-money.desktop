@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Money
+Comment=What came in and what went out
+Exec=thunder-money
+Icon=homebank
+Categories=Office;Finance;
+Keywords=budget;spending;expenses;savings;
+StartupWMClass=thunder-money
