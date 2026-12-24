@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Calculator
+Comment=Sums, and turning miles into kilometres
+Exec=thunder-calc
+Icon=accessories-calculator
+Categories=Utility;Calculator;
+Keywords=calculator;convert;units;maths;
+StartupWMClass=thunder-calc
