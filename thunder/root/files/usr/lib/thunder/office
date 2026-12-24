@@ -1,0 +1,4 @@
+#!/bin/sh
+# Word, Excel and PowerPoint files, until something that opens them is here
+command -v libreoffice > /dev/null && exec libreoffice "$@"
+exec thunder-offer libreoffice libreoffice "$@"
