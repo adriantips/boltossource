@@ -103,7 +103,7 @@ u8 *fpu_new(const u8 *from) {
 #define CLONE_CHILD_SETTID 0x1000000
 #define CLONE_CLEAR_SIGHAND 0x100000000ull
 #define CLONE_NEWMASK 0x7E020080
-struct file *pidfd_file(struct proc *p);
+struct file *pidfd_file(struct proc *p, int tid, u32 fl); void pidfd_thread_over(struct proc *p, int tid);
 
 long do_clone(struct registers *r, u64 fl, u64 sp, u64 ptid, u64 ctid, u64 tls, u64 pidfd, int exitsig) {
     struct task *me = cur; struct proc *pp = me->p;
@@ -166,7 +166,7 @@ long do_clone(struct registers *r, u64 fl, u64 sp, u64 ptid, u64 ctid, u64 tls, 
         else { u64 pa = 0; if (uok(ctid, 4) && !mm_fault(t->mm, ctid, 1, 0)) pa = mm_phys(t->mm, ctid); if (pa) *(u32 *)P2V(pa) = (u32)t->utid; }
     }
     int tid = t->tid;
-    if (fl & CLONE_PIDFD) { int fd = fd_install(pidfd_file(p), 0, 1); PUT(pidfd, fd); }
+    if (fl & CLONE_PIDFD) { int fd = fd_install(pidfd_file(p, fl & CLONE_THREAD ? tid : 0, 0), 0, 1); PUT(pidfd, fd); }
     if (g_trace) kprintf("[%d %s] clone %lx -> %d\n", me->tid, me->comm, fl, tid);
     int ev = me->trp ? pt_clone(t, fl, exitsig) : 0;
     t->state = T_SLEEP; sched_wake(t);
@@ -408,6 +408,7 @@ NORETURN void task_exit(int code) {
     sig_flush(&t->sq); sec_put(t->sec); t->sec = 0;
     unhash_task(t);
     if (p) {
+        pidfd_thread_over(p, t->tid);
         struct task **q = &p->threads; while (*q != t) q = &(*q)->tnext; *q = t->tnext;
         p->utime += t->utime; p->stime += t->stime;
         if (p->leader == t) p->leader = 0;

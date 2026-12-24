@@ -414,7 +414,7 @@ SYS(exit) { U; task_exit((a & 0xFF) << 8); }
 SYS(exit_group) { U; proc_exit((a & 0xFF) << 8); }
 SYS(wait4) { U; return do_wait4((int)a, (u64)b, (int)c | 0, (u64)d, 0); }
 int pidfd_pid(struct file *f);
-SYS(waitid) { U; struct siginfo si; int pid = a == 0 ? -1 : a == 1 ? (int)b : a == 2 ? -(int)b : 0; if (a == 3) { FD(g, b); pid = pidfd_pid(g); if (pid < 0) return -EBADF; if (!(pid = ns_num(pid))) return -ECHILD; } long r = do_wait4(pid, 0, (int)d, (u64)e, &si); if (r < 0) return r; if (!r) memset(&si, 0, sizeof si); return c ? copy_out((u64)c, &si, 128) : 0; }
+SYS(waitid) { U; struct siginfo si; int nb = 0, pid = a == 0 ? -1 : a == 1 ? (int)b : a == 2 ? -(int)b : 0; if (a == 3) { FD(g, b); pid = pidfd_pid(g); if (pid < 0) return -EBADF; if (!(pid = ns_num(pid))) return -ECHILD; nb = !(d & 1) && g->flags & O_NONBLOCK; } long r = do_wait4(pid, 0, (int)d | nb, (u64)e, &si); if (r < 0) return r; if (!r && nb) return -EAGAIN; if (!r) memset(&si, 0, sizeof si); return c ? copy_out((u64)c, &si, 128) : 0; }
 SYS(getpid) { U; return CUR->upid; } SYS(gettid) { U; return cur->utid; }
 SYS(getppid) { U; return CUR->ppc = CUR->parent ? ns_pid(CUR->parent) : 0; }
 SYS(getuid) { U; return uid_in(CUR->uid); } SYS(geteuid) { U; return uid_in(CUR->euid); } SYS(getgid) { U; return gid_in(CUR->gid); } SYS(getegid) { U; return gid_in(CUR->egid); }
@@ -536,10 +536,33 @@ SYS(timer_create) { U; return sys_timer_create((int)a, (u64)b, (u64)c); } SYS(ti
 SYS(pipe2) { U; struct file *r, *w; if (ODD(b, O_CLOEXEC | O_NONBLOCK | O_DIRECT)) return -EINVAL; pipe_make(&r, &w, (u32)b & O_NONBLOCK); int v[2]; v[0] = fd_install(r, 0, !!(b & O_CLOEXEC)); if (v[0] < 0) { file_put(w); return v[0]; } v[1] = fd_install(w, 0, !!(b & O_CLOEXEC)); if (v[1] < 0) { fd_close(v[0]); return v[1]; } return PUT(a, v); }
 SYS(pipe) { U; return s_pipe2(a, 0, 0, 0, 0, 0); }
 SYS(futex) { U; return do_futex((u64)a, (int)b, (u32)c, (u64)d, (u64)e, (u32)f); }
-struct file *pidfd_file(struct proc *p);
+struct file *pidfd_file(struct proc *p, int tid, u32 fl); int pidfd_who(struct file *f, struct proc **p, struct task **t);
 SYS(setns) { U; FD(g, a); return do_setns(g, (int)b); }
-SYS(pidfd_open) { U; struct proc *p = proc_see((int)a); if (!p) return -ESRCH; return fd_install(pidfd_file(p), 0, 1); }
-SYS(pidfd_send_signal) { U; FD(g, a); int p = pidfd_pid(g); return p < 0 ? -EBADF : kill_g(p, (int)b); }
+// 0x80 asks for one thread, and nothing but that thread
+SYS(pidfd_open) {
+    U; if (a <= 0 || b & ~(0x80l | O_NONBLOCK)) return -EINVAL;
+    struct proc *p = proc_see((int)a); struct task *t = task_see((int)a); if (!p && !t) return -ESRCH;
+    if (b & 0x80) return fd_install(t ? pidfd_file(t->p, t->tid, (u32)b) : pidfd_file(p, p->pid, (u32)b), 0, 1);
+    return p ? fd_install(pidfd_file(p, 0, (u32)b), 0, 1) : -EINVAL;
+}
+// flags: 0 whatever the pidfd is about, 1 the thread, 2 everybody in there, 4 the whole group
+SYS(pidfd_send_signal) {
+    U; if (d != 0 && d != 1 && d != 2 && d != 4) return -EINVAL; if (b < 0 || b > NSIG) return -EINVAL;
+    FD(g, a); struct proc *p; struct task *t; int k = pidfd_who(g, &p, &t), n = (int)b; if (k < 0) return k;
+    struct siginfo si = { .signo = n, .code = k && d < 2 ? -6 : 0 }; si.k.pid = CUR->pid; si.k.uid = CUR->uid;
+    if (c) { if (copy_in(&si, (u64)c, 128)) return -EFAULT; if (si.signo != n) return -EINVAL; if ((si.code >= 0 || si.code == -6) && p != CUR) return -EPERM; if (CUR->ns) si.k.pid = CUR->pid; }
+    if (d == 4) return kill_g(-p->pgid, n);
+    if (CUR->euid && CUR->euid != p->uid && CUR->uid != p->uid) return -EPERM;
+    if (d == 1 && !t && !(t = p->leader ? p->leader : p->threads)) return -ESRCH;
+    if (t && d != 2) sig_send_task(t, n, &si); else sig_send_proc(p, n, &si);
+    return 0;
+}
+// A file somebody else has open, for the ones who may look inside them anyway
+SYS(pidfd_getfd) {
+    U; if (c) return -EINVAL; FD(g, a); struct proc *p; struct task *t; int k = pidfd_who(g, &p, &t); if (k < 0) return k;
+    if (!t && !(t = p->leader ? p->leader : p->threads)) return -ESRCH; if (!can_peek(p)) return -EPERM; if (!t->fd) return -ESRCH;
+    struct file *h = fd_grab(t->fd, (int)b); return h ? fd_install(h, 0, 1) : -EBADF;
+}
 
 // ---- the machine
 char g_host[65] = "thunder";
@@ -589,7 +612,7 @@ static const sysfn tab[470] = {
     [213] = s_epoll_create, [217] = s_getdents64, s_set_tid_address, s_eperm, s_semop, s_fadvise, s_timer_create, s_timer_settime, s_timer_gettime, s_nop, s_timer_delete, s_clock_settime, s_clock_gettime, s_clock_getres, s_clock_nanosleep, s_exit_group, s_epoll_wait, s_epoll_ctl, s_tgkill, s_utimes,
     [247] = s_waitid, [251] = s_nop, s_nop, s_inotify_init, s_inotify_add, s_inotify_rm, [257] = s_openat, s_mkdirat, s_mknodat, s_fchownat, s_futimesat, s_newfstatat, s_unlinkat, s_renameat, s_linkat, s_symlinkat, s_readlinkat, s_fchmodat, s_faccessat, s_pselect6, s_ppoll, s_unshare, s_set_robust_list, s_get_robust_list, s_splice, [277] = s_nop,
     [280] = s_utimensat, s_epoll_pwait, s_signalfd, s_timerfd_create, s_eventfd, s_fallocate, s_timerfd_settime, s_timerfd_gettime, sk_accept4, s_signalfd4, s_eventfd2, s_epoll_create1, s_dup3, s_pipe2, s_inotify_init1, s_preadv, s_pwritev, s_rt_tgsigqueueinfo, [299] = sk_recvmmsg, [302] = s_prlimit64, [308] = s_setns, [306] = s_syncfs, sk_sendmmsg, [309] = s_getcpu, s_vm_readv, s_vm_writev, [314] = s_nop, s_sched_getattr, s_renameat2, s_seccomp, [318] = s_getrandom, s_memfd_create, [322] = s_execveat, [326] = s_copy_file_range, s_preadv, s_pwritev,
-    [332] = s_statx, [424] = s_pidfd_send_signal, [434] = s_pidfd_open, s_clone3, s_close_range, s_openat2, [439] = s_faccessat2, [441] = s_epoll_pwait2, [452] = s_fchmodat2, [462] = s_mseal,
+    [332] = s_statx, [424] = s_pidfd_send_signal, [434] = s_pidfd_open, s_clone3, s_close_range, s_openat2, [438] = s_pidfd_getfd, s_faccessat2, [441] = s_epoll_pwait2, [452] = s_fchmodat2, [462] = s_mseal,
 };
 int g_trace;
 long sys_dispatch(struct registers *r) {

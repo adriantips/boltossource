@@ -252,18 +252,24 @@ long sys_signalfd4(int fd, u64 mask, u64 sz, int fl) {
 }
 
 // ---- pidfd
-struct pfd { struct pfd *next; struct proc *p; int pid; struct waitq dead; };
+struct pfd { struct pfd *next; struct proc *p; int pid, tid, over; struct waitq dead; };      // tid: it is about one thread only
 static struct pfd *pfds;
-static u32 pfd_poll(struct file *f, struct waitq **q) { struct pfd *d = f->priv; if (!d->p) { q[0] = &d->dead; return POLLIN; } q[0] = &d->p->exitq; return d->p->zombie ? POLLIN : 0; }
+static u32 pfd_poll(struct file *f, struct waitq **q) { struct pfd *d = f->priv; if (!d->p || d->over) { q[0] = &d->dead; return POLLIN | POLLHUP; } q[0] = &d->p->exitq; return d->p->zombie ? POLLIN : 0; }
 static void pfd_close(struct file *f) { for (struct pfd **q = &pfds; *q; q = &(*q)->next) if (*q == f->priv) { *q = (*q)->next; break; } kfree(f->priv); }
 static const struct fops pfd_fops = { .poll = pfd_poll, .close = pfd_close };
-struct file *pidfd_file(struct proc *p) { struct pfd *d = kzalloc(sizeof *d); d->p = p; d->pid = p->pid; d->next = pfds; pfds = d; return anon_file("anon_inode:[pidfd]", &pfd_fops, d, O_RDWR); }
+struct file *pidfd_file(struct proc *p, int tid, u32 fl) { struct pfd *d = kzalloc(sizeof *d); d->p = p; d->pid = p->pid; d->tid = tid; d->over = tid && !task_find(tid); d->next = pfds; pfds = d; return anon_file("anon_inode:[pidfd]", &pfd_fops, d, O_RDWR | (fl & O_NONBLOCK) | (tid ? 0x80 : 0)); }
+void pidfd_thread_over(struct proc *p, int tid) { for (struct pfd *d = pfds; d; d = d->next) if (d->tid == tid && d->p == p) d->over = 1; }
 void pidfd_orphan(struct proc *p) {
     // Sleepers sit on the dying proc's own queue. Move them over before it goes.
     while (p->exitq.head) { struct wait *w = p->exitq.head; wq_del(w); struct pfd *d = 0; for (struct pfd *x = pfds; x; x = x->next) if (x->p == p) d = x; if (d) wq_add(&d->dead, w); }
     for (struct pfd *d = pfds; d; d = d->next) if (d->p == p) d->p = 0;
 }
 int pidfd_pid(struct file *f) { return f->op == &pfd_fops ? ((struct pfd *)f->priv)->pid : -1; }
+// Who it stands for. A thread only if it was asked for by that name. -EBADF: it isn't one of these at all
+int pidfd_who(struct file *f, struct proc **p, struct task **t) {
+    struct pfd *d = f->priv; *p = 0; *t = 0; if (f->op != &pfd_fops) return -EBADF; if (!d->p || d->over) return -ESRCH;
+    *p = d->p; if (d->tid && !(*t = task_find(d->tid))) return -ESRCH; return d->tid != 0;
+}
 
 // ---- epoll
 struct ep; struct epitem { struct ep *ep; struct file *f; int fd; u32 ev, off, inready; u64 data; struct wait w[2]; struct epitem *next, *fnext, *rn, *rp; };
