@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Clock
+Comment=World clock, alarms, timer and stopwatch
+Exec=thunder-clock
+Icon=org.gnome.clocks
+Categories=Utility;Clock;
+Keywords=alarm;timer;stopwatch;time;
+StartupWMClass=thunder-clock
