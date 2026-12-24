@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=PDF Viewer
+Comment=Reads PDF files
+Exec=thunder-pdf %f
+Icon=evince
+Categories=Office;Viewer;
+Keywords=pdf;document;reader;book;
+StartupWMClass=thunder-pdf
+MimeType=application/pdf;
