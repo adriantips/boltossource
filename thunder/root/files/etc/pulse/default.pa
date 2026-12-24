@@ -1,0 +1,9 @@
+# One card, and it's always the same one, so nothing to detect.
+.nofail
+load-module module-device-restore
+load-module module-stream-restore
+load-module module-alsa-sink device=hw:0,0 mmap=1 tsched=1 rate=48000 format=s16le channels=2 sink_name=speakers sink_properties=device.description=Speakers
+load-module module-alsa-source device=hw:0,0 mmap=1 tsched=1 rate=48000 format=s16le channels=2 source_name=mic source_properties=device.description=Microphone
+load-module module-always-sink
+load-module module-native-protocol-unix
+.fail
