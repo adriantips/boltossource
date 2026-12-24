@@ -28,6 +28,9 @@ browser sandbox|120|setpriv --reuid=1000 --regid=1000 --clear-groups ./sandbox
 network|240|python3 nettest.py | tee o; grep -q "net ok" o
 boxes|240|python3 nstest.py | tee o; grep -q "boxes ok" o
 mounts|240|bash \$PWD/boxtest.sh
+handles on programs|60|python3 pidfd.py | tee o; grep -q "pidfd ok" o
+held by a debugger|60|python3 ptstop.py | tee o; grep -q "ptstop ok" o
+so are its threads|60|python3 ptstop.py threads | tee o; grep -q "ptstop ok" o
 mounts at once|120|bash mntstress.sh $s | tee o; ! grep -q BAD o
 watched folders|120|python3 inotest.py /tmp && python3 inotest.py /root && python3 inostress.py $s
 nothing in the log|20|dmesg | grep -iE "stopped|BUG|error at sector|bad page" ; [ \$? = 1 ]

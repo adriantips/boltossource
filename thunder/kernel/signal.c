@@ -32,11 +32,12 @@ static void queue(struct sigq **q, u64 *pend, int n, struct siginfo *si) {
     while (*q) q = &(*q)->next;
     *q = e;
 }
-static void poke(struct task *t) { prod(t); }
+// Whoever stands still for a tracer keeps standing still. The signal waits, only the end doesn't.
+static void poke(struct task *t) { if (t->tst && !t->killed && !((t->p->pending | t->pending) & SBIT(SIGKILL))) return; prod(t); }
 static int common(struct proc *p, int n) {
     if (p->zombie || p->exiting) return 1;
     if (n == SIGCONT || n == SIGKILL) {
-        if (p->stopped) { p->stopped = 0; if (n == SIGCONT) { p->cont_note = 1; p->stop_note = 0; if (p->parent) { wq_wake(&p->parent->waitq, 1); } } for (struct task *t = p->threads; t; t = t->tnext) if (t->state == T_STOP) sched_wake(t); }
+        if (p->stopped) { p->stopped = 0; if (n == SIGCONT) { p->cont_note = 1; p->stop_note = 0; if (p->parent) { wq_wake(&p->parent->waitq, 1); } } for (struct task *t = p->threads; t; t = t->tnext) if (t->state == T_STOP && !t->tst) sched_wake(t); }
         p->pending &= ~DFL_STOP;
     }
     if (p == g_init && ignored(p, n)) return 1;
