@@ -5,6 +5,7 @@
 
 #include "../../kernel/blk.c"
 #include "../../fs/ramfs.c"
+#include "../../fs/ns.c"
 
 static int alloc_fail = -1, allocations, live_allocations;
 static int recovery;
@@ -20,6 +21,10 @@ void kfree(void *p) { if (p) { live_allocations--; free(p); } }
 uint64_t pit_ticks(void) { return ++ticks; }
 int users_current_uid(void) { return 0; }
 int users_current_gid(void) { return 0; }
+struct proc *sched_current_proc(void) { return 0; }
+ns_tree *devnet_tree(void) { return 0; }
+ns_tree *devfb_tree(void)  { return 0; }
+ns_tree *devsrv_tree(void) { return 0; }
 int boot_is_recovery(void) { return recovery; }
 uint32_t boot_flags(void) { return recovery ? BOOT_RECOVERY : 0; }
 void kprintf(const char *fmt, ...) { (void)fmt; }
