@@ -503,7 +503,7 @@ static int get_config(struct usbdev *d, uint8_t index, uint8_t *buf, uint16_t ca
 }
 
 static int hid_attach(struct usbdev *d, const uint8_t *cfg, uint16_t total);
-static void hub_attach(struct usbdev *d, const struct usbpath *path);
+static void hub_attach(struct usbdev *d, const uint8_t *cfg, const struct usbpath *path);
 static void bind_drivers(struct usbdev *d, int ncfg, const uint16_t *lens);
 static int enumerate_device(const struct usbpath *path);
 
@@ -656,7 +656,7 @@ static int enumerate_device(const struct usbpath *path) {
         return 1;
     }
 
-    if (kc == 9) { hub_attach(d, path); return 1; }
+    if (kc == 9) { hub_attach(d, cfg, path); return 1; }
     // A keyboard can live inside something that calls itself a composite device.
     int hid = 0;
     for (uint32_t i = 0; i + 8 < total && cfg[i]; i += cfg[i])
@@ -864,7 +864,8 @@ static int hid_iface(struct usbdev *d, const uint8_t *cfg, uint16_t total, uint3
                        (7u << 3) | (3u << 1) | (mps << 16), (mps << 16) | mps, h->tr.phys };
     if (config_eps(d, &e, 1) != 0) return 0;
 
-    if (boot) control_xfer(d, 0x21, 0x0B, 0, iface, NULL, 0);   // a reset leaves the report protocol on
+    // The firmware left it on the simple protocol, and not every keyboard forgets that in a reset.
+    if (boot || cfg[at + 6] == 1) control_xfer(d, 0x21, 0x0B, !boot, iface, NULL, 0);
     control_xfer(d, 0x21, 0x0A, 0, iface, NULL, 0);
 
     h->slot = d->slot; h->dci = dci; h->ep_addr = epaddr; h->dev = d;
@@ -955,7 +956,7 @@ static int hub_port(struct usbdev *d, const struct usbpath *path, uint16_t port)
     below.root_port = path->root_port;
     below.depth     = (uint8_t)(path->depth + 1);
     below.route     = path->route | ((uint32_t)(port & 0xF) << (4 * path->depth));
-    below.speed     = hub_port_speed(status);
+    below.speed     = d->speed >= 4 ? d->speed : hub_port_speed(status);
     if (below.speed < 3 && d->speed == 3) {
         below.tt_slot = d->slot;
         below.tt_port = (uint8_t)port;
@@ -973,16 +974,25 @@ static void hub_child(struct usbdev *d, const struct usbpath *path, uint16_t por
     }
 }
 
-static void hub_attach(struct usbdev *d, const struct usbpath *path) {
+static void hub_attach(struct usbdev *d, const uint8_t *cfg, const struct usbpath *path) {
     if (path->depth >= MAX_HUB_DEPTH) {
         kprintf("[xhci] slot %u: hub is %u tiers down; the route string has "
                 "room for %u\n", d->slot, path->depth + 1, MAX_HUB_DEPTH);
         return;
     }
 
-    uint8_t hd[9];
-    memset(hd, 0, sizeof hd);
-    if (control_xfer(d, 0xA0, 6, HUB_DESC_TYPE << 8, 0, hd, sizeof hd) != 0) {
+    // QEMU's hub doesn't mind, a real one ignores everything on its ports until somebody says this
+    if (control_xfer(d, 0x00, 9, cfg[5], 0, NULL, 0) != 0) {
+        kprintf("[xhci] slot %u: the hub won't be switched on\n", d->slot);
+        return;
+    }
+    d->config = cfg[5];
+    int fast = d->speed >= 4;
+    if (fast) control_xfer(d, 0x20, 12, path->depth, 0, NULL, 0);   // a USB 3 hub wants to know how far down it is
+
+    uint8_t hd[12];
+    memset(hd, 0, sizeof hd);   // the length depends on how many ports it has, and it says how much it gave
+    if (ctl(d, 0xA0, 6, (uint16_t)((fast ? 0x2A : HUB_DESC_TYPE) << 8), 0, hd, fast ? 12 : 9) < 7) {
         kprintf("[xhci] slot %u: hub descriptor unreadable\n", d->slot);
         return;
     }
