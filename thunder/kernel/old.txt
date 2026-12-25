@@ -1,11 +1,8 @@
 # more of BoltOS that comes along as is
 net/driver.c
 net/netif.c
-drivers/rtl8139.c
-drivers/pcnet.c
-drivers/ne2k.c
 drivers/virtio_net.c
 drivers/virtio_input.c
-drivers/usbnet.c
 net/wpa.c
 net/crypto.c
+drivers/usbnet.c
