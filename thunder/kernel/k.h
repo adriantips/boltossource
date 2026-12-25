@@ -120,6 +120,7 @@ void  copy_page(void *d, const void *s);
 u64   page_reclaim(u64 want);
 u64   vmm_kernel_pml4(void);
 void *map_mmio(u64 pa, u64 len, int wc), *map_pages(u8 **pg, u32 np, int wc);
+void *kv_map(const u64 *pa, u64 one, u32 np, u64 fl); void kv_unmap(void *v, u32 np), kv_set(u64 va, u64 pa, u64 fl), *big_alloc(u64 n); void big_free(void *v), tlb_all(void); int kv_has(const void *v);      // see mem.c
 
 // ---- cpu
 struct task; struct mm;
@@ -200,7 +201,7 @@ void slock(struct slock *l); void sunlock(struct slock *l);
 
 // ---- address spaces
 struct file;
-struct vma { u64 start, end; u32 prot, flags; struct file *file; u64 off; u64 pfn; u8 cache; struct vma *dead; };
+struct vma { u64 start, end; u32 prot, flags; struct file *file; u64 off; u64 pfn; u8 cache; struct vma *dead; void *priv; };
 #define VMF_SHARED 1
 #define VMF_STACK  2
 #define VMF_PFN    4
@@ -338,6 +339,7 @@ struct fops {
     long (*readdir)(struct file *f, struct dirctx *c);
     long (*seek)(struct file *f, i64 off, int wh);
     void (*vma_dup)(struct vma *v); void (*vma_drop)(struct vma *v);
+    u64  (*pfn)(struct vma *v, u64 n);                // VMF_PFN pages that aren't in a row: which one is n?
 };
 struct inode {
     struct dentry *al;                  // a folder's names, one for each mount that shows it

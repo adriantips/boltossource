@@ -156,6 +156,51 @@ void *map_mmio(u64 pa, u64 len, int wc) {
     return (void *)(va + off);
 }
 
+// ---- a second window, for drivers that map and unmap all day. What comes back rests until every CPU has forgotten where it was
+#define KV0 (MMIO_BASE + (256ull << 30))
+#define KVN (200u << 18)
+#define KV_REST (64u << 8)
+struct run { u32 at, n; };
+static struct runs { struct run *r; int n, cap; } kvf, kvd; static u32 kv_resting; static lk_t kvl;
+static int run_add(struct runs *s, u32 at, u32 n) {
+    int i = s->n; while (i && s->r[i - 1].at > at) i--;
+    if (i && s->r[i - 1].at + s->r[i - 1].n == at) { struct run *a = &s->r[i - 1]; a->n += n; if (i < s->n && a->at + a->n == s->r[i].at) { a->n += s->r[i].n; memmove(&s->r[i], &s->r[i + 1], (u64)(--s->n - i) * sizeof *a); } return 0; }
+    if (i < s->n && at + n == s->r[i].at) { s->r[i].at = at; s->r[i].n += n; return 0; }
+    if (s->n == s->cap) { int c = s->cap ? s->cap * 2 : 64; struct run *q = krealloc(s->r, (u64)c * sizeof *q); if (!q) return -ENOMEM; s->r = q; s->cap = c; }
+    memmove(&s->r[i + 1], &s->r[i], (u64)(s->n++ - i) * sizeof *s->r); s->r[i] = (struct run){ at, n }; return 0;
+}
+static void kv_wake(void) { tlb_all(); for (int i = 0; i < kvd.n; i++) run_add(&kvf, kvd.r[i].at, kvd.r[i].n); kvd.n = 0; kv_resting = 0; }
+static u32 kv_find(u32 n) { for (int i = 0; i < kvf.n; i++) if (kvf.r[i].n >= n) { u32 at = kvf.r[i].at; kvf.r[i].at += n; if (!(kvf.r[i].n -= n)) memmove(&kvf.r[i], &kvf.r[i + 1], (u64)(--kvf.n - i) * sizeof *kvf.r); return at; } return KVN; }
+void kv_set(u64 va, u64 pa, u64 fl) { u64 *e = kwalk(va, 1); if (e) *e = pa | fl; __asm__ volatile("invlpg (%0)" :: "r"(va) : "memory"); }
+// Pages in a row: the ones listed in pa, or np of them starting at one. fl: PTE_PWT for write-combining, PTE_PCD for no cache. There's always an empty page behind.
+void *kv_map(const u64 *pa, u64 one, u32 np, u64 fl) {
+    u64 f = irq_save(); lk(&kvl); static int up1; if (!up1) { up1 = 1; run_add(&kvf, 0, KVN); }
+    u32 at = kv_find(np + 1); if (at == KVN && kvd.n) { kv_wake(); at = kv_find(np + 1); }
+    if (at != KVN) for (u32 i = 0; i < np; i++) kv_set(KV0 + ((u64)(at + i) << 12), pa ? pa[i] : one + ((u64)i << 12), fl | 3 | 1ull << 63);
+    ulk(&kvl); irq_restore(f); return at == KVN ? 0 : (void *)(KV0 + ((u64)at << 12));
+}
+void kv_unmap(void *v, u32 np) {
+    u64 f = irq_save(); lk(&kvl); for (u32 i = 0; i < np; i++) kv_set((u64)v + ((u64)i << 12), 0, 0);
+    run_add(&kvd, (u32)(((u64)v - KV0) >> 12), np + 1); if ((kv_resting += np + 1) > KV_REST) kv_wake();
+    ulk(&kvl); irq_restore(f);
+}
+int kv_has(const void *v) { return (u64)v >= KV0 && (u64)v < KV0 + ((u64)KVN << 12); }
+// Lots of memory from loose pages, where kmalloc would need them all side by side.
+void *big_alloc(u64 n) {
+    u32 np = (u32)(PG_UP(n) >> 12), k = 0; u64 *pa = kmalloc(np * 8ull); if (!pa) return 0; void *v = 0;
+    for (; k < np; k++) { struct page *p = alloc_pages(0, 0); if (!p) break; pa[k] = pg_pa(p); }
+    if (k == np) v = kv_map(pa, 0, np, 0);
+    if (!v) while (k) free_pages(pa_pg(pa[--k]), 0);
+    kfree(pa); return v;
+}
+void big_free(void *v) {
+    u32 np = 0; for (u64 a = (u64)v, *e; (e = kwalk(a, 0)) && *e & 1; a += PG_SZ) np++;
+    u64 *pa = kmalloc(np * 8ull); if (!pa) return;      // better lost than given to two people at once
+    for (u32 i = 0; i < np; i++) pa[i] = *kwalk((u64)v + ((u64)i << 12), 0) & 0x000FFFFFFFFFF000ull;
+    kv_unmap(v, np); tlb_all(); for (u32 i = 0; i < np; i++) free_pages(pa_pg(pa[i]), 0);
+    kfree(pa);
+}
+
 void mem_init(void *bp) {
     struct bootinfo *bi = bp;
     struct e820 *e = P2V((u64)bi->e820_addr);

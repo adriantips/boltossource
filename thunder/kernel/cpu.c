@@ -96,6 +96,7 @@ void tlb_flush_mm(struct mm *m, u64 a, u64 b) {
 // Unmapping needn't stop anyone. Each CPU drops the lot on its way out of the kernel, and the pages wait until the last one has: tgen counts the removals, tseen is how far a CPU has got.
 u64 tlb_late(struct mm *m, u64 gen) { u64 l = 0; for (u64 s = __atomic_load_n(&m->cpus, __ATOMIC_SEQ_CST); s; s &= s - 1) { int i = __builtin_ctzll(s); if (__atomic_load_n(&g_cpu[i].tseen, __ATOMIC_ACQUIRE) < gen) l |= 1ull << i; } return l; }
 void tlb_shove(struct mm *m, u64 gen) { struct cpu *me = cpu(); if (me->mm == m && me->tseen < gen) tlb_catch_up(me); nudge(tlb_late(m, gen) & ~(1ull << me->id)); }
+void tlb_all(void) { u64 s = 0; for (int i = 0; i < g_ncpu; i++) if (g_cpu[i].online) s |= 1ull << i; tlb_catch_up(cpu()); nudge(s & ~(1ull << cpu()->id)); }      // the kernel's own addresses, everywhere
 void cpu_kick(int id) { if (id != cpu()->id) ipi(g_cpu[id].apic, VEC_RESCHED); }
 
 // ---- tables
