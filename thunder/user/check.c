@@ -117,6 +117,9 @@ static void data(int far) {
     cpu(); mem(); disks(); net(far); people();
     put("What the kernel sees", "/sys/kernel/thunder/report", 1 << 20); int n = klogctl(10, 0, 0); if (n > 0) { char *k = malloc((size_t)n + 1); n = klogctl(3, k, n); if (n > 0) { out("\n## Kernel log\n"); add(k, (size_t)n); } free(k); }
     DIR *d = opendir("/run/log"); for (struct dirent *e; d && (e = readdir(d));) if (strstr(e->d_name, ".log")) { char p[300]; snprintf(p, 300, "/run/log/%s", e->d_name); put(e->d_name, p, 12000); } if (d) closedir(d);
+    if (!access("/sys/module/nvidia/version", F_OK) || !access("/var/lib/thunder/nvidia.log", F_OK)) {      // how is the graphics card doing?
+        char b[4000]; sh("cat /sys/module/nvidia/version; timeout 30 /usr/lib/thunder/present/spin card 2>&1; timeout 20 /usr/local/bin/nvidia-smi -q 2>&1 | grep -viE 'serial|uuid' | head -60", b, sizeof b); out("\n## Graphics card\n%s", b); put("The driver's last start", "/var/lib/thunder/nvidia.log", 30000);
+    }
     put("Mounted", "/proc/mounts", 8000); put("Memory in detail", "/proc/meminfo", 4000);
     struct dirent **l; int k = scandir("/var/log/thunder", &l, 0, alphasort); for (int i = k > 3 ? k - 3 : 0; i < k; i++) if (!strncmp(l[i]->d_name, "crash", 5)) { char p[300]; snprintf(p, 300, "/var/log/thunder/%s", l[i]->d_name); put(l[i]->d_name, p, 40000); }
 }
