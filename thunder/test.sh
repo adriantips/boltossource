@@ -203,6 +203,7 @@ one() {
     case $T in
     speed) speed;; rescue) rescue;; locks) locks;; clock) clock;; eject) eject;; sticks) sticks;; screens) screens;; cardrom) cardrom;; cable) cable;;
     hid) python3 test/t_hid.py;; hda) python3 test/t_hda.py;;
+    cards) cards;; oddcards) oddcards;;
     kernel8) kernel 8;; kernel1) kernel 1;;
     crash) crash;; memory) memory;; cuts) thunder/tools/cut/run.sh -n $((${TIMES:-1} * 40)) -k 20 -j 3 && thunder/tools/cut/run.sh -u -s 500 -n $((${TIMES:-1} * 40)) -k 20 -j 3 && thunder/tools/cut/run.sh -l 60 -s 900 -n $((${TIMES:-1} * 40)) -j 3;;
     usb) usb;;
