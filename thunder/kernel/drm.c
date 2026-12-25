@@ -3,7 +3,7 @@
 #include "block.h"
 #include "gpu.h"
 
-extern u8 *g_fb; extern u32 g_fbw, g_fbh, g_fbp; extern int g_fbcon, g_quiet, g_fbswap; extern u64 g_fbpa;
+extern u8 *g_fb; extern u32 g_fbw, g_fbh, g_fbp; extern int g_fbcon, g_quiet, g_fbswap, g_fbhold; extern u64 g_fbpa;
 #define CRTC 10
 #define ENC  11
 #define CONN 12
@@ -21,7 +21,7 @@ struct evb { u32 type, len; u64 ud; u32 sec, usec, seq, crtc; };
 struct cl { struct inode *h[512]; struct evb q[32]; u32 qh, qt; struct waitq w; int uni, atomic; };
 struct st { int active, mode; int fb, cfb; i32 cx, cy; };
 // A screen and everything that hangs off it. The first one is the one the kernel itself writes on, so its picture lives in the globals.
-struct head { struct st s; struct minfo mode, modes[16]; int nmode, lit, hwcur, pend, own; struct cl *fcl; u64 fud; struct timer vbt; u8 **fb; u32 *w, *h, *p; int *swap; };
+struct head { struct st s; struct minfo mode, modes[32]; int nmode, lit, hwcur, pend, own; struct cl *fcl; u64 fud; struct timer vbt; u8 **fb; u32 *w, *h, *p; int *swap; };
 static struct head hd[4]; static int nhead = 1; int g_head; struct pic g_pic[4];
 static int off(struct head *h) { return h == hd ? 0 : 20 + 10 * (int)(h - hd); }        // 10 to 14 for the first, 40 to 44, 50 to 54, 60 to 64
 static struct head *hof(u32 id, u32 *k) { for (int i = 0; i < nhead; i++) { u32 o = (u32)off(&hd[i]); if (id >= CRTC + o && id <= CUR + o) { *k = id - o; return &hd[i]; } } return 0; }
@@ -79,6 +79,7 @@ static void put_rects(struct head *h, int fbid, int cfb, i32 cx, i32 cy, i32 (*r
     f->ref++; if (c) c->ref++;
     slock(&blk); TURN(h); if (h == hd) g_fbcon = 0; struct gpu *g = gp(h); int done = 0, talk = h == hd && said[0]; IO_OPEN();
     if (g && g->direct && !talk && !c && !f->off && !(f->pitch & 3) && !*h->swap) { if (!f->g.pg) f->g = (struct gfb){ 0, f->pitch / 4, f->h, f->np, f->pg }; done = !g->direct(&f->g, *h->w, *h->h, r, n); }
+    while (__atomic_load_n(&g_fbhold, __ATOMIC_SEQ_CST)) cpu_pause();      // the card is waking up and wants its memory to itself
     for (int i = 0; i < n && !done; i++) if (g && g->show) { i32 x = MAX(r[i][0], 0), y = MAX(r[i][1], 0), x1 = MIN(r[i][2], (i32)*h->w), y1 = MIN(r[i][3], (i32)*h->h); if (x < x1 && y < y1) { blit(h, f, c, cx, cy, x, y, x1, y1); g->show(x, y, x1 - x, y1 - y); } } else blit(h, f, c, cx, cy, r[i][0], r[i][1], r[i][2], r[i][3]);
     if (g && g->turn && !done) g->turn(); if (talk) speak();
     IO_CLOSE(); sunlock(&blk);
@@ -296,6 +297,7 @@ static long dp_rd(struct file *f, struct uio *u, u64 *pos) {
     if (!live) n += snprintf(b + n, 20, "later=1\n"); n += snprintf(b + n, 20, "screens=%d\n", nhead);
     extern int efi_there(void); if (efi_there()) n += snprintf(b + n, 20, "uefi=1\n"); if (g_more.csm) n += snprintf(b + n, 20, "csm=1\n");
     if ((p = strstr(g_cmdline, "cardrom="))) { int i = n; while (*p && *p != ' ' && n - i < 20) b[n++] = *p++; b[n++] = '\n'; }      // what became of the card's own driver, says the loader
+    const char *mod_how(void); if (mod_how()) n += snprintf(b + n, 20, "nvidia=%s\n", mod_how());
     for (int i = 1; i < nhead; i++) n += snprintf(b + n, 40, "screen%d=%ux%u\n", i + 1, *hd[i].w, *hd[i].h);
     if (live) for (int i = 0; i < hd->nmode && n < CAP2 - 40; i++) n += snprintf(b + n, 32, "mode=%ux%u\n", hd->modes[i].hd, hd->modes[i].vd);
     else for (u32 i = 0; i < g_more.n && n < CAP2 - 40; i++) n += snprintf(b + n, 32, "mode=%ux%u\n", g_more.wh[i][0], g_more.wh[i][1]);
@@ -312,7 +314,7 @@ static void more(void) {
     if (g_gpu && g_gpu->many) {
         int most = MIN(g_gpu->many(), 4); for (int i = 1; i < most; i++) {
             u32 w = 0, h = 0; g_head = i; if (!g_gpu->want(&w, &h)) { if (i >= ask) break; w = 1920; h = 1080; }
-            if (g_gpu->mode(w & ~7u, h)) break; nhead++; kprintf("[drm] screen %d: %ux%u\n", i + 1, w & ~7u, h);
+            if (!g_gpu->modes) w &= ~7u; if (g_gpu->mode(w, h)) break; nhead++; kprintf("[drm] screen %d: %ux%u\n", i + 1, w, h);
         }
         g_head = 0; return;
     }
@@ -321,14 +323,25 @@ static void more(void) {
         int k = nhead++; ex[k].fb = map_mmio(s->fb, (u64)s->pitch * s->h, 1); ex[k].w = s->w; ex[k].h = s->h; ex[k].p = s->pitch; ex[k].swap = s->rgb == 1; kprintf("[drm] screen %d: %ux%u, from the firmware\n", k + 1, s->w, s->h);
     }
 }
-void drm_init(void) {
-    gpu_init(); if (!g_fb) return; fit();
-    u32 w = g_fbw, h = g_fbh; more();
+static void lists(void) {
     for (int i = 0; i < nhead; i++) {
         static const u16 std[][2] = { { 1024, 768 }, { 1280, 720 }, { 1280, 800 }, { 1280, 1024 }, { 1440, 900 }, { 1600, 900 }, { 1680, 1050 }, { 1920, 1080 }, { 1920, 1200 }, { 2560, 1440 }, { 2560, 1600 }, { 3840, 2160 } };
-        struct head *o = &hd[i]; struct gpu *g = gp(o); mkmode(&o->modes[o->nmode++], *o->w, *o->h); o->modes[0].ty = 0x48; o->mode = o->modes[0]; o->vbt.fn = vblank;
-        if (g && g->mode) for (u32 k = 0; k < sizeof std / 4; k++) if (std[k][0] <= g->maxw && std[k][1] <= g->maxh && !known(o, std[k][0], std[k][1])) mkmode(&o->modes[o->nmode++], std[k][0], std[k][1]);
+        struct head *o = &hd[i]; struct gpu *g = gp(o); u32 real[32][2]; int n = 0; if (g && g->modes) { TURN(o); n = g->modes(real, 32); } o->nmode = 0; o->lit = 0; mkmode(&o->modes[o->nmode++], *o->w, *o->h); o->modes[0].ty = 0x48; o->mode = o->modes[0]; o->vbt.fn = vblank;
+        for (int k = 0; k < n && o->nmode < 32; k++) if (!known(o, real[k][0], real[k][1])) mkmode(&o->modes[o->nmode++], real[k][0], real[k][1]);
+        if (g && g->mode && !g->modes) for (u32 k = 0; k < sizeof std / 4; k++) if (std[k][0] <= g->maxw && std[k][1] <= g->maxh && !known(o, std[k][0], std[k][1])) mkmode(&o->modes[o->nmode++], std[k][0], std[k][1]);
     }
+    g_head = 0;
+}
+// A driver that turned up late, because it had to be read from the disk first. It only gets the screens while nobody is drawing on them. No big lock here.
+int drm_newcard(struct gpu *g) {
+    IO_CLOSE(); slock(&blk); int busy = fbs != 0; struct gpu *was = g_gpu; u32 ow = g_fbw, oh = g_fbh; if (busy || !g_fb) { sunlock(&blk); IO_OPEN(); return -EBUSY; }
+    g_head = 0; g_gpu = g; IO_OPEN(); u32 w = 0, h = 0; int e = g->want && g->want(&w, &h) ? g->mode(w, h) : -EINVAL; if (e) e = g->mode(1920, 1080); if (e) e = g->mode(ow, oh);
+    if (!e) { nhead = 1; more(); lists(); hd[0].lit = 1; for (int i = 1; i < nhead; i++) hd[i].lit = 1; snprintf(g_gpuname, sizeof g_gpuname, "%s", g->name); } else g_gpu = was;
+    IO_CLOSE(); if (!e) { void splash_again(void); splash_again(); gpu_text(); } sunlock(&blk); IO_OPEN(); return e;
+}
+void drm_init(void) {
+    gpu_init(); if (!g_fb) return; fit();
+    u32 w = g_fbw, h = g_fbh; more(); lists();
     dev_add("/dev/dri/card0", S_IFCHR | 0660, MKDEV(226, 0), &drm_f, 0);
     const char *p = "/sys/devices/platform/thunder-gpu"; sys_add("/sys/devices/platform/thunder-gpu/uevent", "DRIVER=thunder\nMODALIAS=platform:thunder-gpu\n"); sys_link("/sys/devices/platform/thunder-gpu/subsystem", "/sys/bus/platform"); sys_add("/sys/bus/platform/uevent", ""); sys_link("/sys/bus/platform/devices/thunder-gpu", p);
     void sys_dev(const char *path, const char *sub, const char *name, u64 rdev, const char *node, const char *db); sys_dev("/sys/devices/platform/thunder-gpu/drm/card0", "drm", "card0", MKDEV(226, 0), "dri/card0", ""); sys_link("/sys/devices/platform/thunder-gpu/drm/card0/device", p);

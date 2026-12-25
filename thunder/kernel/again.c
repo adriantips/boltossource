@@ -23,7 +23,7 @@ struct keep {
     char log[LOGSZ], old[LOGSZ]; u64 pt[8][512] __attribute__((aligned(4096))); u8 tramp[4096], img[] __attribute__((aligned(4096)));
 };
 static const char mark[17] = "ThunderOS keeps1"; _Static_assert(__builtin_offsetof(struct keep, m) == __builtin_offsetof(struct keep, x) + 512, "side by side, like the loader does it"); _Static_assert(__builtin_offsetof(struct keep, state) == 16, "the loader has a look too"); extern u64 g_tschz; static struct keep *K; u64 g_keepat, g_keepsz; static char spare[LOGSZ]; char *g_log = spare; static u64 n0; u64 *g_logn = &n0;
-static struct bootext bx; static int dying, takeover; static volatile u8 told[MAXCPU];
+static struct bootext bx; int dying; static int takeover; static volatile u8 told[MAXCPU];
 extern char __bss_start[], again_tramp[], again_end[];
 static u64 addup(const u8 *p, u64 n) { u64 s = 0; for (u64 i = 0; i + 8 <= n; i += 8) s = (s << 5 | s >> 59) ^ *(const u64 *)(p + i); return s; }
 

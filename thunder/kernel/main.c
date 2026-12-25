@@ -14,12 +14,13 @@ char g_cmdline[256];
 char g_cpuname[64 + 16]; u32 g_cpufam[3], g_cpuid1[4]; u64 g_tschz; const char *g_flags;
 
 // ---- log: serial, a ring for dmesg, and the screen until the desktop takes it
-u8 *g_fb; u64 g_fbpa; u32 g_fbw, g_fbh, g_fbp; int g_fbcon, g_quiet, g_fbswap;
+u8 *g_fb; u64 g_fbpa; u32 g_fbw, g_fbh, g_fbp; int g_fbcon, g_quiet, g_fbswap, g_fbhold;      // hold: nobody draws now, the card is waking up
 extern const unsigned char font8x8_basic[128][8];
 #include "letters.h"
 static u32 cx, cy, nbar; static int esc;
 static void glyph(u32 x, u32 y, u8 c) { for (u32 r = 0; r < 16; r++) { u32 *p = (u32 *)(g_fb + (y * 16 + r) * g_fbp) + x * 8; u8 b = c < 128 ? font8x8_basic[c][r / 2] : 0; for (u32 k = 0; k < 8; k++) p[k] = b >> k & 1 ? 0xC8CCD4 : 0x15171C; } }
 static void fbputc(char c) {
+    if (g_fbhold) return;
     u32 cols = g_fbw / 8, rows = g_fbh / 16;
     if (esc) { if (esc == 1) { esc = c == '[' ? 2 : 0; return; } if ((c >= '@' && c <= '~')) { if (c == 'J') { cx = cy = 0; nbar = 0; for (u32 y = 0; y < g_fbh; y++) for (u32 x = 0; x < g_fbw; x++) ((u32 *)(g_fb + y * g_fbp))[x] = 0x15171C; } if (c == 'K') for (u32 x = cx; x < cols; x++) glyph(x, cy, ' '); esc = 0; } return; }
     if (c == 27) { esc = 1; return; }
@@ -107,8 +108,9 @@ static void cpu_names(void) {
 static void uart_irq(struct registers *r) { (void)r; extern void con_input(u8); int n = 0; while ((inb(0x3FD) & 1) && n++ < 64) { u8 c = inb(0x3F8); if (inb(0x3FD) == 0xFF) continue; if (c == 0x1F) { void task_dump(void); task_dump(); continue; } con_input(c); } }
 void bottom_half(int v) { (void)v; input_poll(); inet_poll(); }
 static void seal(void) { void ext2_seal(struct sb *); void keep_stop(void); vfs_sync(); slock(&g_sbl); for (struct sb *s = g_sbs; s; s = s->next) ext2_seal(s); keep_stop(); }      // and nobody writes anything after this
-void power_off(void) { seal(); again_bye(); kprintf("[power] off\n"); outb(0x501, 0); outw(0x604, 0x2000); acpi_poweroff(); halt_forever(); }
-void power_reset(void) { seal(); again_bye(); kprintf("[power] reset\n"); acpi_reboot(); outb(0x64, 0xFE); halt_forever(); }
+void mod_bye(void);
+void power_off(void) { mod_bye(); seal(); again_bye(); kprintf("[power] off\n"); outb(0x501, 0); outw(0x604, 0x2000); acpi_poweroff(); halt_forever(); }
+void power_reset(void) { mod_bye(); seal(); again_bye(); kprintf("[power] reset\n"); acpi_reboot(); outb(0x64, 0xFE); halt_forever(); }
 
 static const char *arg(const char *k) { static char v[128]; u64 l = strlen(k); for (const char *p = g_cmdline; (p = strstr(p, k)); p += l) if ((p == g_cmdline || p[-1] == ' ') && p[l] == '=') { u64 n = 0; p += l + 1; while (p[n] && p[n] != ' ' && n < 127) { v[n] = p[n]; n++; } v[n] = 0; return v; } return 0; }
 // QEMU hands over a command line for test runs: -fw_cfg name=opt/thunder,string=...
@@ -145,7 +147,7 @@ static void boot_thread(void *a) {
     struct sb *s = ext2_mount(r, (word("ro") || word("rescue")) | 2); if (IS_ERR(s)) { kprintf("[boot] the root filesystem won't mount (%d)\n", (int)PTR_ERR(s)); con_panic(); for (;;) sleep_on(0, now_ns() + 1000000000ull); }
     vfs_mount(s, "/"); kprintf("[boot] root is %s\n", s->src); struct bdev *on = r->priv; usbdisk_mark(on->whole, on->start);
     dev_mount(); vfs_mount(tmpfs_new(01777), "/tmp"); vfs_mount(tmpfs_new(0755), "/run"); proc_mounts();
-    vfs_mount(tmpfs_new(01777), "/dev/shm"); void wifi_go(void); wifi_go();
+    vfs_mount(tmpfs_new(01777), "/dev/shm"); void wifi_go(void), mod_go(void); wifi_go(); mod_go();
     static char *env[] = { "HOME=/root", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "TERM=linux", "LANG=C.UTF-8", 0 };
     static char in[128]; const char *w = arg("init"); if (w) strlcpy(in, w, 128);
     // An update that went wrong may have brought a broken init. The one from before is kept until the new one has proven itself.
@@ -177,7 +179,7 @@ void text_at(int x0, int y0, const char *t, int z, u32 bg, u32 fg) {
 }
 // One line under the bolt, for when starting takes longer than usual. Nothing takes it away again
 void splash_say(const char *t) {
-    if (t != said) strlcpy(said, t, 80); if (!g_quiet || !g_fbcon || !g_fb || word("nodesktop")) return;
+    if (t != said) strlcpy(said, t, 80); if (!g_quiet || !g_fbcon || !g_fb || g_fbhold || word("nodesktop")) return;
     int z = g_fbh >= 1800 ? 2 : 1, y0 = (int)(g_fbh / 2 + g_fbh / 9 + g_fbh / 16);
     for (int y = 0; y < LET_H * z; y++) for (u32 x = 0; x < g_fbw; x++) ((u32 *)(g_fb + (u64)(y0 + y) * g_fbp))[x] = 0x15171C;
     text_at(MAX(((int)g_fbw - text_w(said) * z) / 2, 0), y0, said, z, 0x15171C, 0x9CA1AC); void gpu_text(void); gpu_text();

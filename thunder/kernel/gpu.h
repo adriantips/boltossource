@@ -12,6 +12,7 @@ struct gpu {
     int  (*cursor)(const u32 *px, int on); void (*at)(int x, int y);      // 64 by 64, premultiplied
     int  (*many)(void);                                           // how many screens it can drive, if it can do more than one. Everything above then means screen g_head
     void (*turn)(void);                                           // end of a frame
+    int  (*modes)(u32 (*wh)[2], int most);                        // the sizes this screen really has. Without it everything usual is offered
 };
 struct pic { u8 **fb; u32 *w, *h, *p; int *swap; }; extern struct pic g_pic[4]; extern int g_head;      // where each screen's picture is
 extern struct gpu *g_gpu; void gpu_init(void), gpu_text(void);
