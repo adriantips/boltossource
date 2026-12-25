@@ -30,7 +30,7 @@ static void put(C *c, uint64_t a, const void *b, uint32_t n) { pci_dma_write(&c-
 static uint32_t gd(C *c, uint64_t a) { uint32_t v; get(c, a, &v, 4); return le32_to_cpu(v); }
 static void pd(C *c, uint64_t a, uint32_t v) { v = cpu_to_le32(v); put(c, a, &v, 4); }
 static void out(C *c, uint32_t len) { if (len < 60 || len > 1518) BAD("sending %u bytes", len); else qemu_send_packet(qemu_get_queue(c->nic), c->buf, len); }
-static void ring(C *c) { int on = c->k->irq(c); if (msi_enabled(&c->pd)) { if (on) msi_notify(&c->pd, 0); } else pci_set_irq(&c->pd, on); }
+static void ring(C *c) { int on = !!c->k->irq(c); if (msi_enabled(&c->pd)) { if (on) msi_notify(&c->pd, 0); } else pci_set_irq(&c->pd, on); }
 static void room(C *c) { qemu_flush_queued_packets(qemu_get_queue(c->nic)); }
 
 // ---- Realtek. sub: 0 PCI, 1 PCI Express, 2 with the gate, 3 2.5 gigabit

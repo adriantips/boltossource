@@ -99,7 +99,6 @@ static void rn_news(struct un *u, u8 *b, u32 len) {
     if (g4(r) == 8) { p4(r, 0x80000008); p4(r + 4, 16); p4(r + 12, 0); usb_control(u->d, 0x21, 0, 0, u->comm, r, 16); }       // still here
 }
 
-static void phy_look(struct un *u) { mii_look(&u->n); }
 static int own(struct un *u, const struct usb_iface *f) { u->comm = u->data = f->num; return pipes(u, f, f->num, 0); }
 // ---- ASIX AX88772: 100 megabit, Apple's little white one among them
 static int ax_mdr(struct nic *n, int r) { u8 b[2] = { 0, 0 }; tell(U(n), 6, 0, 0, 0, 0); int e = ask(U(n), 7, (u32)n->phy, (u32)r, b, 2); tell(U(n), 0xA, 0, 0, 0, 0); return e < 2 ? -1 : (int)g2(b); }
