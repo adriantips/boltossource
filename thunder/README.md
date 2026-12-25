@@ -3,10 +3,10 @@
 A desktop operating system on boltkernel for x86-64 PCs. Try it from a USB
 stick, install it next to Windows or on its own, or let it live on the stick.
 It runs the programs people already use: Debian's Firefox, Mojang's Minecraft
-and WineHQ's Wine work as they were shipped, because the kernel in this folder
-answers the system calls they were built for. That kernel is our own. There's
-no Linux in it, and no virtual machine or emulator underneath. The programs
-and the libraries they need do come from Debian.
+and WineHQ's Wine work as they were shipped, because the kernel in
+`thunder/kernel` answers the system calls they were built for. That kernel is
+our own. There's no Linux in it, and no virtual machine or emulator underneath.
+The programs and the libraries they need do come from Debian.
 
 The boot chain and most drivers come from boltkernel. New here: a multi-core
 scheduler, virtual memory with demand paging, processes, threads, signals,
@@ -119,8 +119,9 @@ version before stays on the disk. If the new one doesn't get as far as the
 desktop, the old one comes back by itself, and there's a button to go back if
 you just don't like it.
 
-An installed ThunderOS can also be updated from a stick: put `tools/stick-update.sh` on
-it as `update`, next to a folder `update-files` with what `root/release.sh` made, and run
+An installed ThunderOS can also be updated from a stick: put
+`thunder/tools/stick-update.sh` on it as `update`, next to a folder `update-files`
+with what `thunder/root/release.sh` made, and run
 `sudo bash /media/STICK/update`. Files, programs and settings stay.
 
 The USB edition gets its updates by writing the newer image over the stick.
@@ -246,7 +247,7 @@ What that's worth depends on how it was tested:
 - **Against somebody else's idea of the chip:** PRO/100, PRO/1000, 82574, 82576,
   RTL8139, PCnet, NE2000, Tulip, CDC-ECM and RNDIS run on QEMU's own models.
 - **Against our own idea of it:** the others run on pretend cards from
-  `test/pretend/`. That finds slips, not misunderstandings, so expect a few to
+  `thunder/test/pretend/`. That finds slips, not misunderstandings, so expect a few to
   need fixing on the real thing.
 - **Against nothing at all:** Intel's ICH, 82577 to I219, I225 and I226. Nobody
   has made a model of those.
@@ -274,50 +275,51 @@ thunder/test.sh               # everything that can be checked without a PC
 thunder/tools/live.py up      # try it in QEMU
 ```
 
-QEMU 11.1.2 needs `tools/qemu-rewritten-code.patch`. Without it, a core can run
+QEMU 11.1.2 needs `thunder/tools/qemu-rewritten-code.patch`. Without it, a core can run
 half-rewritten code when another core is swapping it out, and browsers and
-Claude crash now and then. `tools/jumpstress.c` shows it within seconds.
+Claude crash now and then. `thunder/tools/jumpstress.c` shows it within seconds.
 
 Real mice and keyboards are less polite than the ones QEMU pretends to have.
-`../test/qemu-awkward-usb.patch` adds some that ignore what they're told, and
-`../test/t_hid.py` feeds the reader (`kernel/hidparse.c`, shared with BoltOS)
+`test/qemu-awkward-usb.patch` adds some that ignore what they're told, and
+`test/t_hid.py` feeds the reader (`kernel/hidparse.c`, shared with BoltOS)
 descriptions of real ones, whole and damaged.
 
-`nv/build.sh` runs after `build.sh` and makes the NVIDIA driver. It needs the
+`thunder/nv/build.sh` runs after `thunder/build.sh` and makes the NVIDIA driver. It needs the
 source of NVIDIA's open kernel modules, version 550.163.01, in `build/nv/src`.
-Only the part that knows the cards is used, `nv/*.c` is what connects it to our
-kernel. `shell/present` is a Vulkan layer that brings the card's frames into a
+Only the part that knows the cards is used, `thunder/nv/*.c` is what connects it to our
+kernel. `thunder/shell/present` is a Vulkan layer that brings the card's frames into a
 window. NVIDIA's firmware and 3D libraries aren't open and aren't in the image:
 a PC with such a card gets them from Debian when somebody asks for it.
 With `NVFAKE=1` it builds a driver with a pretend card and two monitors.
 
-ThunderOS builds itself: `root/build.sh` starts it with the new image as a
+ThunderOS builds itself: `thunder/root/build.sh` starts it with the new image as a
 second disk, and it compiles the desktop and puts everything in place. What
 still can't be made that way is the very first Debian base and the Half-Life
 engine, which came out of a Debian VM (`tools/vm.sh`, `root/mkbase.sh`,
-`root/mkroot.sh`, `games/`). With a `root.img` in `build/thunder` you don't
+`root/mkroot.sh` and `games/`, all in `thunder/`). With a `root.img` in `build/thunder` you don't
 need it.
 
-`root/release.sh` packs and signs an update. `root/publish.sh go`
+`thunder/root/release.sh` packs and signs an update. `thunder/root/publish.sh go`
 puts it on boltos.dev together with both images. The kernel and the desktop talk
-through small text files, and `TALK.md` says what's in them.
+through small text files, and `thunder/TALK.md` says what's in them.
 
 | Folder | What's there |
 | --- | --- |
-| `boot/` | BIOS and UEFI loaders |
-| `kernel/` | the kernel |
-| `nv/` | the NVIDIA driver, around NVIDIA's own open core |
-| `drivers/` | network cards. `ids.py` picks their chips out of pci.ids and usb.ids |
-| `user/` | init, Rescue, and the daemon behind Opsec |
-| `shell/` | panel, menu, Settings, installer, sign-in and lock screens, Apps, and the everyday programs |
-| `root/` | what gets added to Debian's packages, the package manager, updates, and the translations in `lang/` |
-| `games/` | the Half-Life engine's build |
-| `tools/` | QEMU, tests, image packing. `lz4/` is Yann Collet's LZ4, for squeezing the live image |
+| `thunder/boot/` | BIOS and UEFI loaders |
+| `thunder/kernel/` | the kernel |
+| `thunder/nv/` | the NVIDIA driver, around NVIDIA's own open core |
+| `thunder/drivers/` | network cards. `ids.py` picks their chips out of pci.ids and usb.ids |
+| `thunder/user/` | init, Rescue, and the daemon behind Opsec |
+| `thunder/shell/` | panel, menu, Settings, installer, sign-in and lock screens, Apps, and the everyday programs |
+| `thunder/root/` | what gets added to Debian's packages, the package manager, updates, and the translations in `lang/` |
+| `thunder/games/` | the Half-Life engine's build |
+| `thunder/tools/` | QEMU, tests, image packing. `lz4/` is Yann Collet's LZ4, for squeezing the live image |
+| `kernel/`, `mm/`, `drivers/`, `net/`, `libc/`, `include/` | boltkernel's older drivers and headers, shared with [BoltOS](https://github.com/adriantips/boltossource) |
 
 The programs and libraries in the image come from Debian, under their own licences.
 The core of the NVIDIA driver is NVIDIA's, under MIT, and its notices are in
-`root/files/usr/share/doc/nvidia-open/copyright`.
+`thunder/root/files/usr/share/doc/nvidia-open/copyright`.
 Their source is at https://sources.debian.org. The Wi-Fi card's firmware belongs to
 Realtek and isn't in this repository: put `rtw8821c_fw.bin` from the linux-firmware
-collection in `root/files/usr/lib/firmware/rtw88/`, next to its licence. Without it
+collection in `thunder/root/files/usr/lib/firmware/rtw88/`, next to its licence. Without it
 everything works except that card.
