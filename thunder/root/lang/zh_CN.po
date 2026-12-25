@@ -1228,6 +1228,12 @@ msgstr "Wi-Fi 网卡"
 msgid "ThunderOS can't use this one yet. A network cable works, and so does a phone with USB tethering."
 msgstr "ThunderOS 还不能使用这块网卡。可以用网线，也可以用手机的 USB 共享网络。"
 
+msgid "ThunderOS can't use this one yet. A USB network adapter works, and so does a phone with USB tethering."
+msgstr "ThunderOS 还不能使用这块网卡。可以用 USB 网卡，也可以用手机的 USB 共享网络。"
+
+msgid "not plugged in"
+msgstr "未插入"
+
 msgid "Connection"
 msgstr "连接"
 

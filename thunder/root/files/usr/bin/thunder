@@ -198,7 +198,7 @@ def hardware(raw):
             t = next((t for p, t in PARTS if c.startswith(p)), None)
             # a few makers file their Wi-Fi under plain "network"
             if t == 'Network' and re.search(r'wi-?fi|wireless|802\.11', name(k, i), re.I): t = 'Wi-Fi'
-            if t: out.append((t, name(k, i), i, "there's no driver for it yet" if t == 'Bluetooth' or t == 'Wi-Fi' and not air else "shows the picture, but can't help draw it yet" if t == 'Graphics' and plain else ''))
+            if t: out.append((t, name(k, i), i, "there's no driver for it yet" if t == 'Bluetooth' or t == 'Wi-Fi' and not air or t == 'Network' and r[-1:] == ['-'] else "shows the picture, but can't help draw it yet" if t == 'Graphics' and plain else ''))
         elif c != '09': out.append(('USB device', name(k, i), i, '' if r and r[0] != '-' else 'nothing uses it'))
     out.sort(key=lambda x: [t for _, t in PARTS].index(x[0]) if x[0] != 'USB device' else 99)
     for t, x, i, s in out: print(t, x, i, s, sep='\t') if raw else print(f"{b(t):{20 if tty else 12}}{x} {dim(i)}{'  ' + s if s else ''}")

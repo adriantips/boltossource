@@ -91,6 +91,10 @@ The system is `/dev/keep0` then, home is `/dev/keep1`. Root writes `make usb0p4`
 
 **root**: the disk ThunderOS runs from, `vda ok 0`: its name, then `ok`, `saved` (the power went, the journal brought home that many changes) or `check` (needs `e2fsck`, and stays read-only until somebody remounts it).
 
+**hardware**: what's in this PC, `pci 00:1f.6 8086:15b8 020000 1043:8694 intel` or `usb 0.3.0 0bda:8153 00 usbeth` a line. For network cards the last word is who drives it, `-` for nobody. `thunder hardware` puts names to them.
+
+`/sys/class/net/NAME/chip` is what's behind a cable socket, `Intel I219-V`, and `speed` is in Mbit/s, -1 without a cable.
+
 **splash**: write a line and it shows up under the bolt while starting. Root only.
 
 **report**: everything the drivers know about this PC, for fixing things from far away. No serial numbers or addresses. Root only. `/usr/lib/thunder/check` puts it into the file it saves.

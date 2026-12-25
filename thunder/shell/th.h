@@ -82,6 +82,7 @@ const char *th_keyname(const char *id);
 // common/wifi.c: a switch, a list, a password. Fits in Settings, the panel and the first start
 int   th_wifi_there(void);                               // is there a card we can drive?
 void th_wifi_card(void (*f)(const char *name, gpointer d), gpointer d);  // calls f if there's one we can't use
+void th_cable_card(void (*f)(const char *, gpointer), gpointer d);        // and for the kind with a cable
 int   th_wifi_now(char **name);                          // 0 off or none, 1 looking, 2 joining, 3 to 6 connected, by how well
 GtkWidget *th_wifi(int rows);                            // rows is how tall the list may get
 GtkWidget *th_bars(void); void th_bars_set(GtkWidget *w, int n);     // the little fan: 0 to 3 lit, -1 crossed out

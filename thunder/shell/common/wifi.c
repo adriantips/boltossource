@@ -9,13 +9,16 @@ static char *plain(const char *s) {      // \xNN back to what it was
 static int level(int dbm) { return dbm >= -58 ? 3 : dbm >= -70 ? 2 : dbm >= -80 ? 1 : 0; }
 static int is(const char *t, const char *k, const char *v) { char *x = th_val(t, k); int r = x && !strcmp(x, v); g_free(x); return r; }
 int th_wifi_there(void) { char *t = th_kern("wifi"), *c = t ? th_val(t, "card") : NULL; int r = c && !is(t, "driver", "0"); g_free(t); g_free(c); return r; }
-// The name of a card we can't use yet, if there is one. A kernel that says nothing about Wi-Fi gets looked up in the list of hardware, and that takes a moment
+// The name of a card we can't use yet, if there is one. It gets looked up in the list of hardware, and that takes a moment
 struct cq { void (*f)(const char *, gpointer); gpointer d; };
 static void carded(int ok, char *t, gpointer d) { (void)ok; struct cq *q = d; t[strcspn(t, "\n")] = 0; if (*t) q->f(t, q->d); g_free(q); }
 void th_wifi_card(void (*f)(const char *, gpointer), gpointer d) {
-    char *t = th_kern("wifi"), *c = t ? th_val(t, "card") : NULL; if (c && is(t, "driver", "0")) f(c, d);
-    if (!t) { struct cq *q = g_new(struct cq, 1); *q = (struct cq){ f, d }; th_do(NULL, carded, q, "/bin/sh", "-c", "thunder hardware --raw 2>/dev/null | awk -F'\\t' '$1==\"Wi-Fi\"{print $2; exit}'", NULL); }
+    char *t = th_kern("wifi"), *c = t ? th_val(t, "card") : NULL; struct cq *q = g_new(struct cq, 1); *q = (struct cq){ f, d }; if (!t || (c && is(t, "driver", "0"))) th_do(NULL, carded, q, "/bin/sh", "-c", "thunder hardware --raw 2>/dev/null | awk -F'\\t' '$1==\"Wi-Fi\"{print $2; exit}'", NULL); else g_free(q);
     g_free(t); g_free(c);
+}
+// The same for the kind with a cable. Only worth looking up if the kernel says nobody drives it
+void th_cable_card(void (*f)(const char *, gpointer), gpointer d) {
+    struct cq *q = g_new(struct cq, 1); *q = (struct cq){ f, d }; th_do(NULL, carded, q, "/bin/sh", "-c", "grep -q '^pci .* 020000 .* -$' /sys/kernel/thunder/hardware && thunder hardware --raw 2>/dev/null | awk -F'\\t' '$1==\"Network\" && $4{print $2; exit}'", NULL);
 }
 int th_wifi_now(char **name) {
     char *t = th_kern("wifi"), *s = t ? th_val(t, "state") : NULL, *g = t ? th_val(t, "signal") : NULL, *n = t ? th_val(t, "ssid") : NULL; int r = !s || !strcmp(s, "off") ? 0 : !strcmp(s, "on") ? 3 + (g ? level(atoi(g)) : 3) : !strcmp(s, "joining") ? 2 : 1;

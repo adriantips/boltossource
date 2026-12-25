@@ -1231,6 +1231,12 @@ msgstr "Carte Wi-Fi"
 msgid "ThunderOS can't use this one yet. A network cable works, and so does a phone with USB tethering."
 msgstr "ThunderOS ne sait pas encore utiliser celle-ci. Un câble réseau marche, un téléphone en partage USB aussi."
 
+msgid "ThunderOS can't use this one yet. A USB network adapter works, and so does a phone with USB tethering."
+msgstr "ThunderOS ne sait pas encore utiliser celle-ci. Un adaptateur réseau USB marche, un téléphone en partage USB aussi."
+
+msgid "not plugged in"
+msgstr "non branché"
+
 msgid "Connection"
 msgstr "Connexion"
 

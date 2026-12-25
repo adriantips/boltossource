@@ -1228,6 +1228,12 @@ msgstr "Wi-Fi 카드"
 msgid "ThunderOS can't use this one yet. A network cable works, and so does a phone with USB tethering."
 msgstr "ThunderOS가 아직 이 카드를 쓰지 못해요. 랜선은 되고, 휴대폰 USB 테더링도 돼요."
 
+msgid "ThunderOS can't use this one yet. A USB network adapter works, and so does a phone with USB tethering."
+msgstr "ThunderOS가 아직 이 카드를 쓰지 못해요. USB 랜 어댑터는 되고, 휴대폰 USB 테더링도 돼요."
+
+msgid "not plugged in"
+msgstr "연결 안 됨"
+
 msgid "Connection"
 msgstr "연결"
 
