@@ -61,7 +61,10 @@ void sched(void) {
     struct task *p = c->curt, *n; int big = bkl_mine(), stay;
     lk(&rqlk);
     u64 t = now_ns();
-    if (p != c->idle) { u64 d = t - c->last; p->vrun += weight(p, d); p->ran += d; }
+    if (p != c->idle) {
+        u64 d = t - c->last; p->vrun += weight(p, d); p->ran += d;
+        if (p->vrun > vmin + SLICE * 10) p->vrun = vmin + SLICE * 10;      // one long stretch, or a PC that stood still for a moment, and they'd wait for ages. Their locks too
+    }
     c->last = t;
     n = pick(c->id); stay = p != c->idle && p->state == T_RUN;
     if (stay && (!n || p->vrun <= n->vrun + (n->lastcpu != c->id ? 1000000 : 0))) n = p;
