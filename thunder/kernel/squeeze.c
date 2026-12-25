@@ -72,7 +72,8 @@ static int tired;
 void mem_wait(void) {
     if (!sqt || cur == sqt || cur->kthread || !cur->p) return;
     struct mm *m = cur->mm; u64 lim = drm_owner(cur->p) ? g_memmin / 4 : m && m->rss + m->sqz > g_total_pages / 16 ? g_memmin : g_memmin / 2;
-    for (int go = 0; go < 500 && g_free_pages < lim; go++) { mem_short(); if (go == 300) tired = 1; if (sleep_on(&roomq, now_ns() + 10000000) == -ERESTART) return; }
+    // The longer the wait, the less room will do. Otherwise others always get there first, and one unlucky program looks like a full PC.
+    for (int go = 0; go < 500 && g_free_pages < lim - lim / 2 * (u64)MIN(go, 200) / 200; go++) { mem_short(); if (go == 300) tired = 1; if (sleep_on(&roomq, now_ns() + 10000000) == -ERESTART) return; }
 }
 int mem_files(void) { return files() > g_total_pages / 16; }
 static struct mm *mm_of(struct proc *p) { for (struct task *t = p->threads; t; t = t->tnext) if (t->mm && !t->killed) return t->mm; return 0; }
