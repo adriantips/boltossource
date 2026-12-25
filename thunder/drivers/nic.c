@@ -76,9 +76,14 @@ int nic_port(struct nic *n, int i) { struct pci_bar b; if (pci_bar(&n->pd, i, &b
 int nic_no(struct nic *n, const char *why) { kprintf("[%s] %04x:%04x: %s\n", n->op->name, n->pd.vendor, n->pd.device, why); kfree(n); return -1; }
 void nic_add(struct nic *n) { if (!n->nif.name[0]) netif_name_next(n->nif.name); n->nif.drv = n; n->next = g_nics; g_nics = n; netif_register(&n->nif); net_kick(); }
 void nic_del(struct nic *n) { for (struct nic **q = &g_nics; *q; q = &(*q)->next) if (*q == n) { *q = n->next; break; } n->up = 0; netif_drop(&n->nif); }
+u64 pmm_alloc_under(u64 n, u64 top);
+static int room(struct nic *n, u64 size, struct dma_buf *b) {
+    if (!n->top) return dma_alloc(size, b); u64 a = pmm_alloc_under((size + 4095) >> 12, n->top); if (!a) return -1;
+    b->phys = a; b->virt = P2V(a); b->size = size; memset(b->virt, 0, PG_UP(size)); return 0;
+}
 int nic_go(struct nic *n, u32 nrx, u32 rxd, u32 ntx, u32 txd) {
     n->nrx = nrx; n->ntx = ntx;
-    if (dma_alloc((u64)nrx * rxd, &n->rd) || dma_alloc((u64)ntx * txd, &n->td) || dma_alloc((u64)nrx * SLOT, &n->rb) || dma_alloc((u64)ntx * SLOT, &n->tb)) return nic_no(n, "no memory for it");
+    if (room(n, (u64)nrx * rxd, &n->rd) || room(n, (u64)ntx * txd, &n->td) || room(n, (u64)nrx * SLOT, &n->rb) || room(n, (u64)ntx * SLOT, &n->tb)) return nic_no(n, "no memory for it");
     if (!nic_ok(n->nif.mac)) { kprintf("[%s] it doesn't know its own address, making one up\n", n->op->name); nic_made_up(n->nif.mac); }
     n->nif.send = nic_send; n->nif.poll = nic_poll; n->line = pci_interrupt_line(&n->pd); n->vec = msi_new(nic_irq);
     if (n->vec && msi(&n->pd, n->vec)) n->vec = 0;

@@ -3,7 +3,7 @@
 import hashlib, http.server, os, re, subprocess, sys, threading, time
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..')); OUT = os.environ.get('TH_OUT', 'build/thunder'); os.makedirs(OUT + '/test', exist_ok=True)
 CARDS = {'e1000': 'intel', 'e1000-82544gc': 'intel', 'e1000-82545em': 'intel', 'e1000e': 'intel', 'igb': 'intel', 'i82550': 'e100', 'i82557b': 'e100', 'i82559c': 'e100', 'i82801': 'e100', 'tulip': 'tulip', 'rtl8139': 'rtl8139', 'pcnet': 'pcnet', 'ne2k_pci': 'ne2k', 'virtio-net-pci': 'virtio-net'}
-PRETEND = {'rtl8169': 'realtek', 'rtl8168c': 'realtek', 'rtl8168h': 'realtek', 'rtl8125b': 'realtek', 'ar8151': 'atheros', 'e2200': 'atheros', 'bcm5755': 'broadcom', 'bcm57765': 'broadcom', '88e8053': 'marvell', '88e8056': 'marvell', 'rhine100': 'via', 'dp83815-100': 'natsemi', 'sis900-100': 'natsemi', '3c905-100': '3com', '3c905c-100': '3com'}          # from pretend/pci.c
+PRETEND = {'rtl8169': 'realtek', 'rtl8168c': 'realtek', 'rtl8168h': 'realtek', 'rtl8125b': 'realtek', 'ar8151': 'atheros', 'e2200': 'atheros', 'bcm5755': 'broadcom', 'bcm57765': 'broadcom', '88e8053': 'marvell', '88e8056': 'marvell', 'rhine100': 'via', 'dp83815-100': 'natsemi', 'sis900-100': 'natsemi', '3c905-100': '3com', '3c905c-100': '3com', 'bcm4401': 'b44', '88e8001': 'yukon', 'vt6122': 'velocity', 'ip100a': 'icplus'}          # from pretend/pci.c
 BLOB = os.urandom(24 << 20); SUM = hashlib.sha256(BLOB).hexdigest()
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(s): b = CODE if s.path == '/go' else BLOB; s.send_response(200); s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b)

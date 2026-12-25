@@ -39,21 +39,20 @@ static void put_block(struct page *p, int o) {
     lput(&heads[i >= LOWPG][o], p);
 }
 
-static struct page *take(int z, int o) {
-    for (int k = o; k < ORDERS; k++) {
-        struct page *h = &heads[z][k], *p = h->next;
-        if (p == h) continue;
-        ldel(p);
-        while (k > o) {
-            k--;
-            struct page *b = p + (1ull << k);
-            b->flags = PGF_FREE; b->order = (u8)k; b->ref = 0;
-            lput(&heads[z][k], b);
-        }
-        p->flags = 0; p->order = (u8)o; p->ref = 1; p->map = 0; p->index = 0; p->hnext = 0; p->cls = 0;
-        g_free_pages -= 1ull << o;
-        return p;
+static struct page *cut(struct page *p, int k, int o) {      // o worth of the block p, and the rest goes back
+    int z = (u64)(p - g_pages) >= LOWPG; ldel(p);
+    while (k > o) {
+        k--;
+        struct page *b = p + (1ull << k);
+        b->flags = PGF_FREE; b->order = (u8)k; b->ref = 0;
+        lput(&heads[z][k], b);
     }
+    p->flags = 0; p->order = (u8)o; p->ref = 1; p->map = 0; p->index = 0; p->hnext = 0; p->cls = 0;
+    g_free_pages -= 1ull << o;
+    return p;
+}
+static struct page *take(int z, int o) {
+    for (int k = o; k < ORDERS; k++) if (heads[z][k].next != &heads[z][k]) return cut(heads[z][k].next, k, o);
     return 0;
 }
 
@@ -324,6 +323,11 @@ u64 pmm_alloc_contig(u64 n) {
     while ((1ull << o) < n) o++;
     struct page *p = alloc_pages(o, A_LOW);
     return p ? pg_pa(p) : 0;
+}
+u64 pmm_alloc_under(u64 n, u64 top) {      // for chips that can't count all the way to 4 GiB
+    int o = 0; u64 r = 0; while ((1ull << o) < n) o++; lk(&pglk);
+    for (int k = o; k < ORDERS && !r; k++) for (struct page *p = heads[0][k].next; p != &heads[0][k]; p = p->next) if (pg_pa(p) + (4096ull << o) <= top) { r = pg_pa(cut(p, k, o)); break; }
+    ulk(&pglk); return r;
 }
 void pmm_free_contig(u64 b, u64 n) { int o = 0; while ((1ull << o) < n) o++; free_pages(pa_pg(b), o); }
 u64  pmm_alloc_frame(void) { return pmm_alloc_contig(1); }

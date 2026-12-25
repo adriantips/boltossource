@@ -27,7 +27,7 @@ struct nicops {
 struct nic {
     struct netif nif; const struct nicops *op; struct pci_dev pd; const char *chip; int kind;
     volatile void *r; u16 io;                           // its registers, one way or the other
-    struct dma_buf rd, td, rb, tb; u32 nrx, ntx, rp, wp, dp;      // rings and buffers. rp, wp and dp only ever go up
+    u64 top; struct dma_buf rd, td, rb, tb; u32 nrx, ntx, rp, wp, dp;      // rings and buffers, below top if it says so. rp, wp and dp only ever go up
     int up, dead, vec, line, mbps, full, deaf, falls, phy, gig; u32 irqs, seen; u64 looked, moved; void *x;
     int (*mdr)(struct nic *n, int reg); void (*mdw)(struct nic *n, int reg, int v);
     struct nic *next;
