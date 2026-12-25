@@ -20,7 +20,9 @@ static int c_start(struct nic *n) {
     if (rw(n, STATUS) == 0xFFFF) return -1; win(n, 2); for (u32 i = 0; i < 6; i++) wb(n, i, n->nif.mac[i]);
     win(n, 3); u32 c = rl(n, 0); wl(n, 0, (c & ~(15u << 20)) | (n->kind == CYCLONE ? 8u : 6u) << 20); cmd(n, 11, 0); ready(n); cmd(n, 5, n->kind == CYCLONE ? 4 : 0); ready(n);
     for (u32 i = 0; i < n->nrx; i++) arm(n, i); memset(n->td.virt, 0, n->ntx * 16); wl(n, UP, (u32)n->rd.phys); wl(n, DOWN, 0); wb(n, FREE, 6);
-    cmd(n, 16, 7); cmd(n, 9, 0); cmd(n, 4, 0); win(n, 7); cmd(n, 13, 0x7FF); cmd(n, 15, 0x7FF); cmd(n, 14, 0x603); n->phy = 24; if (mdr(n, 1) == 0 || mdr(n, 1) == 0xFFFF) mii_find(n); mii_go(n); win(n, 7); return 0;
+    cmd(n, 16, 7); cmd(n, 9, 0); cmd(n, 4, 0); win(n, 7); cmd(n, 13, 0x7FF); cmd(n, 15, 0x7FF); cmd(n, 14, 0x603); n->phy = 24;
+    if ((mdr(n, 1) == 0 || mdr(n, 1) == 0xFFFF) && !mii_find(n)) { n->phy = -1; win(n, 3); wl(n, 0, c & ~(15u << 20)); win(n, 4); ww(n, 0xA, rw(n, 0xA) | 0xC0); } else mii_go(n);        // a 3c900 has nobody to ask, it's 10 Mbit and that's that
+    win(n, 7); return 0;
 }
 static void c_send(struct nic *n, u32 i, u32 len) {     // stop it for a moment, hang the frame on the end, let it go
     u32 *d = (u32 *)n->td.virt + i * 4, me = (u32)n->td.phys + i * 16; d[0] = 0; d[2] = (u32)txa(n, i); d[3] = B(31) | len; d[1] = B(31) | (n->kind == CYCLONE ? B(28) : len); fence();
@@ -32,8 +34,11 @@ static void c_poll(struct nic *n) {
     if (k) cmd(n, 6, 1); u32 s = rb(n, 0x1B); if (s & 0x80 && s != 0xFF) { wb(n, 0x1B, 0); if (s & 0x30) { cmd(n, 11, 0); ready(n); } if (s & 0x3C) cmd(n, 9, 0); }        // it wants to hear that we know something went wrong
 }
 static int c_irq(struct nic *n) { u32 s = rw(n, STATUS); if (!(s & 1) || s == 0xFFFF) return 0; cmd(n, 13, s & 0x7FF); return NIC_WORK; }
-static void c_link(struct nic *n) { mii_look(n); if (!n->mbps) return; win(n, 3); u32 c = rw(n, 6), w = n->full ? c | 0x20 : c & ~0x20u; if (w != c) ww(n, 6, w); win(n, 7); }
-static int c_tell(struct nic *n, char *b, int cap) { return snprintf(b, (u64)cap, "status %04x dma %08x down %08x up %08x, phy %d: %x %x %x", rw(n, STATUS), rl(n, DMACTL), rl(n, DOWN), rl(n, UP), n->phy, mdr(n, 0), mdr(n, 1), mdr(n, 2)); }
+static void c_link(struct nic *n) {
+    if (n->phy < 0) { win(n, 4); n->mbps = rw(n, 0xA) & 0x800 ? 10 : 0; n->full = 0; win(n, 7); return; }
+    mii_look(n); if (!n->mbps) return; win(n, 3); u32 c = rw(n, 6), w = n->full ? c | 0x20 : c & ~0x20u; if (w != c) ww(n, 6, w); win(n, 7);
+}
+static int c_tell(struct nic *n, char *b, int cap) { return snprintf(b, (u64)cap, "status %04x dma %08x down %08x up %08x, phy %d: %x %x %x", rw(n, STATUS), rl(n, DMACTL), rl(n, DOWN), rl(n, UP), n->phy, n->phy < 0 ? 0 : mdr(n, 0), n->phy < 0 ? 0 : mdr(n, 1), n->phy < 0 ? 0 : mdr(n, 2)); }
 static const struct nicops ops = { "3com", c_start, c_stop, c_send, c_sent, c_poll, c_irq, c_link, c_tell };
 static int probe(struct device *d) {
     u16 id = d->pci.device; struct nic *n = nic_new(d, &ops, id >= 0x9200 && id < 0x9300 ? "3Com 3c905C" : id == 0x9055 ? "3Com 3c905B" : "3Com EtherLink XL", 0); if (!n) return -1; if (nic_port(n, 0) && nic_map(n, 1)) return nic_no(n, "no window to it");
