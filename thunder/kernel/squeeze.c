@@ -68,12 +68,11 @@ static struct task *sqt; static struct waitq roomq; static u64 hush; static int 
 static u64 files(void) { i64 n = (i64)(g_cache_pages - g_pin_pages - cache_waiting()); return n > 0 ? (u64)n : 0; }
 void mem_short(void) { if (sqt && sqt->state == T_HARD && (g_free_pages < g_memmin || now_ns() > hush)) sched_wake(sqt); }
 // Somebody wants a page and there's hardly one left. A moment, please. Whoever has the most waits first, small programs later, and the one that draws the screen last.
-static int tired;
 void mem_wait(void) {
     if (!sqt || cur == sqt || cur->kthread || !cur->p) return;
     struct mm *m = cur->mm; u64 lim = drm_owner(cur->p) ? g_memmin / 4 : m && m->rss + m->sqz > g_total_pages / 16 ? g_memmin : g_memmin / 2;
-    // The longer the wait, the less room will do. Otherwise others always get there first, and one unlucky program looks like a full PC.
-    for (int go = 0; go < 500 && g_free_pages < lim - lim / 2 * (u64)MIN(go, 200) / 200; go++) { mem_short(); if (go == 300) tired = 1; if (sleep_on(&roomq, now_ns() + 10000000) == -ERESTART) return; }
+    // The longer the wait, the less room will do, or others always get there first.
+    for (int go = 0; go < 500 && g_free_pages < lim - lim / 2 * (u64)MIN(go, 200) / 200; go++) { mem_short(); if (sleep_on(&roomq, now_ns() + 10000000) == -ERESTART) return; }
 }
 int mem_files(void) { return files() > g_total_pages / 16; }
 static struct mm *mm_of(struct proc *p) { for (struct task *t = p->threads; t; t = t->tnext) if (t->mm && !t->killed) return t->mm; return 0; }
@@ -104,13 +103,14 @@ static void squeezer(void *x) {
     (void)x;
     for (;;) {
         if (!force) { if (g_free_pages >= g_memlow) sleep_hard(0); else sleep_for(100000000); }
-        for (int dull = 0; force || g_free_pages < g_memhigh;) {
+        for (int dull = 0, thin = 0, was = 0; force || g_free_pages < g_memhigh;) {
             if (files() > g_total_pages / 8) got += (int)page_reclaim(128);
             if (cache_waiting() > g_total_pages / 64) vfs_flush_soon();
             int turn = step(); wq_wake(&roomq, 1); IO_OPEN(); cpu_pause(); IO_CLOSE(); if (!turn) continue;      // once around can take seconds, so mouse and clock get a word in after every piece
             if (got < 64) got += (int)page_reclaim(256);
-            dull = got < 64 ? dull + 1 : 0; got = 0; int bad = g_free_pages < g_memmin;
-            if (bad && (dull > 2 || tired)) { tired = 0; let_go(); sleep_for(20000000); continue; }
+            // It's full when time and again two rounds don't even fill the reserve. How long anybody waited says nothing, that could be a slow PC.
+            int bad = g_free_pages < g_memmin; dull = got < 64 ? dull + 1 : 0; thin = bad && (u64)(got + was) < g_memhigh ? thin + 1 : 0; was = got; got = 0;
+            if (thin > 2) { thin = 0; let_go(); sleep_for(20000000); continue; }
             if (dull > 4 && !force) { hush = now_ns() + 1000000000; break; }        // this is as good as it gets
             sleep_for(bad ? 1000000 : 40000000);         // time for what's in use to say so
         }
