@@ -1,0 +1,17 @@
+// Encrypted computing needs a data centre card and a crypto library. Whoever asks gets a no.
+#define NO(n) long n(void) { return 0; }
+NO(libspdm_aead_aes_gcm_decrypt) NO(libspdm_aead_aes_gcm_decrypt_prealloc) NO(libspdm_aead_aes_gcm_encrypt) NO(libspdm_aead_aes_gcm_encrypt_prealloc)
+NO(libspdm_aead_free) NO(libspdm_aead_gcm_prealloc) NO(libspdm_asn1_get_tag) NO(libspdm_check_crypto_backend)
+NO(libspdm_ec_compute_key) NO(libspdm_ec_free) NO(libspdm_ec_generate_key) NO(libspdm_ec_get_public_key_from_x509)
+NO(libspdm_ec_new_by_nid) NO(libspdm_ecdsa_verify) NO(libspdm_hkdf_sha256_expand) NO(libspdm_hkdf_sha256_extract)
+NO(libspdm_hkdf_sha384_expand) NO(libspdm_hkdf_sha384_extract) NO(libspdm_hmac_sha256_all) NO(libspdm_hmac_sha256_final)
+NO(libspdm_hmac_sha256_free) NO(libspdm_hmac_sha256_new) NO(libspdm_hmac_sha256_set_key) NO(libspdm_hmac_sha256_update)
+NO(libspdm_hmac_sha384_all) NO(libspdm_random_bytes) NO(libspdm_rsa_free) NO(libspdm_rsa_get_public_key_from_x509)
+NO(libspdm_rsa_new) NO(libspdm_rsa_pss_sign) NO(libspdm_rsa_pss_verify) NO(libspdm_rsa_set_key)
+NO(libspdm_sha256_duplicate) NO(libspdm_sha256_final) NO(libspdm_sha256_free) NO(libspdm_sha256_hash_all)
+NO(libspdm_sha256_init) NO(libspdm_sha256_new) NO(libspdm_sha256_update) NO(libspdm_sha384_duplicate)
+NO(libspdm_sha384_final) NO(libspdm_sha384_free) NO(libspdm_sha384_hash_all) NO(libspdm_sha384_init)
+NO(libspdm_sha384_new) NO(libspdm_sha384_update) NO(libspdm_x509_compare_date_time) NO(libspdm_x509_get_cert_from_cert_chain)
+NO(libspdm_x509_get_extended_basic_constraints) NO(libspdm_x509_get_extended_key_usage) NO(libspdm_x509_get_extension_data) NO(libspdm_x509_get_issuer_name)
+NO(libspdm_x509_get_key_usage) NO(libspdm_x509_get_serial_number) NO(libspdm_x509_get_subject_name) NO(libspdm_x509_get_validity)
+NO(libspdm_x509_get_version) NO(libspdm_x509_set_date_time) NO(libspdm_x509_verify_cert) NO(libspdm_x509_verify_cert_chain)
