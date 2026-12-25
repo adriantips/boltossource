@@ -2779,9 +2779,6 @@ msgstr "클릭 한 번으로 인터넷 라디오"
 msgid "A free engine for both. You bring the files from your own copy of the game"
 msgstr "두 게임을 위한 자유 엔진. 가지고 있는 게임의 파일이 필요해요"
 
-msgid "Plays Roblox. Not made by Roblox, who may act against accounts that use it"
-msgstr "Roblox를 해요. Roblox가 만든 것이 아니라서, 사용한 계정에 Roblox가 조치할 수 있어요"
-
 msgid "Make Roblox games. Runs the Windows version of Studio, which it fetches from Roblox"
 msgstr "Roblox 게임 만들기. Roblox에서 받은 Windows용 Studio를 돌려요"
 
@@ -3402,3 +3399,39 @@ msgstr "그래픽 카드의 드라이버가 여기에서는 작동하지 않았�
 
 msgid "It comes from the driver on the graphics card now, at %s."
 msgstr "이제 그래픽 카드의 드라이버에서 %s(으)로 나옵니다."
+
+msgid "The card needs NVIDIA's own files"
+msgstr "이 카드에는 NVIDIA 파일이 필요합니다"
+
+msgid "84 MB, from Debian: what the card starts with, and NVIDIA's 3D. They aren't open source, and getting them means you accept NVIDIA's terms."
+msgstr "84MB, Debian에서 받습니다. 카드가 시작할 때 쓰는 것과 NVIDIA의 3D입니다. 오픈 소스가 아니며, 받으면 NVIDIA의 약관에 동의하는 것입니다."
+
+msgid "NVIDIA's driver didn't work here. Settings, About, Check this PC writes down why."
+msgstr "NVIDIA 드라이버가 여기서는 작동하지 않았습니다. 설정, 정보, 이 PC 검사에서 이유를 기록합니다."
+
+msgid "NVIDIA's driver is on, at %s. If you go back, everything is like before."
+msgstr "NVIDIA 드라이버가 켜져 있습니다(%s). 되돌리면 모든 것이 이전과 같아집니다."
+
+msgid "If the screen stays dark for a minute, hold the power button for five seconds. The start after that is like before."
+msgstr "화면이 1분 동안 어두우면 전원 버튼을 5초 동안 누르세요. 그다음 시작은 이전과 같습니다."
+
+msgid "NVIDIA's driver"
+msgstr "NVIDIA 드라이버"
+
+msgid "The card draws the picture, and games get its 3D"
+msgstr "카드가 화면을 그리고, 게임은 카드의 3D를 씁니다"
+
+msgid "It was tried, and it didn't work here"
+msgstr "시도했지만 여기서는 작동하지 않았습니다"
+
+msgid "Every size your screens can do, more than one screen, and 3D in games. It's new here, so it may not work yet"
+msgstr "화면이 지원하는 모든 크기, 여러 화면, 게임의 3D. 아직 새로운 기능이라 작동하지 않을 수 있습니다"
+
+msgid "Plays Roblox. It needs a graphics card that can do 3D, see Settings, Display. Not made by Roblox, who may act against accounts that use it"
+msgstr "Roblox를 플레이합니다. 3D가 되는 그래픽 카드가 필요합니다. 설정, 디스플레이를 보세요. Roblox가 만든 것이 아니며, 사용하는 계정에 조치가 취해질 수 있습니다"
+
+msgid "What a GTX 16 or RTX card needs to wake up and draw. Settings, Display turns it on"
+msgstr "GTX 16이나 RTX 카드가 깨어나 그리는 데 필요한 것. 설정, 디스플레이에서 켭니다"
+
+msgid "NVIDIA graphics files"
+msgstr "NVIDIA 그래픽 파일"

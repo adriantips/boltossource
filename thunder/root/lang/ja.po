@@ -2779,9 +2779,6 @@ msgstr "ワンクリックでインターネットラジオ"
 msgid "A free engine for both. You bring the files from your own copy of the game"
 msgstr "両方に使えるフリーのエンジン。お持ちのゲームのファイルを用意してください"
 
-msgid "Plays Roblox. Not made by Roblox, who may act against accounts that use it"
-msgstr "Roblox で遊ぶ。Roblox 製ではなく、使ったアカウントに Roblox が対応を取る場合があります"
-
 msgid "Make Roblox games. Runs the Windows version of Studio, which it fetches from Roblox"
 msgstr "Roblox のゲームを作る。Roblox から取得した Windows 版 Studio を動かします"
 
@@ -3402,3 +3399,39 @@ msgstr "グラフィックカードのドライバーはここでは動きませ
 
 msgid "It comes from the driver on the graphics card now, at %s."
 msgstr "グラフィックカードのドライバーを使って %s で表示しています。"
+
+msgid "The card needs NVIDIA's own files"
+msgstr "このカードにはNVIDIAのファイルが必要です"
+
+msgid "84 MB, from Debian: what the card starts with, and NVIDIA's 3D. They aren't open source, and getting them means you accept NVIDIA's terms."
+msgstr "84 MB、Debianから。カードの起動に必要なものと、NVIDIAの3Dです。オープンソースではなく、入手するとNVIDIAの条件に同意したことになります。"
+
+msgid "NVIDIA's driver didn't work here. Settings, About, Check this PC writes down why."
+msgstr "NVIDIAのドライバーはここでは動きませんでした。設定、情報、この PC を調べる で理由を記録します。"
+
+msgid "NVIDIA's driver is on, at %s. If you go back, everything is like before."
+msgstr "NVIDIAのドライバーが動いています（%s）。戻すと、すべて前のとおりになります。"
+
+msgid "If the screen stays dark for a minute, hold the power button for five seconds. The start after that is like before."
+msgstr "画面が1分間暗いままなら、電源ボタンを5秒間押し続けてください。次の起動は前のとおりです。"
+
+msgid "NVIDIA's driver"
+msgstr "NVIDIAのドライバー"
+
+msgid "The card draws the picture, and games get its 3D"
+msgstr "カードが画面を描き、ゲームはその3Dを使います"
+
+msgid "It was tried, and it didn't work here"
+msgstr "試しましたが、ここでは動きませんでした"
+
+msgid "Every size your screens can do, more than one screen, and 3D in games. It's new here, so it may not work yet"
+msgstr "画面が対応するすべてのサイズ、複数の画面、ゲームの3D。まだ新しいので、動かないかもしれません"
+
+msgid "Plays Roblox. It needs a graphics card that can do 3D, see Settings, Display. Not made by Roblox, who may act against accounts that use it"
+msgstr "Robloxで遊べます。3Dが使えるグラフィックカードが必要です。設定、ディスプレイをご覧ください。Robloxが作ったものではなく、使うアカウントに対応がとられることがあります"
+
+msgid "What a GTX 16 or RTX card needs to wake up and draw. Settings, Display turns it on"
+msgstr "GTX 16やRTXのカードが起動して描くために必要なもの。設定、ディスプレイで有効にします"
+
+msgid "NVIDIA graphics files"
+msgstr "NVIDIAグラフィックファイル"

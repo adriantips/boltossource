@@ -2785,9 +2785,6 @@ msgstr "Des radios internet, à un clic"
 msgid "A free engine for both. You bring the files from your own copy of the game"
 msgstr "Un moteur libre pour les deux. Vous apportez les fichiers de votre propre copie du jeu"
 
-msgid "Plays Roblox. Not made by Roblox, who may act against accounts that use it"
-msgstr "Joue à Roblox. Pas fait par Roblox, qui peut agir contre les comptes qui l’utilisent"
-
 msgid "Make Roblox games. Runs the Windows version of Studio, which it fetches from Roblox"
 msgstr "Créer des jeux Roblox. Lance la version Windows de Studio, récupérée chez Roblox"
 
@@ -3408,3 +3405,39 @@ msgstr "Le pilote de la carte graphique n’a pas fonctionné ici. Paramètres, 
 
 msgid "It comes from the driver on the graphics card now, at %s."
 msgstr "Elle vient maintenant du pilote de la carte graphique, en %s."
+
+msgid "The card needs NVIDIA's own files"
+msgstr "La carte a besoin des fichiers de NVIDIA"
+
+msgid "84 MB, from Debian: what the card starts with, and NVIDIA's 3D. They aren't open source, and getting them means you accept NVIDIA's terms."
+msgstr "84 Mo, depuis Debian : de quoi démarrer la carte, et la 3D de NVIDIA. Ils ne sont pas open source, et les télécharger veut dire accepter les conditions de NVIDIA."
+
+msgid "NVIDIA's driver didn't work here. Settings, About, Check this PC writes down why."
+msgstr "Le pilote de NVIDIA n'a pas fonctionné ici. Paramètres, À propos, Vérifier ce PC note pourquoi."
+
+msgid "NVIDIA's driver is on, at %s. If you go back, everything is like before."
+msgstr "Le pilote de NVIDIA est actif, en %s. Si vous revenez en arrière, tout est comme avant."
+
+msgid "If the screen stays dark for a minute, hold the power button for five seconds. The start after that is like before."
+msgstr "Si l'écran reste noir une minute, maintenez le bouton d'alimentation cinq secondes. Le démarrage suivant est comme avant."
+
+msgid "NVIDIA's driver"
+msgstr "Pilote de NVIDIA"
+
+msgid "The card draws the picture, and games get its 3D"
+msgstr "La carte dessine l'image, et les jeux ont sa 3D"
+
+msgid "It was tried, and it didn't work here"
+msgstr "Il a été essayé, et il n'a pas fonctionné ici"
+
+msgid "Every size your screens can do, more than one screen, and 3D in games. It's new here, so it may not work yet"
+msgstr "Toutes les tailles de vos écrans, plusieurs écrans, et la 3D dans les jeux. C'est nouveau ici, ça ne marche peut-être pas encore"
+
+msgid "Plays Roblox. It needs a graphics card that can do 3D, see Settings, Display. Not made by Roblox, who may act against accounts that use it"
+msgstr "Joue à Roblox. Il faut une carte graphique capable de 3D, voir Paramètres, Affichage. Pas fait par Roblox, qui peut agir contre les comptes qui l'utilisent"
+
+msgid "What a GTX 16 or RTX card needs to wake up and draw. Settings, Display turns it on"
+msgstr "Ce qu'il faut à une carte GTX 16 ou RTX pour se réveiller et dessiner. Paramètres, Affichage l'active"
+
+msgid "NVIDIA graphics files"
+msgstr "Fichiers graphiques NVIDIA"

@@ -2779,9 +2779,6 @@ msgstr "点一下就能听网络电台"
 msgid "A free engine for both. You bring the files from your own copy of the game"
 msgstr "适用于两者的自由引擎。请自备你那份游戏的文件"
 
-msgid "Plays Roblox. Not made by Roblox, who may act against accounts that use it"
-msgstr "玩 Roblox。不是 Roblox 官方制作，使用它的账号可能会被 Roblox 处理"
-
 msgid "Make Roblox games. Runs the Windows version of Studio, which it fetches from Roblox"
 msgstr "制作 Roblox 游戏。运行从 Roblox 获取的 Windows 版 Studio"
 
@@ -3402,3 +3399,39 @@ msgstr "显卡自带的驱动在这里不起作用。“设置”的“显示”
 
 msgid "It comes from the driver on the graphics card now, at %s."
 msgstr "现在的画面来自显卡自带的驱动，大小为 %s。"
+
+msgid "The card needs NVIDIA's own files"
+msgstr "显卡需要 NVIDIA 自己的文件"
+
+msgid "84 MB, from Debian: what the card starts with, and NVIDIA's 3D. They aren't open source, and getting them means you accept NVIDIA's terms."
+msgstr "84 MB，来自 Debian：显卡启动所需的内容和 NVIDIA 的 3D。它们不是开源的，下载即表示接受 NVIDIA 的条款。"
+
+msgid "NVIDIA's driver didn't work here. Settings, About, Check this PC writes down why."
+msgstr "NVIDIA 的驱动在这里没能工作。设置、关于、检查这台电脑会记下原因。"
+
+msgid "NVIDIA's driver is on, at %s. If you go back, everything is like before."
+msgstr "NVIDIA 的驱动已启用，%s。如果退回，一切都和以前一样。"
+
+msgid "If the screen stays dark for a minute, hold the power button for five seconds. The start after that is like before."
+msgstr "如果屏幕黑了一分钟，请按住电源键五秒。之后的启动和以前一样。"
+
+msgid "NVIDIA's driver"
+msgstr "NVIDIA 的驱动"
+
+msgid "The card draws the picture, and games get its 3D"
+msgstr "由显卡绘制画面，游戏可以使用它的 3D"
+
+msgid "It was tried, and it didn't work here"
+msgstr "试过了，在这里没能工作"
+
+msgid "Every size your screens can do, more than one screen, and 3D in games. It's new here, so it may not work yet"
+msgstr "屏幕支持的所有尺寸、多个屏幕，以及游戏中的 3D。这是新功能，可能还不能用"
+
+msgid "Plays Roblox. It needs a graphics card that can do 3D, see Settings, Display. Not made by Roblox, who may act against accounts that use it"
+msgstr "运行 Roblox。需要支持 3D 的显卡，见设置、显示。并非 Roblox 制作，他们可能会对使用它的账号采取措施"
+
+msgid "What a GTX 16 or RTX card needs to wake up and draw. Settings, Display turns it on"
+msgstr "GTX 16 或 RTX 显卡启动和绘图所需的内容。在设置、显示中启用"
+
+msgid "NVIDIA graphics files"
+msgstr "NVIDIA 图形文件"
