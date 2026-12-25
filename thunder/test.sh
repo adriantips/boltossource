@@ -2,7 +2,7 @@
 # Everything we can check without a PC, two emulators at a time. test.sh [NAME..] does just those, test.sh list names them.
 # One line each, and the long story goes to build/thunder/test/NAME.txt.
 cd "$(dirname "$0")/.."; export TH_OUT=${TH_OUT:-build/thunder}; O=$TH_OUT/test; mkdir -p "$O"; ISO=${ISO:-$TH_OUT/thunderos.iso}
-ALL="speed hid hda kernel8 kernel1 memory crash locks clock eject sticks screens cardrom cable rescue cuts usb bios-sata uefi-nvme bios-nvme uefi-sata windows"
+ALL="speed cards oddcards hid hda kernel8 kernel1 memory crash locks clock eject sticks screens cardrom cable rescue cuts usb bios-sata uefi-nvme bios-nvme uefi-sata windows"
 g() { python3 thunder/tools/live.py --tag "test/$T" "$@"; }
 
 tools() { tar --no-xattrs --no-mac-metadata -cf "$O/$T.tar" -C thunder/tools $(cd thunder/tools; ls *.c *.h *.sh *.py) && dd if=/dev/zero bs=1024k count=1 >> "$O/$T.tar" 2> /dev/null; }
@@ -64,6 +64,10 @@ memory() {
     g sh "mkdir -p /tmp/t; tar xf /dev/vda -C /tmp/t --no-same-owner 2>/dev/null; cd /tmp/t; F='-O2 -mavx2 -static -w'; gcc \$F -pthread stress.c -o stress; gcc \$F -pthread regstress.c -o regstress; gcc \$F memfull.c -o memfull; gcc \$F -ffreestanding -fno-stack-protector -nostdlib mmstress.c -o mmstress; (./mmstress 8; ./stress; ./regstress 8; ./memfull 900 $s 2) | tee o; grep -q 'mm ok' o && grep -q 'registers ok' o && grep -q '^0 bad' o && grep -q 'memfull ok' o && ! dmesg | grep -iE 'stopped|bad page|broken'" 400 || { echo "FAIL always squeezing"; b=1; }
     g down; return $b
 }
+
+# Every network card there's something to try it on: the emulator's own, then the pretend ones and everything that plugs into USB.
+cards() { python3 thunder/test/nics.py own; }
+oddcards() { [ -x build/.tools/qemu/bin/qemu-pretend ] || return 77; python3 thunder/test/nics.py pretend usb; }
 
 # Breaks on purpose, four ways. It has to say why, come back by itself, and still know what happened.
 crash() {
