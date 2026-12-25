@@ -1,0 +1,8 @@
+#!/bin/bash
+# 3d: does the graphics card draw what it's told? Then games may use it, and this leaves a note saying how. 3d CMD..: run something with that note
+N=${XDG_RUNTIME_DIR:-/run/user/$UID}/thunder-3d
+if [ $# -gt 0 ]; then while IFS='=' read -r k v; do [ -z "$k" ] || export "$k=$v"; done 2>/dev/null < "$N"; exec "$@"; fi
+rm -f "$N"; grep -qE '^nvidia=(ok|kept)' /sys/kernel/thunder/display && [ -e /etc/vulkan/icd.d/nvidia.json ] || exit 1
+timeout 30 /usr/lib/thunder/present/spin card > "$N.txt" 2>&1 || exit 1
+# OpenGL games take the way through Vulkan, that's the one we can show
+printf 'MESA_LOADER_DRIVER_OVERRIDE=zink\nGALLIUM_DRIVER=zink\nLIBGL_KOPPER_DRI2=1\n' > "$N.new"; mv "$N.new" "$N"

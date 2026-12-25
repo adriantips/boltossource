@@ -27,6 +27,10 @@ char *th_out(const char *cmd) { char *o = NULL, *av[] = { "/bin/sh", "-c", (char
 GtkWidget *th_label(const char *s, const char *cls) { GtkWidget *l = gtk_label_new(s); gtk_label_set_xalign(GTK_LABEL(l), 0); if (cls) gtk_style_context_add_class(gtk_widget_get_style_context(l), cls); return l; }
 GtkWidget *th_button(const char *s, const char *cls, void (*fn)(GtkWidget *, gpointer), gpointer d) { GtkWidget *b = gtk_button_new_with_label(s); if (cls) gtk_style_context_add_class(gtk_widget_get_style_context(b), cls); if (fn) g_signal_connect(b, "clicked", G_CALLBACK(fn), d); return b; }
 GtkWidget *th_icon(const char *n, int px) { GtkWidget *i = gtk_image_new_from_icon_name(n, GTK_ICON_SIZE_BUTTON); gtk_image_set_pixel_size(GTK_IMAGE(i), px); return i; }
+GObject *th_way(GAppInfo *a) {
+    GAppLaunchContext *c = G_APP_LAUNCH_CONTEXT(gdk_display_get_app_launch_context(gdk_display_get_default())); const char *k = G_IS_DESKTOP_APP_INFO(a) ? g_desktop_app_info_get_categories(G_DESKTOP_APP_INFO(a)) : NULL; char *f = g_build_filename(g_get_user_runtime_dir(), "thunder-3d", NULL), *t = NULL;
+    if (k && strstr(k, "Game;") && g_file_get_contents(f, &t, NULL, NULL)) { char **l = g_strsplit(t, "\n", 0); for (int i = 0; l[i]; i++) { char *e = strchr(l[i], '='); if (e) { *e = 0; g_app_launch_context_setenv(c, l[i], e + 1); } } g_strfreev(l); } g_free(t); g_free(f); return G_OBJECT(c);
+}
 int th_live(void) { return !access("/etc/thunder/live", F_OK); }
 int th_usb(void) { return !access("/etc/thunder/usb", F_OK); }
 int th_bare(void) { char *s = th_out("LC_ALL=C passwd -S"); int r = strstr(s, " NP ") != NULL; g_free(s); return r; }

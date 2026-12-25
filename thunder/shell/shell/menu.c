@@ -5,7 +5,7 @@
 
 static GtkWidget *list, *srch; static char want[16], *typed;
 static const struct { const char *id, *nm, *keys; } cats[] = { { "", N_("All"), "" }, { "net", N_("Internet"), "Network;WebBrowser;Email" }, { "game", N_("Games"), "Game" }, { "media", N_("Media"), "AudioVideo;Audio;Video;Graphics;Photography" }, { "office", N_("Office"), "Office" }, { "tool", N_("Tools"), "Utility;TextEditor;Archiving;FileManager;TerminalEmulator" }, { "sys", N_("System"), "System;Settings;Monitor" }, { "dev", N_("Coding"), "Development" } };
-void launch(GAppInfo *a) { GdkAppLaunchContext *c = gdk_display_get_app_launch_context(gdk_display_get_default()); GError *e = NULL; if (!g_app_info_launch(a, NULL, G_APP_LAUNCH_CONTEXT(c), &e)) { g_printerr("launch: %s\n", e->message); g_error_free(e); } g_object_unref(c); }
+void launch(GAppInfo *a) { GObject *c = th_way(a); GError *e = NULL; if (!g_app_info_launch(a, NULL, G_APP_LAUNCH_CONTEXT(c), &e)) { g_printerr("launch: %s\n", e->message); g_error_free(e); } g_object_unref(c); }
 
 // ---- the panel's row of icons, from here and from a window's own button
 static void repin(GtkWidget *w, gpointer d) {

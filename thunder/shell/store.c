@@ -15,7 +15,7 @@ static void press(GtkWidget *w, gpointer d) {
     if (a->st == QUEUED) { g_queue_remove(&todo, a); a->st = IDLE; look(a); return; }
     if (a->st == RUNNING) { if (job) { GOutputStream *o = g_subprocess_get_stdin_pipe(job); g_output_stream_write(o, "stop\n", 5, NULL, NULL); g_output_stream_flush(o, NULL, NULL); gtk_widget_set_sensitive(a->b, FALSE); } return; }
     if (!a->has) { a->away = 0; ran(a); return; }
-    GDesktopAppInfo *i = *a->desk ? g_desktop_app_info_new_from_filename(a->desk) : NULL; if (i) { g_app_info_launch(G_APP_INFO(i), NULL, G_APP_LAUNCH_CONTEXT(gdk_display_get_app_launch_context(gdk_display_get_default())), NULL); g_object_unref(i); }
+    GDesktopAppInfo *i = *a->desk ? g_desktop_app_info_new_from_filename(a->desk) : NULL; if (i) { GObject *c = th_way(G_APP_INFO(i)); g_app_info_launch(G_APP_INFO(i), NULL, G_APP_LAUNCH_CONTEXT(c), NULL); g_object_unref(c); g_object_unref(i); }
 }
 static void away(GtkWidget *w, gpointer d) { (void)w; struct app *a = d; char *q = g_strdup_printf(_("Remove %s?"), a->name); if (th_ask(win, q, _("Your own files and settings stay where they are."), _("Remove"))) { a->away = 1; ran(a); } g_free(q); }
 static void look(struct app *a) {

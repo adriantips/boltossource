@@ -8,7 +8,7 @@ if [ ! -f ~/.wine/.thunder ]; then
     wine reg add 'HKLM\System\CurrentControlSet\Services\winebus' /v 'Enable SDL' /t REG_DWORD /d 0 /f > /dev/null 2>&1       # or it looks for gamepads a thousand times a second
     wine reg add 'HKCU\Control Panel\Desktop' /v FontSmoothing /t REG_SZ /d 2 /f > /dev/null 2>&1; touch ~/.wine/.thunder
 fi
-[ $# -gt 0 ] || exec winecfg
-case "${1,,}" in *.msi) exec wine msiexec /i "$@";; esac
-[ -f "$1" ] && { f=$(readlink -f "$1"); shift; cd "$(dirname "$f")"; exec wine "$f" "$@"; }
-exec wine "$@"
+[ $# -gt 0 ] || exec /usr/lib/thunder/3d winecfg
+case "${1,,}" in *.msi) exec /usr/lib/thunder/3d wine msiexec /i "$@";; esac
+[ -f "$1" ] && { f=$(readlink -f "$1"); shift; cd "$(dirname "$f")"; exec /usr/lib/thunder/3d wine "$f" "$@"; }
+exec /usr/lib/thunder/3d wine "$@"

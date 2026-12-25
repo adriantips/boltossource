@@ -91,4 +91,5 @@ GtkWidget *th_looks(GtkWidget *page, GtkWidget *win, void (*changed)(void), int 
 struct snd { char *id, *name; int vol, mute, now; };
 void  th_snds(int in, void (*f)(GPtrArray *l, gpointer d), gpointer d);      // asks, then calls f. The list is only lent
 void  th_snd_vol(int in, int v), th_snd_mute(int in, int on), th_snd_use(int in, const char *id);
+GObject *th_way(GAppInfo *a);                          // a launch context for that app. Games go to the graphics card, if there's one awake
 void  th_snd_watch(void (*f)(gpointer d), gpointer d);   // f whenever something about it changed
