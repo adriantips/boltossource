@@ -54,7 +54,7 @@ static int th_dma_alloc(uint64_t n, struct dma_buf *b) { int had = bkl_mine(); i
 static void th_dma_free(struct dma_buf *b) { int had = bkl_mine(); if (!had) IO_CLOSE(); dma_free(b); if (!had) IO_OPEN(); }
 static void th_open(void) { IO_OPEN(); }
 static void th_close(void) { IO_CLOSE(); }
-void bd_scan(void), usb_turn(void), usb_done(void); int usbdisk_gone(struct usbdev *d, int pulled); static int soft;      // soft: we're only starting over with it, and it had power all along
+void bd_scan(void), usb_turn(void), usb_done(void); int usbdisk_gone(struct usbdev *d, int pulled); void usbeth_gone(struct usbdev *d); static int soft;      // soft: we're only starting over with it, and it had power all along
 int MINE(owns)(const void *p) { const char *c = p; return (c >= (char *)&xh && c < (char *)(&xh + 1)) || (c >= (char *)pipes && c < (char *)(pipes + MAX_PIPE)); }
 static uint8_t last[MAX_HID][8][16], lastn[MAX_HID][8];     // what the mouse said lately, only when a button or the wheel was in it. Never a keyboard: what people type is nobody's business
 static void heard(struct hidkbd *h, const uint8_t *r, int n) { int i = (int)(h - hidk); static uint8_t at[MAX_HID]; if (h->map.keys || n < 1) return; memcpy(last[i][at[i] & 7], r, (u64)(n > 16 ? 16 : n)); lastn[i][at[i]++ & 7] = (uint8_t)(n > 16 ? 16 : n); }
@@ -96,7 +96,7 @@ static void drop(struct usbdev *d) {
     u8 s = d->slot; if (!s) return;
     for (int i = 0; i < 8; i++) if (hubs[i].slot == s) hubs[i].slot = 0;
     for (int i = 0; i < xh.ndev; i++) if (xh.dev[i].slot && par[xh.dev[i].slot] == s) drop(&xh.dev[i]);
-    usbdisk_gone(d, !soft); int hid = 0;
+    usbdisk_gone(d, !soft); usbeth_gone(d); int hid = 0;
     for (int k = 0; k < nhid; k++) if (hidk[k].used && hidk[k].dev == d) hidk[k].used = 0, hid++;
     cmd_exec(0, 0, 0, 10u << 10 | (u32)s << 24, 0); xh.dcbaa[s] = 0;
     for (int k = 0; k < MAX_PIPE; k++) if (pipes[k].used && pipes[k].dev == d) { pipes[k].used = 0; pipe_free(&pipes[k]); }

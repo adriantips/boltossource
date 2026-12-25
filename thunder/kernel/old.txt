@@ -5,4 +5,3 @@ drivers/virtio_net.c
 drivers/virtio_input.c
 net/wpa.c
 net/crypto.c
-drivers/usbnet.c
