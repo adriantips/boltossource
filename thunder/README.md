@@ -187,11 +187,15 @@ go in `/etc/thunder/trackers.txt`.
 
 ## What doesn't
 
-- **3D on the graphics card.** There are drivers of our own for showing a
-  picture without tearing on virtio, VMware, Bochs and Intel graphics, but all
-  3D is drawn by the CPU. AMD and NVIDIA cards use the picture the firmware
-  set up, so a new resolution takes a restart there. The Intel one has never
-  met a real chip.
+- **3D on the graphics card** is drawn by the CPU, except maybe on NVIDIA's
+  GTX 16 and RTX cards. There's a driver for those, and Settings, Display tries
+  it when you ask. So far it has only met a pretend card in an emulator, so
+  don't count on it yet. If it leaves the screen dark, the next start is like
+  before.
+- **Other cards.** There are drivers of our own for showing a picture without
+  tearing on virtio, VMware, Bochs and Intel graphics, though the Intel one has
+  never met a real chip. AMD and older NVIDIA cards use the picture the
+  firmware set up, so a new resolution takes a restart there.
 - **A second monitor on those cards** works only if the firmware lights it
   too. Up to four screens work otherwise, side by side, and Settings, Display
   says which one has the panel. If a monitor doesn't say what size it is, it
@@ -200,8 +204,8 @@ go in `/etc/thunder/trackers.txt`.
   open and WPA2 networks, not WPA3 or company ones. Ethernet and USB tethering
   work. Settings, Network shows which card you have, and `thunder hardware`
   lists the rest.
-- **Playing Roblox** is unproven. Sober installs, starts and shows its first
-  page, but in an emulator it quits by itself after about 25 seconds.
+- **Playing Roblox** is unproven. Sober installs and starts Roblox, and then
+  asks for a real graphics card, which an emulator hasn't got.
 - **32-bit programs**, apart from Windows ones. That includes the Steam
   client.
 - **Sound** other than Intel HDA, so no USB headsets or HDMI audio. Every analog
@@ -232,6 +236,7 @@ On a Mac, with the toolchain in `build/.tools`:
 
 ```bash
 thunder/build.sh              # kernel and loaders
+thunder/nv/build.sh           # the NVIDIA driver, made for exactly that kernel
 thunder/root/dev.sh           # once: a ThunderOS disk with a compiler
 thunder/root/build.sh         # the desktop and its programs, built on ThunderOS
 thunder/mkiso.sh              # both images, in build/thunder
@@ -248,6 +253,14 @@ Real mice and keyboards are less polite than the ones QEMU pretends to have.
 `../test/t_hid.py` feeds the reader (`kernel/hidparse.c`, shared with BoltOS)
 descriptions of real ones, whole and damaged.
 
+`nv/build.sh` runs after `build.sh` and makes the NVIDIA driver. It needs the
+source of NVIDIA's open kernel modules, version 550.163.01, in `build/nv/src`.
+Only the part that knows the cards is used, `nv/*.c` is what connects it to our
+kernel. `shell/present` is a Vulkan layer that brings the card's frames into a
+window. NVIDIA's firmware and 3D libraries aren't open and aren't in the image:
+a PC with such a card gets them from Debian when somebody asks for it.
+With `NVFAKE=1` it builds a driver with a pretend card and two monitors.
+
 ThunderOS builds itself: `root/build.sh` starts it with the new image as a
 second disk, and it compiles the desktop and puts everything in place. What
 still can't be made that way is the very first Debian base and the Half-Life
@@ -263,6 +276,7 @@ through small text files, and `TALK.md` says what's in them.
 | --- | --- |
 | `boot/` | BIOS and UEFI loaders |
 | `kernel/` | the kernel |
+| `nv/` | the NVIDIA driver, around NVIDIA's own open core |
 | `user/` | init, Rescue, and the daemon behind Opsec |
 | `shell/` | panel, menu, Settings, installer, sign-in and lock screens, Apps, and the everyday programs |
 | `root/` | what gets added to Debian's packages, the package manager, updates, and the translations in `lang/` |
@@ -270,6 +284,8 @@ through small text files, and `TALK.md` says what's in them.
 | `tools/` | QEMU, tests, image packing. `lz4/` is Yann Collet's LZ4, for squeezing the live image |
 
 The programs and libraries in the image come from Debian, under their own licences.
+The core of the NVIDIA driver is NVIDIA's, under MIT, and its notices are in
+`root/files/usr/share/doc/nvidia-open/copyright`.
 Their source is at https://sources.debian.org. The Wi-Fi card's firmware belongs to
 Realtek and isn't in this repository: put `rtw8821c_fw.bin` from the linux-firmware
 collection in `root/files/usr/lib/firmware/rtw88/`, next to its licence. Without it

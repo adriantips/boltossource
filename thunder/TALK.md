@@ -64,6 +64,7 @@ last=firefox              the latest one, once there was one
 now=1920x1080
 best=2560x1440            what the screen itself says it is, if it said so
 later=1                   only the loader can change it on this card, so it's for the next start
+nvidia=can                there's a card its driver may work on. ok: on, on trial. kept: on for good. failed: the last start tried and gave up. none: it was told no. off
 mode=1920x1080            one line for each it can do
 ```
 
