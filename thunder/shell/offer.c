@@ -6,6 +6,7 @@ static const struct { const char *id, *title, *text; } why[] = {
     { "half-life", N_("The game needs its engine"), N_("Half-Life and Counter-Strike run on a free engine here. It isn't installed yet.") },
     { "libreoffice", N_("This is a document from an office program"), N_("LibreOffice opens those, the ones from Word, Excel and PowerPoint too. It isn't installed yet.") },
     { "printing", N_("Printing isn't installed yet"), N_("Most people never print, so it's kept out until you ask.") },
+    { "nvidia", N_("The card needs NVIDIA's own files"), N_("84 MB, from Debian: what the card starts with, and NVIDIA's 3D. They aren't open source, and getting them means you accept NVIDIA's terms.") },
     { NULL, N_("This needs something that isn't installed yet"), NULL } };
 static GtkWidget *win, *bar, *say, *yes, *no; static struct th_job *job; static char **then; static const char *id;
 static void done(int ok, const char *last, gpointer d) {
@@ -76,8 +77,19 @@ static int file(void) {
 // thunder-offer picture: the last start tried the driver on the graphics card. No answer means no: the loader goes back by itself
 static void answered(int ok, char *o, gpointer d) { (void)o; if (ok && d) th_run("thunder-shell restart"); gtk_main_quit(); }
 static int ask(GtkWidget *d) { gtk_window_set_title(GTK_WINDOW(d), _("Display")); gtk_window_set_icon_name(GTK_WINDOW(d), "thunder-display"); return th_wait(d); }
+static int green(const char *k) {
+    char *c = k ? th_val(k, "nvidia") : NULL, *n = k ? th_val(k, "now") : NULL; if (!c || !n || !th_boss() || !access("/run/thunder/nvidia", F_OK)) return 0;
+    if (!strcmp(c, "failed")) { ask(th_dialog(NULL, _("The picture is like before"), _("NVIDIA's driver didn't work here. Settings, About, Check this PC writes down why."), NULL, NULL, _("Close"), NULL)); th_admin(NULL, answered, NULL, "nvidia", "seen", NULL); gtk_main(); return 1; }
+    if (strcmp(c, "ok")) return 0; char *s = g_strdup_printf(_("NVIDIA's driver is on, at %s. If you go back, everything is like before."), n);
+    int r = ask(th_dialog(NULL, _("Does this look right?"), s, _("Go back"), NULL, _("Keep it"), NULL)); g_free(s); if (!r) return 1; th_admin(NULL, answered, r == 1 ? NULL : (gpointer)1, "nvidia", r == 1 ? "keep" : "off", NULL); gtk_main(); return 1;
+}
+static void trying(int ok, char *o, gpointer d) { (void)o; (void)d; if (ok) th_run("thunder-shell restart"); else ask(th_dialog(NULL, _("That didn't work."), NULL, NULL, NULL, _("Close"), NULL)); gtk_main_quit(); }
+static int trynv(void) {
+    if (ask(th_dialog(NULL, _("Restart and try it?"), _("If the screen stays dark for a minute, hold the power button for five seconds. The start after that is like before."), NULL, _("Not now"), _("Restart"), NULL)) != 1) return 0;
+    th_admin(NULL, trying, NULL, "nvidia", "try", NULL); gtk_main(); return 0;
+}
 static int picture(void) {
-    char *k = th_kern("display"), *c = k ? th_val(k, "cardrom") : NULL, *n = k ? th_val(k, "now") : NULL; if (!c || !n || !th_boss() || !access("/run/thunder/cardrom", F_OK)) return 0;
+    char *k = th_kern("display"), *c = k ? th_val(k, "cardrom") : NULL, *n = k ? th_val(k, "now") : NULL; if (green(k)) return 0; if (!c || !n || !th_boss() || !access("/run/thunder/cardrom", F_OK)) return 0;
     if (!strcmp(c, "failed")) { ask(th_dialog(NULL, _("The picture is like before"), _("The driver on the graphics card didn't work here. Settings, Display knows what else there is."), NULL, NULL, _("Close"), NULL)); th_admin(NULL, answered, NULL, "cardrom", "seen", NULL); gtk_main(); return 0; }
     if (strcmp(c, "ok")) return 0; char *s = g_strdup_printf(_("It comes from the driver on the graphics card now, at %s."), n);
     int r = ask(th_dialog(NULL, _("Does this look right?"), s, _("Go back"), NULL, _("Keep it"), NULL)); g_free(s); if (!r) return 0; th_admin(NULL, answered, r == 1 ? NULL : (gpointer)1, "cardrom", r == 1 ? "keep" : "off", NULL); gtk_main(); return 0;
@@ -87,6 +99,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "file")) { if (argc < 3) return 2; what = g_canonicalize_filename(argv[2], NULL); g_set_prgname("thunder-offer"); th_style(); return file(); }
     if (!strcmp(argv[1], "unlock")) { g_set_prgname("thunder-unlock"); th_style(); return unlock(); }
     if (!strcmp(argv[1], "picture")) { g_set_prgname("thunder-offer"); th_style(); return picture(); }
+    if (!strcmp(argv[1], "trynvidia")) { g_set_prgname("thunder-offer"); th_style(); return trynv(); }
     if (!strcmp(argv[1], "share")) { g_set_prgname("thunder-share"); th_style(); return share(); }
     id = argv[1]; then = argv + 2; g_set_prgname("thunder-offer"); th_style(); unsigned k = 0; while (why[k].id && strcmp(why[k].id, id)) k++;
     char *name = NULL, *icon = NULL, *about = NULL, *o = NULL, *av[] = { "/usr/bin/thunder", "apps", "--raw", NULL }; g_spawn_sync(NULL, av, NULL, 0, NULL, NULL, &o, NULL, NULL, NULL); char **l = g_strsplit(o ? o : "", "\n", -1);

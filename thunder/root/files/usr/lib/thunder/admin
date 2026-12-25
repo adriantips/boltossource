@@ -2,7 +2,7 @@
 # The system settings a desktop user may change without a password. sudoers.d lets the sudo group run all of this, and everybody
 # the harmless parts: Wi-Fi, eject, power, what starts next, your own name and which printers there are.
 # What went wrong comes out as one line. Everything the kernel does goes through its files, see TALK.md
-K=/sys/kernel/thunder; T=/etc/thunder; LC_ALL=C.UTF-8; umask 022; a=${2-} b=${3-}
+K=/sys/kernel/thunder; T=/etc/thunder; V=/var/lib/thunder; LC_ALL=C.UTF-8; umask 022; a=${2-} b=${3-}
 no() { [ -z "$1" ] || echo "$1"; exit 1; }
 put() { printf '%s\n' "$2" > "$T/.new" && chmod "${3-644}" "$T/.new" && mv "$T/.new" "$T/$1"; }
 val() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1; }
@@ -51,6 +51,9 @@ case "$1" in
         [[ $a =~ ^[0-9]{3,5}x[0-9]{3,5}$ || $a = auto ]] || no; if [ "$b" = later ]; then /usr/lib/thunder/install mode "$a" > /dev/null || no; fi; if [ "$a" = auto ]; then rm -f $T/display; else put display "$a"; fi ;;
     cardrom)        # the driver on the graphics card: try it at the next start, keep it, or leave it alone. An old loader wouldn't know about it
         [[ $a =~ ^(try|keep|off|seen)$ ]] || no; [ "$a" = try ] && /usr/lib/thunder/update loader > /dev/null; [ "$a" = seen ] || /usr/lib/thunder/install cardrom "$a" > /dev/null || no; mkdir -p /run/thunder; echo "$a" > /run/thunder/cardrom ;;
+    nvidia)         # NVIDIA's driver. The kernel reads the letter before it touches the card, and changes it before it does anything else
+        [[ $a =~ ^(try|keep|off|seen)$ ]] || no; mkdir -p /run/thunder $V; case $a in try) c=t;; keep) c=k;; off) c=;; seen) echo seen > /run/thunder/nvidia; exit;; esac
+        [ "$a" != try ] || [ -s /usr/lib/firmware/nvidia/550.163.01/gsp_tu10x.bin ] || no; if [ -n "$c" ]; then printf $c > $V/nvidia.new && mv $V/nvidia.new $V/nvidia; else rm -f $V/nvidia; fi; sync; echo "$a" > /run/thunder/nvidia ;;
     screen)         # and the same picture for the sign-in screen: display, size, which way is up
         [[ $a =~ ^[0-9]{3,5}x[0-9]{3,5}(@[0-9.]{1,12})?$ && $b =~ ^[0-9](\.[0-9]{1,2})?$ && ${4-} =~ ^(normal|90|180|270)$ ]] || no; put screen "display=$a"$'\n'"scale=$b"$'\n'"turn=$4" ;;
     next)           # what the next start should be: setup for the PC's own settings, or a number from the boot list

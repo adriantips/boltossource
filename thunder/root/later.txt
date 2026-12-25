@@ -8,3 +8,5 @@
 /usr/lib/thunder/weather\.py
 /usr/lib/thunder/(print|password|pressed)
 /var/.*
+/usr/lib/firmware/nvidia/.*
+/usr/local/bin/nvidia-smi

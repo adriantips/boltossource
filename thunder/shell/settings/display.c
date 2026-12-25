@@ -8,7 +8,7 @@ static struct scr { char name[64]; int x; } sc[8]; static int ns; static char *p
 static const char *place(int i) { static char s[8]; if (ns == 2 || ns == 3) return !i ? _("Left") : i == ns - 1 ? _("Right") : _("Middle"); g_snprintf(s, sizeof s, "%d", i + 1); return s; }
 static int bypos(const void *a, const void *b) { return ((const struct scr *)a)->x - ((const struct scr *)b)->x; }
 static void keep(const char *key, const char *v, int first) { char *k = g_strdup_printf("%s-%s", key, out); if (ns > 1) th_set(k, v); if (first) th_set(key, v); g_free(k); }
-static GtkWidget *more; static void sharper(void);
+static GtkWidget *more, *nvidia; static void sharper(void), green(void);
 static char lead[64];                           // plug number one. The sign-in screen looks like that one
 static void see(void); static char *later;      // what the kernel says when only the loader can change the size
 static gboolean tock(gpointer d) { int *n = g_object_get_data(d, "n"); GtkWidget *l = g_object_get_data(d, "l"); if (--*n <= 0) { gtk_dialog_response(d, GTK_RESPONSE_CANCEL); return FALSE; } char *s = g_strdup_printf(ngettext("It goes back to how it was in %d second.", "It goes back to how it was in %d seconds.", *n), *n); gtk_label_set_text(GTK_LABEL(l), s); g_free(s); return TRUE; }
@@ -71,6 +71,20 @@ static void card(GtkWidget *w, gpointer to) {
     (void)w; if (!strcmp(to, "try") && !th_ask(win, _("Restart and try it?"), _("If the screen stays dark, hold the power button for five seconds. The start after that is like before."), _("Restart"))) return;
     int go = strcmp(to, "off") || th_wait(th_dialog(win, _("Restart now?"), _("It changes at the next start."), NULL, _("Later"), _("Restart"), NULL)); th_admin(NULL, noted, go ? "thunder-shell restart" : NULL, "cardrom", to, NULL);
 }
+// NVIDIA's own driver. Its files come from Debian the first time, thunder-offer knows how
+static void stopped(int ok, char *o, gpointer d) { (void)o; if (!ok) th_say(win, _("That didn't work.")); else if (d) th_run("thunder-shell restart"); green(); }
+static void nv(GtkWidget *w, gpointer to) {
+    (void)w; if (!strcmp(to, "try")) { th_run(access("/usr/lib/firmware/nvidia/550.163.01/gsp_tu10x.bin", R_OK) ? "thunder-offer nvidia thunder-offer trynvidia" : "thunder-offer trynvidia"); return; }
+    int go = th_wait(th_dialog(win, _("Restart now?"), _("It changes at the next start."), NULL, _("Later"), _("Restart"), NULL)); th_admin(NULL, stopped, GINT_TO_POINTER(go), "nvidia", "off", NULL);
+}
+static void green(void) {
+    char *k = th_kern("display"), *s = k ? th_val(k, "nvidia") : NULL; th_empty(nvidia); int fit = s && !th_live() && th_boss(); gtk_widget_set_visible(nvidia, fit); if (fit) {
+        int on = !strcmp(s, "ok") || !strcmp(s, "kept"), bad = !strcmp(s, "failed") || !strcmp(s, "none"); GtkWidget *q = th_card(nvidia, NULL);
+        th_row(q, _("NVIDIA's driver"), on ? _("The card draws the picture, and games get its 3D") : bad ? _("It was tried, and it didn't work here") : _("Every size your screens can do, more than one screen, and 3D in games. It's new here, so it may not work yet"), on ? th_button(_("Stop using it"), NULL, nv, "off") : th_button(_("Try it"), NULL, nv, "try"));
+        gtk_widget_set_no_show_all(nvidia, FALSE); gtk_widget_show_all(nvidia); gtk_widget_set_no_show_all(nvidia, TRUE);
+    }
+    g_free(k); g_free(s);
+}
 static void setup(GtkWidget *w, gpointer d) { (void)w; (void)d; if (th_ask(win, _("Restart into the PC's own settings?"), _("On ASUS boards press F7, then Boot, CSM, and turn off Launch CSM. F10 saves it."), _("Restart"))) th_admin(NULL, noted, "thunder-shell restart", "next", "setup", NULL); }
 static void sharper(void) {
     char *k = th_kern("display"), *c = k ? th_val(k, "cardrom") : NULL, **v = g_strsplit(k ? k : "", "\n", 0); int w = 0, h = 0, a, b, on = c && (!strcmp(c, "ok") || !strcmp(c, "kept")); th_empty(more);
@@ -89,5 +103,6 @@ void p_display(GtkWidget *p) {
     GtkWidget *c = th_card(p, NULL); th_row(c, _("Resolution"), NULL, res = th_combo(NULL, NULL, setres, NULL)); why = th_add(c, th_wrap("", "dim", 60), 0); gtk_widget_set_no_show_all(why, TRUE);
     gtk_widget_set_no_show_all(th_row(c, _("Refresh rate"), NULL, hz = th_combo(NULL, NULL, sethz, NULL)), TRUE); gtk_widget_show_all(gtk_widget_get_parent(hz)); gtk_widget_hide(gtk_widget_get_parent(hz));
     th_row(c, _("Size of everything"), _("Bigger is easier to read on a sharp screen"), size = th_combo(sz, NULL, setsize, NULL)); th_row(c, _("Picture"), NULL, turned = th_combo(tn, NULL, setturn, NULL));
+    nvidia = th_add(p, th_box(1, 0, 0), 0); gtk_widget_set_no_show_all(nvidia, TRUE); green();
     more = th_add(p, th_box(1, 0, 0), 0); gtk_widget_set_no_show_all(more, TRUE); sharper(); see();
 }
