@@ -454,9 +454,10 @@ static int fault(struct mm *m, u64 va, int w, int x, struct file **hold) {
     if (v->flags & VMF_PFN) {
         // Map the whole neighbourhood, a framebuffer is going to be touched end to end.
         u64 a = MAX(v->start, va & ~0x1FFFFull), b = MIN(v->end, (va & ~0x1FFFFull) + 0x20000);
+        u64 (*own)(struct vma *, u64) = v->file ? v->file->op->pfn : 0;
         for (; a < b; a += PG_SZ) {
             u64 *q = walk(m, a, 1);
-            if (q && !HAS(*q)) *q = (v->pfn + ((a - v->start) >> 12)) << 12 | P_P | P_U | P_A | P_PFN | (v->prot & PROT_WRITE ? P_W | P_D : 0) | P_NX | (v->cache == 1 ? PTE_PWT : v->cache == 2 ? PTE_PCD : 0);
+            if (q && !HAS(*q)) *q = (own ? own(v, v->pfn + ((a - v->start) >> 12)) : v->pfn + ((a - v->start) >> 12)) << 12 | P_P | P_U | P_A | P_PFN | (v->prot & PROT_WRITE ? P_W | P_D : 0) | P_NX | (v->cache == 1 ? PTE_PWT : v->cache == 2 ? PTE_PCD : 0);
         }
         return 0;
     }
