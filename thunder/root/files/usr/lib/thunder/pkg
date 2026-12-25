@@ -91,6 +91,14 @@ def space(n):
     if n + 60e6 > free: raise No((_("It needs {} MB and there's {} MB left in memory. Install ThunderOS to a disk first.") if ram else _("It needs {} MB and there's {} MB left on the disk.")).format(round(n / 1e6), round(free / 1e6)))
 
 def get(url, to, lo, hi, what, sha=None):
+    # Debian only keeps the newest of everything there, and the older ones in a museum. If we know the file by its checksum, either will do
+    old = 'https://snapshot.debian.org/archive/debian/20261201T000000Z/' + url[30:] if sha and url.startswith('https://deb.debian.org/debian/') else None
+    if not old: return fetch(url, to, lo, hi, what, sha)
+    try: return fetch(url, to, lo, hi, what, sha)
+    except No:
+        if stopped(): raise
+        return fetch(old, to, lo, hi, what, sha)
+def fetch(url, to, lo, hi, what, sha=None):
     if urllib.parse.urlparse(url).scheme != 'https' and not url.startswith(TEST): raise No(_('That download is not over a safe connection.'))
     say(lo, _('Downloading {}').format(what)); h = hashlib.sha256(); os.makedirs(CACHE, exist_ok=True)
     try:
@@ -264,7 +272,7 @@ def install(names):
             if 'parts' in a: parts(a); continue
             for l in a.get('ask', '').split('|'):           # answers to questions its installer would ask
                 if l: subprocess.run(['debconf-set-selections'], input=l.strip() + '\n', text=True)
-            if 'flat' in a: flat(a); continue
+            if 'flat' in a: flat(a); run(f'{MAKE}/nvidia', 'flat'); continue
             if 'apt' in a or 'repo' in a:
                 refresh(hi=10); p = shop.pkgs(a) + a.get('need', '').split()
                 if 'repo' in a:
@@ -393,6 +401,7 @@ def main(v):
     elif v == ['update']: return update()
     elif v == ['count']: return count()
     elif v == ['again']:                         # after an update there's a new pack, so what came out of the old one does too
+        if os.path.exists(f'{MAKE}/nvidia'): run(f'{MAKE}/nvidia', 'flat')      # apps from Flathub have a copy of our part
         for i in os.listdir(shop.MINE) if os.path.isdir(shop.MINE) else ():
             try: unpack(i)
             except No: repack(i)

@@ -1,0 +1,16 @@
+#!/bin/bash
+# What NVIDIA only gives out as finished files: the firmware its cards boot with, and its 3D. Out of Debian's packages, but without the rest of them. Called by pkg as root: nvidia put DIR FILE.. | nvidia flat | nvidia drop
+V=550.163.01; G=/opt/nvidia; F=/usr/lib/firmware/nvidia; P=/usr/lib/thunder/present; N=org.freedesktop.Platform.GL.nvidia-${V//./-}; X=/var/lib/flatpak/extension/$N; I=/usr/lib/x86_64-linux-gnu/GL/nvidia-${V//./-}
+drop() { rm -rf $G $F $X /etc/ld.so.conf.d/thunder-nvidia.conf /etc/vulkan/icd.d/nvidia.json /etc/vulkan/implicit_layer.d/thunder-present.json /usr/local/bin/nvidia-smi; ldconfig; }
+icd() { printf '{ "file_format_version": "1.0.1", "ICD": { "library_path": "%s", "api_version": "1.3.277" } }\n' "$1"; }
+layer() { sed "s|LIB|$1|" $P/layer.json; }       # ours: it brings what the card drew into a window
+# Apps from Flathub bring their own everything, except this. They look for it by the driver's version
+flat() {
+    [ -d /var/lib/flatpak ] && [ -d $G/lib ] || return 0; local x=$X/x86_64/1.4; rm -rf $X; mkdir -p $x/{lib,vulkan/icd.d,vulkan/implicit_layer.d}
+    cp -al $G/lib/. $x/lib/ 2>/dev/null || cp -a $G/lib/. $x/lib/; cp $P/libthunder-present.so $x/lib/; icd $I/lib/libGLX_nvidia.so.0 > $x/vulkan/icd.d/nvidia.json; layer $I/lib/libthunder-present.so > $x/vulkan/implicit_layer.d/thunder-present.json; chown -R root:root $X; }
+case $1 in flat) flat; exit;; put) drop;; *) drop; exit 0;; esac
+set -e; trap '[ $? = 0 ] || { cd /; drop; }' EXIT; d=$2; shift 2; for f in "$@"; do dpkg-deb -x "$f" "$d/x"; rm -f "$f"; done; cd "$d/x"
+mkdir -p "$d/lib" /etc/vulkan/{icd,implicit_layer}.d $F /usr/local/bin; find usr/lib/x86_64-linux-gnu -name '*.so*' -exec mv -t "$d/lib" {} +; [ -e "$d/lib/libGLX_nvidia.so.0" ] && [ -s usr/lib/firmware/nvidia/$V/gsp_tu10x.bin ]
+mkdir -p $G; mv "$d/lib" $G/lib; mkdir $G/doc; for i in usr/share/doc/*/copyright; do cp "$i" "$G/doc/$(basename "$(dirname "$i")")"; done; mv usr/lib/nvidia/current/nvidia-smi $G/; ln -s $G/nvidia-smi /usr/local/bin/nvidia-smi
+layer $P/libthunder-present.so > /etc/vulkan/implicit_layer.d/thunder-present.json; icd libGLX_nvidia.so.0 > /etc/vulkan/icd.d/nvidia.json; echo $G/lib > /etc/ld.so.conf.d/thunder-nvidia.conf; flat
+chown -R root:root $G; ldconfig; mv usr/lib/firmware/nvidia/$V $F/      # last, because that's how Apps knows it's all there

@@ -15,6 +15,10 @@ CATS = {'chat': N_('Chat'), 'web': N_('Internet'), 'office': N_('Office'), 'crea
 _c = configparser.ConfigParser(interpolation=None); _c.optionxform = str; _c.read(INI)
 REPOS = {s[5:]: dict(_c[s]) for s in _c.sections() if s.startswith('repo:')}
 APPS = {s: dict(_c[s], id=s) for s in _c.sections() if not s.startswith('repo:')}
+def cards():
+    try: return ['nvidia'] if 'nvidia=' in open('/sys/kernel/thunder/display').read() else []
+    except OSError: return []
+for s in [s for s, a in APPS.items() if a.get('card', 'any') not in ['any', *cards()] and not os.path.exists(a['gives'])]: del APPS[s]        # nothing this PC could use
 for a in APPS.values():        # ours are called what they are, in your language
     if 'pack' in a or 'words' in a: a['english'] = a['name']; a['name'] = tr(a['name'])
 def server():
