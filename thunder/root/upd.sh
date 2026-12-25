@@ -6,7 +6,7 @@ bash comp.sh $B $B/bin > comp.log 2>&1 || { grep -E "error|didn" comp.log | head
 V=$(cat VERSION); D=$(cat DATE)
 python3 mktheme.py $B/files; (cd files/usr/share/backgrounds/thunder; for f in *.svg; do rsvg-convert $f -o ${f%.svg}.png & done; wait; rm *.svg); rsvg-convert -f pdf files/usr/share/thunder/testpage.svg -o files/usr/share/thunder/testpage.pdf; rm files/usr/share/thunder/testpage.svg
 mkdir -p files/usr/bin files/usr/sbin files/usr/lib/thunder/boot files/usr/share/misc; mv bin/thunder-init bin/thunder-veil files/usr/sbin/; mv bin/thunder-check files/usr/lib/thunder/check; mv bin/thunder-rescue files/usr/lib/thunder/rescue; for i in $(ls extras); do mkdir -p extras/$i/usr/bin; mv bin/thunder-$i extras/$i/usr/bin/; done; mv bin/thunder-* files/usr/bin/; mkdir -p files/usr/games; mv bin/xrandr files/usr/games/
-cp k/* files/usr/lib/thunder/boot/; cp ids/* files/usr/share/misc/; [ ! -d lang ] || python3 lang.py build lang files extras
+cp k/* files/usr/lib/thunder/boot/; mv files/usr/lib/thunder/boot/nvidia.mod files/usr/lib/thunder/; mv bin/present files/usr/lib/thunder/; cp shell/present/layer.json files/usr/lib/thunder/present/; cp ids/* files/usr/share/misc/; [ ! -d lang ] || python3 lang.py build lang files extras
 # Our other programs wait in one small file until somebody ticks them
 python3 - <<'P'
 import lzma, os, tarfile

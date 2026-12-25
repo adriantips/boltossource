@@ -1,0 +1,2 @@
+{ "file_format_version": "1.2.0", "layer": { "name": "VK_LAYER_THUNDER_present", "type": "GLOBAL", "library_path": "LIB", "api_version": "1.4.300", "implementation_version": "1",
+  "description": "Brings what an NVIDIA card drew into a window on ThunderOS", "disable_environment": { "THUNDER_NO_PRESENT": "1" } } }
