@@ -68,6 +68,7 @@ static void disk_part(void) {
 }
 static void net_part(void) {
     say("\n## Network\n"); for (struct netif *n = netif_list(); n; n = n->next) say("%s: made by %02x:%02x:%02x, %s, in %lu (%lu MB, %lu lost), out %lu (%lu MB, %lu failed)\n", n->name, n->mac[0], n->mac[1], n->mac[2], n->link_up ? "cable in" : "no cable", n->rx_packets, n->rx_bytes >> 20, n->rx_dropped, n->tx_packets, n->tx_bytes >> 20, n->tx_errors);
+    void nic_tell(void (*say)(const char *, ...)); nic_tell(say);
 }
 static void usb_part(void) { say("\n## USB\n"); usb_turn(); static void (*const u[])(void) = { c0_usb_tell, c1_usb_tell, c2_usb_tell, c3_usb_tell }; for (int i = 0; i < 4; i++) u[i](); usb_done(); usbdisk_tell(); }
 static void mem_part(void) { say("\n## Memory\n"); again_map(); }

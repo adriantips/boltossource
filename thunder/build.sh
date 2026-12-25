@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 T="${BOLTOS_TOOLS:-$PWD/build/.tools/env/bin}"; [ -x "$T/clang" ] && export PATH="$T:$PATH"
 O=${TH_OUT:-build/thunder}/k; mkdir -p $O
 [ -f include/buildid.h ] || printf '#pragma once\n#define BOLT_BUILD_ID "thunder"\n#define BOLT_VERSION "%s"\n' "$(cat kernel/VERSION)" > include/buildid.h
+python3 thunder/drivers/ids.py $O/nicids.new; cmp -s $O/nicids.new $O/nicids.h || cp $O/nicids.new $O/nicids.h
 [ -f $O/gen/usbmatch.h ] || { mkdir -p $O/gen; python3 mkids.py $O/gen/ids.bin --match $O/gen/pcimatch.h --usbmatch $O/gen/usbmatch.h > /dev/null; }
 CF=(-I$O/gen --target=x86_64-elf -ffreestanding -fno-pic -fno-pie -mcmodel=kernel -mno-red-zone -mgeneral-regs-only -fstack-protector-strong -mstack-protector-guard=global -mretpoline-external-thunk
     -fno-omit-frame-pointer -fno-strict-aliasing -O2 -std=gnu11 -Iinclude -Ithunder/kernel -Wall -Wextra -Wno-unused-parameter -Wno-misleading-indentation -g -c)
@@ -69,10 +70,10 @@ fix('virtio_input.c', ('    case 87: return 0x57;', '    case 99: return 0x80 | 
 P
 [ -f thunder/kernel/old.txt ] && OLD+=($(grep -v '^#' thunder/kernel/old.txt))
 OBJ=($O/kboot.o $O/trap.o); fail=$O/.fail; rm -f $fail
-cc1() { local c=$1 o=$2; shift 2; if [ "$o" -nt "$c" ] && [ "$o" -nt thunder/kernel/k.h ] && [ "$o" -nt thunder/kernel/block.h ] && [ "$o" -nt thunder/kernel/sock.h ] && [ "$o" -nt thunder/build.sh ] && [ "$o" -nt thunder/kernel/net.h ] && [ "$o" -nt thunder/kernel/loader.h ] && [ "$o" -nt thunder/kernel/gpu.h ] && [ "$o" -nt thunder/kernel/mod.h ] && [ "$o" -nt thunder/kernel/wl.h ] && [ "$o" -nt thunder/kernel/disk.h ]; then return; fi; clang "${CF[@]}" "$@" "$c" -o "$o" || { rm -f "$o"; echo "$c" >> $fail; }; }
+cc1() { local c=$1 o=$2; shift 2; if [ "$o" -nt "$c" ] && [ "$o" -nt thunder/kernel/k.h ] && [ "$o" -nt thunder/kernel/block.h ] && [ "$o" -nt thunder/kernel/sock.h ] && [ "$o" -nt thunder/build.sh ] && [ "$o" -nt thunder/kernel/net.h ] && [ "$o" -nt thunder/kernel/loader.h ] && [ "$o" -nt thunder/kernel/gpu.h ] && [ "$o" -nt thunder/kernel/mod.h ] && [ "$o" -nt thunder/kernel/wl.h ] && [ "$o" -nt thunder/kernel/disk.h ] && [ "$o" -nt thunder/drivers/nic.h ] && [ "$o" -nt $O/nicids.h ]; then return; fi; clang "${CF[@]}" "$@" "$c" -o "$o" || { rm -f "$o"; echo "$c" >> $fail; }; }
 n=0
 for c in "${OLD[@]}"; do [ -f "$O/src/${c#drivers/}" ] && c=$O/src/${c#drivers/}; o=$O/o_$(basename "${c%.c}").o; OBJ+=("$o"); x=(); case $c in */virtio_input.c) x=(-Dmouse_x=th_mouse_x -Dmouse_inject=th_mouse_inject);; net/crypto.c) x=(-Dx25519=old_x25519);; kernel/kprintf.c) x=(-Dpanic=old_panic);; esac; cc1 "$c" "$o" -w "${x[@]}" & n=$((n+1)); [ $((n % 8)) = 0 ] && wait; done
-for c in thunder/kernel/*.c ${TH_SIM:+thunder/test/wlsim.c}; do [ "$c" = thunder/kernel/vdso.c ] && continue; b=$(basename "${c%.c}")
+for c in thunder/kernel/*.c thunder/drivers/*.c ${TH_SIM:+thunder/test/wlsim.c}; do [ "$c" = thunder/kernel/vdso.c ] && continue; b=$(basename "${c%.c}")
     case $b in usb) for k in 0 1 2 3; do o=$O/t_$b$k.o; OBJ+=("$o"); cc1 "$c" "$o" -Os -DNTH=$k -I$O -I$O/src -Idrivers & done; wait; continue;; esac
     o=$O/t_$b.o; OBJ+=("$o"); [ $b = main ] && { rm -f "$o"; CF+=(-DSTAMP="\"$(date +%m%d-%H%M)\""); }; cc1 "$c" "$o" -I$O -I$O/src -Idrivers & n=$((n+1)); [ $((n % 8)) = 0 ] && wait; done
 wait

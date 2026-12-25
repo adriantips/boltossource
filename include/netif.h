@@ -21,6 +21,7 @@ struct netif {
 
 void          net_init(void);
 void          netif_register(struct netif *nif);
+void          netif_drop(struct netif *nif);
 void          netif_name_next(char name[8]);
 struct netif *netif_default(void);
 struct netif *netif_list(void);

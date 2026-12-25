@@ -4,7 +4,7 @@
 #undef netif
 #undef ETH_ALEN
 #include "net.h"
-extern void sys_add(const char *path, const char *text);
+extern void sys_add(const char *path, const char *text), sys_cut(const char *path);
 
 static int mc_in(u32 grp, struct nif *n), lo_out(struct nif *n, u8 *p, u32 len, u32 via);
 struct nif g_nif[NIFS]; struct route *g_routes; static struct waitq netq; static volatile int kick; static int dnsnew = 1;
@@ -272,14 +272,16 @@ void lo_run(void) {
 
 // ---- the thread that keeps it all going
 int g_wlhold;            // Wi-Fi went by itself, and is on its way back
-static void plug(struct nif *n, int in) { char p[64]; snprintf(p, 64, "/sys/class/net/%s/operstate", n->name); sys_add(p, in ? "up\n" : "down\n"); snprintf(p, 64, "/sys/class/net/%s/carrier", n->name); sys_add(p, in ? "1\n" : "0\n"); }
+extern int g_deaf; int nic_speed(struct boltnif *b); const char *nic_chip(struct boltnif *b);
+static void plug(struct nif *n, int in) { char p[64], v[16]; int mb = in ? nic_speed(n->b) : 0; if (nic_chip(n->b)) { snprintf(v, 16, "%d\n", mb ? mb : -1); snprintf(p, 64, "/sys/class/net/%s/speed", n->name); sys_add(p, v); } snprintf(p, 64, "/sys/class/net/%s/operstate", n->name); sys_add(p, in ? "up\n" : "down\n"); snprintf(p, 64, "/sys/class/net/%s/carrier", n->name); sys_add(p, in ? "1\n" : "0\n"); }
 static void add_new(void) {
+    for (int k = 1; k < NIFS; k++) if (g_nif[k].on && g_nif[k].b) { struct boltnif *b = netif_list(); while (b && b != g_nif[k].b) b = b->next; if (!b) { struct nif *n = &g_nif[k]; plug(n, 0); dhcp_lost(n); nif_del(n); n->b = 0; static const char *const f[] = { "speed", "operstate", "carrier", "address", "type", "wireless/status", "wireless", "" }; for (u32 i = 0; i < ARRLEN(f); i++) { char p[64]; snprintf(p, 64, "/sys/class/net/%s%s%s", n->name, f[i][0] ? "/" : "", f[i]); sys_cut(p); } } }      // pulled out
     for (struct boltnif *b = netif_list(); b; b = b->next) {
         if (b->rx_hook) continue;                       // somebody else is using this one
         int k = 1, c = 0; while (k < NIFS && !(g_nif[k].on && g_nif[k].b == b)) k++;
         if (k < NIFS) continue;
-        int air = b->name[0] == 'w'; for (int i = 1; i < NIFS; i++) c += g_nif[i].on && g_nif[i].b && (g_nif[i].name[0] == 'w') == air;
-        char nm[16], p[64], t[32]; snprintf(nm, 16, air ? "wlan%d" : "eth%d", c); struct nif *n = nif_new(nm, 1500); if (!n) return;
+        int air = b->name[0] == 'w'; char nm[16], p[64], t[32]; for (int i = 1; i; c++) { snprintf(nm, 16, air ? "wlan%d" : "eth%d", c); for (i = NIFS - 1; i > 0 && !(g_nif[i].on && !strcmp(g_nif[i].name, nm)); i--) { } }      // the first name nobody has
+        struct nif *n = nif_new(nm, 1500); if (!n) return;
         n->b = b; n->out = eth_out; memcpy(n->mac, b->mac, 6); n->d.st = D_FIND; net_note(16, n, 0); if (b->link_up) { nif_up(n, 1); dhcp_go(n); }
         snprintf(p, 64, "/sys/class/net/%s/address", nm); snprintf(t, 32, "%02x:%02x:%02x:%02x:%02x:%02x\n", b->mac[0], b->mac[1], b->mac[2], b->mac[3], b->mac[4], b->mac[5]); sys_add(p, t);
         snprintf(p, 64, "/sys/class/net/%s/type", nm); sys_add(p, "1\n"); if (air) { snprintf(p, 64, "/sys/class/net/%s/wireless/status", nm); sys_add(p, "0\n"); } plug(n, !air || b->link_up);
@@ -307,10 +309,12 @@ static void net_thread(void *a) {
         }
         for (int i = 1; i < NIFS; i++) if (g_nif[i].on && g_nif[i].b) dhcp_tick(&g_nif[i], t);
         if (dnsnew) { dnsnew = 0; write_dns(); }
+        if (g_deaf) { static u64 busy, had; u64 now = 0; for (struct boltnif *b = netif_list(); b; b = b->next) now += b->rx_packets; if (now != had) { had = now; busy = t; } w = t - busy < 50000000 ? 200000 : 4000000; }
         if (!kick) sleep_on(&netq, now_ns() + w);
     }
 }
 void inet_init(void) {
-    net_init(); struct nif *l = nif_new("lo", 65535); l->lo = 1; l->out = lo_out; l->ip = IP4(127, 0, 0, 1); l->mask = 255; l->up = 1; ipid = (u16)krand();
+    struct boltnif *b = netif_list(), *x; net_init(); for (; b; b = x) { x = b->next; netif_register(b); }      // USB ones were here first, and starting forgets them
+    struct nif *l = nif_new("lo", 65535); l->lo = 1; l->out = lo_out; l->ip = IP4(127, 0, 0, 1); l->mask = 255; l->up = 1; ipid = (u16)krand();
     add_new(); task_new_kernel(net_thread, 0, "net");
 }

@@ -38,6 +38,10 @@ void netif_register(struct netif *nif) {
             nif->name, mac_str(nif->mac, buf), nif->link_up ? "up" : "down");
 }
 
+void netif_drop(struct netif *nif) {
+    for (struct netif **q = &netifs; *q; q = &(*q)->next) if (*q == nif) { *q = nif->next; break; }
+}
+
 void netif_name_next(char name[8]) {
     static int n;
     snprintf(name, 8, "eth%d", n++);

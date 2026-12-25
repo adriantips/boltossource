@@ -247,6 +247,10 @@ void sys_dir(const char *p) { char b[256]; strlcpy(b, p, 254); strlcat(b, "/", 2
 static void put_link(const char *p, const char *t) { char b[256]; strlcpy(b, p, 256); parents(b); vfs_mknod(g_root, 1 + p, S_IFLNK | 0777, 0, t); }
 static void later(const char *p, const char *t, int l) { struct late *x = kzalloc(sizeof *x); x->p = kstrdup(p); x->t = kstrdup(t); x->lnk = l; *latee = x; latee = &x->next; }
 void sys_add(const char *p, const char *t) { if (sysup) put_text(p, t); else later(p, t, 0); }
+void sys_cut(const char *p) {              // one of them isn't true any more
+    char last[260]; if (!sysup) return; struct dentry *d = path_walk(g_root, 1 + p, LK_PARENT, last); if (IS_ERR(d)) return;
+    struct dentry *x = d_lookup(d, last); if (!IS_ERR(x)) { if (x->i && !d->i->op->unlink(d->i, last, x->i)) { d_drop(x); d_stale(d, last); } d_put(x); } d_put(d);
+}
 void sys_link(const char *p, const char *t) { if (sysup) put_link(p, t); else later(p, t, 1); }
 struct sb *sysfs_new(void) { struct sb *s = tmpfs_new(0755); s->type = "sysfs"; strcpy(s->src, "sysfs"); s->statfs = s_statfs; return s; }
 static void uuid(char *o) { u8 r[16]; krand_bytes(r, 16); r[6] = (r[6] & 15) | 0x40; r[8] = (r[8] & 63) | 0x80; char *p = o; for (int i = 0; i < 16; i++) { snprintf(p, 3, "%02x", r[i]); p += 2; if (i == 3 || i == 5 || i == 7 || i == 9) *p++ = '-'; } *p++ = '\n'; *p = 0; }
