@@ -2,7 +2,7 @@
 // Three lists: frames out, empty places in, and one where it writes down what happened to either.
 #include "nic.h"
 #include "nicids.h"
-enum { CTST = 4, POWER = 7, IMSK = 0xC, HWMSK = 0x14, ISRC2 = 0x1C, ICR = 0x2C, MAC1 = 0x100, CHIPREV = 0x11A, CHIPID = 0x11B, RAMSIZE = 0x11C, GATE = 0x11D, CLOCK = 0x120, TST1 = 0x158, GPIO = 0x15C, RAMTO = 0x190, RAMCTL = 0x1A0, QUEUE = 0x400, PREF = 0x450, RAMBUF = 0x800, RXF = 0xC40, TXF = 0xD40, STAT = 0xE80, GMACCTL = 0xF00, GPHYCTL = 0xF04, GMACMSK = 0xF0C, GMACLINK = 0xF10, PCICFG = 0x1C00, GMAC = 0x2800 };
+enum { CTST = 4, POWER = 7, IMSK = 0xC, HWMSK = 0x14, ISRC2 = 0x1C, ICR = 0x2C, MAC1 = 0x100, CHIPREV = 0x11A, CHIPID = 0x11B, RAMSIZE = 0x11C, GATE = 0x11D, CLOCK = 0x120, TST1 = 0x158, GPIO = 0x15C, RAMTO = 0x190, RAMCTL = 0x1A0, TXARB = 0x210, QUEUE = 0x400, PREF = 0x450, RAMBUF = 0x800, RXF = 0xC40, TXF = 0xD40, STAT = 0xE80, GMACCTL = 0xF00, GPHYCTL = 0xF04, GMACMSK = 0xF0C, GMACLINK = 0xF10, PCICFG = 0x1C00, GMAC = 0x2800 };
 enum { QRX = 0, QTX = 0x280, XL = 0xB3, ECU = 0xB4, EX = 0xB5, EC = 0xB6, FE = 0xB7, FEP = 0xB8 };
 #define NST 1024u
 struct own { struct dma_buf st; u32 id, rev, at, sentto, gp; };
@@ -31,7 +31,7 @@ static void ram(struct nic *n, u32 q, u32 from, u32 kb, int in) {        // in 8
 static int m_start(struct nic *n) {
     struct own *o = O(n); if (rb(n, CHIPID) == 0xFF) return -1; if (!o->st.virt && dma_alloc(NST * 8, &o->st)) return -1;
     memset(o->st.virt, 0, NST * 8); memset(n->td.virt, 0, n->ntx * 8); o->at = o->sentto = o->gp = 0; const u8 *m = n->nif.mac;
-    for (u32 i = 0; i < 12; i++) wb(n, RAMTO + i, 36); wb(n, RAMCTL, 2);
+    for (u32 i = 0; i < 12; i++) wb(n, RAMTO + i, 36); wb(n, RAMCTL, 2); wb(n, TXARB, 2);
     ww(n, GMAC + 4, 0); mii_go(n); (void)rb(n, GMACCTL + 8); ww(n, GMAC + 0x88, rw(n, GMAC + 0x88) & ~0x20);
     ww(n, GMAC + 0xC, 0x8000 | 0x4000 | 0x2000); ww(n, GMAC + 8, 4 << 10); ww(n, GMAC + 0x10, 0xFFFF); ww(n, GMAC + 0x14, 3 << 14 | 11 << 9 | 28 << 4 | 4); ww(n, GMAC + 0x18, 28 << 11 | 0x1E);
     for (u32 k = 0; k < 2; k++) for (u32 i = 0; i < 3; i++) ww(n, GMAC + 0x1C + k * 12 + i * 4, m[i * 2] | (u32)m[i * 2 + 1] << 8);
