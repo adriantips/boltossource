@@ -201,9 +201,10 @@ go in `/etc/thunder/trackers.txt`.
   says which one has the panel. If a monitor doesn't say what size it is, it
   gets 1920x1080.
 - **Most Wi-Fi cards.** Realtek's RTL8821CE is the one with a driver. It joins
-  open and WPA2 networks, not WPA3 or company ones. Ethernet and USB tethering
-  work. Settings, Network shows which card you have, and `thunder hardware`
-  lists the rest.
+  open and WPA2 networks, not WPA3 or company ones. Nearly every laptop has a
+  different one, so bring a cable, a USB adapter, or a phone with USB
+  tethering. Settings, Network shows which card you have, and `thunder
+  hardware` lists the rest.
 - **Playing Roblox** is unproven. Sober installs and starts Roblox, and then
   asks for a real graphics card, which an emulator hasn't got.
 - **32-bit programs**, apart from Windows ones. That includes the Steam
@@ -226,6 +227,35 @@ go in `/etc/thunder/trackers.txt`.
 - **A few apps ignore the dark theme**, because they bring their own copy of Qt.
   Prism Launcher is one. It has a dark theme of its own to pick.
 - USB on PCs without USB 3 (roughly before 2012).
+
+## Network cards
+
+| Maker | Which |
+| --- | --- |
+| Intel | PRO/100, PRO/1000, 82540 to 82583, ICH8 to ICH10, I210, I211, I217 to I219, I225, I226, I350 |
+| Realtek | RTL8139, RTL8169, RTL8101 to RTL8168, RTL8125, RTL8126 |
+| Killer | E2200 to E2600, E3000, E5000 |
+| Atheros, Qualcomm | AR8131, AR8132, AR8151, AR8152, AR816x, QCA817x |
+| Broadcom | BCM4401, BCM5705 to BCM5906, BCM57760 to BCM57795 |
+| Marvell | Yukon and Yukon 2: 88E8001 to 88E8075 |
+| Older | VIA Rhine and Velocity, 3Com 3c900 and 3c905, SiS 900, National DP83815, IC Plus IP100A, AMD PCnet, NE2000, DEC Tulip and its copies |
+| USB | anything that speaks CDC (ECM, NCM or EEM) or RNDIS, which is most adapters, docks and Android phones. Also ASIX AX88772 and AX88179, Microchip LAN95xx, and Davicom DM9601 |
+
+What that's worth depends on how it was tested:
+
+- **Against somebody else's idea of the chip:** PRO/100, PRO/1000, 82574, 82576,
+  RTL8139, PCnet, NE2000, Tulip, CDC-ECM and RNDIS run on QEMU's own models.
+- **Against our own idea of it:** the others run on pretend cards from
+  `test/pretend/`. That finds slips, not misunderstandings, so expect a few to
+  need fixing on the real thing.
+- **Against nothing at all:** Intel's ICH, 82577 to I219, I225 and I226. Nobody
+  has made a model of those.
+
+If yours doesn't work, Settings, About, Check this PC writes down what its driver
+saw.
+
+Not there: iPhone tethering, NVIDIA nForce, JMicron, Aquantia, SiS 190, the older
+Attansic chips, and VMware's vmxnet3 (pick E1000 there).
 
 Nearly all testing so far has been in QEMU. The first real PC, a desktop with an
 ASUS TUF B360 board, starts it and has already found bugs QEMU never would.
@@ -277,6 +307,7 @@ through small text files, and `TALK.md` says what's in them.
 | `boot/` | BIOS and UEFI loaders |
 | `kernel/` | the kernel |
 | `nv/` | the NVIDIA driver, around NVIDIA's own open core |
+| `drivers/` | network cards. `ids.py` picks their chips out of pci.ids and usb.ids |
 | `user/` | init, Rescue, and the daemon behind Opsec |
 | `shell/` | panel, menu, Settings, installer, sign-in and lock screens, Apps, and the everyday programs |
 | `root/` | what gets added to Debian's packages, the package manager, updates, and the translations in `lang/` |
