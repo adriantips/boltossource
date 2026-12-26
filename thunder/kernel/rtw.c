@@ -1,5 +1,6 @@
 // Realtek's RTL8821C, the Wi-Fi card in a lot of PCs. What it wants to hear, and in which order, comes from reading Realtek's
 // published driver. The numbers its radio likes are theirs too and live in rtwtab.c. It won't do a thing without its own firmware.
+// The same chip also comes on USB sticks. rtwusb.c builds this file a second time for those, with rtwusb.h where the rings are.
 #include "wl.h"
 #include "rtw.h"
 #include "hw.h"
@@ -10,35 +11,51 @@
 int pci_list(struct pci_dev *o, int n);
 #define B(n) (1u << (n))
 #define FW "/usr/lib/firmware/rtw88/rtw8821c_fw.bin"
-static struct pci_dev pd; static volatile void *R; static u32 rsize; static int live, irqs, cut, ch = 1, wide, five, joined, looking;
+static int live, cut, ch = 1, wide, five, joined, looking;
 static u8 ef[512]; static int rfe, btg, share, bt; static u32 chp[3]; static u16 bound; static struct wlpeer who;
 static struct { int igi, ccklv, cckavg, cckpd, heat, asked, rs, floor, fails; u32 cckfa, ofdmfa; u8 rate, iqk; } dm;
-static struct wl me; static char where[40];
+static struct wl me; static char where[40]; static int known;
+static void nap(int ms) { sleep_on(0, now_ns() + (u64)ms * 1000000); }
+enum { Q_BCN = 5, Q_HI, Q_H2C, NQ };
+static u32 nsent[NQ], late, odd; static u16 seq; static int box, nsaid; static u8 said[16]; static void take(u8 *b, u32 room);
 
+#ifdef RTW_USB
+#include "rtwusb.h"
+#else
+static struct pci_dev pd; static volatile void *R; static u32 rsize; static int irqs;
+#define NAME "Realtek RTL8821CE"
+#define BUS 1
+#define THERE (R != 0)
+#define PQ 0xC5A0                            // which queue goes through which door, and how much room is behind each
+#define PLOW 16
+#define PEXTRA 14
+#define COEX_NOTE() do { if (rsize > 0xFF1A) w8(0xFF1A, 0); } while (0)
+#define bus_init() do { } while (0)
+#define bus_tick() do { } while (0)
 // A card that's gone reads as all ones, slowly. A few of those in a row and we stop asking
 static int gone, ones;
 static void missing(void) { if (++ones < 6) return; ones = 0; if (mmio_read32(R, 0xF0) == ~0u) { gone = 1; me.bad = 1; } }
 static u32 r32(u32 a) { if (gone) return ~0u; u32 v = mmio_read32(R, a); if (v == ~0u) missing(); else ones = 0; return v; }
 static u16 r16(u32 a) { if (gone) return 0xFFFF; u16 v = mmio_read16(R, a); if (v == 0xFFFF) missing(); return v; } static u8 r8(u32 a) { if (gone) return 0xFF; u8 v = mmio_read8(R, a); if (v == 0xFF) missing(); return v; }
 static void w32(u32 a, u32 v) { if (!gone) mmio_write32(R, a, v); } static void w16(u32 a, u32 v) { if (!gone) mmio_write16(R, a, (u16)v); } static void w8(u32 a, u32 v) { if (!gone) mmio_write8(R, a, (u8)v); }
+#endif
 static void on8(u32 a, u32 b) { w8(a, r8(a) | b); } static void off8(u32 a, u32 b) { w8(a, r8(a) & ~b); }
 static void on32(u32 a, u32 b) { w32(a, r32(a) | b); } static void off32(u32 a, u32 b) { w32(a, r32(a) & ~b); }
 static void m32(u32 a, u32 m, u32 v) { w32(a, (r32(a) & ~m) | (v << __builtin_ctz(m) & m)); }
 static void m8(u32 a, u32 m, u32 v) { w8(a, (r8(a) & ~m) | (v << __builtin_ctz(m) & m)); }
-static void nap(int ms) { sleep_on(0, now_ns() + (u64)ms * 1000000); }
 static void breathe(void) { static u64 last; if (now_ns() - last > 2000000) { nap(1); last = now_ns(); } }     // long jobs let the others in
 static int ready(u32 a, u32 m, u32 want) { for (int i = 0; i < 1000; i++) { if ((r32(a) & m) == want) return 1; if (gone) break; delay_us(10); breathe(); } return 0; }
-static int stuck(const char *what) { strlcpy(where, what, 40); kprintf("[wifi] stuck at: %s (cr=%x fw=%x sys=%x)\n", what, r32(0x100), r32(0x80), r32(4)); return -EIO; }
+static int stuck(const char *what) { if (me.away) return -EIO; strlcpy(where, what, 40); kprintf("[wifi] stuck at: %s (cr=%x fw=%x sys=%x)\n", what, r32(0x100), r32(0x80), r32(4)); return -EIO; }
 
+#ifndef RTW_USB
 // ---- the rings. Every slot has a buffer of its own for good, so sending is writing into the next one
-enum { Q_BCN = 5, Q_HI, Q_H2C, NQ };
 static const struct { u16 base, num, ix, n; u8 sel; } qr[NQ] = { { 0x330, 0x38A, 0x3AC, 128, 1 }, { 0x328, 0x388, 0x3A8, 256, 0 }, { 0x320, 0x386, 0x3A4, 128, 5 }, { 0x318, 0x384, 0x3A0, 128, 6 },
     { 0x310, 0x380, 0x3B0, 128, 18 }, { 0x308, 0, 0, 1, 16 }, { 0x340, 0x38C, 0x3B8, 128, 17 }, { 0x1320, 0x1328, 0x132C, 128, 19 } };
-static struct { struct dma_buf d, b; u32 wp; } q[NQ]; static u32 nsent[NQ];
+static struct { struct dma_buf d, b; u32 wp; } q[NQ];
 #define NRX 256
 #define RXSZ 11478
 #define SLOT 2048u
-static struct dma_buf rxd; static u8 *rxb[NRX]; static u64 rxp[NRX]; static u32 rp; static u16 rtag, seq; static int box;
+static struct dma_buf rxd; static u8 *rxb[NRX]; static u64 rxp[NRX]; static u32 rp; static u16 rtag;
 static u32 slotsz(int k) { return k == Q_BCN ? 8192 : SLOT; }
 static int rings(void) {
     for (int k = 0; k < NQ; k++) if (!q[k].d.virt && (dma_alloc(qr[k].n * 16, &q[k].d) || dma_alloc((u64)qr[k].n * slotsz(k), &q[k].b))) return -ENOMEM;
@@ -62,8 +79,12 @@ static void kick(int k, u32 n) {
     d[0] = 48 | ((n + 47) / 128 + 1) << 16 | (k == Q_BCN ? B(31) : 0); d[1] = a; d[2] = n; d[3] = a + 48; __atomic_thread_fence(__ATOMIC_SEQ_CST);
     if (k == Q_BCN) on8(0x383, B(4)); else { q[k].wp = (w + 1) % qr[k].n; w16(qr[k].ix, q[k].wp); }
 }
+static u8 *mine(int k) { return (u8 *)q[k].b.virt + q[k].wp * slotsz(k) + 48; }        // the one slot() gave out
+static void rtw_irq(struct registers *r) { (void)r; irqs++; g_wlirq++; w32(0xB0, 0); }
+static void reach(int on) { u16 c = pci_read16(&pd, 4); pci_write16(&pd, 4, on ? c | 6 : c & ~4); }     // may it touch our memory
+#endif
 static void send(int k, u32 n, int tid, int how) {
-    u8 *f = (u8 *)q[k].b.virt + q[k].wp * slotsz(k) + 48; u32 *t = (u32 *)(f - 48); memset(t, 0, 48);
+    u8 *f = mine(k); u32 *t = (u32 *)(f - 48); memset(t, 0, 48);
     int mg = k == WQ_MGMT; u16 sq = (u16)((f[22] | f[23] << 8) >> 4);
     t[0] = n | 48 << 16 | (f[0 + 4] & 1 ? B(24) : 0) | B(26) | (mg ? B(31) : 0); t[1] = (u32)(mg ? 18 : tid) << 8;
     if (mg || how & WF_SAFE) { t[1] |= (five ? 7u : 8u) << 16; t[3] = B(8) | B(10); t[4] = five ? 4 : 0; }
@@ -89,24 +110,33 @@ static void h2cpkt(u32 sub, u32 len, u32 a, u32 b) {
 
 // ---- power
 struct step { u16 a; u8 m, v, w; };          // w: wait for it instead
+#ifdef RTW_USB
+static const struct step pon[] = { { 0x4A, 1, 0, 0 }, { 5, 0x98, 0, 0 }, { 0x20, 1, 1, 0 }, { 0, 0x20, 0, 0 }, { 5, 0x1C, 0, 0 }, { 6, 2, 2, 1 }, { 6, 1, 1, 0 }, { 5, 0x80, 0, 0 }, { 5, 0x18, 0, 0 }, { 0x10C3, 1, 1, 0 }, { 5, 1, 1, 0 }, { 5, 1, 0, 1 }, { 0x20, 8, 8, 0 }, { 0x7C, 2, 0, 0 } };
+static const struct step poff[] = { { 0x93, 0xFF, 0xC4, 0 }, { 0x1F, 0xFF, 0, 0 }, { 0x49, 2, 0, 0 }, { 6, 1, 1, 0 }, { 2, 2, 0, 0 }, { 0x10C3, 1, 0, 0 }, { 5, 2, 2, 0 }, { 5, 2, 0, 1 }, { 0x20, 8, 0, 0 }, { 0, 0x20, 0x20, 0 }, { 7, 0xFF, 0x20, 0 }, { 0x67, 0x20, 0, 0 }, { 0x4A, 1, 0, 0 }, { 0x81, 0xC0, 0, 0 }, { 5, 0x18, 8, 0 }, { 0x90, 2, 0, 0 } };
+#define RPWM 0xFE58
+#define ASLEEP() (r8(0x100) == 0xEA || r8(0xF5) & 1)
+#else
 static const struct step pon[] = { { 5, 0x98, 0, 0 }, { 0x300, 0xFF, 0, 0 }, { 0x301, 0xFF, 0, 0 }, { 5, 0x1C, 0, 0 }, { 0x75, 1, 1, 0 }, { 6, 2, 2, 1 }, { 0x75, 1, 0, 0 }, { 6, 1, 1, 0 }, { 5, 0x80, 0, 0 }, { 5, 0x18, 0, 0 }, { 5, 1, 1, 0 }, { 5, 1, 0, 1 },
     { 0x20, 8, 8, 0 }, { 0x74, 0x20, 0x20, 0 }, { 0x22, 2, 0, 0 }, { 0x62, 0xE0, 0xE0, 0 }, { 0x61, 0xE0, 0, 0 }, { 0x7C, 2, 0, 0 } };
 static const struct step poff[] = { { 0x93, 8, 0, 0 }, { 0x1F, 0xFF, 0, 0 }, { 0x49, 2, 0, 0 }, { 6, 1, 1, 0 }, { 2, 2, 0, 0 }, { 5, 2, 2, 0 }, { 5, 2, 0, 1 }, { 0x20, 8, 0, 0 }, { 0x67, 0x20, 0, 0 }, { 5, 4, 4, 0 }, { 0x81, 0xC0, 0, 0 }, { 0x90, 2, 0, 0 } };
+#define RPWM 0x3D9
+#define ASLEEP() (r8(0x100) == 0xEA)
+#endif
 static int saw(u32 a, u8 m, u8 v) { for (int i = 0; i < 2000; i++) { if ((r8(a) & m) == v) return 1; if (gone) break; delay_us(10); breathe(); } return 0; }
 static int walk(const struct step *s, int n) {
     for (; n--; s++) if (!s->w) w8(s->a, (r8(s->a) & ~s->m) | s->v); else if (!saw(s->a, s->m, s->v)) { on8(4, 8); off8(4, 8); if (!saw(s->a, s->m, s->v)) return -1; }
     return 0;
 }
 static void pre(void) {
-    w8(0x1C, 0); on32(0x74, B(8)); on32(0x64, B(29) | B(28)); off32(0x4C, B(25) | B(26)); on32(0x40, B(2)); off8(2, 3); off8(0x1F, 7); off32(0xEC, B(24) | B(25) | B(26));
+    w8(0x1C, 0); if (BUS == 1) on32(0x74, B(8)); else if (r8(0xFF) == 0x20) on8(0xFE5B, 16); on32(0x64, B(29) | B(28)); off32(0x4C, B(25) | B(26)); on32(0x40, B(2)); off8(2, 3); off8(0x1F, 7); off32(0xEC, B(24) | B(25) | B(26));
 }
 static int power(int on) {                   // 1: it already was
-    u8 w = r8(0x3D9); if (r16(0x80) == 0xC078) w8(0x3D9, (w ^ 0x80) & 0x80);
-    if ((r8(0x100) != 0xEA) == on) return 1; return on ? walk(pon, ARRLEN(pon)) : walk(poff, ARRLEN(poff));
+    u8 w = r8(RPWM); if (r16(0x80) == 0xC078) w8(RPWM, (w ^ 0x80) & 0x80);
+    if (!ASLEEP() == on) return 1; if (!on) return walk(poff, ARRLEN(poff)); if (walk(pon, ARRLEN(pon))) return -1; if (BUS == 2) off8(0xF5, 1); return 0;
 }
 static int power_on(void) {
     pre(); int r = power(1); if (r == 1) { power(0); pre(); r = power(1); } if (r) return stuck("power on");
-    on32(0x1080, B(16) | B(8)); on8(3, 0xD8); w8(0x1103, (r8(0x1103) & 0xF0) | 0x0C); u32 v = r32(0x80); if (v & B(20)) { w32(0x80, v & ~B(20)); off32(0x40, B(19)); } kprintf("[wifi] powered up (cr=%x fw=%x)\n", r32(0x100), r32(0x80)); return 0;
+    on32(0x1080, BUS == 1 ? B(16) | B(8) : B(16)); on8(3, 0xD8); w8(0x1103, (r8(0x1103) & 0xF0) | 0x0C); u32 v = r32(0x80); if (v & B(20)) { w32(0x80, v & ~B(20)); off32(0x40, B(19)); } kprintf("[wifi] powered up (cr=%x fw=%x)\n", r32(0x100), r32(0x80)); return 0;
 }
 
 // ---- the firmware. It goes in through the queue meant for beacons, 4 KB at a time
@@ -114,7 +144,7 @@ static int lte_r(u32 a, u32 *v) { if (!ready(0x1700, B(29), B(29))) return 0; w3
 static int lte_w(u32 a, u32 v) { if (!ready(0x1700, B(29), B(29))) return 0; w32(0x1704, v); w32(0x1700, 0xC00F0000 | a); return 1; }
 static int page(u32 pg, const u8 *p, u32 n) {
     u8 bc = r8(0x550), c1, tq; w16(0x204, (pg & 0xFFF) | B(15)); c1 = r8(0x101); w8(0x101, c1 | 1); w8(0x550, (bc & ~8u) | 16); tq = r8(0x422); w8(0x422, tq & ~0x40u);
-    u8 *f = slot(Q_BCN); u32 *t = (u32 *)(f - 48); memset(t, 0, 48); memcpy(f, p, n); t[0] = n | 48 << 16 | (p[4] & 1 ? B(24) : 0) | B(26) | B(31); t[1] = 16 << 8 | 7 << 16; t[3] = B(8) | B(10); t[4] = 4; t[8] = B(15);
+    u8 *f = slot(Q_BCN); if (!f) return 0; u32 *t = (u32 *)(f - 48); memset(t, 0, 48); memcpy(f, p, n); t[0] = n | 48 << 16 | (p[4] & 1 ? B(24) : 0) | B(26) | B(31); t[1] = 16 << 8 | 7 << 16; t[3] = B(8) | B(10); t[4] = 4; t[8] = B(15);
     kick(Q_BCN, n); int ok = ready(0x204, B(15), B(15)); w16(0x204, bound | B(15)); w8(0x550, bc); w8(0x422, tq); w8(0x101, c1); return ok;
 }
 static int part(const u8 *p, u32 to, u32 n) {
@@ -161,7 +191,7 @@ static int efuse(void) {
         for (u32 k = 0; k < 4; k++) if (!(en >> k & 1)) { u32 to = blk * 8 + k * 2; if (i + 1 > 416 || to + 1 > 512) { kfree(p); return stuck("making sense of its settings"); } ef[to] = p[i]; ef[to + 1] = p[i + 1]; i += 2; }
     }
     kfree(p); rfe = ef[0xCA] & 31; btg = rfe == 2 || rfe == 4 || rfe == 7 || rfe == 10 || rfe == 12 || rfe == 15; share = ef[0xC3] & 1; bt = (ef[0xC1] & 0xE0) == 0x20;
-    memcpy(me.mac, ef + 0xD0, 6); u8 any = 0; for (int i = 0; i < 6; i++) any |= me.mac[i]; if (me.mac[0] & 1 || !any) { krand_bytes(me.mac, 6); me.mac[0] = (me.mac[0] & ~1u) | 2; kprintf("[wifi] the card has no address of its own, made one up\n"); }
+    memcpy(me.mac, ef + (BUS == 1 ? 0xD0 : 0x107), 6); u8 any = 0; for (int i = 0; i < 6; i++) any |= me.mac[i]; if (me.mac[0] & 1 || !any) { krand_bytes(me.mac, 6); me.mac[0] = (me.mac[0] & ~1u) | 2; kprintf("[wifi] the card has no address of its own, made one up\n"); }
     char hx[2 * 42 + 1]; for (int b = 0; b < 2; b++) { for (int i = 0; i < 42; i++) snprintf(hx + i * 2, 3, "%02x", ef[0x10 + b * 42 + i]); kprintf("[wifi] factory loudness %d: %s\n", b, hx); }      // everything but its address
     for (int i = 0; i < 24; i++) snprintf(hx + i * 2, 3, "%02x", ef[0xB8 + i]); kprintf("[wifi] factory options: %s\n", hx);
     if (rfe != 0 && rfe != 2 && rfe != 4 && rfe != 6) kprintf("[wifi] board type %d is a new one on me, trying anyway\n", rfe);
@@ -170,9 +200,9 @@ static int efuse(void) {
 
 // ---- the packet side
 static int mac_init(void) {
-    w16(0x10C, 0xC5A0); w8(0x100, 0); w8(0x100, 0xFF); w32(0x1330, B(31));
-    bound = 460; w16(0x230, 16); w16(0x234, 16); w16(0x238, 16); w16(0x23C, 14); w16(0x240, 397); on32(0x22C, B(31)); w16(0x204, bound); on8(0x422, 0x10); w16(0x424, bound); w16(0x206, bound); w16(0x456, bound);
-    w32(0x11C, 16127); on8(0x208, 1); if (!ready(0x208, 1, 0)) return stuck("setting up its memory"); w8(0x103, 0);
+    w16(0x10C, PQ); w8(0x100, 0); w8(0x100, 0xFF); w32(0x1330, B(31));
+    bound = 460; w16(0x230, 16); w16(0x234, PLOW); w16(0x238, 16); w16(0x23C, PEXTRA); w16(0x240, 460 - 16 - PLOW - 16 - PEXTRA - 1); on32(0x22C, B(31)); w16(0x204, bound); on8(0x422, 0x10); w16(0x424, bound); w16(0x206, bound); w16(0x456, bound);
+    w32(0x11C, 16127); if (BUS == 2) { m8(0x208, 0xF0, 3); w8(0x20B, 3); on8(0x20D, 2); } on8(0x208, 1); if (!ready(0x208, 1, 0)) return stuck("setting up its memory"); w8(0x103, 0);
     w32(0x244, (r32(0x244) & 0xFFFC0000) | 64000); w32(0x24C, (r32(0x24C) & 0xFFFC0000) | 64000); w32(0x248, (r32(0x248) & 0xFFFC0000) | 65024); w8(0x254, (r8(0x254) & 0xFC) | 1); w8(0x254, (r8(0x254) & 0xFB) | 4); on8(0x20D, 0x80);
     u32 a = r32(0x10D4) & 0x3FFFF, b = r32(0x10D0) & 0x3FFFF; if ((a >= b ? 1024 - (a - b) : b - a) != 1024) return stuck("the firmware's mailbox");
     w8(0x455, 0x70); on8(0x45E, 4); w8(0x4E5, 0xE4); w8(0x4E6, 9); w32(0x4C8, 0x202008FF); w16(0x4CE, 0x801); w8(0x1448, 6); w8(0x144A, 6); w8(0x144C, 6); w8(0x144E, 6); on8(0x480, 0x20);
@@ -190,7 +220,7 @@ static void table(int kind, const u32 *t, u32 n) {
     for (u32 i = 0; i < n && !gone; i += 2) {
         u32 a = t[i], v = t[i + 1];
         if (a >> 31) { u32 br = a >> 28 & 3; if (br == 3) { hit = 1; had = 0; } else if (br == 2) hit = !had; else is = a; continue; }
-        if (a >> 30) { int c = is >> 24 & 15, p = is >> 12 & 15, f = is >> 8 & 15; hit = !had && (!c || c == kc) && (!p || p == kp) && (!f || f == 1) && (int)(is & 0xFF) == rfe; had |= hit; continue; }
+        if (a >> 30) { int c = is >> 24 & 15, p = is >> 12 & 15, f = is >> 8 & 15; hit = !had && (!c || c == kc) && (!p || p == kp) && (!f || f == BUS) && (int)(is & 0xFF) == rfe; had |= hit; continue; }
         if (!hit) continue;
         if (kind == 0) w8(a, v);
         else if (kind == 1) { if (a == 0xFE) nap(50); else if (a == 0xFD) nap(5); else if (a == 0xFC) nap(1); else if (a == 0xFB) delay_us(50); else if (a == 0xFA) delay_us(5); else if (a == 0xF9) delay_us(1); else w32(a, v); }
@@ -199,7 +229,7 @@ static void table(int kind, const u32 *t, u32 n) {
     }
 }
 static void radio_init(void) {
-    u8 v = r8(2) | 0x40; w8(2, v); w8(2, v | 3); w8(2, v & ~3u); w8(2, v | 3); w8(0x1F, 7); delay_us(10); w8(0xEF, 7); delay_us(10); off32(0x808, B(28) | B(29));
+    u8 v = r8(2) | (BUS == 1 ? 0x40 : 4); w8(2, v); w8(2, v | 3); w8(2, v & ~3u); w8(2, v | 3); w8(0x1F, 7); delay_us(10); w8(0xEF, 7); delay_us(10); off32(0x808, B(28) | B(29));
     table(0, rtw_t_mac, rtw_t_mac_n); table(1, rtw_t_bb, rtw_t_bb_n); table(1, rtw_t_agc, rtw_t_agc_n); if (rfe == 2 || rfe == 4) table(1, rtw_t_agc_btg, rtw_t_agc_btg_n); table(2, rtw_t_rf_a, rtw_t_rf_a_n);
     u32 x = ef[0xB9] == 0xFF ? 0 : ef[0xB9] & 0x3F; m32(0x24, 0x7E000000, x); m32(0x28, 0x7E, x); off32(0xA2C, B(18) | B(22)); on32(0x808, B(28) | B(29));
     chp[0] = r32(0xA24); chp[1] = r32(0xA28); chp[2] = r32(0xAAC); dm.igi = r32(0xC50) & 0x7F; dm.ccklv = 0; dm.cckavg = -1; dm.cckpd = r8(0xAAA) & 31;
@@ -220,7 +250,7 @@ static void grant(u32 bits, u32 v) { u32 x; if (lte_r(0x38, &x)) lte_w(0x38, (x 
 static void antenna(void) { grant(0xC000, five ? 0 : 1); grant(0x0C00, five ? 0 : 1); grant(0x3000, 3); grant(0x0300, 3); on8(0x73, 4); ant_switch(five ? 2 : 1); }
 static void coex_table(u32 a, u32 b) { w32(0x6C0, a); w32(0x6C4, b); w32(0x6C8, 0xF0FFFFFF); }
 static void coex_init(void) {
-    on8(2, 3); antsw = -1; off8(0x73, 4); ant_switch(0); coex_table(0x55555555, 0x55555555); if (rsize > 0xFF1A) w8(0xFF1A, 0);
+    on8(2, 3); antsw = -1; off8(0x73, 4); ant_switch(0); coex_table(0x55555555, 0x55555555); COEX_NOTE();
     off32(0x64, B(20)); off32(0x64, B(24)); off32(0x40, B(19)); off32(0x64, B(15)); off32(0x70, B(18)); off32(0x70, B(27)); h2c(0x69 | 12 << 8 | 1 << 16, 0);
     on8(0x550, 8); on8(0x550, 8); m8(0x790, 0x3F, 5); w8(0x778, 1); on32(0x40, B(5)); on32(0x40, B(9)); on8(0x4C6, 0x10); off8(0x4C6, 0x20); w16(0x762, r16(0x762) | B(12)); m8(0x6CF, 8, 1);
     m8(0x6CC, 8, 1); m8(0x6CC, 16, 1); m8(0x6CF, 8, 1); antenna(); w16(0xAA, 0x8003); coex_table(0x55555555, 0x55555555); h2c(0x60, 0);
@@ -279,17 +309,15 @@ static int up(int full) {
     if (!full) {
         r = efuse(); if (r) return r; if (r8(0x1A0) != 0x19) kprintf("[wifi] no word from the firmware about what the card can do (%x)\n", r8(0x1A0)); w8(0x1A0, 0); rings_reset(); power(0); return 0;
     }
-    r = mac_init(); if (r) return r; radio_init(); if (gone) return stuck("setting up the radio"); live = 1; kprintf("[wifi] radio set up (rf0=%x rf18=%x agc=%x)\n", rf_r(0), rf_r(0x18), r32(0xC50));
+    r = mac_init(); if (r) return r; bus_init(); radio_init(); if (gone) return stuck("setting up the radio"); live = 1; kprintf("[wifi] radio set up (rf0=%x rf18=%x agc=%x)\n", rf_r(0), rf_r(0x18), r32(0xC50));
     h2cpkt(0x0D, 12, 48 << 16, 0); h2cpkt(0x11, 16, (u32)rfe | 4 << 8 | (u32)cut << 16 | 1u << 24 | 1u << 28, 0); coex_init();
-    w32(0x608, 0xF010400E); w32(0x620, ~0u); w32(0x624, ~0u); w32(0x610, *(u32 *)me.mac); w16(0x614, *(u16 *)(me.mac + 4)); m32(0x100, 0x30000, 0); w8(0x550, 8); w32(0xB4, ~0u); w32(0xB0, B(0) | B(10)); return 0;
+    w32(0x608, 0xF010400E); w32(0x620, ~0u); w32(0x624, ~0u); w32(0x610, *(u32 *)me.mac); w16(0x614, *(u16 *)(me.mac + 4)); m32(0x100, 0x30000, 0); w8(0x550, 8); if (BUS == 1) { w32(0xB4, ~0u); w32(0xB0, B(0) | B(10)); } return 0;
 }
-static void rtw_irq(struct registers *r) { (void)r; irqs++; g_wlirq++; w32(0xB0, 0); }
-static void reach(int on) { u16 c = pci_read16(&pd, 4); pci_write16(&pd, 4, on ? c | 6 : c & ~4); }     // may it touch our memory
-static void stop(void) { if (!R) return; live = 0; joined = 0; w32(0xB0, 0); w32(0xB8, 0); w32(0x10B8, 0); rings_reset(); power(0); reach(0); }
+static void stop(void) { if (!THERE) return; live = 0; joined = 0; w32(0xB0, 0); w32(0xB8, 0); w32(0x10B8, 0); rings_reset(); power(0); reach(0); }
 static int start(void) {
-    where[0] = 0; me.bad = 0; gone = ones = 0; dm.fails = 0; joined = looking = 0; int r = rings(); if (r) return r; r = fw_read(); if (r) return r; u64 t = now_ns(); reach(1);
+    if (!THERE) return -ENODEV; where[0] = 0; me.bad = 0; gone = ones = 0; dm.fails = 0; joined = looking = 0; int r = rings(); if (r) return r; r = fw_read(); if (r) return r; u64 t = now_ns(); reach(1);
     u32 v = r32(0xF0); if (v == ~0u) { gone = 1; reach(0); return stuck("saying hello, the card isn't there"); } cut = v >> 12 & 15; five = 0;
-    static int known; if (!known) { r = up(0); if (r) { stop(); return r; } known = 1; }
+    if (!known) { r = up(0); if (r) { stop(); return r; } known = 1; }
     r = up(1); if (r) { stop(); return r; } breathe(); chan(1, 0, 0, 1); if (me.bad) { stop(); return -EIO; }
     kprintf("[wifi] RTL8821C rev %c%s, board type %d, firmware %u.%u.%u, up in %lu ms, %s\n", 'A' + cut, v >> 23 & 1 ? " (test chip)" : "", rfe, fw[4] | fw[5] << 8, fw[6], fw[7], (now_ns() - t) / 1000000, bt ? "Bluetooth on board" : "no Bluetooth"); return 0;
 }
@@ -315,7 +343,7 @@ static void join(const struct wlpeer *p) {
 }
 // Every two seconds: turn the gain down when it hears ghosts, up when it's quiet
 static void tick(int dbm) {
-    if (r32(0x100) == ~0u) { me.bad = 1; stuck("the card fell off the bus"); return; }
+    if (r32(0x100) == ~0u) { me.bad = 1; stuck("the card fell off the bus"); return; } bus_tick();
     int rs = dbm < -100 ? 0 : dbm > 0 ? 100 : dbm + 100; int drop = rs < dm.rs; dm.rs = rs;
     if (joined) {
         static const u8 lv[] = { 20, 34, 38, 42, 46, 50, 100 }; int f = 0; for (int i = 6; i >= 0; i--) if (rs < lv[i] + (i >= dm.floor ? 3 : 0)) f = i;
@@ -343,17 +371,21 @@ static int loud(const u8 *p) {
     static const signed char g0[] = { 22, 8, -6, -22, -31, -40, -46, -52 }, g1[] = { 10, 6, 2, -2, -6, -10, -14, -17, -20, -24, -28, -31, -34, -37, -40, -44 };
     u32 w = *(u32 *)(p + 12); int lna = (int)((w >> 13 & 7) | (w >> 23 & 1) << 3), v = w >> 8 & 31; return rfe ? g1[lna] - 2 * v : lna < 8 ? g0[lna] - 2 * v : -120;
 }
-static u32 late, odd; static void storm(void), quiet(void); static int nsaid; static u8 said[16];
+static void take(u8 *b, u32 room) {
+    u32 w0 = *(u32 *)b, w2 = *(u32 *)(b + 8), n = w0 & 0x3FFF, at = 24 + (w0 >> 16 & 15) * 8 + (w0 >> 24 & 3); int rate = *(u32 *)(b + 12) & 0x7F;
+    if (at + n > room) odd++;
+    else if (w2 >> 28 & 1) { u8 *c = b + at; if (n >= 4 && c[0] == 0x0C) dm.rate = c[2] & 0x7F; else { memset(said, 0, 16); memcpy(said, c, MIN(n, 16u)); if (++nsaid <= 12) kprintf("[wifi] firmware says %02x %02x %02x %02x %02x %02x %02x %02x\n", c[0], c[1], said[2], said[3], said[4], said[5], said[6], said[7]); } }
+    else if (!(w0 & (B(14) | B(15))) && n > 14) wl_rx(b + at, n - 4, w0 >> 26 & 1 ? loud(b + 24 + (w0 >> 24 & 3)) : 1, rate);
+}
+#ifndef RTW_USB
+static void storm(void), quiet(void);
 static void poll(void) {
     if (!live) return; u32 hs = r32(0xB4); if (gone) return; if (hs == ~0u) return; if (hs) w32(0xB4, hs); int patience = 200, some = 0;
     for (int turn = 0; turn < 4; turn++) {
         u32 wp = r32(0x3B4) >> 16 & 0xFFF; if (wp >= NRX || wp == rp) break;
         some = 1; while (rp != wp && live) {
             volatile u32 *d = (u32 *)rxd.virt + rp * 2; if (d[0] >> 16 != rtag) late++; for (; patience > 0 && d[0] >> 16 != rtag; patience--) delay_us(1); rtag = d[0] >> 16 == rtag ? (rtag + 1) % 8192 : (u16)(((d[0] >> 16) + 1) % 8192);
-            u8 *b = rxb[rp]; u32 w0 = *(u32 *)b, w2 = *(u32 *)(b + 8), n = w0 & 0x3FFF, at = 24 + (w0 >> 16 & 15) * 8 + (w0 >> 24 & 3); int rate = *(u32 *)(b + 12) & 0x7F;
-            if (at + n > RXSZ) odd++;
-            else if (w2 >> 28 & 1) { u8 *c = b + at; if (n >= 4 && c[0] == 0x0C) dm.rate = c[2] & 0x7F; else { memset(said, 0, 16); memcpy(said, c, MIN(n, 16u)); if (++nsaid <= 12) kprintf("[wifi] firmware says %02x %02x %02x %02x %02x %02x %02x %02x\n", c[0], c[1], said[2], said[3], said[4], said[5], said[6], said[7]); } }
-            else if (!(w0 & (B(14) | B(15))) && n > 14) wl_rx(b + at, n - 4, w0 >> 26 & 1 ? loud(b + 24 + (w0 >> 24 & 3)) : 1, rate);
+            take(rxb[rp], RXSZ);
             rx_arm(rp); rp = (rp + 1) % NRX;
         }
         w16(0x3B4, rp);
@@ -367,15 +399,18 @@ static void storm(void) {
     if (now_ns() - since < 3000000000ull) { me.mute = 1; hush(); kprintf("[wifi] too many interrupts, looking by hand from now on\n"); } blank = 0;
 }
 static void quiet(void) { blank = 0; nrung = irqs; }
+static int bus_tell(char *b, int n) { int k = snprintf(b, (u64)n, "irqs=%d%s\nlate=%u\n", irqs, me.mute ? " (off)" : "", late); if (live) k += snprintf(b + k, (u64)(n - k), "rx=%x be=%x mg=%x\n", r32(0x3B4), r32(0x3A8), r32(0x3B0)); return k; }
+#endif
 static int lastrate(void) { return dm.rate; }
 static int tell(char *b, int n) {
-    int k = snprintf(b, (u64)n, "chip=RTL8821C\nrev=%c\nboard=%d\nbluetooth=%d\nshared=%d\nstuck=%s\nirqs=%d%s\nlate=%u\nodd=%u\nheat=%d\n", 'A' + cut, rfe, bt, share, gone ? "the card is gone" : where, irqs, me.mute ? " (off)" : "", late, odd, dm.heat);
-    if (live) k += snprintf(b + k, (u64)(n - k), "gain=%x\nfalse=%u/%u\ntuning=%x\nrf18=%x\nregs=%x %x %x %x\nrx=%x be=%x mg=%x\n", dm.igi, dm.cckfa, dm.ofdmfa, dm.iqk, rf_r(0x18), r32(0x100), r32(0x80), r32(0x608), r32(0xCB4), r32(0x3B4), r32(0x3A8), r32(0x3B0));
+    int k = snprintf(b, (u64)n, "chip=RTL8821C\nrev=%c\nboard=%d\nbluetooth=%d\nshared=%d\nstuck=%s\nodd=%u\nheat=%d\n", 'A' + cut, rfe, bt, share, gone ? "the card is gone" : where, odd, dm.heat); k += bus_tell(b + k, n - k);
+    if (live) k += snprintf(b + k, (u64)(n - k), "gain=%x\nfalse=%u/%u\ntuning=%x\nrf18=%x\nregs=%x %x %x %x\n", dm.igi, dm.cckfa, dm.ofdmfa, dm.iqk, rf_r(0x18), r32(0x100), r32(0x80), r32(0x608), r32(0xCB4));
     if (live) k += snprintf(b + k, (u64)(n - k), "sent=%u/%u\ntxstop=%x empty=%x\nrate=%d\nfirmware=%d: %02x %02x %02x %02x %02x %02x\n", nsent[WQ_MGMT], nsent[WQ_BE] + nsent[WQ_BK] + nsent[WQ_VI] + nsent[WQ_VO], r8(0x522), r16(0x41A), dm.rate, nsaid, said[0], said[1], said[2], said[3], said[4], said[5]);
     return k;
 }
-static struct wl me = { .chip = "Realtek RTL8821CE", .wide = 2, .start = start, .stop = stop, .chan = chan, .tune = tune, .scan = scan, .aim = aim, .join = join, .tick = tick, .warm = warm, .slot = slot, .send = send, .poll = poll, .tell = tell, .rate = lastrate };
+static struct wl me = { .chip = NAME, .wide = 2, .start = start, .stop = stop, .chan = chan, .tune = tune, .scan = scan, .aim = aim, .join = join, .tick = tick, .warm = warm, .slot = slot, .send = send, .poll = poll, .tell = tell, .rate = lastrate };
 
+#ifndef RTW_USB
 // two ways into the card's own PCIe settings
 static void dbi(u32 a, u8 v) { u32 rem = a & 3; w8(0x3E8 + rem, v); w16(0x3F0, (a & 0xFFC) | B(rem) << 12); w8(0x3F2, 1); for (int i = 0; i < 20 && r8(0x3F2); i++) delay_us(10); }
 static void mdio(u32 a, u16 v) { w16(0x3F4, v); w8(0x3F8, a & 31); w8(0x3FB, a < 32 ? 0 : 1); on8(0x3F8, 32); for (int i = 0; i < 20 && r8(0x3F8) & 32; i++) delay_us(10); }
@@ -392,3 +427,4 @@ struct wl *rtw_find(void) {
     msi_install(MSI_VECTOR_BASE + 10, rtw_irq); if (pci_msi_enable(&pd, MSI_VECTOR_BASE + 10)) kprintf("[wifi] no interrupts of its own, looking often instead\n");
     return &me;
 }
+#endif

@@ -22,8 +22,10 @@ struct wl {
     int  (*hunt)(const char *name, int len, int on); // looks around on all channels by itself. name: just ask for this one, that's quicker. on: while connected
     int  (*ba)(int tid, int on, int ssn, int win);   // somebody's about to send us bundles. Called from inside poll()
     int  small, nobat, two, streams;                 // small: frames over 4 KB don't fit. nobat: it arranges its own bundles for sending. two: 2.4 GHz only. streams: 2 for two at a time
+    int  away;                                       // on a stick, and the stick isn't in
 };
 extern struct wl *g_wl; extern int g_wlirq;
 void wl_rx(const u8 *f, u32 n, int dbm, int rate);   // a whole frame, minus its checksum
 void wl_acked(void);                                 // they answered something we sent, so they're still there
-struct wl *rtw_find(void), *iwl_find(void), *ath_find(void);
+struct wl *rtw_find(void), *iwl_find(void), *ath_find(void), *rtwusb_find(void);
+void wifi_new(struct wl *w);                         // a stick came or went

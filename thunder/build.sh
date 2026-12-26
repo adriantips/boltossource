@@ -71,6 +71,7 @@ P
 [ -f thunder/kernel/old.txt ] && OLD+=($(grep -v '^#' thunder/kernel/old.txt))
 OBJ=($O/kboot.o $O/trap.o); fail=$O/.fail; rm -f $fail
 cc1() { local c=$1 o=$2; shift 2; if [ "$o" -nt "$c" ] && [ "$o" -nt thunder/kernel/k.h ] && [ "$o" -nt thunder/kernel/block.h ] && [ "$o" -nt thunder/kernel/sock.h ] && [ "$o" -nt thunder/build.sh ] && [ "$o" -nt thunder/kernel/net.h ] && [ "$o" -nt thunder/kernel/loader.h ] && [ "$o" -nt thunder/kernel/gpu.h ] && [ "$o" -nt thunder/kernel/mod.h ] && [ "$o" -nt thunder/kernel/wl.h ] && [ "$o" -nt thunder/kernel/disk.h ] && [ "$o" -nt thunder/drivers/nic.h ] && [ "$o" -nt $O/nicids.h ]; then return; fi; clang "${CF[@]}" "$@" "$c" -o "$o" || { rm -f "$o"; echo "$c" >> $fail; }; }
+for x in rtwusb:rtw.c rtwusb:rtwusb.h iwl:iwl.h ath:ath.h athtab:ath.h; do [ thunder/kernel/${x#*:} -nt $O/t_${x%:*}.o ] && rm -f $O/t_${x%:*}.o; done
 n=0
 for c in "${OLD[@]}"; do [ -f "$O/src/${c#drivers/}" ] && c=$O/src/${c#drivers/}; o=$O/o_$(basename "${c%.c}").o; OBJ+=("$o"); x=(); case $c in */virtio_input.c) x=(-Dmouse_x=th_mouse_x -Dmouse_inject=th_mouse_inject);; net/crypto.c) x=(-Dx25519=old_x25519);; kernel/kprintf.c) x=(-Dpanic=old_panic);; esac; cc1 "$c" "$o" -w "${x[@]}" & n=$((n+1)); [ $((n % 8)) = 0 ] && wait; done
 for c in thunder/kernel/*.c thunder/drivers/*.c ${TH_SIM:+thunder/test/wlsim.c}; do [ "$c" = thunder/kernel/vdso.c ] && continue; b=$(basename "${c%.c}")

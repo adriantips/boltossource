@@ -55,8 +55,6 @@ end:
     return (int)f.n;
 }
 int snprintf(char *b, size_t n, const char *f, ...) { va_list ap; va_start(ap, f); int r = vsnprintf(b, n, f, ap); va_end(ap); return r; }
-#include "usb.h"
-const struct usb_driver usbserial_driver = { .name = "none" };
 #include "devids.h"
 u64 pit_ticks(void) { return now_ns() / 1000000; }
 void devid_usb_name(uint16_t v, uint16_t p, char *o, int c) { snprintf(o, (u64)c, "USB %04x:%04x", v, p); }

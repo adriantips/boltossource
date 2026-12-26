@@ -299,14 +299,18 @@ static int pick(void) {
 static void poller(void *a) { (void)a; for (;;) { if (up && (state || away)) net_kick(); nap(up && state ? 3 : 200); } }
 
 // ---- the one that runs it all
+static struct wl *spare(void) { struct wl *w = rtwusb_find(); return w && w != g_wl && !w->away ? w : 0; }
 static void run(void *a) {
+    struct wl *home = 0;            // the built-in card, when it gave up and a stick took over
     int tries = 0, polling = 0; (void)a; struct file *no = file_open(0, "/etc/thunder/wifi/.off", 0, 0); if (!IS_ERR(no)) { off = 1; file_put(no); } read_known(); strlcpy(nif.name, "wlan0", 8); nif.send = out; nif.poll = poll;
     for (;;) {
         if (reread) { reread = 0; read_known(); if (state == NONE && nkn && now_ns() - scanned > 20 * S) askscan = 1; } if (asked) { asked = 0; take(); if (now_ns() - scanned > 20 * S) askscan = 1; }
-        if (off || g_wl->bad) { if (up) { g_wlhold = !off; drop(!g_wl->bad); up = 0; g_wl->stop(); if (off) kprintf("[wifi] off\n"); else { why = "stuck"; static int falls; static u64 fell; if (now_ns() - fell > 600 * S) falls = 0; if (!falls++) fell = now_ns(); if (falls >= 6) { kprintf("[wifi] it keeps falling over. Turn Wi-Fi off and on to try again\n"); falls = 0; off = 2; } else nap(500); } } g_wl->bad = 0; if (off) { tries = 0; state = NONE; sleep_on(&wq, now_ns() + 60 * S); continue; } }
+        if (g_wl->away) { if (up) { g_wlhold = 0; drop(0); up = 0; g_wl->stop(); } state = NONE; nall = 0; why = ""; tries = 0; askscan = 0; if (off > 1) off = 0; if (home) { g_wl = home; home = 0; } else if (g_wl->away) sleep_on(&wq, now_ns() + 60 * S); continue; }
+        if (off == 2 && !up && spare()) { kprintf("[wifi] trying the stick instead\n"); home = g_wl; g_wl = spare(); off = 0; tries = 0; nall = 0; why = ""; g_wl->bad = 0; continue; }
+        if (off || g_wl->bad) { if (up) { g_wlhold = !off; drop(!g_wl->bad); up = 0; g_wl->stop(); if (off) kprintf("[wifi] off\n"); else { why = "stuck"; static int falls; static u64 fell; if (now_ns() - fell > 600 * S) falls = 0; if (!falls++) fell = now_ns(); if (falls >= 6) { kprintf("[wifi] it keeps falling over. Turn Wi-Fi off and on to try again\n"); falls = 0; off = 2; } else nap(500); } } g_wl->bad = 0; if (off) { tries = 0; state = NONE; if (off != 2 || !spare()) sleep_on(&wq, now_ns() + 60 * S); continue; } }
         if (!up) {
             if (g_wl->start()) { why = "stuck"; tries++; state = NONE; if (tries >= 4) { kprintf("[wifi] giving up on the card. Turn Wi-Fi off and on to try again\n"); off = 2; } else nap(1500); continue; }
-            static int once; tries = 0; up = 1; why = ""; if (!once) { once = 1; memcpy(nif.mac, g_wl->mac, 6); netif_register(&nif); } askscan = 1;
+            static int once; tries = 0; up = 1; why = ""; memcpy(nif.mac, g_wl->mac, 6); if (!once) { once = 1; netif_register(&nif); } askscan = 1;
         }
         if (!polling && (g_wl->mute || (nrx > 5 && !g_wlirq))) { polling = 1; if (!g_wl->mute) kprintf("[wifi] interrupts aren't getting through, looking often instead\n"); task_new_kernel(poller, 0, "wifi-poll"); }
         if (state == NONE) {
@@ -319,12 +323,16 @@ static void run(void *a) {
         if (leave || kicked || moved || (t > heard && t - heard > 8 * S)) { int bye2 = leave; if (!leave && !kicked) kprintf("[wifi] lost it, %s\n", moved ? "it moved to another channel" : "nothing heard for 8 seconds"); if (leave != 1) diary("before that"); if (leave == 1) { why = ""; read_known(); if (me && !me->file) { *me = kn[--nkn]; me = 0; } } else why = "lost"; g_wlhold = !leave; leave = 0; drop(bye2); askscan = 1; continue; }
         if (onlyl) { if (onlyl == at.sl && !memcmp(only, at.ssid, 32)) onlyl = 0; else { g_wlhold = 0; drop(1); askscan = 1; continue; } }
         if (t > heard && t - heard > 3 * S && t - said > S) null(0); else if (t - said > 20 * S) null(0);
-        if (t - ticked > 2 * S) { ticked = t; g_wl->tick(dbm); if (g_wl->warm && g_wl->warm()) { hang(1); g_wl->tune(); hang(0); } }
+        if (t - ticked > 2 * S) { ticked = t; g_wl->tick(dbm); if (!g_wl->bad && g_wl->warm && g_wl->warm()) { hang(1); g_wl->tune(); hang(0); } }
         if (wrote < 2 && ago(since) > (wrote ? 60000 : 10000)) diary(wrote++ ? "after a minute" : "after ten seconds");
         if (askscan) { askscan = 0; look(); }
     }
 }
-void wifi_go(void) { extern struct wl *wlsim_find(void) __attribute__((weak)); extern char g_cmdline[]; if (strstr(g_cmdline, "nowifi")) { kprintf("[wifi] staying out of it, as told\n"); return; } if (wlsim_find && strstr(g_cmdline, "wifisim")) g_wl = wlsim_find(); if (!g_wl) g_wl = rtw_find(); if (!g_wl) g_wl = iwl_find(); if (!g_wl) g_wl = ath_find(); if (g_wl) task_new_kernel(run, 0, "wifi"); }
+static int went;
+void wifi_go(void) { extern struct wl *wlsim_find(void) __attribute__((weak)); extern char g_cmdline[]; if (strstr(g_cmdline, "nowifi")) { kprintf("[wifi] staying out of it, as told\n"); return; } if (wlsim_find && strstr(g_cmdline, "wifisim")) g_wl = wlsim_find(); if (!g_wl) g_wl = rtw_find(); if (!g_wl) g_wl = iwl_find(); if (!g_wl) g_wl = ath_find(); if (!g_wl) g_wl = rtwusb_find(); if (g_wl) task_new_kernel(run, 0, "wifi"); went = 1; }
+void wifi_new(struct wl *w) {
+    if (!went) return; if (!g_wl) { g_wl = w; task_new_kernel(run, 0, "wifi"); } else { if (g_wl != w && !w->away && off != 2) kprintf("[wifi] there's a card already, so the stick can rest\n"); wq_wake(&wq, 0); }
+}
 
 // ---- /sys/kernel/thunder/wifi. TALK.md says who writes what in here
 static void plainly(char *o, const char *b, int n) { for (int i = 0; i < n; i++) { u8 c = (u8)b[i]; if (c < 32 || c > 126 || c == '\\' || (c == ' ' && (!i || i == n - 1))) o += snprintf(o, 5, "\\x%02x", c); else *o++ = (char)c; } *o = 0; }
@@ -333,7 +341,7 @@ static long w_rd(struct file *f, struct uio *u, u64 *pos) {
     (void)f; if (cur->p->un) return -EPERM; int n = 0, z = 32768, boss = !cur->p->euid; char *b = kmalloc((u64)z), h[140]; if (!b) return -ENOMEM; u64 t = now_ns();
     static const char *const st[] = { "idle", "scanning", "joining", "on" }, *const sc[] = { "open", "wpa2", "old", "wpa3", "work", "old" };
 #define P(...) n += snprintf(b + n, (u64)(z - n), __VA_ARGS__)
-    if (!g_wl) { struct pci_dev d; if (pci_nth(2, 0x80, 0, &d)) P("card=Wi-Fi card %04x:%04x\ndriver=0\n", d.vendor, d.device); }
+    if (!g_wl || g_wl->away) { struct pci_dev d; if (pci_nth(2, 0x80, 0, &d)) P("card=Wi-Fi card %04x:%04x\ndriver=0\n", d.vendor, d.device); }
     else {
         const char *w = "refused"; for (u32 i = 0; i < ARRLEN(whys); i++) if (!strcmp(whys[i].is, why)) w = whys[i].say;
         P("card=%s\ndriver=1\nstate=%s\n", g_wl->chip, off ? "off" : !up ? "scanning" : st[state]);
@@ -352,7 +360,7 @@ static long w_rd(struct file *f, struct uio *u, u64 *pos) {
 static struct file *jf; static char jb[300];      // a shell says join one line at a time, so then it counts when the file closes
 static int wanted(const char *b) { struct known k; int ok = parse(b, &k); if (ok) { fresh = k; memset(only, 0, 33); memcpy(only, fresh.ssid, fresh.sl); onlyl = fresh.sl; off = 0; why = ""; asked = 1; if (state == JOINING) kicked = 1; } memset(&k, 0, sizeof k); return ok; }
 static long w_wr(struct file *f, struct uio *u, u64 *pos) {
-    (void)pos; if (cur->p->un) return -EPERM; char b[300] = { 0 }; u64 n = MIN(u->left, 299ull); if (uio_get(u, b, n) != (long)n) return -EFAULT; if (!g_wl) return -ENODEV; if (f == jf) { u64 at = strlen(jb); if (at + n > 299) return -EINVAL; memcpy(jb + at, b, n); memset(b, 0, sizeof b); return (long)n; } int l = 0; while (b[l] && b[l] != '\n' && b[l] != ' ') l++;
+    (void)pos; if (cur->p->un) return -EPERM; char b[300] = { 0 }; u64 n = MIN(u->left, 299ull); if (uio_get(u, b, n) != (long)n) return -EFAULT; if (!g_wl || g_wl->away) return -ENODEV; if (f == jf) { u64 at = strlen(jb); if (at + n > 299) return -EINVAL; memcpy(jb + at, b, n); memset(b, 0, sizeof b); return (long)n; } int l = 0; while (b[l] && b[l] != '\n' && b[l] != ' ') l++;
 #define IS(w) (l == (int)sizeof w - 1 && !strncmp(b, w, sizeof w - 1))
     if (IS("scan")) { if (!scanned || now_ns() - scanned > 4 * S) askscan = 1; wq_wake(&wq, 0); return (long)n; } if (cur->p->euid) return -EPERM;      // looking is free, the rest is for the boss
     if (IS("off")) off = 1; else if (IS("on")) { off = 0; reread = 1; for (int i = 0; i < nkn; i++) if (!kn[i].bad) kn[i].later = 0; } else if (IS("leave")) { leave = 1; if (me) me->later = ~0ull; } else if (IS("plain")) { plain = b[6] == '1'; if (state == ON) leave = 2; }
