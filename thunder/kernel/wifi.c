@@ -13,7 +13,7 @@ struct wl *g_wl; int g_wlirq; static struct waitq wq; static struct boltnif nif;
 
 // ---- who's out there
 enum { SEC_OPEN, SEC_WPA2, SEC_OLD, SEC_WPA3, SEC_WORK, SEC_MIX };      // the first two are ours to join
-struct bss { u8 id[6], sl, ch, mid, wide, side, sec, ht, h40, sgi, dens, vht, prot, slow, wmm, acm; char ssid[33]; int dbm; u16 cap, bi, mcs, vmcs; u32 rates, edca[4]; u64 seen; };
+struct bss { u8 id[6], sl, ch, mid, wide, side, sec, ht, h40, sgi, dens, amp, vht, prot, slow, wmm, acm; char ssid[33]; int dbm; u16 cap, bi, mcs, vmcs; u32 rates, edca[4]; u64 seen; };
 static struct bss all[96]; static int nall; static u64 scanned;
 struct known { char ssid[33], pass[65]; u8 sl, pmk[32], ready, bad, file; int fails; u64 later; };
 static struct known kn[48], fresh; static int nkn;             // fresh: what somebody just asked us to join
@@ -74,7 +74,7 @@ static void beacon(const u8 *f, u32 n, int lvl) {
         case 3: if (l) b.ch = d[0]; break;
         case 37: case 60: go = 1; break;                                 // they're about to change channel
         case 42: if (l && d[0] & 2) b.prot = 1; break;
-        case 45: if (l >= 26) { u32 c = LE(d); b.ht = 1; b.h40 = c >> 1 & 1; b.sgi |= c >> 5 & 3; b.dens = d[2] >> 2 & 7; b.mcs = d[3]; } break;
+        case 45: if (l >= 26) { u32 c = LE(d); b.ht = 1; b.h40 = c >> 1 & 1; b.sgi |= c >> 5 & 3; b.dens = d[2] >> 2 & 7; b.amp = d[2] & 3; b.mcs = (u16)LE(d + 3); } break;
         case 48: rsn(&b, d, l); break;
         case 61: if (l >= 22) { if (!b.ch) b.ch = d[0]; sec2 = d[1] & 3; if ((d[2] & 3) == 1 || (d[2] & 3) == 3) b.prot = 1; } break;
         case 191: if (l >= 12) { u32 m = LE(d + 4) & 3; b.vht = m != 3; b.vmcs = m == 2 ? 0x3FF : m == 1 ? 0x1FF : 0xFF; if (d[0] & 32) b.sgi |= 4; } break;
@@ -112,7 +112,7 @@ static int put(const u8 *e, u32 n, int tid, int safe) {      // an Ethernet fram
     p = f + h; u64 pn = 0; if (enc) { pn = ++tk.pn; p[0] = (u8)pn; p[1] = (u8)(pn >> 8); p[2] = 0; p[3] = 0x20; p[4] = (u8)(pn >> 16); p[5] = (u8)(pn >> 24); p[6] = (u8)(pn >> 32); p[7] = (u8)(pn >> 40); p += 8; }
     u8 *b = p; memcpy(p, "\xAA\xAA\x03\x00\x00\x00", 6); memcpy(p + 6, e + 12, n - 12); u32 k = n - 6; p += k; if (enc) { ccm(&tk, f, pn, b, k, p, 1); p += 8; }
     int how = safe ? WF_SAFE : 0, g = tid; said = now_ns(); if (!safe && at.wmm && bat[g].on) how |= WF_AGG | bat[g].agg << 8; if (!safe && at.prot && at.ch > 14 && n > 500) how |= WF_RTS; g_wl->send(q, (u32)(p - f), tid, how);
-    if (at.wmm && at.mcs && !plain && !bat[g].on && ++bat[g].n > 16 && bat[g].tries < 4 && said - bat[g].asked > S) { bat[g].tries++; bat[g].asked = said; u8 a[9] = { 3, 0, (u8)(g + 1), (u8)(2 | g << 2), 0x10, 0, 0, (u8)(sn[g] << 4), (u8)(sn[g] >> 4) }; act(a, 9); }
+    if (at.wmm && at.mcs && !plain && !g_wl->nobat && !bat[g].on && ++bat[g].n > 16 && bat[g].tries < 4 && said - bat[g].asked > S) { bat[g].tries++; bat[g].asked = said; u8 a[9] = { 3, 0, (u8)(g + 1), (u8)(2 | g << 2), 0x10, 0, 0, (u8)(sn[g] << 4), (u8)(sn[g] >> 4) }; act(a, 9); }
     return 0;
 }
 static int out(struct boltnif *b, const void *eth, u16 n) {
@@ -139,16 +139,18 @@ static void ba_step(struct ba *b, int tid, int upto) {        // hand over every
     for (; b->held;) { struct held *h = &b->h[b->head & 63]; if (!h->f && upto <= 0) break; if (h->f) { u8 *f = h->f; h->f = 0; b->held--; give(f, h->n, tid, h->pn); kfree(f); } else nlost++; b->head = (b->head + 1) & 4095; upto--; }
     if (upto > 0) b->head = (u16)((b->head + upto) & 4095); b->since = now_ns();
 }
-static void ba_end(int tid) { struct ba *b = &bar[tid]; if (b->on) ba_step(b, tid, 64); b->on = 0; }
+static void ba_end(int tid) { struct ba *b = &bar[tid]; if (b->on) { ba_step(b, tid, 64); if (g_wl->ba) g_wl->ba(tid, 0, 0, 0); } b->on = 0; }
 static void act_in(const u8 *f, u32 n) {
     const u8 *a = f + 24; if (n < 27 || a[0] != 3) return;
     if (a[1] == 0 && n >= 33) {
         u32 p = LE(a + 3); int tid = p >> 2 & 15, w = p >> 6 & 1023, no = tid > 7 || plain || !at.ht; if (!w || w > 64) w = 64;
-        if (!no) { ba_end(tid); struct ba *b = &bar[tid]; b->on = 1; b->held = 0; b->head = (u16)(LE(a + 7) >> 4); b->win = (u16)w; }
-        u32 q = (p & 0x3F & ~1u) | (p & 1 && at.ht ? 1 : 0) | (u32)w << 6; u8 r[9] = { 3, 1, a[2], no ? 37 : 0, 0, (u8)q, (u8)(q >> 8), a[5], a[6] }; act(r, 9);
+        if (!no) { ba_end(tid); if (g_wl->ba && g_wl->ba(tid, 1, (int)(LE(a + 7) >> 4), w)) no = 1; }
+        if (!no) { struct ba *b = &bar[tid]; b->on = 1; b->held = 0; b->head = (u16)(LE(a + 7) >> 4); b->win = (u16)w; }
+        u32 q = (p & 0x3F & ~1u) | (p & 1 && at.ht && !g_wl->small ? 1 : 0) | (u32)w << 6; u8 r[9] = { 3, 1, a[2], no ? 37 : 0, 0, (u8)q, (u8)(q >> 8), a[5], a[6] }; act(r, 9);
     } else if (a[1] == 1 && n >= 33) { u32 p = LE(a + 5); int tid = p >> 2 & 15, w = p >> 6 & 1023; if (tid < 8 && !LE(a + 3) && w > 1) { bat[tid].on = 1; bat[tid].agg = (u8)(MIN(w, 64) / 2 - 1); if (!bat[tid].agg) bat[tid].agg = 1; } else if (tid < 8) bat[tid].tries = 4; }
     else if (a[1] == 2 && n >= 30) { u32 p = LE(a + 2); int tid = p >> 12 & 15; if (tid < 8) { if (p >> 11 & 1) ba_end(tid); else bat[tid].on = 0; } }
 }
+void wl_acked(void) { if (state >= JOINING) heard = now_ns(); }
 void wl_rx(const u8 *cf, u32 n, int lvl, int rate) {
     u8 *f = (u8 *)cf; (void)rate; nrx++; if (n < 24 || f[0] & 3) return; int ours = !memcmp(f + 4, g_wl->mac, 6), theirs = state >= JOINING && !memcmp(f + 10, at.id, 6), kind = f[0] & 0xFC;
     if (kind == 0x80 || kind == 0x50) { beacon(f, n, lvl); return; }
@@ -220,10 +222,10 @@ static void diary(const char *when) {
 static int ago(u64 t) { return (int)((now_ns() - t) / 1000000); }
 static int join(const struct bss *b, struct known *k) {
     u64 t0 = now_ns();
-    at = *b; me = k; state = JOINING; why = ""; forget_link(); kicked = 0; dbm = b->dbm; int five = at.ch > 14, slow = plain || k->fails % 3 == 2; if (slow || at.sec > 1) { at.wide = 0; at.mid = at.ch; at.side = 0; at.ht = at.vht = 0; at.mcs = 0; } if (at.wide > g_wl->wide) at.wide = (u8)g_wl->wide; if (!at.vht && at.wide == 2) { at.wide = 0; at.mid = at.ch; at.side = 0; } if (!at.vht) at.vmcs = 0;
+    at = *b; me = k; state = JOINING; why = ""; forget_link(); kicked = 0; dbm = b->dbm; int five = at.ch > 14, slow = plain || k->fails % 3 == 2; if (slow || at.sec > 1) { at.wide = 0; at.mid = at.ch; at.side = 0; at.ht = at.vht = 0; at.mcs = 0; } if (g_wl->wide < 2) { at.vht = 0; if (at.wide == 2) { at.wide = 1; at.mid = (u8)(at.mid + (at.ch > at.mid ? 4 : -4)); at.side = at.ch > at.mid ? 1 : 2; } if (at.wide && !at.h40) { at.wide = 0; at.mid = at.ch; at.side = 0; } } if (!at.vht && at.wide == 2) { at.wide = 0; at.mid = at.ch; at.side = 0; } if (!at.vht) at.vmcs = 0;
     kprintf("[wifi] joining %s network on channel %d (middle %d), %d MHz, %d dBm, rates %x ht %x vht %x wmm %d%s\n", at.sec ? "a wpa2" : "an open", at.ch, at.mid, 20 << at.wide, at.dbm, at.rates, at.mcs, at.vmcs, at.wmm, slow ? ", keeping it simple" : "");
     if (at.sec == SEC_WPA2) stretch(k); int r = g_wl->chan(at.mid, at.wide, at.side, 0); if (!r) g_wl->tune();
-    struct wlpeer p = { .ch = at.mid, .wide = at.wide, .side = at.side, .slow = at.slow, .rates = at.rates ? at.rates : five ? 0xFF0 : 0xF, .mcs = at.vht ? 0 : at.mcs, .vht = at.vht ? at.vmcs : 0, .density = MAX(at.dens, 4) }; memcpy(p.mac, at.id, 6); memcpy(p.edca, at.edca, 16); p.sgi = at.wide == 2 ? at.sgi >> 2 & 1 : at.wide ? at.sgi >> 1 & 1 : at.sgi & 1;
+    struct wlpeer p = { .ch = at.mid, .wide = at.wide, .side = at.side, .slow = at.slow, .rates = at.rates ? at.rates : five ? 0xFF0 : 0xF, .mcs = at.vht ? 0 : at.mcs & (g_wl->streams > 1 ? 0xFFFF : 0xFF), .vht = at.vht ? at.vmcs : 0, .density = MAX(at.dens, 4), .prot = at.prot, .amp = at.amp }; memcpy(p.mac, at.id, 6); memcpy(p.edca, at.edca, 16); p.sgi = at.wide == 2 ? at.sgi >> 2 & 1 : at.wide ? at.sgi >> 1 & 1 : at.sgi & 1;
     g_wl->aim(&p); authst = -1; m1s = 0;
     for (int i = 0; i < 5 && authst < 0 && !kicked; i++) { u8 *f = mg(0xB0, at.id); if (f) { memset(f + 24, 0, 6); f[26] = 1; mgo(f, f + 30); } until(&authst, i ? 300 : 150); }
     if (authst) { why = authst < 0 ? "silent" : "refused"; kprintf("[wifi] %s (%d)\n", authst < 0 ? "no answer to our hello" : "it won't have us", authst); diary("no hello"); drop(0); return -1; }
@@ -231,8 +233,8 @@ static int join(const struct bss *b, struct known *k) {
     assst = -1; kicked = 0;
     for (int i = 0; i < 4 && assst < 0 && !kicked; i++) {
         u8 *f = mg(0, at.id), *q; if (!f) { nap(20); continue; } u32 cap = 1 | (at.sec ? 16 : 0) | (five ? 0 : 0x20) | (at.slow ? 0 : 0x400); f[24] = (u8)cap; f[25] = (u8)(cap >> 8); f[26] = 5; f[27] = 0; q = ie(f + 28, 0, at.ssid, at.sl); q = rates(q, five); if (at.sec) { memcpy(q, my_rsn, 22); q += 22; }
-        if (at.ht) { u8 h[26] = { 0 }; u32 c = 0x0C | 0x20 | 0x800 | (five ? 0x42 : 0); h[0] = (u8)c; h[1] = (u8)(c >> 8); h[2] = 3 | 4 << 2; h[3] = 0xFF; q = ie(q, 45, h, 26); }
-        if (at.vht) { u8 v[12] = { 0 }; u32 c = 2 | 0x20 | 7u << 23; memcpy(v, &c, 4); v[4] = 0xFE; v[5] = 0xFF; v[8] = 0xFE; v[9] = 0xFF; q = ie(q, 191, v, 12); }
+        if (at.ht) { u8 h[26] = { 0 }; u32 c = 0x0C | 0x20 | (g_wl->small ? 0 : 0x800) | (five ? 0x42 : 0); h[0] = (u8)c; h[1] = (u8)(c >> 8); h[2] = 3 | 4 << 2; h[3] = 0xFF; if (g_wl->streams > 1) h[4] = 0xFF; q = ie(q, 45, h, 26); }
+        if (at.vht) { u8 v[12] = { 0 }; u32 c = (g_wl->small ? 0 : 2) | 0x20 | 7u << 23; memcpy(v, &c, 4); v[4] = 0xFE; v[5] = 0xFF; v[8] = 0xFE; v[9] = 0xFF; q = ie(q, 191, v, 12); }
         if (at.wmm) q = ie(q, 221, "\x00\x50\xF2\x02\x00\x01\x00", 7);
         mgo(f, q); until(&assst, 400);
     }
@@ -249,12 +251,13 @@ static struct known *known(const struct bss *b) { for (int i = 0; i < nkn; i++) 
 static int near(void) { u64 t = now_ns(); for (int i = 0; i < nall; i++) { struct known *k = known(&all[i]); if (k && t > k->later && t - all[i].seen < 5 * S && all[i].dbm > -70 && all[i].ch > 14) return 1; } return 0; }
 static void look(void) {
     static const u8 chs[] = { 1, 6, 11, 2, 3, 4, 5, 7, 8, 9, 10, 12, 13, 36, 40, 44, 48, 149, 153, 157, 161, 165, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144 }; int was = state, had = nrx; if (state != ON) state = FINDING;
-    for (u32 i = 0; i < sizeof chs && !g_wl->bad && !kicked && !off; i++) {
+    if (g_wl->hunt) { static int turn; const struct known *k = was != ON && !asked && nkn && !(turn++ & 1) ? me ? me : &kn[0] : 0; g_wl->hunt(k ? k->ssid : 0, k ? k->sl : 0, was == ON); }     // first straight to the one we know, then everybody
+    else for (u32 i = 0; i < sizeof chs && !g_wl->bad && !kicked && !off; i++) {
         if (i == 22 && was != ON && !asked && near()) break;                  // home is in sight, the rest can wait
-        int c = chs[i], ask = c < 12 || (c > 14 && c < 52) || c > 144; if (was == ON) { null(1); nap(4); hang(1); } g_wl->scan(1); if (g_wl->chan(c, 0, 0, 1)) break; if (ask) { nap(2); probe(c); } nap(ask ? 28 : 110); if (ask) { probe(c); nap(30); }
+        int c = chs[i], ask = c < 12 || (c > 14 && c < 52) || c > 144; if (c > 14 && g_wl->two) continue; if (was == ON) { null(1); nap(4); hang(1); } g_wl->scan(1); if (g_wl->chan(c, 0, 0, 1)) break; if (ask) { nap(2); probe(c); } nap(ask ? 28 : 110); if (ask) { probe(c); nap(30); }
         if (was == ON) { g_wl->chan(at.mid, at.wide, at.side, 1); g_wl->scan(0); hang(0); null(0); nap(80); }
     }
-    if (was != ON) { g_wl->scan(0); state = NONE; } u64 t = now_ns(); int k = 0; for (int i = 0; i < nall; i++) if (t - all[i].seen < 40 * S) all[k++] = all[i]; nall = k; scanned = t;
+    if (was != ON) { if (!g_wl->hunt) g_wl->scan(0); state = NONE; } u64 t = now_ns(); int k = 0; for (int i = 0; i < nall; i++) if (t - all[i].seen < 40 * S) all[k++] = all[i]; nall = k; scanned = t;
     static int told; if (was == ON) return; static int before = -1; if (told < 10 || nall != before) kprintf("[wifi] %d networks, %d frames heard\n", nall, nrx - had); before = nall; if (!nrx) diary("silence"); if (told++ > 3 || !nall) return;
     char l[400]; int z = 0; for (int i = 0; i < nall && z < 370; i++) z += snprintf(l + z, 400u - (u64)z, " %d/%d/%d%s", all[i].ch, all[i].dbm, 20 << all[i].wide, all[i].sec == SEC_OPEN ? "" : all[i].sec == SEC_WPA2 ? "/wpa2" : all[i].sec == SEC_WPA3 ? "/wpa3" : all[i].sec == SEC_WORK ? "/work" : "/old"); kprintf("[wifi] channel/dBm/MHz:%s\n", l);
 }
@@ -335,7 +338,7 @@ static long w_rd(struct file *f, struct uio *u, u64 *pos) {
         const char *w = "refused"; for (u32 i = 0; i < ARRLEN(whys); i++) if (!strcmp(whys[i].is, why)) w = whys[i].say;
         P("card=%s\ndriver=1\nstate=%s\n", g_wl->chip, off ? "off" : !up ? "scanning" : st[state]);
         if (state >= JOINING) { plainly(h, at.ssid, at.sl); P("ssid=%s\nkind=%s\nsignal=%d\n", h, sc[at.sec], dbm); }
-        if (state == ON) { static const u16 lg[] = { 10, 20, 55, 110, 60, 90, 120, 180, 240, 360, 480, 540 }, m20[] = { 65, 130, 195, 260, 390, 520, 585, 650, 780, 867 }; int r = g_wl->rate(), x = r < 12 ? lg[r] : r < 20 ? m20[r - 12] : r >= 44 && r < 54 ? m20[r - 44] : 0; if (r >= 12) x = at.wide == 2 ? x * 9 / 2 : at.wide ? x * 27 / 13 : x; P("speed=%d\n", x / 10); }
+        if (state == ON) { static const u16 lg[] = { 10, 20, 55, 110, 60, 90, 120, 180, 240, 360, 480, 540 }, m20[] = { 65, 130, 195, 260, 390, 520, 585, 650, 780, 867 }; int r = g_wl->rate(), x = r < 12 ? lg[r] : r < 28 ? m20[(r - 12) & 7] * ((r - 12) / 8 + 1) : r >= 44 && r < 54 ? m20[r - 44] : 0; if (r >= 12) x = at.wide == 2 ? x * 9 / 2 : at.wide ? x * 27 / 13 : x; P("speed=%d\n", x / 10); }
         if (*w && state != ON) P("why=%s\n", w);
         static u8 done[96]; memset(done, 0, sizeof done);
         for (;;) { struct bss *x = 0; for (int i = 0; i < nall; i++) if (!done[i] && all[i].ssid[0] && (!x || all[i].dbm > x->dbm)) x = &all[i]; if (!x) break; for (int i = 0; i < nall; i++) if (all[i].sl == x->sl && !memcmp(all[i].ssid, x->ssid, 32) && sc[all[i].sec] == sc[x->sec]) done[i] = 1; plainly(h, x->ssid, x->sl); P("net=%d %s %s\n", x->dbm, sc[x->sec], h); }
