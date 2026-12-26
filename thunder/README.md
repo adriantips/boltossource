@@ -201,11 +201,12 @@ go in `/etc/thunder/trackers.txt`.
   too. Up to four screens work otherwise, side by side, and Settings, Display
   says which one has the panel. If a monitor doesn't say what size it is, it
   gets 1920x1080.
-- **Most Wi-Fi cards.** Realtek's RTL8821CE is the one with a driver. It joins
-  open and WPA2 networks, not WPA3 or company ones. Nearly every laptop has a
-  different one, so bring a cable, a USB adapter, or a phone with USB
-  tethering. Settings, Network shows which card you have, and `thunder
-  hardware` lists the rest.
+- **Some Wi-Fi cards.** Most of Intel's have a driver, some of Atheros' and one
+  of Realtek's, [listed below](#wi-fi-cards). Broadcom, MediaTek and the rest
+  don't, so bring a cable, a USB adapter, or a phone with USB tethering.
+  Settings, Network shows which card you have, and `thunder hardware` lists
+  everything else.
+- **WPA3 and company networks.** Open and WPA2 ones work.
 - **Playing Roblox** is unproven. Sober installs and starts Roblox, and then
   asks for a real graphics card, which an emulator hasn't got.
 - **32-bit programs**, apart from Windows ones. That includes the Steam
@@ -257,6 +258,28 @@ saw.
 
 Not there: iPhone tethering, NVIDIA nForce, JMicron, Aquantia, SiS 190, the older
 Attansic chips, and VMware's vmxnet3 (pick E1000 there).
+
+## Wi-Fi cards
+
+| Maker | Which |
+| --- | --- |
+| Intel | Wireless-AC 3165, 3168, 7260, 8260, 8265, 9260 and 9560, Wi-Fi 6 AX200 and AX201, Wi-Fi 6E AX211 |
+| Atheros | AR9380, AR9462, AR9485, AR9565, AR9580 |
+| Realtek | RTL8821CE, and USB sticks with an RTL8811CU or RTL8821CU |
+
+Only the RTL8821CE has met a real card. The others run on pretend ones, which
+finds slips, not misunderstandings, so expect a few to need fixing. The AR9565
+is the shakiest: its driver doesn't take turns on the antenna with Bluetooth. If
+yours doesn't work, Settings, About, Check this PC writes down how far it got.
+
+- **A few Intel cards are known but have no firmware here:** AX210, AX411, the
+  first Wireless-AC 7265, 3160, and some AX201 and 9560 in newer laptops. The
+  log says which file is missing. Put it in `/usr/lib/firmware` and restart.
+- **A stick takes over when the built-in card can't start**, and rests when it
+  can. It can be plugged in and pulled out whenever you like. Some sticks pretend
+  to be a CD with a Windows driver on it first. That one gets ejected for you.
+- Two antennas and 80 MHz are the most any of them uses, so a Wi-Fi 6 card is
+  fast but not as fast as it could be.
 
 Nearly all testing so far has been in QEMU. The first real PC, a desktop with an
 ASUS TUF B360 board, starts it and has already found bugs QEMU never would.
@@ -319,7 +342,11 @@ through small text files, and `thunder/TALK.md` says what's in them.
 The programs and libraries in the image come from Debian, under their own licences.
 The core of the NVIDIA driver is NVIDIA's, under MIT, and its notices are in
 `thunder/root/files/usr/share/doc/nvidia-open/copyright`.
-Their source is at https://sources.debian.org. The Wi-Fi card's firmware belongs to
-Realtek and isn't in this repository: put `rtw8821c_fw.bin` from the linux-firmware
-collection in `thunder/root/files/usr/lib/firmware/rtw88/`, next to its licence. Without it
-everything works except that card.
+Their source is at https://sources.debian.org. Two Wi-Fi drivers load a table of radio
+settings that Realtek and Atheros worked out, and their notices are in
+`thunder/root/files/usr/share/doc/wifi-cards/copyright`.
+
+Wi-Fi firmware belongs to Realtek and Intel and isn't in this repository. It comes from
+the linux-firmware collection and goes next to the licences in
+`thunder/root/files/usr/lib/firmware/`: `rtw88/rtw8821c_fw.bin`, and the `iwlwifi` files
+that `thunder/kernel/iwl.c` asks for. Without them everything works except those cards.
