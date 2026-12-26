@@ -23,8 +23,8 @@ def up(l):
     else: q += ['-drive', f'id=b,format=raw,file={D}/boot.img,if=none,snapshot=on', '-device', 'ide-hd,drive=b,bootindex=0', '-drive', f'format=raw,file={opt(l, "-r", D + "/root.img")},if=virtio' + ('' if '--rw' in l else ',snapshot=on'), '-fw_cfg', f'name=opt/thunder,string={opt(l, "-c", "shell=ttyS0")}']
     p = subprocess.Popen(q, stdout=subprocess.DEVNULL, stderr=open(P + '.err', 'wb'), start_new_session=True); open(P + '.pid', 'w').write(str(p.pid)); t = time.time()
     while time.time() - t < float(opt(l, '-w', '40')):
-        time.sleep(.3)
-        if os.path.exists(P + '.log') and re.search(rb'root@[\w.-]+:[^\n]*# $', open(P + '.log', 'rb').read()): print(f'up in {time.time() - t:.0f}s'); return
+        time.sleep(.3)           # the kernel may have had something to say right behind the prompt
+        if os.path.exists(P + '.log') and re.search(rb'root@[\w.-]+:[^\n]*# (\[[a-z][^\n]*\r?\n)*$', open(P + '.log', 'rb').read()): print(f'up in {time.time() - t:.0f}s'); return
     global rc; rc = 1; print('no prompt'); print(open(P + '.log', 'rb').read()[-1500:].decode('utf8', 'replace'))
 def down(quiet=0, how=15):
     try: os.kill(int(open(P + '.pid').read()), how); time.sleep(.6)
