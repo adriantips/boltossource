@@ -4,7 +4,8 @@ import os, posixpath, re, subprocess, sys
 
 FIRST = '0303c66a'      # where ThunderOS starts
 MOVED = {'thunder/README.md': 'README.md'}
-IGNORE = b'/build/\n/test/out/\n*.o\n*.bin\n*.ucode\n*.pnvm\n*.img\n*.log\n__pycache__/\n*.pyc\ninclude/buildid.h\n.DS_Store\n'
+IGNORE = b'/build/\n/test/out/\n*.o\n*.bin\n*.img\n*.log\n__pycache__/\n*.pyc\ninclude/buildid.h\n.DS_Store\n'
+LATER = (b'*.ucode', b'*.pnvm')          # only once BoltOS ignores them too, or every hash from before would change
 ALWAYS = '''kernel/VERSION mkids.py pci.ids usb.ids test/t_hid.py test/t_hda.py test/host/hid.c test/host/hda.c test/qemu-awkward-usb.patch'''.split()
 HERE = os.path.dirname(os.path.abspath(__file__)); DIR = os.path.abspath(sys.argv[1]); ENV = dict(os.environ)
 
@@ -45,11 +46,14 @@ def wants(t):
 if not os.path.exists(DIR): git('init', '-q', '--bare', '-b', 'main', DIR, at='/')
 alt = f'{DIR}/objects/info/alternates'
 open(alt, 'w').write(os.path.join(HERE, git('rev-parse', '--git-common-dir').decode().strip(), 'objects') + '\n')
-ignore = git('hash-object', '-w', '--stdin', at=DIR, put=IGNORE).decode().strip()
+def ignore(t):
+    had = text(t['.gitignore'][1]).encode().split(b'\n') if '.gitignore' in t else []; b = IGNORE.replace(b'*.img', b'\n'.join([l for l in LATER if l in had] + [b'*.img']))
+    if b not in seen: seen[b] = git('hash-object', '-w', '--stdin', at=DIR, put=b).decode().strip()
+    return seen[b]
 
 
 def tree(t, want):
-    l = [f'{m} {o}\t{MOVED.get(p, p)}' for p, (m, o) in t.items() if p.startswith('thunder/') or p in want] + [f'100644 {ignore}\t.gitignore']
+    l = [f'{m} {o}\t{MOVED.get(p, p)}' for p, (m, o) in t.items() if p.startswith('thunder/') or p in want] + [f'100644 {ignore(t)}\t.gitignore']
     x = {'GIT_INDEX_FILE': f'{DIR}/mk.index'}
     if os.path.exists(x['GIT_INDEX_FILE']): os.unlink(x['GIT_INDEX_FILE'])
     git('update-index', '--index-info', at=DIR, put=('\n'.join(l) + '\n').encode(), env=x)
