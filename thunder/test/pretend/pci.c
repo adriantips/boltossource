@@ -13,8 +13,8 @@
 #define TYPE_CARD "nic-pretend"
 OBJECT_DECLARE_SIMPLE_TYPE(C, CARD)
 typedef struct Chip { const char *name; uint16_t v, d; uint8_t rev; int sub; void (*reset)(C *c); uint32_t (*rd)(C *c, uint32_t a, int n); void (*wr)(C *c, uint32_t a, uint32_t v, int n); bool (*rx)(C *c, const uint8_t *b, uint32_t len); int (*irq)(C *c); void (*link)(C *c); int io; } Chip;
-#define SPAN 0x20000
-struct C { PCIDevice pd; MemoryRegion mem, port; NICState *nic; NICConf conf; char *chip; const Chip *k; int moan, gig; uint8_t r[SPAN]; uint16_t phy[32]; uint32_t x[32]; uint8_t *sram; uint8_t buf[4096]; };
+#define SPAN 0x40000
+struct C { PCIDevice pd; MemoryRegion mem, port; NICState *nic; NICConf conf; char *chip; const Chip *k; int moan, gig; uint8_t r[SPAN]; uint16_t phy[32]; uint32_t x[32]; uint8_t *sram; uint8_t buf[4096]; void *w; };
 #define BAD(...) do { if (c->moan++ < 20) { fprintf(stderr, "pretend %s: ", c->chip); fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); } } while (0)
 static uint32_t g4(C *c, uint32_t a) { return ldl_le_p(c->r + a); }
 static uint32_t g2(C *c, uint32_t a) { return lduw_le_p(c->r + a); }
@@ -117,10 +117,13 @@ static void bc_wr(C *c, uint32_t a, uint32_t v, int n) {
 static void bc_link(C *c) { bc_say(c, 2); }
 
 #include "more.h"
+#include "air.h"
+#include "intel.h"
+#include "atheros.h"
 static const Chip chips[] = {
     { "rtl8169", 0x10EC, 0x8169, 0x10, 0, rt_reset, 0, rt_wr, rt_rx, rt_irq, rt_link, 1 }, { "rtl8168c", 0x10EC, 0x8168, 2, 1, rt_reset, 0, rt_wr, rt_rx, rt_irq, rt_link }, { "rtl8168h", 0x10EC, 0x8168, 0x15, 2, rt_reset, 0, rt_wr, rt_rx, rt_irq, rt_link }, { "rtl8125b", 0x10EC, 0x8125, 4, 3, rt_reset, 0, rt_wr, rt_rx, rt_irq, rt_link },
     { "ar8151", 0x1969, 0x1083, 0xC0, 0, at_reset, 0, at_wr, at_rx, at_irq, at_link }, { "e2200", 0x1969, 0xE091, 0x13, 1, at_reset, 0, at_wr, at_rx, at_irq, at_link },
-    { "bcm5755", 0x14E4, 0x167B, 2, 0, bc_reset, bc_rd, bc_wr, bc_rx, bc_irq, bc_link }, { "bcm57765", 0x14E4, 0x16B4, 0, 1, bc_reset, bc_rd, bc_wr, bc_rx, bc_irq, bc_link }, MORE };
+    { "bcm5755", 0x14E4, 0x167B, 2, 0, bc_reset, bc_rd, bc_wr, bc_rx, bc_irq, bc_link }, { "bcm57765", 0x14E4, 0x16B4, 0, 1, bc_reset, bc_rd, bc_wr, bc_rx, bc_irq, bc_link }, MORE, INTEL, ATHEROS };
 
 static uint64_t m_rd(void *o, hwaddr a, unsigned n) { C *c = o; if (a + n > SPAN) return ~0ull; if (c->k->rd) return c->k->rd(c, a, n); return n == 1 ? c->r[a] : n == 2 ? g2(c, a) : g4(c, a); }
 static void m_wr(void *o, hwaddr a, uint64_t v, unsigned n) { C *c = o; c->k->wr(c, a, v, n); }
@@ -133,6 +136,7 @@ static void c_realize(PCIDevice *p, Error **e) {
     if (!c->k) { error_setg(e, "no such chip"); return; }
     pci_config_set_vendor_id(p->config, c->k->v); pci_config_set_device_id(p->config, c->k->d); p->config[8] = c->k->rev; pci_config_set_interrupt_pin(p->config, 1); c->gig = !strstr(c->chip, "100");
     memory_region_init_io(&c->mem, OBJECT(c), &mops, c, "pretend", SPAN); if (c->k->io) { memory_region_init_io(&c->port, OBJECT(c), &mops, c, "pretend-io", 256); pci_register_bar(p, 0, PCI_BASE_ADDRESS_SPACE_IO, &c->port); pci_register_bar(p, 1, 0, &c->mem); } else pci_register_bar(p, 0, PCI_BASE_ADDRESS_MEM_TYPE_64, &c->mem);
+    if (c->k->rx == iw_rx || c->k->rx == a9_rx) { pci_config_set_class(p->config, PCI_CLASS_NETWORK_OTHER); int x = pci_add_capability(p, PCI_CAP_ID_EXP, 0x80, 0x3C, NULL); if (x > 0) { pci_set_word(p->config + x + 2, 2); pci_set_word(p->config + x + 0x28, 1 << 10); } }
     if (!c->k->io) msi_init(p, 0x48, 1, true, false, NULL);
     qemu_macaddr_default_if_unset(&c->conf.macaddr); c->nic = qemu_new_nic(&info, &c->conf, object_get_typename(OBJECT(c)), p->qdev.id, &p->qdev.mem_reentrancy_guard, c); c->phy[0] = 0x3100; c->k->reset(c); pci_set_word(p->config + 4, 0);
 }

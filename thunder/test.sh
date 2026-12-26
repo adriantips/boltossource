@@ -2,7 +2,7 @@
 # Everything we can check without a PC, two emulators at a time. test.sh [NAME..] does just those, test.sh list names them.
 # One line each, and the long story goes to build/thunder/test/NAME.txt.
 cd "$(dirname "$0")/.."; export TH_OUT=${TH_OUT:-build/thunder}; O=$TH_OUT/test; mkdir -p "$O"; ISO=${ISO:-$TH_OUT/thunderos.iso}
-ALL="speed cards oddcards hid hda kernel8 kernel1 memory crash locks clock eject sticks screens cardrom cable rescue cuts usb bios-sata uefi-nvme bios-nvme uefi-sata windows"
+ALL="speed cards oddcards wifis hid hda kernel8 kernel1 memory crash locks clock eject sticks screens cardrom cable rescue cuts usb bios-sata uefi-nvme bios-nvme uefi-sata windows"
 g() { python3 thunder/tools/live.py --tag "test/$T" "$@"; }
 
 tools() { tar --no-xattrs --no-mac-metadata -cf "$O/$T.tar" -C thunder/tools $(cd thunder/tools; ls *.c *.h *.sh *.py) && dd if=/dev/zero bs=1024k count=1 >> "$O/$T.tar" 2> /dev/null; }
@@ -67,6 +67,7 @@ memory() {
 
 # Every network card there's something to try it on: the emulator's own, then the pretend ones and everything that plugs into USB.
 cards() { python3 thunder/test/nics.py own; }
+wifis() { [ -x build/.tools/qemu/bin/qemu-pretend ] && [ -d build/wsrc/intel-fw ] || return 77; python3 thunder/test/wifis.py; }
 oddcards() { [ -x build/.tools/qemu/bin/qemu-pretend ] || return 77; python3 thunder/test/nics.py pretend usb; }
 
 # Breaks on purpose, four ways. It has to say why, come back by itself, and still know what happened.
@@ -203,7 +204,7 @@ one() {
     case $T in
     speed) speed;; rescue) rescue;; locks) locks;; clock) clock;; eject) eject;; sticks) sticks;; screens) screens;; cardrom) cardrom;; cable) cable;;
     hid) python3 test/t_hid.py;; hda) python3 test/t_hda.py;;
-    cards) cards;; oddcards) oddcards;;
+    cards) cards;; oddcards) oddcards;; wifis) wifis;;
     kernel8) kernel 8;; kernel1) kernel 1;;
     crash) crash;; memory) memory;; cuts) thunder/tools/cut/run.sh -n $((${TIMES:-1} * 40)) -k 20 -j 3 && thunder/tools/cut/run.sh -u -s 500 -n $((${TIMES:-1} * 40)) -k 20 -j 3 && thunder/tools/cut/run.sh -l 60 -s 900 -n $((${TIMES:-1} * 40)) -j 3;;
     usb) usb;;
