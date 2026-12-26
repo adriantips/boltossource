@@ -204,6 +204,9 @@ static int medium(struct link *l, int i, u64 patience) {
 }
 static void greet(void *a) {
     struct link *l = a; u8 m = 0, d[18] = { 0 }; char sn[80] = { 0 }; usb_turn(); usb_done();      // whoever found it may still be talking to it
+    if (l->vendor == 0x0BDA && l->product == 0x1A2B) {      // a Wi-Fi stick dressed up as a CD with Windows drivers on it. Eject that, and it comes back as itself
+        u8 c[6] = { 0x1E }, e[6] = { 0x1B, 0, 0, 0, 2, 0 }; kprintf("[usb] a Wi-Fi stick pretending to be a CD, asking it to stop\n"); ask(l, 0, c, 6, 0, 0, 0, 10000); ask(l, 0, e, 6, 0, 0, 0, 10000); while (!l->off) sleep_till(&l->q, FOREVER); unref(l); return;
+    }
     slock(&l->lk); if (!l->off) {
         if (usb_control(l->dev, 0xA1, 0xFE, 0, (u16)l->face, &m, 1) == 1 && m < 8) l->nslot = m + 1;
         if (usb_control(l->dev, 0x80, 6, 0x100, 0, d, 18) == 18 && d[16] && usb_string(l->dev, d[16], sn, 80) > 0) l->who = mix(sn, 80);
