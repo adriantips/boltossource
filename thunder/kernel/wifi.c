@@ -324,7 +324,7 @@ static void run(void *a) {
         if (askscan) { askscan = 0; look(); }
     }
 }
-void wifi_go(void) { extern struct wl *wlsim_find(void) __attribute__((weak)); extern char g_cmdline[]; if (strstr(g_cmdline, "nowifi")) { kprintf("[wifi] staying out of it, as told\n"); return; } if (wlsim_find && strstr(g_cmdline, "wifisim")) g_wl = wlsim_find(); if (!g_wl) g_wl = rtw_find(); if (g_wl) task_new_kernel(run, 0, "wifi"); }
+void wifi_go(void) { extern struct wl *wlsim_find(void) __attribute__((weak)); extern char g_cmdline[]; if (strstr(g_cmdline, "nowifi")) { kprintf("[wifi] staying out of it, as told\n"); return; } if (wlsim_find && strstr(g_cmdline, "wifisim")) g_wl = wlsim_find(); if (!g_wl) g_wl = rtw_find(); if (!g_wl) g_wl = iwl_find(); if (g_wl) task_new_kernel(run, 0, "wifi"); }
 
 // ---- /sys/kernel/thunder/wifi. TALK.md says who writes what in here
 static void plainly(char *o, const char *b, int n) { for (int i = 0; i < n; i++) { u8 c = (u8)b[i]; if (c < 32 || c > 126 || c == '\\' || (c == ' ' && (!i || i == n - 1))) o += snprintf(o, 5, "\\x%02x", c); else *o++ = (char)c; } *o = 0; }

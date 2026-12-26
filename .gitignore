@@ -3,6 +3,8 @@
 *.log
 *.o
 *.bin
+*.ucode
+*.pnvm
 # ...except the fuzzer's saved crashers. Those are the regression half of
 # test/t_fuzz.py: without them a fix that gets undone is rediscovered rather
 # than reported.

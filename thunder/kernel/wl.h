@@ -26,4 +26,4 @@ struct wl {
 extern struct wl *g_wl; extern int g_wlirq;
 void wl_rx(const u8 *f, u32 n, int dbm, int rate);   // a whole frame, minus its checksum
 void wl_acked(void);                                 // they answered something we sent, so they're still there
-struct wl *rtw_find(void);
+struct wl *rtw_find(void), *iwl_find(void);

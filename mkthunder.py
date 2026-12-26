@@ -4,7 +4,7 @@ import os, posixpath, re, subprocess, sys
 
 FIRST = '0303c66a'      # where ThunderOS starts
 MOVED = {'thunder/README.md': 'README.md'}
-IGNORE = b'/build/\n/test/out/\n*.o\n*.bin\n*.img\n*.log\n__pycache__/\n*.pyc\ninclude/buildid.h\n.DS_Store\n'
+IGNORE = b'/build/\n/test/out/\n*.o\n*.bin\n*.ucode\n*.pnvm\n*.img\n*.log\n__pycache__/\n*.pyc\ninclude/buildid.h\n.DS_Store\n'
 ALWAYS = '''kernel/VERSION mkids.py pci.ids usb.ids test/t_hid.py test/t_hda.py test/host/hid.c test/host/hda.c test/qemu-awkward-usb.patch'''.split()
 HERE = os.path.dirname(os.path.abspath(__file__)); DIR = os.path.abspath(sys.argv[1]); ENV = dict(os.environ)
 
