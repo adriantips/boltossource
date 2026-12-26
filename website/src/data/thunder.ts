@@ -73,7 +73,7 @@ export const thunderLimits = [
   'It’s new, and it has met very few real PCs. Try it from a stick before you install it.',
   'There’s no 3D on the graphics card yet. The processor draws it, so big games are out of reach.',
   'NVIDIA and AMD cards use the picture their firmware sets up. A new resolution takes a restart, and a second monitor only works if the firmware lights it.',
-  'Most Wi-Fi cards don’t have a driver. Realtek’s RTL8821CE does. Most wired cards, USB network adapters and Android phones with USB tethering do too, though many of those drivers have only met an emulator.',
+  'Wi-Fi works on most Intel cards, some Atheros ones, and Realtek’s RTL8821CE and RTL8811CU sticks. Most wired cards, USB network adapters and Android phones with USB tethering work too. Many of these drivers have only met an emulator.',
   'No Bluetooth, sleep, USB headsets or HDMI sound yet. Laptops start, but without battery or brightness.',
   'exFAT sticks are read-only and NTFS doesn’t open. FAT32 sticks can be read and written.',
 ]
